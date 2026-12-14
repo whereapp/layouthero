@@ -1,0 +1,26 @@
+{
+  "node": "v22.16.0",
+  "platform": "linux",
+  "arch": "x64",
+  "checks": "PASS: roundtrip, hit test, stale revision, failed batch unchanged, edit and inverse",
+  "results": [
+    {
+      "width": 320,
+      "nodes": 500,
+      "p50_ms": 0.531,
+      "p95_ms": 2.209
+    },
+    {
+      "width": 390,
+      "nodes": 500,
+      "p50_ms": 0.317,
+      "p95_ms": 2.416
+    },
+    {
+      "width": 768,
+      "nodes": 500,
+      "p50_ms": 0.236,
+      "p95_ms": 0.803
+    }
+  ]
+}
