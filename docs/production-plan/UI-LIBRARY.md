@@ -82,3 +82,7 @@
 - FindingRow: rule ID, severity, viewport, revision, node and evidence; heuristic separately labeled, exception note, rerun.
 ## Delivery
 Build stories for variants in both themes and compact/comfortable, keyboard and reduced motion. Test interaction, axe scans, visual snapshots at canonical widths. ui-states.html illustrates several priority states; remaining components require real story renders in M1–M6 before dependent features are marked complete.
+
+## Visual specimens V3.1
+
+See [production.html#components](../../design/master-design-v3.1/production.html#components) and [manifest](../../design/master-design-v3.1/production-manifest.json). All 69 named components have an individual specimen. The seven common visual treatments are illustrative; real semantic variants, keyboard behavior and accessibility need implemented stories and tests.

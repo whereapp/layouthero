@@ -34,6 +34,10 @@ Create an editable frame with text and layout constraints in a web editor, persi
 
 [Production Master Plan V3.1](docs/production-plan/README.md) is the consolidated implementation baseline: scope, UX/UI, component contracts, all 65 screen mappings, technical decisions, AI/MCP, security, and dependency-ordered backlog. Start at M0. The V3 design reference remains a prototype; the new plan is not a running editor.
 
+## Production design reference V3.1
+
+[Open the V3.1 visual reference](design/master-design-v3.1/README.md): 65 base screen routes, 69 named component specimens and 72 scenario states. This supersedes V3 for the revised shell and additional visual details; no functional runtime is included.
+
 ## Design reference
 
 [Master Design V3 — Cloud Studio](design/master-design-v3/README.md) contains the approved visual direction, 65 offline route mockups, screen contracts and semantic tokens. It is an interactive design reference, not the production editor or a hosted demo.

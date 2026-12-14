@@ -33,3 +33,7 @@ Use `design/master-design-v3/MASTER-DESIGN.md`, `screens.json`, `design-tokens.j
 ## Production execution baseline
 
 Read `docs/production-plan/README.md` and `BACKLOG.md` in that directory before implementation. This plan supersedes inconsistent earlier scope/navigation/milestone proposals. Start M0-01 and execute dependency-ready tasks; use HANDOFF.md definition of done. V3 prototype is visual reference, not production behavior. Do not mark visual states or tools complete without real evidence.
+
+## V3.1 visual reference
+
+Use `design/master-design-v3.1/index.html`, `production.html` and `production-manifest.json` for revised navigation, contextual editor examples and state references. The production plan remains the functional authority. A specimen or simulated state is not a completed component, engine or integration. Do not mark the backlog done from mockups.

@@ -90,3 +90,7 @@ V3 IDs identify reference mockups only; not production routes. Each has an ownin
 | Tablet / mobile review and approval | M8-01/M8-02 | drawer, touch, offline, approval, read-only |
 ## State evidence checklist
 For each implemented view: reference ID, task ID, screenshots for relevant states, theme and width, keyboard/focus path, actual tests and deviations. Keep design catalog out of production navigation. Verify no fake actions, samples clearly marked and data shared only with permission.
+
+## Supplemental state references V3.1
+
+All 17 supplemental surface groups now have visual scenarios in [production.html](../../design/master-design-v3.1/production.html); 72 states are indexed in [production-manifest.json](../../design/master-design-v3.1/production-manifest.json). They are synthetic demonstrations. Per-route production state evidence and acceptance criteria remain mandatory; do not infer completeness from route rendering.

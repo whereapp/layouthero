@@ -1,0 +1,7 @@
+Chromium Playwright smoke tests via set_content (direct navigation blocked), 1440x1000 and 390x844.
+PASS: 65 inherited base routes rendered.
+PASS: 69 component specimens, text/category filters and focus treatment.
+PASS: 17 production surfaces, 72 scenario states rendered.
+PASS: example AI preview/conflict/recompute/apply/undo, theme toggle, example JSON download, mobile nav, contextual editor spacing and text specimens.
+Page errors: 0.
+Not tested: real editor engine, actual provider/MCP, all component semantic variants, cross-browser, full WCAG/AT, user study.

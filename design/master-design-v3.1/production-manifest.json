@@ -1,0 +1,797 @@
+{
+  "version": "3.1",
+  "baseScreens": 65,
+  "components": [
+    {
+      "name": "Button",
+      "category": "Actions"
+    },
+    {
+      "name": "IconButton",
+      "category": "Actions"
+    },
+    {
+      "name": "SplitButton",
+      "category": "Actions"
+    },
+    {
+      "name": "Link",
+      "category": "Actions"
+    },
+    {
+      "name": "ToolbarButton",
+      "category": "Actions"
+    },
+    {
+      "name": "TextInput",
+      "category": "Inputs"
+    },
+    {
+      "name": "NumberField",
+      "category": "Inputs"
+    },
+    {
+      "name": "Textarea",
+      "category": "Inputs"
+    },
+    {
+      "name": "SearchField",
+      "category": "Inputs"
+    },
+    {
+      "name": "Select",
+      "category": "Inputs"
+    },
+    {
+      "name": "Combobox",
+      "category": "Inputs"
+    },
+    {
+      "name": "Checkbox",
+      "category": "Inputs"
+    },
+    {
+      "name": "RadioGroup",
+      "category": "Inputs"
+    },
+    {
+      "name": "Switch",
+      "category": "Inputs"
+    },
+    {
+      "name": "Slider",
+      "category": "Inputs"
+    },
+    {
+      "name": "SegmentedControl",
+      "category": "Inputs"
+    },
+    {
+      "name": "ColorPicker",
+      "category": "Inputs"
+    },
+    {
+      "name": "TokenPicker",
+      "category": "Inputs"
+    },
+    {
+      "name": "FilePicker",
+      "category": "Inputs"
+    },
+    {
+      "name": "Tabs",
+      "category": "Navigation"
+    },
+    {
+      "name": "StageNavigation",
+      "category": "Navigation"
+    },
+    {
+      "name": "Breadcrumb",
+      "category": "Navigation"
+    },
+    {
+      "name": "ProjectSwitcher",
+      "category": "Navigation"
+    },
+    {
+      "name": "SidebarItem",
+      "category": "Navigation"
+    },
+    {
+      "name": "CommandPalette",
+      "category": "Navigation"
+    },
+    {
+      "name": "Menu",
+      "category": "Navigation"
+    },
+    {
+      "name": "ContextMenu",
+      "category": "Navigation"
+    },
+    {
+      "name": "Pagination",
+      "category": "Navigation"
+    },
+    {
+      "name": "Panel",
+      "category": "Structure"
+    },
+    {
+      "name": "ResizeHandle",
+      "category": "Structure"
+    },
+    {
+      "name": "Drawer",
+      "category": "Structure"
+    },
+    {
+      "name": "Dialog",
+      "category": "Structure"
+    },
+    {
+      "name": "Popover",
+      "category": "Structure"
+    },
+    {
+      "name": "Tooltip",
+      "category": "Structure"
+    },
+    {
+      "name": "Accordion",
+      "category": "Structure"
+    },
+    {
+      "name": "Divider",
+      "category": "Structure"
+    },
+    {
+      "name": "Card",
+      "category": "Structure"
+    },
+    {
+      "name": "DataTable",
+      "category": "Structure"
+    },
+    {
+      "name": "LayerTree",
+      "category": "Structure"
+    },
+    {
+      "name": "VirtualList",
+      "category": "Structure"
+    },
+    {
+      "name": "Toast",
+      "category": "Feedback"
+    },
+    {
+      "name": "InlineAlert",
+      "category": "Feedback"
+    },
+    {
+      "name": "StatusIndicator",
+      "category": "Feedback"
+    },
+    {
+      "name": "Progress",
+      "category": "Feedback"
+    },
+    {
+      "name": "Skeleton",
+      "category": "Feedback"
+    },
+    {
+      "name": "EmptyState",
+      "category": "Feedback"
+    },
+    {
+      "name": "ErrorState",
+      "category": "Feedback"
+    },
+    {
+      "name": "ConfirmDialog",
+      "category": "Feedback"
+    },
+    {
+      "name": "CanvasViewport",
+      "category": "Editor"
+    },
+    {
+      "name": "SelectionBounds",
+      "category": "Editor"
+    },
+    {
+      "name": "ResizeHandleCanvas",
+      "category": "Editor"
+    },
+    {
+      "name": "GuideLine",
+      "category": "Editor"
+    },
+    {
+      "name": "Ruler",
+      "category": "Editor"
+    },
+    {
+      "name": "ZoomControl",
+      "category": "Editor"
+    },
+    {
+      "name": "InspectorSection",
+      "category": "Editor"
+    },
+    {
+      "name": "PropertyField",
+      "category": "Editor"
+    },
+    {
+      "name": "AssetTile",
+      "category": "Editor"
+    },
+    {
+      "name": "ComponentTile",
+      "category": "Editor"
+    },
+    {
+      "name": "VariantControl",
+      "category": "Editor"
+    },
+    {
+      "name": "TokenSwatch",
+      "category": "Editor"
+    },
+    {
+      "name": "AgentTaskCard",
+      "category": "AI & delivery"
+    },
+    {
+      "name": "ContextChip",
+      "category": "AI & delivery"
+    },
+    {
+      "name": "PermissionRow",
+      "category": "AI & delivery"
+    },
+    {
+      "name": "ProposalStrip",
+      "category": "AI & delivery"
+    },
+    {
+      "name": "DiffViewer",
+      "category": "AI & delivery"
+    },
+    {
+      "name": "FindingRow",
+      "category": "AI & delivery"
+    },
+    {
+      "name": "CodeViewer",
+      "category": "AI & delivery"
+    },
+    {
+      "name": "ConnectionCard",
+      "category": "AI & delivery"
+    },
+    {
+      "name": "ExportDialog",
+      "category": "AI & delivery"
+    }
+  ],
+  "surfaces": [
+    {
+      "id": 1,
+      "name": "Workspace preferences",
+      "stage": "Settings",
+      "backlog": "M1-05 / M1-10",
+      "states": [
+        {
+          "name": "Appearance",
+          "route": "production.html#state-1/0",
+          "screenshot": "screenshots/state-01-0.png"
+        },
+        {
+          "name": "Keyboard",
+          "route": "production.html#state-1/1",
+          "screenshot": "screenshots/state-01-1.png"
+        },
+        {
+          "name": "Reset",
+          "route": "production.html#state-1/2",
+          "screenshot": "screenshots/state-01-2.png"
+        }
+      ],
+      "contract": "Preferences affect chrome only. Changes remain reversible."
+    },
+    {
+      "id": 2,
+      "name": "First frame",
+      "stage": "Design",
+      "backlog": "M1-08",
+      "states": [
+        {
+          "name": "Empty canvas",
+          "route": "production.html#state-2/0",
+          "screenshot": "screenshots/state-02-0.png"
+        },
+        {
+          "name": "Quick insert",
+          "route": "production.html#state-2/1",
+          "screenshot": "screenshots/state-02-1.png"
+        },
+        {
+          "name": "Frame selected",
+          "route": "production.html#state-2/2",
+          "screenshot": "screenshots/state-02-2.png"
+        }
+      ],
+      "contract": "Local authoring does not require an account or AI."
+    },
+    {
+      "id": 3,
+      "name": "Storage recovery",
+      "stage": "Design",
+      "backlog": "M1-06",
+      "states": [
+        {
+          "name": "Saved",
+          "route": "production.html#state-3/0",
+          "screenshot": "screenshots/state-03-0.png"
+        },
+        {
+          "name": "Offline",
+          "route": "production.html#state-3/1",
+          "screenshot": "screenshots/state-03-1.png"
+        },
+        {
+          "name": "Quota exceeded",
+          "route": "production.html#state-3/2",
+          "screenshot": "screenshots/state-03-2.png"
+        },
+        {
+          "name": "Recovered",
+          "route": "production.html#state-3/3",
+          "screenshot": "screenshots/state-03-3.png"
+        }
+      ],
+      "contract": "Never claim a save before it succeeds; preserve the draft."
+    },
+    {
+      "id": 4,
+      "name": "Project lifecycle",
+      "stage": "Projects",
+      "backlog": "M1-07",
+      "states": [
+        {
+          "name": "Recent projects",
+          "route": "production.html#state-4/0",
+          "screenshot": "screenshots/state-04-0.png"
+        },
+        {
+          "name": "Confirm delete",
+          "route": "production.html#state-4/1",
+          "screenshot": "screenshots/state-04-1.png"
+        },
+        {
+          "name": "Trash",
+          "route": "production.html#state-4/2",
+          "screenshot": "screenshots/state-04-2.png"
+        }
+      ],
+      "contract": "Destructive changes are explicit; archive and restore are distinguishable."
+    },
+    {
+      "id": 5,
+      "name": "Selection & layers",
+      "stage": "Design",
+      "backlog": "M1-09",
+      "states": [
+        {
+          "name": "Multi-select",
+          "route": "production.html#state-5/0",
+          "screenshot": "screenshots/state-05-0.png"
+        },
+        {
+          "name": "Locked",
+          "route": "production.html#state-5/1",
+          "screenshot": "screenshots/state-05-1.png"
+        },
+        {
+          "name": "Invalid drop",
+          "route": "production.html#state-5/2",
+          "screenshot": "screenshots/state-05-2.png"
+        },
+        {
+          "name": "Snapping",
+          "route": "production.html#state-5/3",
+          "screenshot": "screenshots/state-05-3.png"
+        }
+      ],
+      "contract": "Selection and focus are separate; an invalid move changes nothing."
+    },
+    {
+      "id": 6,
+      "name": "Tokens & overrides",
+      "stage": "Library",
+      "backlog": "M2-03 / M2-04",
+      "states": [
+        {
+          "name": "Inherited",
+          "route": "production.html#state-6/0",
+          "screenshot": "screenshots/state-06-0.png"
+        },
+        {
+          "name": "Mixed",
+          "route": "production.html#state-6/1",
+          "screenshot": "screenshots/state-06-1.png"
+        },
+        {
+          "name": "Override",
+          "route": "production.html#state-6/2",
+          "screenshot": "screenshots/state-06-2.png"
+        },
+        {
+          "name": "Detach",
+          "route": "production.html#state-6/3",
+          "screenshot": "screenshots/state-06-3.png"
+        }
+      ],
+      "contract": "Overrides preserve instance identity; detach is explicit."
+    },
+    {
+      "id": 7,
+      "name": "Import compatibility",
+      "stage": "Projects",
+      "backlog": "M2-02",
+      "states": [
+        {
+          "name": "Choose file",
+          "route": "production.html#state-7/0",
+          "screenshot": "screenshots/state-07-0.png"
+        },
+        {
+          "name": "Diagnostics",
+          "route": "production.html#state-7/1",
+          "screenshot": "screenshots/state-07-1.png"
+        },
+        {
+          "name": "Malformed file",
+          "route": "production.html#state-7/2",
+          "screenshot": "screenshots/state-07-2.png"
+        },
+        {
+          "name": "Ready",
+          "route": "production.html#state-7/3",
+          "screenshot": "screenshots/state-07-3.png"
+        }
+      ],
+      "contract": "Stage and validate before committing; never silently lose fields."
+    },
+    {
+      "id": 8,
+      "name": "AI proposals",
+      "stage": "AI",
+      "backlog": "M3-04 / M3-06",
+      "states": [
+        {
+          "name": "Running",
+          "route": "production.html#state-8/0",
+          "screenshot": "screenshots/state-08-0.png"
+        },
+        {
+          "name": "Review",
+          "route": "production.html#state-8/1",
+          "screenshot": "screenshots/state-08-1.png"
+        },
+        {
+          "name": "Stale revision",
+          "route": "production.html#state-8/2",
+          "screenshot": "screenshots/state-08-2.png"
+        },
+        {
+          "name": "Cancelled",
+          "route": "production.html#state-8/3",
+          "screenshot": "screenshots/state-08-3.png"
+        },
+        {
+          "name": "Applied",
+          "route": "production.html#state-8/4",
+          "screenshot": "screenshots/state-08-4.png"
+        },
+        {
+          "name": "Rejected",
+          "route": "production.html#state-8/5",
+          "screenshot": "screenshots/state-08-5.png"
+        }
+      ],
+      "contract": "No mutation until valid approval; cancellation cannot commit late results."
+    },
+    {
+      "id": 9,
+      "name": "Provider diagnostics",
+      "stage": "Connect",
+      "backlog": "M3-02 / M3-03",
+      "states": [
+        {
+          "name": "Not configured",
+          "route": "production.html#state-9/0",
+          "screenshot": "screenshots/state-09-0.png"
+        },
+        {
+          "name": "Checking",
+          "route": "production.html#state-9/1",
+          "screenshot": "screenshots/state-09-1.png"
+        },
+        {
+          "name": "Verified example",
+          "route": "production.html#state-9/2",
+          "screenshot": "screenshots/state-09-2.png"
+        },
+        {
+          "name": "Invalid key",
+          "route": "production.html#state-9/3",
+          "screenshot": "screenshots/state-09-3.png"
+        },
+        {
+          "name": "Budget reached",
+          "route": "production.html#state-9/4",
+          "screenshot": "screenshots/state-09-4.png"
+        },
+        {
+          "name": "Revoked",
+          "route": "production.html#state-9/5",
+          "screenshot": "screenshots/state-09-5.png"
+        }
+      ],
+      "contract": "Configured is not connected; credentials never appear in project files."
+    },
+    {
+      "id": 10,
+      "name": "MCP trust",
+      "stage": "Connect",
+      "backlog": "M3-07 / M3-08",
+      "states": [
+        {
+          "name": "Discovery",
+          "route": "production.html#state-10/0",
+          "screenshot": "screenshots/state-10-0.png"
+        },
+        {
+          "name": "Review scopes",
+          "route": "production.html#state-10/1",
+          "screenshot": "screenshots/state-10-1.png"
+        },
+        {
+          "name": "Denied",
+          "route": "production.html#state-10/2",
+          "screenshot": "screenshots/state-10-2.png"
+        },
+        {
+          "name": "Timeout",
+          "route": "production.html#state-10/3",
+          "screenshot": "screenshots/state-10-3.png"
+        },
+        {
+          "name": "Revoked",
+          "route": "production.html#state-10/4",
+          "screenshot": "screenshots/state-10-4.png"
+        }
+      ],
+      "contract": "Scope is explicit; remote tools are untrusted; approval is not self-granted."
+    },
+    {
+      "id": 11,
+      "name": "Export & artifacts",
+      "stage": "Deliver",
+      "backlog": "M4-02 / M4-03",
+      "states": [
+        {
+          "name": "Configure",
+          "route": "production.html#state-11/0",
+          "screenshot": "screenshots/state-11-0.png"
+        },
+        {
+          "name": "Unsupported",
+          "route": "production.html#state-11/1",
+          "screenshot": "screenshots/state-11-1.png"
+        },
+        {
+          "name": "Rendering",
+          "route": "production.html#state-11/2",
+          "screenshot": "screenshots/state-11-2.png"
+        },
+        {
+          "name": "Ready example",
+          "route": "production.html#state-11/3",
+          "screenshot": "screenshots/state-11-3.png"
+        },
+        {
+          "name": "Failed",
+          "route": "production.html#state-11/4",
+          "screenshot": "screenshots/state-11-4.png"
+        }
+      ],
+      "contract": "Artifacts and diagnostic evidence must correspond to the actual revision."
+    },
+    {
+      "id": 12,
+      "name": "Help & onboarding",
+      "stage": "Projects",
+      "backlog": "M5-01",
+      "states": [
+        {
+          "name": "First use",
+          "route": "production.html#state-12/0",
+          "screenshot": "screenshots/state-12-0.png"
+        },
+        {
+          "name": "Shortcut help",
+          "route": "production.html#state-12/1",
+          "screenshot": "screenshots/state-12-1.png"
+        },
+        {
+          "name": "Hints dismissed",
+          "route": "production.html#state-12/2",
+          "screenshot": "screenshots/state-12-2.png"
+        }
+      ],
+      "contract": "Hints are optional and reopenable; not a mandatory tour."
+    },
+    {
+      "id": 13,
+      "name": "Collaboration",
+      "stage": "Review",
+      "backlog": "M6-08 / M6-09",
+      "states": [
+        {
+          "name": "Invite",
+          "route": "production.html#state-13/0",
+          "screenshot": "screenshots/state-13-0.png"
+        },
+        {
+          "name": "Pending",
+          "route": "production.html#state-13/1",
+          "screenshot": "screenshots/state-13-1.png"
+        },
+        {
+          "name": "Read-only",
+          "route": "production.html#state-13/2",
+          "screenshot": "screenshots/state-13-2.png"
+        },
+        {
+          "name": "Comment",
+          "route": "production.html#state-13/3",
+          "screenshot": "screenshots/state-13-3.png"
+        },
+        {
+          "name": "Resolved",
+          "route": "production.html#state-13/4",
+          "screenshot": "screenshots/state-13-4.png"
+        }
+      ],
+      "contract": "Every write checks access; sharing is opt-in."
+    },
+    {
+      "id": 14,
+      "name": "Branch conflict",
+      "stage": "Explore",
+      "backlog": "M6-04",
+      "states": [
+        {
+          "name": "Clean merge",
+          "route": "production.html#state-14/0",
+          "screenshot": "screenshots/state-14-0.png"
+        },
+        {
+          "name": "Conflict",
+          "route": "production.html#state-14/1",
+          "screenshot": "screenshots/state-14-1.png"
+        },
+        {
+          "name": "Stale base",
+          "route": "production.html#state-14/2",
+          "screenshot": "screenshots/state-14-2.png"
+        },
+        {
+          "name": "Abort",
+          "route": "production.html#state-14/3",
+          "screenshot": "screenshots/state-14-3.png"
+        }
+      ],
+      "contract": "Compare base, main and branch; never silently overwrite."
+    },
+    {
+      "id": 15,
+      "name": "Plugin permissions",
+      "stage": "Connect",
+      "backlog": "M6-07 / M9-01",
+      "states": [
+        {
+          "name": "Discover",
+          "route": "production.html#state-15/0",
+          "screenshot": "screenshots/state-15-0.png"
+        },
+        {
+          "name": "Permissions",
+          "route": "production.html#state-15/1",
+          "screenshot": "screenshots/state-15-1.png"
+        },
+        {
+          "name": "Incompatible",
+          "route": "production.html#state-15/2",
+          "screenshot": "screenshots/state-15-2.png"
+        },
+        {
+          "name": "Revoked",
+          "route": "production.html#state-15/3",
+          "screenshot": "screenshots/state-15-3.png"
+        }
+      ],
+      "contract": "Plugins are isolated; new capabilities need approval."
+    },
+    {
+      "id": 16,
+      "name": "Desktop lifecycle",
+      "stage": "Settings",
+      "backlog": "M7-01 / M7-02",
+      "states": [
+        {
+          "name": "Open local file",
+          "route": "production.html#state-16/0",
+          "screenshot": "screenshots/state-16-0.png"
+        },
+        {
+          "name": "Permission denied",
+          "route": "production.html#state-16/1",
+          "screenshot": "screenshots/state-16-1.png"
+        },
+        {
+          "name": "Migration",
+          "route": "production.html#state-16/2",
+          "screenshot": "screenshots/state-16-2.png"
+        },
+        {
+          "name": "Rollback",
+          "route": "production.html#state-16/3",
+          "screenshot": "screenshots/state-16-3.png"
+        }
+      ],
+      "contract": "Native features are planned; no actual native calls in this reference."
+    },
+    {
+      "id": 17,
+      "name": "Tablet & phone",
+      "stage": "Review",
+      "backlog": "M8-01 / M8-02",
+      "states": [
+        {
+          "name": "Preview",
+          "route": "production.html#state-17/0",
+          "screenshot": "screenshots/state-17-0.png"
+        },
+        {
+          "name": "Layers drawer",
+          "route": "production.html#state-17/1",
+          "screenshot": "screenshots/state-17-1.png"
+        },
+        {
+          "name": "Review approval",
+          "route": "production.html#state-17/2",
+          "screenshot": "screenshots/state-17-2.png"
+        },
+        {
+          "name": "Offline",
+          "route": "production.html#state-17/3",
+          "screenshot": "screenshots/state-17-3.png"
+        },
+        {
+          "name": "Read-only",
+          "route": "production.html#state-17/4",
+          "screenshot": "screenshots/state-17-4.png"
+        }
+      ],
+      "contract": "Touch review first, then precise touch editing."
+    }
+  ]
+}

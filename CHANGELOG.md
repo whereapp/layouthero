@@ -12,3 +12,5 @@ This project has not published a software release yet.
 No runtime features or compatibility guarantees are claimed at this stage.
 
 - Consolidated V3.1 production planning: UX, screen and component contracts, architecture, AI/MCP, QA/security and dependency-ordered implementation backlog. No runtime features added.
+
+- Added the V3.1 production visual reference: simplified shell, contextual inspector examples, 69 visual component specimens, 72 supplemental scenario states, manifest and smoke-test results. No runtime editor or integration features added.
