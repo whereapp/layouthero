@@ -1,0 +1,6 @@
+Chromium / Playwright, 1440 × 1000 and 390 × 844.
+PASS: render and screenshot all 65 routes; nonempty view and correct route counter.
+PASS: light/dark toggle, mock AI apply and undo, catalog keyboard shortcut/search/Escape, coverage cell toggle, mobile inspector/layers drawers.
+PASS: no uncaught JavaScript page errors in exercised flows.
+HTML was injected with page.set_content because direct browser navigation was blocked by the test environment. Theme persistence across reloads was not verified. Screenshots are viewport captures and are distributed in the separate design archive, not in this commit.
+Not tested: real editor engine, external AI/MCP/Git, cross-browser, full WCAG compliance, user research.

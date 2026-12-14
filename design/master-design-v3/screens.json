@@ -1,0 +1,1915 @@
+[
+  {
+    "id": 1,
+    "title": "Welcome",
+    "desc": "Choose how you want to work.",
+    "type": "welcome",
+    "items": [
+      [
+        "Start from a brief",
+        "Guided product planning"
+      ],
+      [
+        "Blank canvas",
+        "Full creative control"
+      ],
+      [
+        "Import a design",
+        "Bring an existing project"
+      ]
+    ],
+    "group": "Start",
+    "module": "Onboarding",
+    "interaction": "Choose guided, blank or import; route to setup with choice retained.",
+    "exceptions": "No login or provider required for local mode.",
+    "acceptance": "User can start a blank project without AI."
+  },
+  {
+    "id": 2,
+    "title": "Workspace setup",
+    "desc": "Create a local-first workspace or join a team.",
+    "type": "form",
+    "items": [
+      [
+        "Workspace name",
+        "Studio North"
+      ],
+      [
+        "Storage",
+        "Local workspace"
+      ],
+      [
+        "Team access",
+        "Private"
+      ]
+    ],
+    "group": "Start",
+    "module": "Onboarding",
+    "interaction": "Choose local or hosted workspace; validate name and create only on explicit submit.",
+    "exceptions": "Name conflict, unavailable storage, invitation invalid.",
+    "acceptance": "A created workspace opens with correct access scope."
+  },
+  {
+    "id": 3,
+    "title": "Work preference",
+    "desc": "Adapt the interface to your experience.",
+    "type": "choices",
+    "items": [
+      [
+        "Guided",
+        "Step-by-step, with contextual help"
+      ],
+      [
+        "Professional",
+        "Full controls and keyboard shortcuts"
+      ],
+      [
+        "Developer",
+        "Code, components and MCP first"
+      ]
+    ],
+    "group": "Start",
+    "module": "Onboarding",
+    "interaction": "Set Guided, Professional or Developer preference; switch later in settings.",
+    "exceptions": "Default Professional if skipped; preferences reversible.",
+    "acceptance": "Switching mode changes assistance, never document data."
+  },
+  {
+    "id": 4,
+    "title": "First project",
+    "desc": "Set the scope before starting a project.",
+    "type": "form",
+    "items": [
+      [
+        "Project name",
+        "Forma"
+      ],
+      [
+        "Platform",
+        "Mobile application"
+      ],
+      [
+        "Starting point",
+        "Product brief"
+      ]
+    ],
+    "group": "Start",
+    "module": "Onboarding",
+    "interaction": "Create project with platform, starter and units; create initial page atomically.",
+    "exceptions": "Invalid name, duplicate, save failure.",
+    "acceptance": "Opening created project restores exact platform and starter."
+  },
+  {
+    "id": 5,
+    "title": "Connect a model",
+    "desc": "AI is optional. Configure a provider or skip.",
+    "type": "form",
+    "items": [
+      [
+        "Provider",
+        "OpenAI-compatible"
+      ],
+      [
+        "Base URL",
+        "https://api.example.com/v1"
+      ],
+      [
+        "Model ID",
+        "your-model"
+      ],
+      [
+        "Credential",
+        "Not configured"
+      ]
+    ],
+    "group": "Start",
+    "module": "Onboarding",
+    "interaction": "Select provider, enter credential securely, test capabilities, or skip.",
+    "exceptions": "Invalid key, timeout, unsupported model, denied permissions.",
+    "acceptance": "Successful test is required before connected status; skip works."
+  },
+  {
+    "id": 6,
+    "title": "Import wizard",
+    "desc": "Choose a file and inspect compatibility before import.",
+    "type": "import",
+    "items": [
+      [
+        "LayoutHero JSON",
+        "Native document"
+      ],
+      [
+        "SVG",
+        "Vector shapes"
+      ],
+      [
+        "Figma / Penpot",
+        "Adapter required"
+      ]
+    ],
+    "group": "Start",
+    "module": "Onboarding",
+    "interaction": "Pick file, parse in isolation, report unsupported features, confirm import.",
+    "exceptions": "Invalid format, too large, missing fonts, partial fidelity.",
+    "acceptance": "No document created until confirmation; diagnostics retained."
+  },
+  {
+    "id": 7,
+    "title": "Projects home",
+    "desc": "Find recent work and resume where you stopped.",
+    "type": "projects",
+    "items": [
+      [
+        "Forma",
+        "Personal finance · 12 screens"
+      ],
+      [
+        "Atlas",
+        "Travel planning · 8 screens"
+      ],
+      [
+        "Northline",
+        "Design system · 24 components"
+      ]
+    ],
+    "group": "Projects",
+    "module": "Dashboard",
+    "interaction": "Open recent project, create/import; show last edited and local/remote state.",
+    "exceptions": "No projects, offline remote, deleted project.",
+    "acceptance": "One action resumes last working context."
+  },
+  {
+    "id": 8,
+    "title": "All projects",
+    "desc": "Browse, search and filter the workspace.",
+    "type": "table",
+    "items": [
+      [
+        "Forma",
+        "Mobile application · Active"
+      ],
+      [
+        "Atlas",
+        "Web application · Draft"
+      ],
+      [
+        "Northline",
+        "Library · Active"
+      ],
+      [
+        "Sandbox",
+        "Experiments · Draft"
+      ]
+    ],
+    "group": "Projects",
+    "module": "Dashboard",
+    "interaction": "Search, filter, sort and open; project actions via explicit menu.",
+    "exceptions": "Empty results, access revoked, rename conflict.",
+    "acceptance": "Search and filters persist; actions honor permissions."
+  },
+  {
+    "id": 9,
+    "title": "Templates",
+    "desc": "Start with an editable, documented structure.",
+    "type": "projects",
+    "items": [
+      [
+        "SaaS dashboard",
+        "Desktop · 6 screens"
+      ],
+      [
+        "Mobile onboarding",
+        "Mobile · 5 screens"
+      ],
+      [
+        "Commerce checkout",
+        "Responsive · 7 screens"
+      ]
+    ],
+    "group": "Projects",
+    "module": "Dashboard",
+    "interaction": "Preview template with attribution, platform, screens and dependencies; duplicate.",
+    "exceptions": "Missing assets, incompatible template version.",
+    "acceptance": "Copy has new IDs and leaves source unchanged."
+  },
+  {
+    "id": 10,
+    "title": "Project overview",
+    "desc": "See progress, decisions and recent activity.",
+    "type": "overview",
+    "items": [
+      [
+        "Screen coverage",
+        "12 of 16 planned"
+      ],
+      [
+        "Open proposals",
+        "3 awaiting review"
+      ],
+      [
+        "Design system",
+        "24 components"
+      ],
+      [
+        "Next milestone",
+        "Complete onboarding"
+      ]
+    ],
+    "group": "Projects",
+    "module": "Dashboard",
+    "interaction": "Open project status, requirements coverage, pending proposals and last activity.",
+    "exceptions": "New project, stale audit, no activity.",
+    "acceptance": "Metrics derive from real documents and tasks, not placeholder scores."
+  },
+  {
+    "id": 11,
+    "title": "Project settings",
+    "desc": "Configure access, storage and default project behavior.",
+    "type": "form",
+    "items": [
+      [
+        "Project name",
+        "Forma"
+      ],
+      [
+        "Default branch",
+        "main"
+      ],
+      [
+        "Visibility",
+        "Private"
+      ],
+      [
+        "Default units",
+        "px"
+      ]
+    ],
+    "group": "Projects",
+    "module": "Dashboard",
+    "interaction": "Edit name/default branch/access settings; warn before visibility changes.",
+    "exceptions": "Unauthorized, invalid branch, conflicting settings.",
+    "acceptance": "Saved values persist; cancel leaves them unchanged."
+  },
+  {
+    "id": 12,
+    "title": "Product brief",
+    "desc": "Turn an idea into a structured, shared design brief.",
+    "type": "brief",
+    "items": [
+      [
+        "Product goal",
+        "Help people build healthier financial habits"
+      ],
+      [
+        "Audience",
+        "First-time budgeters and young professionals"
+      ],
+      [
+        "Success criteria",
+        "Understand balance and next action in seconds"
+      ],
+      [
+        "Constraints",
+        "Mobile-first, accessible, no financial jargon"
+      ]
+    ],
+    "group": "Plan",
+    "module": "Product planning",
+    "interaction": "Edit brief; generate a draft optionally; save as accepted revision.",
+    "exceptions": "Unsaved edits, invalid constraints, model unavailable.",
+    "acceptance": "Accepted brief becomes scoped agent context with version ID."
+  },
+  {
+    "id": 13,
+    "title": "Audience & scenarios",
+    "desc": "Tie design decisions to real user needs.",
+    "type": "cards",
+    "items": [
+      [
+        "Alex · Beginner",
+        "Needs guidance and a clear next step"
+      ],
+      [
+        "Sam · Power user",
+        "Needs quick access to balances and trends"
+      ],
+      [
+        "Jordan · Returning user",
+        "Needs confidence and minimal friction"
+      ]
+    ],
+    "group": "Plan",
+    "module": "Product planning",
+    "interaction": "Add personas/scenarios and link requirements; mark assumptions.",
+    "exceptions": "Missing evidence, duplicate scenario.",
+    "acceptance": "Each scenario has a source or explicit assumption label."
+  },
+  {
+    "id": 14,
+    "title": "Product map",
+    "desc": "Connect screens, requirements and actual design frames.",
+    "type": "map",
+    "items": [
+      [
+        "Welcome",
+        "Entry"
+      ],
+      [
+        "Create account",
+        "Authentication"
+      ],
+      [
+        "Personalize",
+        "Preferences"
+      ],
+      [
+        "Overview",
+        "Core"
+      ],
+      [
+        "Insights",
+        "Analysis"
+      ],
+      [
+        "Goals",
+        "Action"
+      ]
+    ],
+    "group": "Plan",
+    "module": "Product planning",
+    "interaction": "Create/reorder/connect screen nodes; inspect requirements and open linked canvas.",
+    "exceptions": "Dangling link, missing frame, invalid connection.",
+    "acceptance": "Selecting node opens corresponding editable frame or create-frame action."
+  },
+  {
+    "id": 15,
+    "title": "Screen inventory",
+    "desc": "Track which screens and states exist.",
+    "type": "table",
+    "items": [
+      [
+        "Welcome",
+        "Ready"
+      ],
+      [
+        "Create account",
+        "In progress"
+      ],
+      [
+        "Overview",
+        "Ready"
+      ],
+      [
+        "Insights",
+        "Ready"
+      ],
+      [
+        "Goals",
+        "Missing"
+      ],
+      [
+        "Recovery",
+        "Missing"
+      ]
+    ],
+    "group": "Plan",
+    "module": "Product planning",
+    "interaction": "Search screen inventory; create missing screen or state; link to frame IDs.",
+    "exceptions": "Unlinked frame, duplicated screen ID.",
+    "acceptance": "Coverage recalculates on link changes."
+  },
+  {
+    "id": 16,
+    "title": "Requirements & traceability",
+    "desc": "Link requirements to screen IDs and evidence.",
+    "type": "table",
+    "items": [
+      [
+        "REQ-01 · Understand balance",
+        "Overview · Covered"
+      ],
+      [
+        "REQ-02 · Create a goal",
+        "Goals · Partial"
+      ],
+      [
+        "REQ-03 · Recover access",
+        "Recovery · Missing"
+      ],
+      [
+        "REQ-04 · Offline feedback",
+        "Overview · Missing"
+      ]
+    ],
+    "group": "Plan",
+    "module": "Product planning",
+    "interaction": "Edit requirement, priority, acceptance evidence and linked screens.",
+    "exceptions": "Uncovered requirement, orphan reference.",
+    "acceptance": "Every covered requirement links to existing evidence."
+  },
+  {
+    "id": 17,
+    "title": "Decision memory",
+    "desc": "Keep accepted decisions available to humans and agents.",
+    "type": "timeline",
+    "items": [
+      [
+        "Use plain-language categories",
+        "Accepted · linked to REQ-01"
+      ],
+      [
+        "Primary navigation has 4 destinations",
+        "Accepted · overview"
+      ],
+      [
+        "Avoid financial advice claims",
+        "Accepted · global"
+      ],
+      [
+        "Consider biometric login",
+        "Proposed · authentication"
+      ]
+    ],
+    "group": "Plan",
+    "module": "Product planning",
+    "interaction": "Record decision, rationale, source, status, superseded-by; include accepted decisions in AI context.",
+    "exceptions": "Conflicting decision, superseded, unapproved.",
+    "acceptance": "Agent sees current accepted decision, not obsolete one."
+  },
+  {
+    "id": 18,
+    "title": "Canvas overview",
+    "desc": "Edit real nodes in an uncluttered professional workspace.",
+    "type": "editor",
+    "items": [
+      [
+        "Overview",
+        "390 × 844"
+      ],
+      [
+        "Insights",
+        "390 × 844"
+      ],
+      [
+        "Goals",
+        "390 × 844"
+      ]
+    ],
+    "group": "Studio",
+    "module": "Design editor",
+    "interaction": "Pan/zoom, create/select frames, open inspector, save and undo.",
+    "exceptions": "Empty canvas, lost asset, read-only project.",
+    "acceptance": "Manual frame creation/edit/reload works without model."
+  },
+  {
+    "id": 19,
+    "title": "Frame & layer editing",
+    "desc": "Select, rename, reorder and inspect nodes.",
+    "type": "editor",
+    "items": [
+      [
+        "Overview",
+        "Frame"
+      ],
+      [
+        "Header",
+        "Group"
+      ],
+      [
+        "Balance card",
+        "Component"
+      ],
+      [
+        "Transactions",
+        "Auto layout"
+      ]
+    ],
+    "group": "Studio",
+    "module": "Design editor",
+    "interaction": "Rename/reorder/group/lock/hide nodes; use keyboard alternative to drag.",
+    "exceptions": "Locked ancestor, invalid hierarchy/cycle.",
+    "acceptance": "Tree and canvas selection synchronized; undo restores hierarchy."
+  },
+  {
+    "id": 20,
+    "title": "Auto layout",
+    "desc": "Set gap, padding, alignment and sizing constraints.",
+    "type": "editor",
+    "items": [
+      [
+        "Balance card",
+        "Vertical stack"
+      ],
+      [
+        "Width",
+        "Fill"
+      ],
+      [
+        "Height",
+        "Hug"
+      ],
+      [
+        "Gap",
+        "12"
+      ]
+    ],
+    "group": "Studio",
+    "module": "Design editor",
+    "interaction": "Edit axis/gap/padding/alignment/fixed-fill-hug; recompute geometry.",
+    "exceptions": "Impossible constraints, overflow, invalid value.",
+    "acceptance": "Layout recomputes deterministically and supports undo."
+  },
+  {
+    "id": 21,
+    "title": "Responsive lab",
+    "desc": "Test the same layout at multiple widths.",
+    "type": "responsive",
+    "items": [
+      [
+        "Compact",
+        "320"
+      ],
+      [
+        "Phone",
+        "390"
+      ],
+      [
+        "Tablet",
+        "768"
+      ],
+      [
+        "Desktop",
+        "1440"
+      ]
+    ],
+    "group": "Studio",
+    "module": "Design editor",
+    "interaction": "Render same document at multiple widths; inspect overflow and select breakpoint.",
+    "exceptions": "Unsupported breakpoint, missing fonts, overflow.",
+    "acceptance": "Changing canonical node updates all previews; no forked copies."
+  },
+  {
+    "id": 22,
+    "title": "Typography & text",
+    "desc": "Edit content and reusable typography tokens.",
+    "type": "editor",
+    "items": [
+      [
+        "Good morning, Alex",
+        "Heading"
+      ],
+      [
+        "Total balance",
+        "Label"
+      ],
+      [
+        "Transactions",
+        "Body"
+      ]
+    ],
+    "group": "Studio",
+    "module": "Design editor",
+    "interaction": "Edit text, font, style/token, alignment and line-height; show fallback.",
+    "exceptions": "Missing font, truncation, unavailable glyph.",
+    "acceptance": "Text edits and token references survive export/reload."
+  },
+  {
+    "id": 23,
+    "title": "Vector & shape tools",
+    "desc": "Draw and edit shapes, fills and strokes.",
+    "type": "editor",
+    "items": [
+      [
+        "Balance chart",
+        "Vector"
+      ],
+      [
+        "Card background",
+        "Rectangle"
+      ],
+      [
+        "Trend icon",
+        "Path"
+      ]
+    ],
+    "group": "Studio",
+    "module": "Design editor",
+    "interaction": "Create vector/shape, edit geometry/fill/stroke; snap and constrain.",
+    "exceptions": "Unsupported vector commands, invalid path.",
+    "acceptance": "Geometry round-trip preserves intended shape within tolerance."
+  },
+  {
+    "id": 24,
+    "title": "Component instance",
+    "desc": "Inspect inherited properties and controlled overrides.",
+    "type": "editor",
+    "items": [
+      [
+        "Balance card",
+        "Instance"
+      ],
+      [
+        "Variant",
+        "Default"
+      ],
+      [
+        "State",
+        "Positive"
+      ],
+      [
+        "Override",
+        "Amount"
+      ]
+    ],
+    "group": "Studio",
+    "module": "Design editor",
+    "interaction": "Inspect source and variant; override only permitted props; reset override.",
+    "exceptions": "Missing source, invalid variant, detached instance.",
+    "acceptance": "Source update propagates except intentional overrides."
+  },
+  {
+    "id": 25,
+    "title": "Asset browser",
+    "desc": "Search and place local images, icons and vectors.",
+    "type": "assets",
+    "items": [
+      [
+        "Wallet",
+        "Icon"
+      ],
+      [
+        "Chart",
+        "Icon"
+      ],
+      [
+        "Avatar",
+        "Image"
+      ],
+      [
+        "Illustration",
+        "SVG"
+      ],
+      [
+        "Arrow",
+        "Icon"
+      ],
+      [
+        "Logo",
+        "Vector"
+      ]
+    ],
+    "group": "Studio",
+    "module": "Design editor",
+    "interaction": "Search assets, preview license and dimensions, place selection.",
+    "exceptions": "Missing asset, import too large, failed download.",
+    "acceptance": "Placed node references stable asset ID and license metadata."
+  },
+  {
+    "id": 26,
+    "title": "Prototype connections",
+    "desc": "Connect interactive screens and preview journeys.",
+    "type": "map",
+    "items": [
+      [
+        "Overview",
+        "Start"
+      ],
+      [
+        "Add transaction",
+        "Overlay"
+      ],
+      [
+        "Confirm",
+        "Success"
+      ],
+      [
+        "Insights",
+        "Navigate"
+      ],
+      [
+        "Goals",
+        "Navigate"
+      ],
+      [
+        "Back",
+        "Return"
+      ]
+    ],
+    "group": "Studio",
+    "module": "Design editor",
+    "interaction": "Connect triggers to destinations/overlays; validate missing targets.",
+    "exceptions": "Dangling edge, invalid event, circular flow warning.",
+    "acceptance": "Preview follows defined connections and supports back navigation."
+  },
+  {
+    "id": 27,
+    "title": "Present & preview",
+    "desc": "Preview the experience without editing chrome.",
+    "type": "present",
+    "items": [
+      [
+        "Overview",
+        "Default"
+      ],
+      [
+        "Insights",
+        "Next"
+      ],
+      [
+        "Goals",
+        "Next"
+      ]
+    ],
+    "group": "Studio",
+    "module": "Design editor",
+    "interaction": "Present selected start frame; navigate interactions and reset prototype.",
+    "exceptions": "No start frame, missing destination.",
+    "acceptance": "User tests journey without editing canonical data."
+  },
+  {
+    "id": 28,
+    "title": "Version history",
+    "desc": "Inspect revisions and restore via a new checkpoint.",
+    "type": "timeline",
+    "items": [
+      [
+        "Current draft",
+        "Working tree"
+      ],
+      [
+        "v0.3 · Responsive fixes",
+        "Today"
+      ],
+      [
+        "v0.2 · First components",
+        "Yesterday"
+      ],
+      [
+        "v0.1 · Initial flow",
+        "Earlier"
+      ]
+    ],
+    "group": "Studio",
+    "module": "Design editor",
+    "interaction": "Compare revisions, name checkpoint, restore with new revision.",
+    "exceptions": "Conflicting remote revision, history unavailable.",
+    "acceptance": "Restore preserves previous history and can itself be undone."
+  },
+  {
+    "id": 29,
+    "title": "Keyboard & command palette",
+    "desc": "Find commands without leaving the canvas.",
+    "type": "commands",
+    "items": [
+      [
+        "Create frame",
+        "F"
+      ],
+      [
+        "Text tool",
+        "T"
+      ],
+      [
+        "Search layers",
+        "Ctrl+K"
+      ],
+      [
+        "Toggle panels",
+        "Tab"
+      ],
+      [
+        "Undo",
+        "Ctrl+Z"
+      ],
+      [
+        "Export selection",
+        "Ctrl+Shift+E"
+      ]
+    ],
+    "group": "Studio",
+    "module": "Design editor",
+    "interaction": "Search commands by label/shortcut; show unavailable reason; execute within scope.",
+    "exceptions": "No match, shortcut conflict, restricted command.",
+    "acceptance": "Keyboard-only access to all supported core commands."
+  },
+  {
+    "id": 30,
+    "title": "Agent workspace",
+    "desc": "Give agents scoped tasks with explicit project context.",
+    "type": "agent",
+    "items": [
+      [
+        "Improve Overview at 320px",
+        "Ready"
+      ],
+      [
+        "Create missing empty states",
+        "Draft"
+      ],
+      [
+        "Audit token usage",
+        "Draft"
+      ]
+    ],
+    "group": "AI",
+    "module": "Agent workspace",
+    "interaction": "Compose scoped task; choose provider, context and budget; run or save draft.",
+    "exceptions": "No model, empty prompt, budget exhausted.",
+    "acceptance": "Run requires explicit scope and credentials; offline mock supported."
+  },
+  {
+    "id": 31,
+    "title": "Context composer",
+    "desc": "Choose what an external model can read.",
+    "type": "checks",
+    "items": [
+      [
+        "Selected frame",
+        "Overview"
+      ],
+      [
+        "Design tokens",
+        "Core library"
+      ],
+      [
+        "Product brief",
+        "Accepted requirements"
+      ],
+      [
+        "Assets",
+        "Excluded"
+      ],
+      [
+        "Repository code",
+        "Excluded"
+      ]
+    ],
+    "group": "AI",
+    "module": "Agent workspace",
+    "interaction": "Select readable nodes, brief, tokens/assets; preview size and destination.",
+    "exceptions": "Context too large, forbidden data, stale selection.",
+    "acceptance": "Excluded data absent from outgoing model request."
+  },
+  {
+    "id": 32,
+    "title": "Task run & progress",
+    "desc": "Inspect actual tool calls, output and cancellation.",
+    "type": "timeline",
+    "items": [
+      [
+        "Read scoped node tree",
+        "Completed"
+      ],
+      [
+        "Check layout constraints",
+        "Completed"
+      ],
+      [
+        "Propose operations",
+        "Waiting for review"
+      ],
+      [
+        "Apply operations",
+        "Not started"
+      ]
+    ],
+    "group": "AI",
+    "module": "Agent workspace",
+    "interaction": "Stream task status and tool calls; cancel; open resulting proposal.",
+    "exceptions": "Timeout, failed tool, cancellation, partial stream.",
+    "acceptance": "No canonical mutation during generation; event log records result."
+  },
+  {
+    "id": 33,
+    "title": "Visual diff",
+    "desc": "Compare changes before touching the document.",
+    "type": "diff",
+    "items": [
+      [
+        "Padding 16 → 20",
+        "Layout"
+      ],
+      [
+        "Heading 28 → 26",
+        "Typography"
+      ],
+      [
+        "Action row wraps",
+        "Responsive"
+      ]
+    ],
+    "group": "AI",
+    "module": "Agent workspace",
+    "interaction": "Render before/after from base revision; highlight changed nodes; filter operations.",
+    "exceptions": "Stale base, invalid patch, unavailable render.",
+    "acceptance": "Diff is generated from actual operations, not unrelated artwork."
+  },
+  {
+    "id": 34,
+    "title": "Proposal review",
+    "desc": "Approve selected operations or reject the batch.",
+    "type": "checks",
+    "items": [
+      [
+        "Update card padding",
+        "Node balance-card"
+      ],
+      [
+        "Change heading token",
+        "Node greeting"
+      ],
+      [
+        "Wrap action buttons",
+        "Node actions"
+      ],
+      [
+        "Add missing description",
+        "Node chart"
+      ]
+    ],
+    "group": "AI",
+    "module": "Agent workspace",
+    "interaction": "Select dependency-valid ops; approve/reject; atomic apply with revision check.",
+    "exceptions": "Dependency missing, conflict, permission revoked.",
+    "acceptance": "Applied set matches approved set; inverse transaction available."
+  },
+  {
+    "id": 35,
+    "title": "Agent permissions",
+    "desc": "Limit tools, scope and external data access.",
+    "type": "checks",
+    "items": [
+      [
+        "Read current project",
+        "Allowed"
+      ],
+      [
+        "Propose edits",
+        "Allowed"
+      ],
+      [
+        "Apply edits without approval",
+        "Denied"
+      ],
+      [
+        "Export externally",
+        "Denied"
+      ],
+      [
+        "Read repository",
+        "Denied"
+      ]
+    ],
+    "group": "AI",
+    "module": "Agent workspace",
+    "interaction": "Grant read/propose/apply/export scopes by project; expire and revoke.",
+    "exceptions": "Unauthorized, denied, expired grant.",
+    "acceptance": "Revoked grants fail immediately on next tool call."
+  },
+  {
+    "id": 36,
+    "title": "Run history & costs",
+    "desc": "Inspect estimates, actual usage and recorded decisions.",
+    "type": "table",
+    "items": [
+      [
+        "Responsive audit",
+        "Mock · 3 operations"
+      ],
+      [
+        "Generate empty states",
+        "Not run"
+      ],
+      [
+        "Token review",
+        "Mock · 2 findings"
+      ],
+      [
+        "Monthly budget",
+        "Not configured"
+      ]
+    ],
+    "group": "AI",
+    "module": "Agent workspace",
+    "interaction": "Show per-run usage, model, estimate/actual status and budget; filter history.",
+    "exceptions": "Missing provider usage, unknown price, exceeded budget.",
+    "acceptance": "Unknown costs marked unknown; estimates not presented as invoices."
+  },
+  {
+    "id": 37,
+    "title": "Agent error & recovery",
+    "desc": "Recover from a failed task without losing edits.",
+    "type": "error",
+    "items": [
+      [
+        "Provider timeout",
+        "No document changes applied"
+      ],
+      [
+        "Retry",
+        "Use same scoped context"
+      ],
+      [
+        "Switch model",
+        "Choose a compatible provider"
+      ],
+      [
+        "Keep editing",
+        "Work offline"
+      ]
+    ],
+    "group": "AI",
+    "module": "Agent workspace",
+    "interaction": "Explain error and last safe state; retry/switch provider/keep editing.",
+    "exceptions": "Repeated failures, quota, disconnected provider.",
+    "acceptance": "Retry uses reviewed context; no duplicated applied operations."
+  },
+  {
+    "id": 38,
+    "title": "Exploration board",
+    "desc": "Compare distinct approaches to the same brief.",
+    "type": "explore",
+    "items": [
+      [
+        "Editorial",
+        "Calm, content-focused"
+      ],
+      [
+        "Data-first",
+        "Dense analytics and quick actions"
+      ],
+      [
+        "Guided",
+        "Goal-oriented journey"
+      ]
+    ],
+    "group": "Explore",
+    "module": "Design explorations",
+    "interaction": "Create distinct directions as separate branches; compare linked briefs and revisions.",
+    "exceptions": "No directions, pending generation, failed branch.",
+    "acceptance": "Main stays unchanged; direction includes rationale and UX tradeoffs."
+  },
+  {
+    "id": 39,
+    "title": "New exploration",
+    "desc": "Define which parts can vary and which must stay fixed.",
+    "type": "form",
+    "items": [
+      [
+        "Brief",
+        "Daily finance overview"
+      ],
+      [
+        "Directions",
+        "Editorial, data-first, guided"
+      ],
+      [
+        "Keep fixed",
+        "Requirements and tokens"
+      ],
+      [
+        "Models",
+        "Mock provider"
+      ]
+    ],
+    "group": "Explore",
+    "module": "Design explorations",
+    "interaction": "Define brief, variants, fixed requirements/tokens, budget; launch only after review.",
+    "exceptions": "Invalid scope, incompatible provider, budget limit.",
+    "acceptance": "Generated directions respect fixed constraints or report violations."
+  },
+  {
+    "id": 40,
+    "title": "Compare directions",
+    "desc": "Evaluate hierarchy, flow and tradeoffs side by side.",
+    "type": "compare",
+    "items": [
+      [
+        "Editorial",
+        "Low cognitive load"
+      ],
+      [
+        "Data-first",
+        "Fast scanning for power users"
+      ],
+      [
+        "Guided",
+        "Clear next action"
+      ]
+    ],
+    "group": "Explore",
+    "module": "Design explorations",
+    "interaction": "Compare content hierarchy, navigation, flows and screens; annotate differences.",
+    "exceptions": "Unequal screen coverage, stale revision.",
+    "acceptance": "Comparison aligns same requirement/state across directions."
+  },
+  {
+    "id": 41,
+    "title": "Branch & merge",
+    "desc": "Choose which changes to merge into the main design.",
+    "type": "diff",
+    "items": [
+      [
+        "Editorial header",
+        "From branch editorial"
+      ],
+      [
+        "Data chart",
+        "From branch analytics"
+      ],
+      [
+        "Guided CTA",
+        "From branch guided"
+      ]
+    ],
+    "group": "Explore",
+    "module": "Design explorations",
+    "interaction": "Select branch changes; resolve conflicts/dependencies and preview merge.",
+    "exceptions": "Conflicting node edits, token collision.",
+    "acceptance": "Merge affects exactly reviewed operations; main history preserved."
+  },
+  {
+    "id": 42,
+    "title": "Exploration details",
+    "desc": "Inspect rationale and linked requirements for a direction.",
+    "type": "overview",
+    "items": [
+      [
+        "Selected direction",
+        "Guided"
+      ],
+      [
+        "Primary benefit",
+        "Clear next action"
+      ],
+      [
+        "Trade-off",
+        "Less visible transaction detail"
+      ],
+      [
+        "Evidence",
+        "REQ-01, REQ-02"
+      ]
+    ],
+    "group": "Explore",
+    "module": "Design explorations",
+    "interaction": "Read branch rationale, requirements, pros/cons and evidence; approve or archive.",
+    "exceptions": "Missing rationale, stale evidence.",
+    "acceptance": "Chosen branch decision linked to current brief and revision."
+  },
+  {
+    "id": 43,
+    "title": "Library overview",
+    "desc": "Browse reusable tokens and components.",
+    "type": "overview",
+    "items": [
+      [
+        "Color tokens",
+        "12"
+      ],
+      [
+        "Typography styles",
+        "8"
+      ],
+      [
+        "Components",
+        "24"
+      ],
+      [
+        "Unlinked styles",
+        "3"
+      ]
+    ],
+    "group": "Library",
+    "module": "Design system",
+    "interaction": "Show token/component catalog and usage; open source entry.",
+    "exceptions": "Empty library, missing dependencies.",
+    "acceptance": "Counts derive from actual library, usage can be inspected."
+  },
+  {
+    "id": 44,
+    "title": "Color tokens",
+    "desc": "Edit semantic colors across light and dark themes.",
+    "type": "tokens",
+    "items": [
+      [
+        "Brand",
+        "#96E4C4"
+      ],
+      [
+        "Canvas",
+        "#161819"
+      ],
+      [
+        "Panel",
+        "#222627"
+      ],
+      [
+        "Text",
+        "#F3F4F1"
+      ],
+      [
+        "Muted",
+        "#A3AAA7"
+      ],
+      [
+        "Danger",
+        "#DF8986"
+      ]
+    ],
+    "group": "Library",
+    "module": "Design system",
+    "interaction": "Edit semantic color token and theme modes; check contrast impact before save.",
+    "exceptions": "Invalid color, missing theme value, contrast issue.",
+    "acceptance": "Change propagates to token-bound nodes, not local overrides."
+  },
+  {
+    "id": 45,
+    "title": "Typography tokens",
+    "desc": "Define a consistent type scale and line heights.",
+    "type": "type",
+    "items": [
+      [
+        "Display",
+        "40 / 48"
+      ],
+      [
+        "Heading",
+        "28 / 36"
+      ],
+      [
+        "Title",
+        "20 / 28"
+      ],
+      [
+        "Body",
+        "14 / 22"
+      ],
+      [
+        "Label",
+        "12 / 18"
+      ]
+    ],
+    "group": "Library",
+    "module": "Design system",
+    "interaction": "Edit scale, family, weight, line height, letter spacing; preview sample text.",
+    "exceptions": "Missing font, invalid values.",
+    "acceptance": "All bound text styles update without losing content."
+  },
+  {
+    "id": 46,
+    "title": "Spacing & radius",
+    "desc": "Keep rhythm, sizing and shape consistent.",
+    "type": "spacing",
+    "items": [
+      [
+        "Space 1",
+        "4"
+      ],
+      [
+        "Space 2",
+        "8"
+      ],
+      [
+        "Space 3",
+        "12"
+      ],
+      [
+        "Space 4",
+        "16"
+      ],
+      [
+        "Space 6",
+        "24"
+      ],
+      [
+        "Space 8",
+        "32"
+      ]
+    ],
+    "group": "Library",
+    "module": "Design system",
+    "interaction": "Edit spacing/radius tokens; inspect references and affected layouts.",
+    "exceptions": "Negative invalid spacing, broken reference.",
+    "acceptance": "Token updates affect only referenced properties, undo supported."
+  },
+  {
+    "id": 47,
+    "title": "Component library",
+    "desc": "Browse reusable patterns and their usage.",
+    "type": "components",
+    "items": [
+      [
+        "Button",
+        "Default / Hover / Disabled"
+      ],
+      [
+        "Input",
+        "Default / Focus / Error"
+      ],
+      [
+        "Card",
+        "Default / Selected"
+      ],
+      [
+        "Tabs",
+        "Active / Inactive"
+      ],
+      [
+        "Badge",
+        "Neutral / Warning"
+      ],
+      [
+        "Dialog",
+        "Open / Closed"
+      ]
+    ],
+    "group": "Library",
+    "module": "Design system",
+    "interaction": "Search/filter components; inspect source, variants and usage; insert instance.",
+    "exceptions": "Empty search, inaccessible library.",
+    "acceptance": "Inserted instance has source ID and respects allowed variants."
+  },
+  {
+    "id": 48,
+    "title": "Component variants",
+    "desc": "Inspect properties and states side by side.",
+    "type": "components",
+    "items": [
+      [
+        "Primary button",
+        "Default"
+      ],
+      [
+        "Primary button",
+        "Hover"
+      ],
+      [
+        "Primary button",
+        "Disabled"
+      ],
+      [
+        "Secondary button",
+        "Default"
+      ],
+      [
+        "Input field",
+        "Focus"
+      ],
+      [
+        "Input field",
+        "Error"
+      ]
+    ],
+    "group": "Library",
+    "module": "Design system",
+    "interaction": "Edit variant axes and state properties; validate duplicates and missing combinations.",
+    "exceptions": "Invalid combination, conflict, inaccessible state.",
+    "acceptance": "Variant switch preserves compatible overrides and semantics."
+  },
+  {
+    "id": 49,
+    "title": "Token audit & themes",
+    "desc": "Locate local overrides and theme mismatches.",
+    "type": "table",
+    "items": [
+      [
+        "Balance card",
+        "Uses semantic tokens"
+      ],
+      [
+        "Header text",
+        "Local color override"
+      ],
+      [
+        "Action icon",
+        "Unlinked size"
+      ],
+      [
+        "Chart background",
+        "Missing dark token"
+      ]
+    ],
+    "group": "Library",
+    "module": "Design system",
+    "interaction": "Run token audit; navigate to local overrides; propose link or exception.",
+    "exceptions": "Stale results, missing token, unresolved reference.",
+    "acceptance": "Fixes are tracked transactions or documented exceptions."
+  },
+  {
+    "id": 50,
+    "title": "Quality overview",
+    "desc": "Separate deterministic findings from subjective advice.",
+    "type": "quality",
+    "items": [
+      [
+        "Layout overflow",
+        "2 findings"
+      ],
+      [
+        "Contrast",
+        "1 finding"
+      ],
+      [
+        "Coverage",
+        "4 missing states"
+      ],
+      [
+        "Consistency",
+        "3 overrides"
+      ]
+    ],
+    "group": "Validate",
+    "module": "Quality & validation",
+    "interaction": "Run deterministic audits for current revision; group findings by severity; separate advice.",
+    "exceptions": "Not run, cancelled, stale results.",
+    "acceptance": "Changing document marks relevant results stale; no invented score."
+  },
+  {
+    "id": 51,
+    "title": "Accessibility review",
+    "desc": "Inspect contrast, targets and semantic annotations.",
+    "type": "table",
+    "items": [
+      [
+        "Text contrast",
+        "Fail · secondary text"
+      ],
+      [
+        "Button label",
+        "Pass"
+      ],
+      [
+        "Touch target",
+        "Review · small icon"
+      ],
+      [
+        "Focus order",
+        "Manual verification required"
+      ]
+    ],
+    "group": "Validate",
+    "module": "Quality & validation",
+    "interaction": "Inspect contrast pair and target size; provide evidence; route to affected node.",
+    "exceptions": "Unknown background, manual check required.",
+    "acceptance": "Unverifiable checks labeled manual; automated results reproducible."
+  },
+  {
+    "id": 52,
+    "title": "Coverage matrix",
+    "desc": "Track loading, empty, error and offline states.",
+    "type": "matrix",
+    "items": [
+      [
+        "Overview",
+        "Ready"
+      ],
+      [
+        "Insights",
+        "Partial"
+      ],
+      [
+        "Goals",
+        "Missing"
+      ],
+      [
+        "Authentication",
+        "Partial"
+      ]
+    ],
+    "group": "Validate",
+    "module": "Quality & validation",
+    "interaction": "Link required screen states (default/loading/empty/error/offline) to frames; track exceptions.",
+    "exceptions": "Missing/unlinked state, requirement not applicable.",
+    "acceptance": "Coverage derives from valid links, not manually toggled decorative score."
+  },
+  {
+    "id": 53,
+    "title": "Responsive audit",
+    "desc": "Reproduce layout failures at specific widths.",
+    "type": "responsive",
+    "items": [
+      [
+        "320 · overflow",
+        "320"
+      ],
+      [
+        "390 · pass",
+        "390"
+      ],
+      [
+        "768 · review",
+        "768"
+      ],
+      [
+        "1440 · review",
+        "1440"
+      ]
+    ],
+    "group": "Validate",
+    "module": "Quality & validation",
+    "interaction": "Run responsive layout checks at configured widths; reproduce and highlight overflow.",
+    "exceptions": "Missing fonts, render failure, breakpoint not applicable.",
+    "acceptance": "Reported bounds and viewport are reproducible at same revision."
+  },
+  {
+    "id": 54,
+    "title": "Review findings & gate",
+    "desc": "Resolve blockers before export; document exceptions.",
+    "type": "checks",
+    "items": [
+      [
+        "Fix contrast",
+        "Blocking"
+      ],
+      [
+        "Add error state",
+        "Blocking"
+      ],
+      [
+        "Review empty state",
+        "Advisory"
+      ],
+      [
+        "Verify keyboard navigation",
+        "Manual"
+      ]
+    ],
+    "group": "Validate",
+    "module": "Quality & validation",
+    "interaction": "Review blockers/advisories/manual checks; resolve or document exception; evaluate gate.",
+    "exceptions": "Stale audit, unresolved blocker, unauthorized exception.",
+    "acceptance": "Gate cannot silently pass unresolved blocking checks."
+  },
+  {
+    "id": 55,
+    "title": "Connection center",
+    "desc": "Manage provider and tool connections with clear status.",
+    "type": "connections",
+    "items": [
+      [
+        "OpenAI-compatible",
+        "Not configured"
+      ],
+      [
+        "Anthropic",
+        "Not configured"
+      ],
+      [
+        "Local model",
+        "Not configured"
+      ],
+      [
+        "MCP server",
+        "Not connected"
+      ],
+      [
+        "GitHub",
+        "Not connected"
+      ],
+      [
+        "Penpot / Figma",
+        "Adapter planned"
+      ]
+    ],
+    "group": "Connect",
+    "module": "MCP & integrations",
+    "interaction": "List integrations and verified status; connect/revoke; show scope and last test.",
+    "exceptions": "Not configured, expired, offline.",
+    "acceptance": "No false connected indicators; revocation blocks new calls."
+  },
+  {
+    "id": 56,
+    "title": "Provider settings",
+    "desc": "Configure model capabilities without storing secrets in the prototype.",
+    "type": "form",
+    "items": [
+      [
+        "Provider name",
+        "Custom provider"
+      ],
+      [
+        "Base URL",
+        "https://api.example.com/v1"
+      ],
+      [
+        "Model",
+        "your-model"
+      ],
+      [
+        "API key",
+        "Not stored"
+      ],
+      [
+        "Budget limit",
+        "Not configured"
+      ]
+    ],
+    "group": "Connect",
+    "module": "MCP & integrations",
+    "interaction": "Configure provider securely; validate endpoint/model; test capability and quota.",
+    "exceptions": "SSRF blocked, invalid key, unsupported tools.",
+    "acceptance": "Secrets never enter document or logs; settings can be revoked."
+  },
+  {
+    "id": 57,
+    "title": "MCP server setup",
+    "desc": "Inspect the proposed server contract and permissions.",
+    "type": "code",
+    "items": [
+      [
+        "Transport",
+        "Streamable HTTP"
+      ],
+      [
+        "Endpoint",
+        "https://example.invalid/mcp"
+      ],
+      [
+        "Scope",
+        "Current project"
+      ],
+      [
+        "Authentication",
+        "Required in production"
+      ]
+    ],
+    "group": "Connect",
+    "module": "MCP & integrations",
+    "interaction": "Show server URL only when live; auth, transport and scoped tool catalog; copy config.",
+    "exceptions": "Server unavailable, auth missing, invalid transport.",
+    "acceptance": "External client can read/propose with scoped authorization; denied writes rejected."
+  },
+  {
+    "id": 58,
+    "title": "MCP client setup",
+    "desc": "Discover tools and review permissions before connecting.",
+    "type": "form",
+    "items": [
+      [
+        "Server name",
+        "Design tools"
+      ],
+      [
+        "Endpoint",
+        "https://example.invalid/mcp"
+      ],
+      [
+        "Transport",
+        "Streamable HTTP"
+      ],
+      [
+        "Permission",
+        "Read only"
+      ]
+    ],
+    "group": "Connect",
+    "module": "MCP & integrations",
+    "interaction": "Register MCP client endpoint; discover tools in isolated context; approve scope.",
+    "exceptions": "Unsafe endpoint, timeout, incompatible protocol.",
+    "acceptance": "Tool access denied until explicit permission; revocation enforced."
+  },
+  {
+    "id": 59,
+    "title": "Tool registry & logs",
+    "desc": "Inspect capabilities and mock activity records.",
+    "type": "table",
+    "items": [
+      [
+        "get_document",
+        "Read · proposed"
+      ],
+      [
+        "propose_operations",
+        "Preview · proposed"
+      ],
+      [
+        "apply_operations",
+        "Write · approval"
+      ],
+      [
+        "export_design",
+        "Export · approval"
+      ]
+    ],
+    "group": "Connect",
+    "module": "MCP & integrations",
+    "interaction": "Search tool schema, permissions, invocation logs; inspect sanitized errors.",
+    "exceptions": "No calls, denied invocation, schema mismatch.",
+    "acceptance": "Logs identify revision/action/result without leaking secrets."
+  },
+  {
+    "id": 60,
+    "title": "Local bridge & plugins",
+    "desc": "Understand runtime requirements and trust boundaries.",
+    "type": "cards",
+    "items": [
+      [
+        "Local bridge",
+        "Requires separately installed trusted process"
+      ],
+      [
+        "Penpot adapter",
+        "Planned · supported subset"
+      ],
+      [
+        "Figma adapter",
+        "Planned · supported subset"
+      ]
+    ],
+    "group": "Connect",
+    "module": "MCP & integrations",
+    "interaction": "Install bridge/plugin via trusted path; inspect version, permissions and compatibility.",
+    "exceptions": "Missing process, origin denied, host API unsupported.",
+    "acceptance": "Bridge uses authenticated local channel; unsupported conversions reported."
+  },
+  {
+    "id": 61,
+    "title": "Handoff overview",
+    "desc": "Package decisions, screen specs and unresolved findings.",
+    "type": "overview",
+    "items": [
+      [
+        "Selected frames",
+        "12"
+      ],
+      [
+        "Mapped components",
+        "8"
+      ],
+      [
+        "Blocking findings",
+        "2"
+      ],
+      [
+        "Export format",
+        "HTML / CSS"
+      ]
+    ],
+    "group": "Deliver",
+    "module": "Developer handoff",
+    "interaction": "Select revision/frames, package specs, decisions and open findings; preview deliverables.",
+    "exceptions": "Unresolved blocker, no selection, stale audit.",
+    "acceptance": "Handoff references exact revision and reports unresolved limitations."
+  },
+  {
+    "id": 62,
+    "title": "Inspect & code",
+    "desc": "Inspect a selected node and its semantic code representation.",
+    "type": "code",
+    "items": [
+      [
+        "Component",
+        "BalanceCard"
+      ],
+      [
+        "Layout",
+        "Flex column"
+      ],
+      [
+        "Token",
+        "color.surface.brand"
+      ],
+      [
+        "Framework",
+        "React"
+      ]
+    ],
+    "group": "Deliver",
+    "module": "Developer handoff",
+    "interaction": "Select node; inspect dimensions/layout/tokens/code mapping; copy supported snippet.",
+    "exceptions": "Unsupported node, unmapped component.",
+    "acceptance": "Generated snippet matches documented supported subset and is labeled otherwise."
+  },
+  {
+    "id": 63,
+    "title": "Component mapping",
+    "desc": "Link design components to real code with stable identifiers.",
+    "type": "table",
+    "items": [
+      [
+        "Balance card",
+        "src/BalanceCard.tsx · Proposed"
+      ],
+      [
+        "Button",
+        "src/Button.tsx · Proposed"
+      ],
+      [
+        "Input",
+        "Unmapped"
+      ],
+      [
+        "Navigation",
+        "Unmapped"
+      ]
+    ],
+    "group": "Deliver",
+    "module": "Developer handoff",
+    "interaction": "Map stable design ID to repository path/export/props; validate source with read permission.",
+    "exceptions": "Missing path, ambiguous symbol, outdated mapping.",
+    "acceptance": "Mapping has commit/ref and validation status; never rewrites repository automatically."
+  },
+  {
+    "id": 64,
+    "title": "Export & diagnostics",
+    "desc": "Choose an output format and inspect limitations.",
+    "type": "export",
+    "items": [
+      [
+        "LayoutHero JSON",
+        "Portable document"
+      ],
+      [
+        "HTML / CSS",
+        "Planned semantic export"
+      ],
+      [
+        "React",
+        "Planned component export"
+      ],
+      [
+        "SVG / PNG",
+        "Planned asset export"
+      ]
+    ],
+    "group": "Deliver",
+    "module": "Developer handoff",
+    "interaction": "Select format and settings; preview diagnostics; export artifact from exact revision.",
+    "exceptions": "Unsupported element, conversion loss, export failure.",
+    "acceptance": "Successful download matches selected format; failure never creates fake success."
+  },
+  {
+    "id": 65,
+    "title": "Git & delivery checklist",
+    "desc": "Review a proposed handoff without pushing real changes.",
+    "type": "checks",
+    "items": [
+      [
+        "Review generated files",
+        "Required"
+      ],
+      [
+        "Validate token references",
+        "Required"
+      ],
+      [
+        "Run application tests",
+        "External"
+      ],
+      [
+        "Approve branch",
+        "Required"
+      ],
+      [
+        "Create pull request",
+        "External"
+      ]
+    ],
+    "group": "Deliver",
+    "module": "Developer handoff",
+    "interaction": "Review proposed files, target branch, tests and unresolved checks; authorize Git actions.",
+    "exceptions": "Permission denied, branch conflict, tests not run.",
+    "acceptance": "Only explicitly approved changes pushed; PR status verified or reported failed."
+  }
+]

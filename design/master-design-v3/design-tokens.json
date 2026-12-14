@@ -1,0 +1,124 @@
+{
+  "name": "LayoutHero Cloud Studio V3",
+  "brand": {
+    "primary": "#6558ED"
+  },
+  "defaultTheme": "light",
+  "themes": {
+    "light": {
+      "background": "#F8F9FC",
+      "panel": "#FFFFFF",
+      "raised": "#F3F4F9",
+      "hover": "#ECEEFA",
+      "line": "#DFE3ED",
+      "text": "#20243B",
+      "muted": "#58637B",
+      "faint": "#65718A",
+      "accent": "#5849D5",
+      "on-accent": "#FFFFFF",
+      "warning": "#94530F",
+      "danger": "#B33E47",
+      "canvas": "#EDF0F6",
+      "success": "#08775B",
+      "control": "#8490A8",
+      "selection": "#EDEAFF"
+    },
+    "dark": {
+      "background": "#181B25",
+      "panel": "#202431",
+      "raised": "#292E3E",
+      "hover": "#343A50",
+      "line": "#3B4256",
+      "text": "#F4F5FB",
+      "muted": "#BAC2D7",
+      "faint": "#A3ADC7",
+      "accent": "#B2A9FF",
+      "on-accent": "#1C1743",
+      "warning": "#F4C278",
+      "danger": "#FFA6A4",
+      "canvas": "#282D3B",
+      "success": "#80DCB8",
+      "control": "#717D9D",
+      "selection": "#302D51"
+    }
+  },
+  "stageColorsLight": {
+    "Plan": {
+      "foreground": "#255FAF",
+      "surface": "#E6F0FF"
+    },
+    "Explore": {
+      "foreground": "#7944B7",
+      "surface": "#F1E9FD"
+    },
+    "Studio": {
+      "foreground": "#5849D5",
+      "surface": "#EDEAFF"
+    },
+    "AI": {
+      "foreground": "#A14294",
+      "surface": "#FAEAF6"
+    },
+    "Validate": {
+      "foreground": "#08775B",
+      "surface": "#E2F4EC"
+    },
+    "Deliver": {
+      "foreground": "#94530F",
+      "surface": "#FFF0DE"
+    }
+  },
+  "space": [
+    4,
+    8,
+    12,
+    16,
+    20,
+    24,
+    32,
+    40,
+    48
+  ],
+  "radius": {
+    "control": 8,
+    "card": 14,
+    "hero": 18,
+    "dialog": 16
+  },
+  "type": {
+    "body": {
+      "size": 14,
+      "lineHeight": 21
+    },
+    "label": {
+      "size": 12,
+      "lineHeight": 18
+    },
+    "title": {
+      "size": 17,
+      "weight": 690
+    },
+    "heading": {
+      "size": 36,
+      "weight": 720
+    },
+    "display": {
+      "size": 56,
+      "weight": 740
+    }
+  },
+  "motionMs": {
+    "hover": 120,
+    "selection": 160,
+    "panel": 220
+  },
+  "desktop": {
+    "header": 60,
+    "moduleSidebar": 224,
+    "toolRail": 48,
+    "layers": 210,
+    "inspector": 292,
+    "proposalStrip": 78
+  },
+  "notes": "Dark stage accents use common accessible accent; brand mark color is decorative, interactive accent is separate. Chrome tokens never change user-project design tokens."
+}

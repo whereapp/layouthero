@@ -25,3 +25,7 @@ At present there is no app build or test command. Check the actual package manif
 ## Handoff
 
 Summarize changes, tests actually run and their outcomes, limitations, and next steps. Keep README and roadmap accurate. Prefer focused commits and pull requests; do not merge or publish releases unless requested by a maintainer.
+
+## Approved design reference
+
+Use `design/master-design-v3/MASTER-DESIGN.md`, `screens.json`, `design-tokens.json` and `index.html` as the V3 visual/UX reference. Start with the engine spike and a tested end-to-end editing workflow; do not mistake mock UI, fictional data, or sample AI/MCP operations for a working product. Do not copy prototype-only screen-catalog navigation into the production UI. Preserve the MIT license and truthful project status.

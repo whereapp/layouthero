@@ -30,6 +30,10 @@ Designers, developers and AI agents should be able to work on the same structure
 
 Create an editable frame with text and layout constraints in a web editor, persist it, modify it via a validated MCP command, preview and undo the change, then export it. The initial workflow must work without paid AI access.
 
+## Design reference
+
+[Master Design V3 — Cloud Studio](design/master-design-v3/README.md) contains the approved visual direction, 65 offline route mockups, screen contracts and semantic tokens. It is an interactive design reference, not the production editor or a hosted demo.
+
 ## Getting involved
 
 There is no application to install yet. To inspect the current specifications:
