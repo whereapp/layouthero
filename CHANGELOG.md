@@ -1,0 +1,12 @@
+# Changelog
+
+This project has not published a software release yet.
+
+## Unreleased
+
+- Established the project vision and planning documentation for a web-first design workspace.
+- Documented proposed document, command, AI, MCP and interoperability architecture.
+- Added contribution, security, governance and agent guidance.
+- Added issue and pull request templates.
+
+No runtime features or compatibility guarantees are claimed at this stage.

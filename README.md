@@ -1,24 +1,56 @@
 # LayoutHero
 
-Open-source assistant that helps people create layouts in **Penpot** and **Figma**.
+**An open-source design workspace for humans and AI.**
 
-> Status: early idea / scaffolding. Nothing usable yet.
+[![License: MIT](https://img.shields.io/badge/License-MIT-blue.svg)](LICENSE)
 
-## Goal
+LayoutHero aims to make professional interface design accessible to everyone through editable layouts, an open design model, provider-independent AI, and the Model Context Protocol (MCP).
 
-- Generate layout proposals (grids, sections, components) from a short description.
-- Work as a plugin inside Penpot (open source) and Figma.
-- Shared core: one layout engine, thin plugin adapters per design tool.
+> **Project status: pre-alpha / planning.** This repository currently contains the product and engineering specifications, not a working editor or plugin. No runtime, hosted demo, or release is available yet. Features below are planned.
 
-## Planned structure
+## Why LayoutHero?
 
+Designers, developers and AI agents should be able to work on the same structured project without being locked into a proprietary AI provider. Instead of producing flat screenshots, LayoutHero aims to generate and modify real design elements, components, tokens and responsive layout rules.
+
+## Product direction
+
+| Area | Planned capability |
+| --- | --- |
+| Web studio | Visual editor, canvas, layers, inspector and AI assistant |
+| Shared layout model | Tool-independent document, components, tokens and constraints |
+| AI | Bring your own provider, compatible endpoints and local models |
+| MCP | A server for external agents and a client for external integrations |
+| Figma and Penpot | Thin adapters to translate supported layout operations |
+| Design-to-code | Semantic HTML/CSS and React export, with explicit limitations |
+| Quality | Deterministic layout checks, accessibility checks and design review |
+| Self-hosting | Open deployment instructions and local ownership of project data |
+| Native apps | Desktop and tablet/mobile experiences after the web foundation |
+
+## First milestone
+
+Create an editable frame with text and layout constraints in a web editor, persist it, modify it via a validated MCP command, preview and undo the change, then export it. The initial workflow must work without paid AI access.
+
+## Getting involved
+
+There is no application to install yet. To inspect the current specifications:
+
+```sh
+git clone https://github.com/whereapp/layouthero.git
+cd layouthero
 ```
-packages/
-  core/            # layout engine (tool-agnostic layout model)
-  plugin-penpot/   # Penpot plugin adapter
-  plugin-figma/    # Figma plugin adapter
-```
+
+- [Roadmap and acceptance criteria](ROADMAP.md)
+- [Proposed architecture](ARCHITECTURE.md)
+- [Web editor UX specification](docs/editor-ux.md)
+- [MCP and AI integration design](docs/integrations.md)
+- [Contributing guide](CONTRIBUTING.md)
+- [Instructions for coding agents](AGENTS.md)
+- [Security policy](SECURITY.md)
+- [Governance](GOVERNANCE.md)
+- [Changelog](CHANGELOG.md)
+
+Use [GitHub Issues](https://github.com/whereapp/layouthero/issues) to propose improvements or discuss architecture before large changes. See the [Code of Conduct](CODE_OF_CONDUCT.md).
 
 ## License
 
-MIT, see [LICENSE](LICENSE).
+MIT — see [LICENSE](LICENSE). Third-party integrations and dependencies retain their respective licenses; compatibility and attribution must be reviewed before adoption. LayoutHero is an independent project and is not affiliated with Figma, Penpot or OpenAI.

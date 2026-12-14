@@ -1,0 +1,27 @@
+# Repository instructions for coding agents
+
+Applies to the entire repository unless a more specific AGENTS.md exists.
+
+## Current state
+
+This is a pre-alpha specification repository. Do not claim that an editor, provider integration, plugin, test suite or release exists unless you verify it in the current tree. Read README.md, ROADMAP.md, ARCHITECTURE.md, docs/editor-ux.md and docs/integrations.md before implementation.
+
+## Engineering rules
+
+- Implement one small, end-to-end milestone at a time. Prefer simple, testable code over speculative abstractions.
+- Keep the document model independent of UI frameworks, provider SDKs and plugin hosts.
+- All document mutations must use a validated command/transaction API. Preserve stable IDs, version compatibility and undo/redo.
+- Never give an LLM direct filesystem, shell or unrestricted network access by default. Scope MCP permissions; preview destructive or broad changes before applying.
+- Never commit API keys, credentials, real user designs or private logs. Use fake credentials and fixtures in tests.
+- Respect third-party licenses and record attribution. Do not copy proprietary implementations or assets.
+- Preserve accessibility, keyboard navigation and meaningful focus states.
+- Avoid invented metrics, fake test results, generated popularity signals and claims of unsupported features.
+- Do not silently change the license, public APIs, file format or project scope.
+
+## Validation
+
+At present there is no app build or test command. Check the actual package manifests and CI configuration before running commands; do not invent commands. When scaffolding the runtime, include reproducible install, lint, typecheck, unit test and build instructions. Add regression tests for changed behavior, especially serialization, undo, permissions and MCP validation.
+
+## Handoff
+
+Summarize changes, tests actually run and their outcomes, limitations, and next steps. Keep README and roadmap accurate. Prefer focused commits and pull requests; do not merge or publish releases unless requested by a maintainer.

@@ -1,0 +1,23 @@
+name: Bug report
+description: Report a reproducible problem in available code or documentation.
+title: "[Bug]: "
+body:
+  - type: textarea
+    id: problem
+    attributes:
+      label: What happened?
+      description: Include expected and actual behavior.
+    validations:
+      required: true
+  - type: textarea
+    id: reproduce
+    attributes:
+      label: Reproduction steps
+      description: Include revision, environment and minimal example if applicable. Remove secrets and private data.
+    validations:
+      required: true
+  - type: textarea
+    id: evidence
+    attributes:
+      label: Additional evidence
+      description: Sanitized logs or screenshots. Report vulnerabilities privately using SECURITY.md.
