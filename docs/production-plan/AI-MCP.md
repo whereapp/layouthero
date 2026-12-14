@@ -1,0 +1,24 @@
+# AI, MCP, SDK and CLI contracts
+## Provider gateway
+Normalized interface: discoverCapabilities, testConnection, stream(request, signal), cancel; request includes model, messages, structured schema, allowed tools, context refs, token/cost limits and correlation ID. Normalize text delta, tool call, usage, error and terminal events. Models differ in vision, JSON schema, tool calling, context, streaming; negotiate and report unsupported instead of pretending compatible. Mock deterministic provider (no secrets), OpenAI-compatible adapter, one real native adapter chosen from OpenAI/Anthropic/Gemini after tests, additional providers via SDK. Local Ollama/LM Studio through user-controlled loopback bridge; no hosted server access to private LAN by default. BYOK provider keys in encrypted server storage or OS keychain; browser session-only when explicitly supported, no localStorage plaintext. Never assume chat subscriptions provide API. User can disable AI entirely.
+## Orchestration
+Task modes manual assistant, scoped automation; multi-agent arena later. Brief and explicit selected context -> plan -> operation batch -> schema/layout validation -> render diff -> approve/reject -> commit -> report. State machine queued/running/cancelling/cancelled/failed/proposed/stale/applied/rejected. Separate job from proposal; a successful model call is not a successful edit. Cancellation stops new calls and never commits late results. Retry only bounded safe operations; no automatic destructive writes; cost estimates labeled, unknown prices unknown; no runaway fallback. Log tool names, actor, scopes, revision, timestamps and redacted error, not private prompts/keys by default.
+## MCP surface (planned, not live)
+Use official SDK; stdio local process, Streamable HTTP for remote with current spec-compliant authorization, capability discovery and origin/session checks. Reference https://modelcontextprotocol.io/specification/ and https://github.com/modelcontextprotocol/typescript-sdk . Browser cannot spawn stdio. Client connection registry with explicit read/write scopes and per-tool approval; untrusted tool output never treated as policy. Remote URL SSRF/DNS/redirect checks; loopback via separate bridge. No generic filesystem, shell or eval.
+| Tool | Input | Output | Scope |
+|---|---|---|---|
+| get_document | projectId, revision?, pageId?, depth/limit | scoped metadata/tree, cursor, revision | read |
+| get_selection | documentId, sessionId | selected IDs, revision | read |
+| get_design_context | documentId, nodeIds?, includeTokens?, budget | compact context with provenance | read |
+| render_preview | documentId, revision, selection, width | bounded artifact reference | render |
+| propose_operations | documentId, branchId, expectedRevision, operations | proposalId, diagnostics, changedIds | propose |
+| apply_operations | proposalId, approvalRef, expectedRevision | revision, undoRef, diagnostics | write |
+| get_history | documentId, cursor | redacted revisions | read |
+| rollback_changes | documentId, revision, approvalRef | new revision or conflict | write |
+| validate_layout | documentId, revision, widths | rule findings and evidence | read |
+| export_design | documentId, revision, format, scope | artifact or diagnostics | export |
+Later: screen generation, user flows, coverage, compare implementation, branch merge, component mapping. High-level tasks may internally use deterministic operations; not hidden privileged shell. Approval token minted by trusted UI/authorized policy, bound to actor/document/proposal digest/revision/scope/expiry, one-use. Tool clients cannot self-approve by setting a flag. Headless automation policy explicitly configured by owner, narrow scope, no blanket access. Reads paginated and bounded.
+## SDK/CLI
+Target packages after ownership/name verification: @layouthero/core, /sdk, /cli, /mcp, /quality, /export. Expose open/create/read/preview/apply/render/validate/export and typed diagnostics. CLI proposed: layouthero init, inspect, apply --dry-run, render, audit, export --target html, mcp serve; JSON output for agents, documented nonzero exit codes, stdout machine-readable, logs stderr, no hidden remote calls, default project root restriction. Local command and MCP mutations use same API. Publish versioned examples for Codex, Claude Code, Cursor and generic MCP clients after live test, not invented config.
+## AI quality and cost benchmark
+Use synthetic/open licensed briefs (dashboard, shop, onboarding, responsive settings). Same model/version, budget, prompt and baseline tools; compare without/with LayoutHero, multiple seeds/runs. Record completion, tokens, latency, failures, coverage, deterministic checks and blind human scores; report confidence/limitations. Do not claim cost reduction until measured. Prompt injection tests from imported labels, webpages and MCP responses; context minimization and explicit data sharing. No training on user docs by default.

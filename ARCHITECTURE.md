@@ -1,6 +1,6 @@
 # Proposed architecture
 
-Status: design proposal, not implementation documentation. Choose technologies after an engine spike and record decisions in ADRs.
+Status: design proposal, not implementation documentation. The canonical detailed engineering and milestone contract is [Production Master Plan / TECHNICAL.md](docs/production-plan/TECHNICAL.md); this file is the original high-level overview. Choose technologies after an engine spike and record decisions in ADRs.
 
 ## System boundaries
 

@@ -29,3 +29,7 @@ Summarize changes, tests actually run and their outcomes, limitations, and next 
 ## Approved design reference
 
 Use `design/master-design-v3/MASTER-DESIGN.md`, `screens.json`, `design-tokens.json` and `index.html` as the V3 visual/UX reference. Start with the engine spike and a tested end-to-end editing workflow; do not mistake mock UI, fictional data, or sample AI/MCP operations for a working product. Do not copy prototype-only screen-catalog navigation into the production UI. Preserve the MIT license and truthful project status.
+
+## Production execution baseline
+
+Read `docs/production-plan/README.md` and `BACKLOG.md` in that directory before implementation. This plan supersedes inconsistent earlier scope/navigation/milestone proposals. Start M0-01 and execute dependency-ready tasks; use HANDOFF.md definition of done. V3 prototype is visual reference, not production behavior. Do not mark visual states or tools complete without real evidence.

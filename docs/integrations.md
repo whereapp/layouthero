@@ -1,6 +1,6 @@
 # AI, MCP and host integrations
 
-This is a proposed contract; no endpoint or provider is live yet.
+This is a proposed contract; no endpoint or provider is live yet. The canonical expanded contract is [AI-MCP.md](production-plan/AI-MCP.md), including approval binding, CLI/SDK and security. Use it where proposals differ.
 
 ## Provider gateway
 

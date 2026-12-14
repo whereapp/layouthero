@@ -10,3 +10,5 @@ This project has not published a software release yet.
 - Added issue and pull request templates.
 
 No runtime features or compatibility guarantees are claimed at this stage.
+
+- Consolidated V3.1 production planning: UX, screen and component contracts, architecture, AI/MCP, QA/security and dependency-ordered implementation backlog. No runtime features added.

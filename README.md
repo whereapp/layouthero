@@ -30,6 +30,10 @@ Designers, developers and AI agents should be able to work on the same structure
 
 Create an editable frame with text and layout constraints in a web editor, persist it, modify it via a validated MCP command, preview and undo the change, then export it. The initial workflow must work without paid AI access.
 
+## Production implementation plan
+
+[Production Master Plan V3.1](docs/production-plan/README.md) is the consolidated implementation baseline: scope, UX/UI, component contracts, all 65 screen mappings, technical decisions, AI/MCP, security, and dependency-ordered backlog. Start at M0. The V3 design reference remains a prototype; the new plan is not a running editor.
+
 ## Design reference
 
 [Master Design V3 — Cloud Studio](design/master-design-v3/README.md) contains the approved visual direction, 65 offline route mockups, screen contracts and semantic tokens. It is an interactive design reference, not the production editor or a hosted demo.

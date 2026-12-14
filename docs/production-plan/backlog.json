@@ -1,0 +1,808 @@
+{
+  "version": 1,
+  "release": {
+    "alpha": [
+      "M0",
+      "M1",
+      "M2",
+      "M3",
+      "M4",
+      "M5"
+    ],
+    "beta": [
+      "M6"
+    ],
+    "later": [
+      "M7",
+      "M8",
+      "M9"
+    ]
+  },
+  "tasks": [
+    {
+      "id": "M0-01",
+      "phase": "M0",
+      "title": "Freeze requirements and reference decisions",
+      "depends": [],
+      "acceptance": "Map V3 to V3.1, verify all screen IDs and prioritize alpha; record deviations.",
+      "screenIds": [],
+      "status": "planned"
+    },
+    {
+      "id": "M0-02",
+      "phase": "M0",
+      "title": "License and candidate engine audit",
+      "depends": [
+        "M0-01"
+      ],
+      "acceptance": "Pin revisions, licenses and dependency inventory; reject incompatible candidate.",
+      "screenIds": [],
+      "status": "planned"
+    },
+    {
+      "id": "M0-03",
+      "phase": "M0",
+      "title": "Engine fixture spike and benchmarks",
+      "depends": [
+        "M0-02"
+      ],
+      "acceptance": "Same 500-node fixture renders, hit-tests, edits, round-trips and compares browser/headless output; report failures.",
+      "screenIds": [],
+      "status": "planned"
+    },
+    {
+      "id": "M0-04",
+      "phase": "M0",
+      "title": "Engine/framework ADR and fallback",
+      "depends": [
+        "M0-03"
+      ],
+      "acceptance": "Record measured score and chosen stack, tradeoffs and fallback; maintainer reviews.",
+      "screenIds": [],
+      "status": "planned"
+    },
+    {
+      "id": "M1-01",
+      "phase": "M1",
+      "title": "Monorepo and reproducible CI",
+      "depends": [
+        "M0-04"
+      ],
+      "acceptance": "Lockfile, lint/typecheck/test/build, docs and CI pass from clean checkout.",
+      "screenIds": [],
+      "status": "planned"
+    },
+    {
+      "id": "M1-02",
+      "phase": "M1",
+      "title": "Document v1 schema, validation, fixtures",
+      "depends": [
+        "M1-01"
+      ],
+      "acceptance": "Reject cycles, missing refs, invalid dimensions; versioned serialization and migration fixture.",
+      "screenIds": [],
+      "status": "planned"
+    },
+    {
+      "id": "M1-03",
+      "phase": "M1",
+      "title": "Atomic commands and revision history",
+      "depends": [
+        "M1-02"
+      ],
+      "acceptance": "Batch atomicity, undo/redo, conflict, idempotency and fuzz tests pass.",
+      "screenIds": [],
+      "status": "planned"
+    },
+    {
+      "id": "M1-04",
+      "phase": "M1",
+      "title": "Renderer/layout adapter and headless rendering",
+      "depends": [
+        "M1-03"
+      ],
+      "acceptance": "Render same fixture in browser and headless with documented tolerances.",
+      "screenIds": [],
+      "status": "planned"
+    },
+    {
+      "id": "M1-05",
+      "phase": "M1",
+      "title": "Cloud Studio shell and base component stories",
+      "depends": [
+        "M1-01"
+      ],
+      "acceptance": "Five-stage shell, theme, accessible controls, responsive drawers, screenshot states; no fake routes.",
+      "screenIds": [],
+      "status": "planned"
+    },
+    {
+      "id": "M1-06",
+      "phase": "M1",
+      "title": "Local storage and recovery",
+      "depends": [
+        "M1-03"
+      ],
+      "acceptance": "Save/reopen/export recovery on simulated error, quota and two-tab conflict.",
+      "screenIds": [],
+      "status": "planned"
+    },
+    {
+      "id": "M1-07",
+      "phase": "M1",
+      "title": "Projects and local onboarding",
+      "depends": [
+        "M1-05",
+        "M1-06"
+      ],
+      "acceptance": "Create blank project offline, skip AI, recent/open/rename/delete with recovery.",
+      "screenIds": [
+        1,
+        2,
+        3,
+        4,
+        7,
+        8,
+        10,
+        11
+      ],
+      "status": "planned"
+    },
+    {
+      "id": "M1-08",
+      "phase": "M1",
+      "title": "Canvas, viewport and selection",
+      "depends": [
+        "M1-04",
+        "M1-05"
+      ],
+      "acceptance": "Pan/zoom, create frame, selection handles, fit and keyboard accessible tree.",
+      "screenIds": [
+        18
+      ],
+      "status": "planned"
+    },
+    {
+      "id": "M1-09",
+      "phase": "M1",
+      "title": "Layers, text, shapes and inspector",
+      "depends": [
+        "M1-08",
+        "M1-03"
+      ],
+      "acceptance": "Create/edit/reorder/lock/hide text, frames, rect/ellipse, undo and keyboard alternatives; advanced pen deferred.",
+      "screenIds": [
+        19,
+        22,
+        23
+      ],
+      "status": "planned"
+    },
+    {
+      "id": "M1-10",
+      "phase": "M1",
+      "title": "Commands, history and shortcuts",
+      "depends": [
+        "M1-09",
+        "M1-06"
+      ],
+      "acceptance": "Undo/redo/history restoration as new revision; command search and editor focus.",
+      "screenIds": [
+        28,
+        29
+      ],
+      "status": "planned"
+    },
+    {
+      "id": "M1-11",
+      "phase": "M1",
+      "title": "SDK/CLI local vertical slice",
+      "depends": [
+        "M1-04",
+        "M1-06"
+      ],
+      "acceptance": "CLI init/inspect/apply dry-run/render, JSON output, no account, root isolation.",
+      "screenIds": [],
+      "status": "planned"
+    },
+    {
+      "id": "M1-12",
+      "phase": "M1",
+      "title": "Core workflow gate",
+      "depends": [
+        "M1-07",
+        "M1-10",
+        "M1-11"
+      ],
+      "acceptance": "End-to-end new/edit/save/reopen/undo and headless render with CI evidence.",
+      "screenIds": [],
+      "status": "planned"
+    },
+    {
+      "id": "M2-01",
+      "phase": "M2",
+      "title": "Auto layout and sizing",
+      "depends": [
+        "M1-12"
+      ],
+      "acceptance": "Nested rows/columns, padding/gap, fixed/fill/hug; deterministic at widths and undo.",
+      "screenIds": [
+        20
+      ],
+      "status": "planned"
+    },
+    {
+      "id": "M2-02",
+      "phase": "M2",
+      "title": "Assets and safe import/export archive",
+      "depends": [
+        "M1-12"
+      ],
+      "acceptance": "Asset hash, sanitized SVG, PNG/JPEG, package round trip, import diagnostics.",
+      "screenIds": [
+        6,
+        25
+      ],
+      "status": "planned"
+    },
+    {
+      "id": "M2-03",
+      "phase": "M2",
+      "title": "Token schema, alias and themes",
+      "depends": [
+        "M1-12"
+      ],
+      "acceptance": "Typed token aliases and cycle rejection, light/dark artwork themes separate from chrome.",
+      "screenIds": [
+        43,
+        44,
+        45,
+        46
+      ],
+      "status": "planned"
+    },
+    {
+      "id": "M2-04",
+      "phase": "M2",
+      "title": "Components, instances, variants",
+      "depends": [
+        "M2-01",
+        "M2-03"
+      ],
+      "acceptance": "Instance propagation, controlled overrides and variants tested.",
+      "screenIds": [
+        24,
+        47,
+        48
+      ],
+      "status": "planned"
+    },
+    {
+      "id": "M2-05",
+      "phase": "M2",
+      "title": "Responsive preview and templates",
+      "depends": [
+        "M2-01",
+        "M2-02",
+        "M2-04"
+      ],
+      "acceptance": "Preview widths and documented starter projects; no changes to base on preview.",
+      "screenIds": [
+        9,
+        21
+      ],
+      "status": "planned"
+    },
+    {
+      "id": "M2-06",
+      "phase": "M2",
+      "title": "Layout and library gate",
+      "depends": [
+        "M2-05"
+      ],
+      "acceptance": "Fixture round-trip and visual comparisons, library stories and keyboard tests.",
+      "screenIds": [],
+      "status": "planned"
+    },
+    {
+      "id": "M3-01",
+      "phase": "M3",
+      "title": "Provider interface, mock and capabilities",
+      "depends": [
+        "M2-06"
+      ],
+      "acceptance": "Deterministic mock and normalized streaming, cancel, schema, errors.",
+      "screenIds": [],
+      "status": "planned"
+    },
+    {
+      "id": "M3-02",
+      "phase": "M3",
+      "title": "Secret storage and endpoint security",
+      "depends": [
+        "M3-01"
+      ],
+      "acceptance": "No keys in docs/logs; scoped encrypted/OS storage, endpoint checks, revoke.",
+      "screenIds": [],
+      "status": "planned"
+    },
+    {
+      "id": "M3-03",
+      "phase": "M3",
+      "title": "Live adapters and provider configuration",
+      "depends": [
+        "M3-02"
+      ],
+      "acceptance": "One native and independent compatible endpoint verified; skip/offline and connection test.",
+      "screenIds": [
+        5,
+        56
+      ],
+      "status": "planned"
+    },
+    {
+      "id": "M3-04",
+      "phase": "M3",
+      "title": "AI task runner and context composer",
+      "depends": [
+        "M3-01",
+        "M1-03"
+      ],
+      "acceptance": "Scoped context, budget, progress, cancel/error/retry without mutation.",
+      "screenIds": [
+        30,
+        31,
+        32,
+        36,
+        37
+      ],
+      "status": "planned"
+    },
+    {
+      "id": "M3-05",
+      "phase": "M3",
+      "title": "Proposal diff and approved operations",
+      "depends": [
+        "M3-04"
+      ],
+      "acceptance": "Isolated render diff, dependency-safe apply/reject, stale conflict and undo.",
+      "screenIds": [
+        33,
+        34
+      ],
+      "status": "planned"
+    },
+    {
+      "id": "M3-06",
+      "phase": "M3",
+      "title": "Permissions and audit",
+      "depends": [
+        "M3-02",
+        "M3-05"
+      ],
+      "acceptance": "Per-tool and project scopes, one-use approval, revocation and tests.",
+      "screenIds": [
+        35
+      ],
+      "status": "planned"
+    },
+    {
+      "id": "M3-07",
+      "phase": "M3",
+      "title": "MCP server stdio and remote transport",
+      "depends": [
+        "M3-06",
+        "M1-11"
+      ],
+      "acceptance": "External client discovers read/propose/apply/render tools; scope and auth tests.",
+      "screenIds": [
+        57
+      ],
+      "status": "planned"
+    },
+    {
+      "id": "M3-08",
+      "phase": "M3",
+      "title": "MCP client and connection registry",
+      "depends": [
+        "M3-06"
+      ],
+      "acceptance": "Discover tools, scoped permissions, untrusted output and SSRF controls.",
+      "screenIds": [
+        55,
+        58,
+        59
+      ],
+      "status": "planned"
+    },
+    {
+      "id": "M3-09",
+      "phase": "M3",
+      "title": "AI and MCP vertical slice gate",
+      "depends": [
+        "M3-03",
+        "M3-07",
+        "M3-08"
+      ],
+      "acceptance": "External agent creates a proposal, user applies and undoes; all denied operations fail safely.",
+      "screenIds": [],
+      "status": "planned"
+    },
+    {
+      "id": "M4-01",
+      "phase": "M4",
+      "title": "Deterministic quality rules",
+      "depends": [
+        "M2-06"
+      ],
+      "acceptance": "Overflow, token validity, contrast and widths with evidence/revision and rule ID.",
+      "screenIds": [
+        49,
+        50,
+        51,
+        53,
+        54
+      ],
+      "status": "planned"
+    },
+    {
+      "id": "M4-02",
+      "phase": "M4",
+      "title": "HTML/CSS and React exporters",
+      "depends": [
+        "M2-06",
+        "M1-11"
+      ],
+      "acceptance": "Semantic output, tokens, supported subset and warnings; fixture build/visual comparison.",
+      "screenIds": [
+        62,
+        64
+      ],
+      "status": "planned"
+    },
+    {
+      "id": "M4-03",
+      "phase": "M4",
+      "title": "Handoff package",
+      "depends": [
+        "M4-01",
+        "M4-02"
+      ],
+      "acceptance": "Export report, metadata, diagnostics, unresolved findings; local download only.",
+      "screenIds": [
+        61
+      ],
+      "status": "planned"
+    },
+    {
+      "id": "M4-04",
+      "phase": "M4",
+      "title": "Figma/Penpot adapter feasibility",
+      "depends": [
+        "M2-06"
+      ],
+      "acceptance": "Host APIs, license, version, supported mapping and fixture spike; no full compatibility claims.",
+      "screenIds": [],
+      "status": "planned"
+    },
+    {
+      "id": "M4-05",
+      "phase": "M4",
+      "title": "Local developer CLI audit/export",
+      "depends": [
+        "M4-01",
+        "M4-02"
+      ],
+      "acceptance": "CLI audit/export use same rules and artifact semantics, documented exit codes.",
+      "screenIds": [],
+      "status": "planned"
+    },
+    {
+      "id": "M4-06",
+      "phase": "M4",
+      "title": "Delivery gate",
+      "depends": [
+        "M4-03",
+        "M4-05",
+        "M4-04",
+        "M3-09"
+      ],
+      "acceptance": "Local and agent workflow exports actual files; diagnostics and failure tests.",
+      "screenIds": [],
+      "status": "planned"
+    },
+    {
+      "id": "M5-01",
+      "phase": "M5",
+      "title": "Production states and visual QA",
+      "depends": [
+        "M4-06"
+      ],
+      "acceptance": "All alpha screen state refs rendered and reviewed at target widths, dark and focus; unresolved gaps recorded.",
+      "screenIds": [],
+      "status": "planned"
+    },
+    {
+      "id": "M5-02",
+      "phase": "M5",
+      "title": "Optional self-host packaging and storage",
+      "depends": [
+        "M4-06"
+      ],
+      "acceptance": "Docker install/health, config, backup/restore and offline behavior documented/tested; no mandatory hosting.",
+      "screenIds": [],
+      "status": "planned"
+    },
+    {
+      "id": "M5-03",
+      "phase": "M5",
+      "title": "Security and privacy release audit",
+      "depends": [
+        "M5-02",
+        "M3-09"
+      ],
+      "acceptance": "Threat model tests, SBOM/license, secret handling, scope, parser limits and blocking issues closed.",
+      "screenIds": [],
+      "status": "planned"
+    },
+    {
+      "id": "M5-04",
+      "phase": "M5",
+      "title": "Browser, performance, accessibility and UX tests",
+      "depends": [
+        "M5-01",
+        "M5-03"
+      ],
+      "acceptance": "Browser matrix, actual benchmarks, manual keyboard/AT audit and cohort study; report limitations.",
+      "screenIds": [],
+      "status": "planned"
+    },
+    {
+      "id": "M5-05",
+      "phase": "M5",
+      "title": "Alpha release checklist and contributor docs",
+      "depends": [
+        "M5-04"
+      ],
+      "acceptance": "Clean install by independent tester, release notes and demo verified; maintainer authorizes tag.",
+      "screenIds": [],
+      "status": "planned"
+    },
+    {
+      "id": "M6-01",
+      "phase": "M6",
+      "title": "Structured brief, audience and requirements",
+      "depends": [
+        "M5-05"
+      ],
+      "acceptance": "Stable requirement IDs, approved decisions, traceability and editable brief.",
+      "screenIds": [
+        12,
+        13,
+        16,
+        17
+      ],
+      "status": "planned"
+    },
+    {
+      "id": "M6-02",
+      "phase": "M6",
+      "title": "Product Map and screen inventory",
+      "depends": [
+        "M6-01"
+      ],
+      "acceptance": "Map links actual frames, missing screen actions and state inventory.",
+      "screenIds": [
+        14,
+        15
+      ],
+      "status": "planned"
+    },
+    {
+      "id": "M6-03",
+      "phase": "M6",
+      "title": "Coverage matrix and quality gate expansion",
+      "depends": [
+        "M6-02",
+        "M4-01"
+      ],
+      "acceptance": "State requirements linked to evidence; stale findings and exception reason.",
+      "screenIds": [
+        52
+      ],
+      "status": "planned"
+    },
+    {
+      "id": "M6-04",
+      "phase": "M6",
+      "title": "Branches and exploration comparison",
+      "depends": [
+        "M6-02",
+        "M3-05"
+      ],
+      "acceptance": "Immutable base, independent alternatives, compare and merge conflict resolution.",
+      "screenIds": [
+        38,
+        39,
+        40,
+        41,
+        42
+      ],
+      "status": "planned"
+    },
+    {
+      "id": "M6-05",
+      "phase": "M6",
+      "title": "Prototype interactions and presentation",
+      "depends": [
+        "M6-02"
+      ],
+      "acceptance": "Flow links, preview, back/reset and unsupported interaction diagnostics.",
+      "screenIds": [
+        26,
+        27
+      ],
+      "status": "planned"
+    },
+    {
+      "id": "M6-06",
+      "phase": "M6",
+      "title": "Code component mapping and Git handoff",
+      "depends": [
+        "M4-06",
+        "M6-01"
+      ],
+      "acceptance": "Map stable IDs to verified components; diff/target approval before PR; no overwrite.",
+      "screenIds": [
+        63,
+        65
+      ],
+      "status": "planned"
+    },
+    {
+      "id": "M6-07",
+      "phase": "M6",
+      "title": "Host plugins and local bridge",
+      "depends": [
+        "M4-04",
+        "M3-08",
+        "M5-03"
+      ],
+      "acceptance": "Documented supported host subset, permission and round-trip tests; bridge authenticated.",
+      "screenIds": [
+        60
+      ],
+      "status": "planned"
+    },
+    {
+      "id": "M6-08",
+      "phase": "M6",
+      "title": "Collaboration ADR and hosted auth",
+      "depends": [
+        "M5-05"
+      ],
+      "acceptance": "Conflict/CRDT design reviewed, tenant roles and invite flow tested.",
+      "screenIds": [],
+      "status": "planned"
+    },
+    {
+      "id": "M6-09",
+      "phase": "M6",
+      "title": "Presence, comments, concurrent edits",
+      "depends": [
+        "M6-08"
+      ],
+      "acceptance": "Concurrent edit/recovery tests, role isolation and comment lifecycle.",
+      "screenIds": [],
+      "status": "planned"
+    },
+    {
+      "id": "M6-10",
+      "phase": "M6",
+      "title": "Advanced vector and editor precision",
+      "depends": [
+        "M5-05"
+      ],
+      "acceptance": "Path editing, boolean ops if supported, alignment/snapping/precision test suite.",
+      "screenIds": [],
+      "status": "planned"
+    },
+    {
+      "id": "M6-11",
+      "phase": "M6",
+      "title": "AI design intelligence and benchmark",
+      "depends": [
+        "M6-03",
+        "M6-04"
+      ],
+      "acceptance": "High-level design tasks, blind evaluation baseline and published reproducible results.",
+      "screenIds": [],
+      "status": "planned"
+    },
+    {
+      "id": "M6-12",
+      "phase": "M6",
+      "title": "Beta/V1 gate",
+      "depends": [
+        "M6-05",
+        "M6-06",
+        "M6-07",
+        "M6-09",
+        "M6-10",
+        "M6-11"
+      ],
+      "acceptance": "65 routes plus additional supported surfaces reviewed, verified interoperability and quality, maintainer release approval.",
+      "screenIds": [],
+      "status": "planned"
+    },
+    {
+      "id": "M7-01",
+      "phase": "M7",
+      "title": "Desktop packaging and OS integrations",
+      "depends": [
+        "M5-05",
+        "M6-07"
+      ],
+      "acceptance": "macOS/Windows/Linux target matrix, offline files, keychain, bridge and signing decisions.",
+      "screenIds": [],
+      "status": "planned"
+    },
+    {
+      "id": "M7-02",
+      "phase": "M7",
+      "title": "Desktop release and update gate",
+      "depends": [
+        "M7-01"
+      ],
+      "acceptance": "Install/update/rollback and file migration tested; no app store claims.",
+      "screenIds": [],
+      "status": "planned"
+    },
+    {
+      "id": "M8-01",
+      "phase": "M8",
+      "title": "Tablet/phone viewer, review and approval",
+      "depends": [
+        "M6-12"
+      ],
+      "acceptance": "Touch navigation, offline cache, accessible review, no uncontrolled approval.",
+      "screenIds": [],
+      "status": "planned"
+    },
+    {
+      "id": "M8-02",
+      "phase": "M8",
+      "title": "Tablet precision editing and mobile simple edits",
+      "depends": [
+        "M8-01",
+        "M7-02"
+      ],
+      "acceptance": "Touch/pen gesture and recovery tests; platform-specific limitations.",
+      "screenIds": [],
+      "status": "planned"
+    },
+    {
+      "id": "M9-01",
+      "phase": "M9",
+      "title": "Extension SDK and ecosystem",
+      "depends": [
+        "M6-12"
+      ],
+      "acceptance": "Sandboxed sample extension, API versioning, permissions and distribution rules.",
+      "screenIds": [],
+      "status": "planned"
+    },
+    {
+      "id": "M9-02",
+      "phase": "M9",
+      "title": "Website adaptation and implementation verification",
+      "depends": [
+        "M9-01",
+        "M6-11"
+      ],
+      "acceptance": "Authorized synthetic site fixture; DOM/style extraction and visual comparison; private adapters separate.",
+      "screenIds": [],
+      "status": "planned"
+    }
+  ]
+}
