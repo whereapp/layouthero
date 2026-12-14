@@ -1,4 +1,4 @@
-# LayoutPilot
+# LayoutHero
 
 Open-source assistant that helps people create layouts in **Penpot** and **Figma**.
 
