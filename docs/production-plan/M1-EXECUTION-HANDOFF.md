@@ -33,3 +33,7 @@ Status: ready for implementation planning, **not authorized to start production 
 
 ## QA contract / future scale
 Keep fixture and audit scripts independent of production. Add realistic Unicode/RTL, small screens and intrinsic text sizing; assert no unexpected clipping. Add 5000-node degradation and memory lifecycle profiler, actual UI input latency, re-render only affected subtree after transactions, cancellation and renderer recovery. Profile GPU and software separately. Set measured thresholds on agreed machine; don't hide misses. Add CI regression artifacts with real outputs, not fictional data or PASS labels. Every PR follows HANDOFF.md; future milestones M2–M9 retain original dependencies and no scope is silently deferred.
+
+## Native engine alternative — M1 remains gated
+
+[ADR-0002](../adr/0002-native-engine-direction.md) and the [native execution plan](../native-engine/EXECUTION.md) propose a different implementation path. This handoff is not a production authorization for either engine path. Complete native M0 evidence, record the owner decision and reconcile the handoff before any production scaffold or implementation.

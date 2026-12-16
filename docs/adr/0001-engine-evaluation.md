@@ -47,3 +47,7 @@ The most promising tested implementation is OpenPencil core because it already p
 - M0-01 done (requirements mapping); M0-02 partial: pinned tree, SBOM, vulnerability evidence done; compiled/font/source notice review and scoped override approval open.
 - M0-03 narrow fixture passes all three widths and two hosts; performance target misses slightly, 5k stress measured. Production-grade glyph, UI, native interop, and host tests remain explicit later gates; no headless equivalence claim for Penpot.
 - M0-04 preferred engineering direction and fallback documented, maintainer review requested. No production scaffold or main merge; follow [M1 execution handoff](../production-plan/M1-EXECUTION-HANDOFF.md) after M0 license/decision gate closes. Portfolio milestones remain planned.
+
+## Follow-up proposal (2026-12-16)
+
+[ADR-0002: native engine direction](0002-native-engine-direction.md) is an alternative under review. This ADR and original measurement evidence are preserved; they are not silently superseded. No production engine is approved by the follow-up proposal.
