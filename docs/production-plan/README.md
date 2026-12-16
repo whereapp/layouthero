@@ -1,6 +1,10 @@
 # LayoutHero — Production Master Plan (V3.1)
 Status: implementation baseline proposed for maintainer review, 2026-12-14. Approved direction: Cloud Studio V3, web first, MIT, optional provider-neutral AI and MCP. This is a specification, not a release or a claim of implemented features.
 
+## Live progress
+
+[Master delivery tracker (#2)](https://github.com/whereapp/layouthero/issues/2) is the single source for the live checklists, stage gates, blockers and evidence. [Tracking rules](../../PROJECT-TRACKER.md). This folder continues to define acceptance, not independent status counts.
+
 ## Start here
 1. [Product](PRODUCT.md): audience, boundaries and release scope.
 2. [UX/UI](UX-UI.md): final navigation, responsive behavior and interaction contracts.

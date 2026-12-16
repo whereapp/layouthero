@@ -37,3 +37,7 @@ Read `docs/production-plan/README.md` and `BACKLOG.md` in that directory before 
 ## V3.1 visual reference
 
 Use `design/master-design-v3.1/index.html`, `production.html` and `production-manifest.json` for revised navigation, contextual editor examples and state references. The production plan remains the functional authority. A specimen or simulated state is not a completed component, engine or integration. Do not mark the backlog done from mockups.
+
+## Single live delivery tracker
+
+Use [Master delivery tracker (#2)](https://github.com/whereapp/layouthero/issues/2) before starting work. Read [PROJECT-TRACKER.md](PROJECT-TRACKER.md) and referenced acceptance definitions. Choose a dependency-ready ID, link the work PR and actual evidence to that ID, and update the issue after verified work. The three backlog JSON files are requirement/acceptance definitions; their original status fields are historical planning defaults, not a second live board. Do not copy progress into parallel checklists. Shared slices mapped to several parents may close after the individual task-local acceptance; at the milestone gate all applicable slices must be verified. No M1 production implementation until M0-04 and formal ADR-0002 approval after N0 proof. If GitHub cannot be updated, report the blocker and exact intended issue update rather than claim completion.
