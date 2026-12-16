@@ -8,6 +8,10 @@ LayoutHero aims to make professional interface design accessible to everyone thr
 
 > **Project status: pre-alpha / planning.** This repository currently contains the product and engineering specifications, not a working editor or plugin. No runtime, hosted demo, or release is available yet. Features below are planned.
 
+## Project tracking
+
+**[Master delivery tracker (#2)](https://github.com/whereapp/layouthero/issues/2)** is the single live progress board for the 60 production work packages, 12 native M0 proof slices, and 42 competitive acceptance slices. Start there for current milestone, blockers, next work and evidence. [Tracking and execution rules](PROJECT-TRACKER.md) explain the workflow; do not maintain a second status list.
+
 ## Why LayoutHero?
 
 Designers, developers and AI agents should be able to work on the same structured project without being locked into a proprietary AI provider. Instead of producing flat screenshots, LayoutHero aims to generate and modify real design elements, components, tokens and responsive layout rules.
