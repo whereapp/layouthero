@@ -24,3 +24,7 @@ M0 is the first executable engineering task. Freeze semantic contracts before co
 ## Proposed native engine alternative
 
 See [Native Engine 1.0](../native-engine/README.md) and [ADR-0002](../adr/0002-native-engine-direction.md). All original scope, dependencies and work package IDs remain authoritative; [the crosswalk](../native-engine/milestone-crosswalk.json) adds native acceptance criteria without marking any task complete. No production scaffolding is authorized by this proposal.
+
+## Competitive advantage and delivery supplement (proposed)
+
+[Competitive plan](../competitive/README.md) translates the researched market into 42 acceptance slices mapped to the original task IDs, with a controlled comparison contract and UX/business hypotheses. Existing scope, route reference, parent dependencies, M0 gate and release authorization remain unchanged. Review explicitly before enforcing supplementary targets.

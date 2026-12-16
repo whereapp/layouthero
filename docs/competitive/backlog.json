@@ -1,0 +1,911 @@
+{
+  "schemaVersion": 1,
+  "status": "proposed; no task complete; existing parent backlog and gates prevail",
+  "sequence": "Competitive tasks are acceptance slices within their parent work packages, not independent additional release milestones. Parent gate dependencies are implicit and mandatory.",
+  "effort": "illustrative engineering/QA person-days per slice, overlapping original tasks; not additive or delivery commitment; recalibrate after N0. + means broader work, not capped.",
+  "tasks": [
+    {
+      "id": "C0-01",
+      "stage": "M0",
+      "parentTasks": [
+        "M0-01"
+      ],
+      "dependsOn": [],
+      "priority": "P0",
+      "title": "Refresh direct rivals and evidence",
+      "owner": "Product research",
+      "acceptance": "Pin accessible versions for 5 direct tools, plan/region/access/OS/license; every matrix row has a source or unknown.",
+      "deliverables": [
+        "competitor-manifest.json",
+        "evidence log"
+      ],
+      "measure": "S01–S16",
+      "estimatedEffortPersonDays": "2–3",
+      "status": "planned"
+    },
+    {
+      "id": "C0-02",
+      "stage": "M0",
+      "parentTasks": [
+        "M0-01"
+      ],
+      "dependsOn": [
+        "C0-01"
+      ],
+      "priority": "P0",
+      "title": "Freeze synthetic task oracle",
+      "owner": "QA + product",
+      "acceptance": "24 original briefs; exact screen/state/action IDs and licensed fixtures; hash and holdout split; no private data.",
+      "deliverables": [
+        "corpus-manifest.json",
+        "oracle.json"
+      ],
+      "measure": "K01,K03,K04",
+      "estimatedEffortPersonDays": "3–5",
+      "status": "planned"
+    },
+    {
+      "id": "C0-03",
+      "stage": "M0",
+      "parentTasks": [
+        "M0-03"
+      ],
+      "dependsOn": [
+        "C0-02"
+      ],
+      "priority": "P0",
+      "title": "Run comparative pilot",
+      "owner": "Engine + QA",
+      "acceptance": "6 pilot briefs if permitted, comparable core operation subset and native M0 fixtures; raw timing and unavailable flags; no superiority claims.",
+      "deliverables": [
+        "pilot-report.md",
+        "raw samples"
+      ],
+      "measure": "K07,K12",
+      "estimatedEffortPersonDays": "3–5",
+      "status": "planned"
+    },
+    {
+      "id": "C0-04",
+      "stage": "M0",
+      "parentTasks": [
+        "M0-01"
+      ],
+      "dependsOn": [
+        "C0-01"
+      ],
+      "priority": "P0",
+      "title": "Baseline first-run UX and switching friction",
+      "owner": "UX research",
+      "acceptance": "Observe 5 direct tool onboarding journeys where accessible, document actual clicks/time/errors and 5 interviews or mark unavailable; own V3.1 reference mapping.",
+      "deliverables": [
+        "onboarding-notes.md"
+      ],
+      "measure": "K11",
+      "estimatedEffortPersonDays": "2–4",
+      "status": "planned"
+    },
+    {
+      "id": "C0-05",
+      "stage": "M0",
+      "parentTasks": [
+        "M0-04"
+      ],
+      "dependsOn": [
+        "C0-03",
+        "C0-04"
+      ],
+      "priority": "P0",
+      "title": "Review strategy and architecture decision",
+      "owner": "Maintainer + tech lead",
+      "acceptance": "Owner ratifies/refuses native ADR after N0-12; explicit web-first vs macOS-first and budget; approve threshold/fixture contract; no M1 before gate.",
+      "deliverables": [
+        "decision.md",
+        "ADR link"
+      ],
+      "measure": "K01,K07,K12",
+      "estimatedEffortPersonDays": "1–2",
+      "status": "planned"
+    },
+    {
+      "id": "C1-01",
+      "stage": "M1",
+      "parentTasks": [
+        "M1-07"
+      ],
+      "dependsOn": [
+        "C0-05"
+      ],
+      "priority": "P0",
+      "title": "Local project fast path",
+      "owner": "Studio UX",
+      "acceptance": "Fresh install/browser profile without account/API key creates own sample or empty project and persists across restart; keyboard path and error recovery.",
+      "deliverables": [
+        "E2E logs",
+        "local workflow capture"
+      ],
+      "measure": "K08,K11",
+      "estimatedEffortPersonDays": "2–4",
+      "status": "planned"
+    },
+    {
+      "id": "C1-02",
+      "stage": "M1",
+      "parentTasks": [
+        "M1-08"
+      ],
+      "dependsOn": [
+        "C0-05"
+      ],
+      "priority": "P0",
+      "title": "Precision canvas and input",
+      "owner": "Engine + UX",
+      "acceptance": "Owned hit test/zoom/pan/select/drag match fixture geometry and input intent at 320/390/768/1440; snap, keyboard focus, trackpad tests; no stale bounds.",
+      "deliverables": [
+        "geometry tests",
+        "interaction trace"
+      ],
+      "measure": "K07,K10",
+      "estimatedEffortPersonDays": "3–5",
+      "status": "planned"
+    },
+    {
+      "id": "C1-03",
+      "stage": "M1",
+      "parentTasks": [
+        "M1-03",
+        "M1-06"
+      ],
+      "dependsOn": [
+        "C0-05"
+      ],
+      "priority": "P0",
+      "title": "Atomic edits & canonical persistence",
+      "owner": "Core",
+      "acceptance": "Same Rust snapshot via UI/CLI; malformed batch, stale rev, undo/redo, two writes and crash recovery; 100 crash injection rounds where supported.",
+      "deliverables": [
+        "snapshot hashes",
+        "recovery suite"
+      ],
+      "measure": "K08,K13",
+      "estimatedEffortPersonDays": "3–5",
+      "status": "planned"
+    },
+    {
+      "id": "C1-04",
+      "stage": "M1",
+      "parentTasks": [
+        "M1-04",
+        "M1-09"
+      ],
+      "dependsOn": [
+        "C1-03"
+      ],
+      "priority": "P0",
+      "title": "Text/shape fidelity and native parity",
+      "owner": "Render + text",
+      "acceptance": "Reference shapes and text, IME/RTL/Polish, clipping, licensed fallback/font diagnostics; CPU/WASM same geometry and bounded visual differences.",
+      "deliverables": [
+        "goldens",
+        "text fixtures",
+        "diff"
+      ],
+      "measure": "K07,K10",
+      "estimatedEffortPersonDays": "3–5",
+      "status": "planned"
+    },
+    {
+      "id": "C1-05",
+      "stage": "M1",
+      "parentTasks": [
+        "M1-11"
+      ],
+      "dependsOn": [
+        "C1-03",
+        "C1-04"
+      ],
+      "priority": "P0",
+      "title": "Headless local command loop",
+      "owner": "SDK",
+      "acceptance": "Compiled CLI creates/edits/saves/reopens/renders same revision, offline without Node/Chromium; test JSON error contracts and scope.",
+      "deliverables": [
+        "CLI test output",
+        "runtime graph"
+      ],
+      "measure": "K08,K13",
+      "estimatedEffortPersonDays": "2–4",
+      "status": "planned"
+    },
+    {
+      "id": "C1-06",
+      "stage": "M1",
+      "parentTasks": [
+        "M1-12"
+      ],
+      "dependsOn": [
+        "C1-01",
+        "C1-02",
+        "C1-03",
+        "C1-04",
+        "C1-05"
+      ],
+      "priority": "P0",
+      "title": "First workflow gate",
+      "owner": "QA + UX",
+      "acceptance": "All original M1 acceptance; actual no-account workflow including save/reopen, edit and undo; keyboard/manual; no mock data; record perf and known gaps.",
+      "deliverables": [
+        "M1 evidence report"
+      ],
+      "measure": "K07,K08,K10,K11",
+      "estimatedEffortPersonDays": "2–3",
+      "status": "planned"
+    },
+    {
+      "id": "C2-01",
+      "stage": "M2",
+      "parentTasks": [
+        "M2-01"
+      ],
+      "dependsOn": [
+        "C1-06"
+      ],
+      "priority": "P0",
+      "title": "Responsive semantic layout oracle",
+      "owner": "Layout",
+      "acceptance": "Owned fixed/fill/hug, wrap/grid subset per original scope, nested min/max/gap; 4 sizes, differential full/incremental, overflow diagnostics.",
+      "deliverables": [
+        "layout oracle",
+        "dirty counts"
+      ],
+      "measure": "K01,K07",
+      "estimatedEffortPersonDays": "3–5",
+      "status": "planned"
+    },
+    {
+      "id": "C2-02",
+      "stage": "M2",
+      "parentTasks": [
+        "M2-03"
+      ],
+      "dependsOn": [
+        "C1-06"
+      ],
+      "priority": "P0",
+      "title": "Portable design tokens and themes",
+      "owner": "Design system",
+      "acceptance": "Typed color/type/spacing/radius/aliases, light/dark; token cycles rejected, export compatible subset with unsupported warnings.",
+      "deliverables": [
+        "token fixtures",
+        "theme tests"
+      ],
+      "measure": "K01,K09",
+      "estimatedEffortPersonDays": "2–4",
+      "status": "planned"
+    },
+    {
+      "id": "C2-03",
+      "stage": "M2",
+      "parentTasks": [
+        "M2-04"
+      ],
+      "dependsOn": [
+        "C2-02"
+      ],
+      "priority": "P0",
+      "title": "Reusable component semantics",
+      "owner": "Core + UX",
+      "acceptance": "3 original component groups with variants and overrides; master/token edit updates >=10 instances, overrides preserved, dependencies shown.",
+      "deliverables": [
+        "component fixtures",
+        "diffs"
+      ],
+      "measure": "K01,K08",
+      "estimatedEffortPersonDays": "3–5",
+      "status": "planned"
+    },
+    {
+      "id": "C2-04",
+      "stage": "M2",
+      "parentTasks": [
+        "M2-02",
+        "M2-05"
+      ],
+      "dependsOn": [
+        "C2-01",
+        "C2-03"
+      ],
+      "priority": "P0",
+      "title": "Curated editable starting kits",
+      "owner": "UX + assets",
+      "acceptance": "3 independently designed kits (SaaS, commerce, mobile), real editable nodes, attribution, 4 breakpoints, missing asset recovery and safe archive.",
+      "deliverables": [
+        "kit manifests",
+        "screenshots"
+      ],
+      "measure": "K01,K10",
+      "estimatedEffortPersonDays": "3–5",
+      "status": "planned"
+    },
+    {
+      "id": "C2-05",
+      "stage": "M2",
+      "parentTasks": [
+        "M2-06"
+      ],
+      "dependsOn": [
+        "C2-04"
+      ],
+      "priority": "P0",
+      "title": "System and layout gate",
+      "owner": "QA",
+      "acceptance": "Preserve tokens/IDs/components after archive roundtrip, change shared variant without drift at 3 widths; test 320 stress and exact canonical diffs.",
+      "deliverables": [
+        "M2 evidence report"
+      ],
+      "measure": "K07,K08,K09",
+      "estimatedEffortPersonDays": "2–3",
+      "status": "planned"
+    },
+    {
+      "id": "C3-01",
+      "stage": "M3",
+      "parentTasks": [
+        "M3-01",
+        "M3-02",
+        "M3-03"
+      ],
+      "dependsOn": [
+        "C2-05"
+      ],
+      "priority": "P0",
+      "title": "Provider parity and broker",
+      "owner": "AI + security",
+      "acceptance": "Mock and at least 2 authorized real endpoints with typed capabilities; secrets redacted; custom endpoint consent; rate, timeout and offline handled.",
+      "deliverables": [
+        "provider contract tests"
+      ],
+      "measure": "K06,K13",
+      "estimatedEffortPersonDays": "3–5",
+      "status": "planned"
+    },
+    {
+      "id": "C3-02",
+      "stage": "M3",
+      "parentTasks": [
+        "M3-04"
+      ],
+      "dependsOn": [
+        "C3-01"
+      ],
+      "priority": "P0",
+      "title": "Scoped task composer",
+      "owner": "AI + UX",
+      "acceptance": "Brief constraints, explicit selected frames and token IDs, model/budget, revision referenced; preview readable scope, cancel/retry and no broad implicit scope.",
+      "deliverables": [
+        "job manifests",
+        "bounded context test"
+      ],
+      "measure": "K05,K13",
+      "estimatedEffortPersonDays": "2–4",
+      "status": "planned"
+    },
+    {
+      "id": "C3-03",
+      "stage": "M3",
+      "parentTasks": [
+        "M3-05"
+      ],
+      "dependsOn": [
+        "C3-02"
+      ],
+      "priority": "P0",
+      "title": "Proposal diff + approve/rollback",
+      "owner": "Transactions + UX",
+      "acceptance": "Preview structural and visual diff, exact affected frames; approved patch applies once; reject/stale/replay/revoke no snapshot change; human recover.",
+      "deliverables": [
+        "proposal test suite",
+        "before/after"
+      ],
+      "measure": "K08,K13",
+      "estimatedEffortPersonDays": "3–5",
+      "status": "planned"
+    },
+    {
+      "id": "C3-04",
+      "stage": "M3",
+      "parentTasks": [
+        "M3-06"
+      ],
+      "dependsOn": [
+        "C3-03"
+      ],
+      "priority": "P0",
+      "title": "Permissions and adversarial tests",
+      "owner": "Security",
+      "acceptance": "Cross-project, untrusted prompt/import, filesystem/network/path escape, revoked grant and replay cases all denied without side effect; audit redacted.",
+      "deliverables": [
+        "negative evidence matrix"
+      ],
+      "measure": "K13",
+      "estimatedEffortPersonDays": "3–5",
+      "status": "planned"
+    },
+    {
+      "id": "C3-05",
+      "stage": "M3",
+      "parentTasks": [
+        "M3-07",
+        "M3-08"
+      ],
+      "dependsOn": [
+        "C3-03",
+        "C3-04"
+      ],
+      "priority": "P0",
+      "title": "Real MCP tool loop and external clients",
+      "owner": "SDK",
+      "acceptance": "Versioned typed reads/writes; real supported Codex CLI and Claude Code integration smoke plus Hermes capability proof when accessible; one scoped command, reject, undo; unavailable marked.",
+      "deliverables": [
+        "client-version logs",
+        "tool traces"
+      ],
+      "measure": "K08,K13",
+      "estimatedEffortPersonDays": "3–5",
+      "status": "planned"
+    },
+    {
+      "id": "C3-06",
+      "stage": "M3",
+      "parentTasks": [
+        "M3-09"
+      ],
+      "dependsOn": [
+        "C3-05"
+      ],
+      "priority": "P0",
+      "title": "AI vertical gate",
+      "owner": "QA + AI",
+      "acceptance": "Same approved edit from UI and client; 2 actual authorized adapters; no uncontrolled writes; 6 pilot scoped edits record accepted task time/cost and failures.",
+      "deliverables": [
+        "M3 evidence report"
+      ],
+      "measure": "K05,K06,K13",
+      "estimatedEffortPersonDays": "2–3",
+      "status": "planned"
+    },
+    {
+      "id": "C4-01",
+      "stage": "M4",
+      "parentTasks": [
+        "M4-01"
+      ],
+      "dependsOn": [
+        "C3-06"
+      ],
+      "priority": "P0",
+      "title": "Deterministic quality rule set",
+      "owner": "Quality + UX",
+      "acceptance": "Stable evidence-linked rule IDs: overlap/overflow, contrast, unresolved tokens/assets, missing states fixture, keyboard path; severity and safe fix preview; false positive dismissal tracked.",
+      "deliverables": [
+        "rule registry",
+        "seeded-defect tests"
+      ],
+      "measure": "K01,K10",
+      "estimatedEffortPersonDays": "3–5",
+      "status": "planned"
+    },
+    {
+      "id": "C4-02",
+      "stage": "M4",
+      "parentTasks": [
+        "M4-02"
+      ],
+      "dependsOn": [
+        "C4-01"
+      ],
+      "priority": "P0",
+      "title": "Semantic export IR and HTML/CSS/React",
+      "owner": "Export",
+      "acceptance": "Clean builds on 3 original kits, accessible semantic markup, responsive CSS, asset provenance, unsupported transform warnings; no blanket pixel parity.",
+      "deliverables": [
+        "export manifests",
+        "test logs"
+      ],
+      "measure": "K09,K10",
+      "estimatedEffortPersonDays": "3–5",
+      "status": "planned"
+    },
+    {
+      "id": "C4-03",
+      "stage": "M4",
+      "parentTasks": [
+        "M4-03",
+        "M4-05"
+      ],
+      "dependsOn": [
+        "C4-02"
+      ],
+      "priority": "P0",
+      "title": "Verified delivery bundle",
+      "owner": "Dev experience",
+      "acceptance": "CLI produces tokens/manifest/screenshots/issues/source archive; maps requirements fixture→screen→source; no silent degradation; manual keyboard review.",
+      "deliverables": [
+        "handoff bundle",
+        "build proof"
+      ],
+      "measure": "K01,K09",
+      "estimatedEffortPersonDays": "2–4",
+      "status": "planned"
+    },
+    {
+      "id": "C4-04",
+      "stage": "M4",
+      "parentTasks": [
+        "M4-04"
+      ],
+      "dependsOn": [
+        "C4-02"
+      ],
+      "priority": "P0",
+      "title": "Permitted interoperability lane",
+      "owner": "Interop",
+      "acceptance": "Evaluate current documented official adapters to Figma/Penpot and pen.dev file import subset with legal review; map capabilities/errors, fixture supported semantics, no proprietary exact copy.",
+      "deliverables": [
+        "adapter ADR",
+        "loss report"
+      ],
+      "measure": "K08,K09",
+      "estimatedEffortPersonDays": "2–4",
+      "status": "planned"
+    },
+    {
+      "id": "C4-05",
+      "stage": "M4",
+      "parentTasks": [
+        "M4-06"
+      ],
+      "dependsOn": [
+        "C4-03",
+        "C4-04"
+      ],
+      "priority": "P0",
+      "title": "Delivery gate",
+      "owner": "QA",
+      "acceptance": "Actual generated code builds, screenshots compare equivalent backend, no high critical issues; clean input/output fixtures and human review.",
+      "deliverables": [
+        "M4 evidence report"
+      ],
+      "measure": "K09,K10",
+      "estimatedEffortPersonDays": "2–3",
+      "status": "planned"
+    },
+    {
+      "id": "C5-01",
+      "stage": "M5",
+      "parentTasks": [
+        "M5-01",
+        "M5-04"
+      ],
+      "dependsOn": [
+        "C4-05"
+      ],
+      "priority": "P0",
+      "title": "Alpha state and accessibility audit",
+      "owner": "UX + QA",
+      "acceptance": "Original V3.1 required state inventory mapped to real supported routes, no simulated successful actions; manual keyboard/AT, 4 widths and 12 consenting user trial or block.",
+      "deliverables": [
+        "route-state evidence",
+        "UX report"
+      ],
+      "measure": "K10,K11",
+      "estimatedEffortPersonDays": "3–5",
+      "status": "planned"
+    },
+    {
+      "id": "C5-02",
+      "stage": "M5",
+      "parentTasks": [
+        "M5-02",
+        "M5-03"
+      ],
+      "dependsOn": [
+        "C4-05"
+      ],
+      "priority": "P0",
+      "title": "Self-host, privacy and cost meters",
+      "owner": "Infra + security",
+      "acceptance": "Optional self-host documented/restore drill if in original gate; local offline no forced telemetry, delete/export, SBOM, redacted job cost counters, no billing.",
+      "deliverables": [
+        "ops report",
+        "restore drill",
+        "SBOM"
+      ],
+      "measure": "K08,K13,K14",
+      "estimatedEffortPersonDays": "3–5",
+      "status": "planned"
+    },
+    {
+      "id": "C5-03",
+      "stage": "M5",
+      "parentTasks": [
+        "M5-04"
+      ],
+      "dependsOn": [
+        "C5-01",
+        "C5-02"
+      ],
+      "priority": "P0",
+      "title": "Comparable alpha performance gate",
+      "owner": "Perf QA",
+      "acceptance": "Matched 500/5k/50k own fixture, 100 warm and declared cold samples, GPU/CPU matched, memory and interaction logs; native target and browser matrix; inconclusive gaps explicit.",
+      "deliverables": [
+        "raw benchmark data",
+        "matrix"
+      ],
+      "measure": "K07,K12",
+      "estimatedEffortPersonDays": "3–5",
+      "status": "planned"
+    },
+    {
+      "id": "C5-04",
+      "stage": "M5",
+      "parentTasks": [
+        "M5-05"
+      ],
+      "dependsOn": [
+        "C5-03"
+      ],
+      "priority": "P0",
+      "title": "Truthful alpha release candidate",
+      "owner": "Release owner",
+      "acceptance": "All parent M5 pass; docs and real demo on supported functions, no early beta or unsupported claim; maintainer release approval separately.",
+      "deliverables": [
+        "alpha checklist",
+        "known limitations"
+      ],
+      "measure": "K08,K10,K11,K13",
+      "estimatedEffortPersonDays": "1–2",
+      "status": "planned"
+    },
+    {
+      "id": "C6-01",
+      "stage": "M6",
+      "parentTasks": [
+        "M6-01",
+        "M6-02"
+      ],
+      "dependsOn": [
+        "C5-04"
+      ],
+      "priority": "P1",
+      "title": "Structured brief and Product Map",
+      "owner": "Product + core",
+      "acceptance": "Stable requirement/flow/screen/state graph, editable acceptance, orphan/cycle checks and traceable mapping; compare 6 own original briefs.",
+      "deliverables": [
+        "graph fixtures",
+        "UI evidence"
+      ],
+      "measure": "K01",
+      "estimatedEffortPersonDays": "3–5",
+      "status": "planned"
+    },
+    {
+      "id": "C6-02",
+      "stage": "M6",
+      "parentTasks": [
+        "M6-04"
+      ],
+      "dependsOn": [
+        "C6-01"
+      ],
+      "priority": "P1",
+      "title": "Parallel exploration and semantic branches",
+      "owner": "Core + Design UX",
+      "acceptance": "3 materially distinct directions from same revision, independent edits, compare and merge selected parts; conflict preview; original unaffected on reject.",
+      "deliverables": [
+        "branch fixtures",
+        "diff evidence"
+      ],
+      "measure": "K05,K08",
+      "estimatedEffortPersonDays": "3–5",
+      "status": "planned"
+    },
+    {
+      "id": "C6-03",
+      "stage": "M6",
+      "parentTasks": [
+        "M6-03",
+        "M6-05"
+      ],
+      "dependsOn": [
+        "C6-01"
+      ],
+      "priority": "P1",
+      "title": "State coverage and prototype validation",
+      "owner": "Quality + UX",
+      "acceptance": "Frozen route/state IDs, transition graph, approval, click-through and auto missing-state rules; 100% critical and >=90% total in benchmark.",
+      "deliverables": [
+        "coverage and interaction reports"
+      ],
+      "measure": "K01,K10",
+      "estimatedEffortPersonDays": "3–5",
+      "status": "planned"
+    },
+    {
+      "id": "C6-04",
+      "stage": "M6",
+      "parentTasks": [
+        "M6-06",
+        "M6-07"
+      ],
+      "dependsOn": [
+        "C6-02",
+        "C6-03"
+      ],
+      "priority": "P1",
+      "title": "Real component mapping and scoped Git handoff",
+      "owner": "Interop + DevEx",
+      "acceptance": "Use original existing React repo; components/props mapped by stable IDs, explicit unmapped, approved diff/branch only; build/test, no unauthorized push.",
+      "deliverables": [
+        "mapping manifest",
+        "patch and CI proof"
+      ],
+      "measure": "K09,K13",
+      "estimatedEffortPersonDays": "3–5",
+      "status": "planned"
+    },
+    {
+      "id": "C6-05",
+      "stage": "M6",
+      "parentTasks": [
+        "M6-08",
+        "M6-09"
+      ],
+      "dependsOn": [
+        "C6-01"
+      ],
+      "priority": "P1",
+      "title": "Concurrent work and team control",
+      "owner": "Core + security",
+      "acceptance": "Approved consistency ADR; reconnect, concurrent editing, conflict, comments, presence, permission and recovery; offline changes not silently lost.",
+      "deliverables": [
+        "concurrency traces",
+        "threat tests"
+      ],
+      "measure": "K08,K13",
+      "estimatedEffortPersonDays": "3–5",
+      "status": "planned"
+    },
+    {
+      "id": "C6-06",
+      "stage": "M6",
+      "parentTasks": [
+        "M6-10"
+      ],
+      "dependsOn": [
+        "C5-04"
+      ],
+      "priority": "P1",
+      "title": "Professional precision extension",
+      "owner": "Engine + UX",
+      "acceptance": "Advanced vector/text features in original scope, matched native/WASM and actual interaction tests on reference hosts; no copied competitor UI.",
+      "deliverables": [
+        "geometry/interaction evidence"
+      ],
+      "measure": "K07,K10",
+      "estimatedEffortPersonDays": "3–5",
+      "status": "planned"
+    },
+    {
+      "id": "C6-07",
+      "stage": "M6",
+      "parentTasks": [
+        "M6-11"
+      ],
+      "dependsOn": [
+        "C6-02",
+        "C6-03",
+        "C6-04",
+        "C6-05",
+        "C6-06"
+      ],
+      "priority": "P1",
+      "title": "Blind competitive benchmark and partner trial",
+      "owner": "Independent QA + UX",
+      "acceptance": "24 briefs x3 runs, blinded 3 raters, same conditions per protocol, primary holdout, partner interviews, honest confidence intervals; fail/inconclusive not overclaimed.",
+      "deliverables": [
+        "raw trials",
+        "ratings",
+        "paired report"
+      ],
+      "measure": "K01–K14",
+      "estimatedEffortPersonDays": "5–10+",
+      "status": "planned"
+    },
+    {
+      "id": "C6-08",
+      "stage": "M6",
+      "parentTasks": [
+        "M6-12"
+      ],
+      "dependsOn": [
+        "C6-07"
+      ],
+      "priority": "P1",
+      "title": "Competitive beta decision",
+      "owner": "Maintainer",
+      "acceptance": "All parent gates and K01–K13 applicable; if relative metrics fail, scope/refine and repeat rather than market superiority; K14 informs paid service separately. No release without approval.",
+      "deliverables": [
+        "beta go/no-go",
+        "claims register"
+      ],
+      "measure": "K01–K14",
+      "estimatedEffortPersonDays": "1–2",
+      "status": "planned"
+    },
+    {
+      "id": "C7-01",
+      "stage": "M7–M9",
+      "parentTasks": [
+        "M7-01",
+        "M7-02"
+      ],
+      "dependsOn": [
+        "C6-08"
+      ],
+      "priority": "P2",
+      "title": "Native macOS first host then supported Windows/Linux",
+      "owner": "Platform + QA",
+      "acceptance": "Actual native UI (no WebView), host SDK, accessibility, offline local edit and MCP, signed/update/recovery; measure Sketch lane on Apple Silicon; each OS separately gated.",
+      "deliverables": [
+        "native host build/test records"
+      ],
+      "measure": "K07,K08,K10,K11,K12",
+      "estimatedEffortPersonDays": "5–10+",
+      "status": "planned"
+    },
+    {
+      "id": "C7-02",
+      "stage": "M7–M9",
+      "parentTasks": [
+        "M8-01",
+        "M8-02"
+      ],
+      "dependsOn": [
+        "C7-01"
+      ],
+      "priority": "P2",
+      "title": "Tablet review and native touch editing",
+      "owner": "Mobile + QA",
+      "acceptance": "Native iPad review approval plus precise touch/edit subset, phone simple edit as original scope; pen/IME/AT tests and offline recovery.",
+      "deliverables": [
+        "device test report"
+      ],
+      "measure": "K08,K10,K13",
+      "estimatedEffortPersonDays": "5–10+",
+      "status": "planned"
+    },
+    {
+      "id": "C7-03",
+      "stage": "M7–M9",
+      "parentTasks": [
+        "M9-01",
+        "M9-02"
+      ],
+      "dependsOn": [
+        "C7-02"
+      ],
+      "priority": "P2",
+      "title": "Extension and website verification lane",
+      "owner": "SDK + security",
+      "acceptance": "Scoped extension API, permission revocation, untrusted plugin sandbox, authorized website adapter and output quality tests; no generic hosting promise.",
+      "deliverables": [
+        "extension evidence",
+        "adaptation report"
+      ],
+      "measure": "K09,K13",
+      "estimatedEffortPersonDays": "5–10+",
+      "status": "planned"
+    }
+  ]
+}

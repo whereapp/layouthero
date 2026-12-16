@@ -45,3 +45,7 @@ Do not optimize speed by dropping features, compare different node definitions, 
 - HarfBuzz shaping: https://harfbuzz.github.io/shaping-concepts.html and https://harfbuzz.github.io/shaping-and-shape-plans.html — shaping is not complete paragraph layout.
 - Unicode BiDi: https://www.unicode.org/reports/tr9/ — pin the applicable Unicode revision in M0.
 - Apple native view integration: https://developer.apple.com/documentation/swiftui/appkit-integration — actual native surface lifecycle proof still required.
+
+## Competitive product strategy (proposed)
+
+[Competitive Advantage & Delivery Plan](../competitive/README.md) adds broader rival comparison, 24 original briefs and a measurable brief-to-verified-product workflow. Retain all native M0 proof requirements; document evidence alone is not measured superiority. It does not choose a vendor dependency or change the web-first alpha roadmap.
