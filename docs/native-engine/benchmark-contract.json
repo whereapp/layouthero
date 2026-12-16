@@ -1,0 +1,27 @@
+{
+  "schemaVersion": 1,
+  "status": "proposed_targets_not_results",
+  "date": "2026-12-16",
+  "comparator": {"name":"OpenPencil","historicalPackage":"0.19.0-beta.1","reference":"../../benchmarks/m0/openpencil/README.md","rerunRequired":true},
+  "protocol": {"warmupMin":20,"warmSamplesMin":100,"coldProcessTrialsMin":5,"repeatBatchesMin":5,"recordRawSamples":true,"matchedFeaturesRequired":true,"separateCpuGpu":true,"recordHardwareAndFontHashes":true,"noUnsupportedAsZeroTime":true},
+  "metrics": [
+    {"id":"Q-01","fixture":"F01","metric":"canonical_geometry_max_delta_units","comparison":"le","target":0,"unit":"1/1024 logical px","gate":"N0/M1 blocking","status":"planned"},
+    {"id":"Q-02","fixture":"F01,F05,F06","metric":"supported_fixture_assertions_pass","comparison":"eq","target":100,"unit":"percent","gate":"N0/M1 blocking","status":"planned"},
+    {"id":"Q-03","fixture":"F01","metric":"gpu_cpu_rgba_pixels_any_channel_delta_gt_8","comparison":"le","target":1,"unit":"percent","gate":"N0 initial visual threshold; text/shape manual review required","status":"planned"},
+    {"id":"Q-04","fixture":"F01","metric":"warm_full_layout_geometry_p95","comparison":"le","target":2.5,"unit":"ms","gate":"N0 target / M5 verify","status":"planned"},
+    {"id":"Q-05","fixture":"F01","metric":"common_edit_input_to_present_p95","comparison":"le","target":50,"unit":"ms","gate":"M5","status":"planned"},
+    {"id":"Q-06","fixture":"F01","metric":"500_visible_60hz_frame_interval_p95","comparison":"le","target":16.7,"unit":"ms","gate":"M5","status":"planned"},
+    {"id":"Q-07","fixture":"F01","metric":"500_visible_cpu_draw_submit_flush_p95","comparison":"le","target":12,"unit":"ms","gate":"M5","status":"planned"},
+    {"id":"Q-08","fixture":"F01","metric":"120hz_frame_interval_p95","comparison":"le","target":8.33,"unit":"ms","gate":"post-M5 stretch","status":"planned"},
+    {"id":"Q-09","fixture":"F04","metric":"5000_nodes_full_warm_layout_geometry_p95","comparison":"le","target":30,"unit":"ms","gate":"M5","status":"planned"},
+    {"id":"Q-10","fixture":"F04","metric":"5000_nodes_one_text_incremental_layout_delta_p95","comparison":"le","target":8,"unit":"ms","gate":"M5; affected closure specified","status":"planned"},
+    {"id":"Q-11","fixture":"F04","metric":"50000_nodes_main_thread_freeze_max","comparison":"le","target":200,"unit":"ms","gate":"M6+ target","status":"planned"},
+    {"id":"Q-12","fixture":"F01","metric":"390px_cold_native_cpu_cli_png_p95","comparison":"le","target":1000,"unit":"ms","gate":"M5; includes process startup and export","status":"planned"},
+    {"id":"Q-13","fixture":"F04","metric":"5000_nodes_peak_headless_cpu_rss","comparison":"le","target":350,"unit":"MiB","gate":"M5; GPU allocations separate","status":"planned"},
+    {"id":"Q-14","fixture":"F05,F08","metric":"lost_durable_acknowledged_edits_or_unauthorized_writes","comparison":"eq","target":0,"unit":"events in executed cases","gate":"M1/M5 hard gate","status":"planned"},
+    {"id":"Q-15","fixture":"F07","metric":"matched_blind_design_score_improvement","comparison":"ge","target":10,"unit":"points out of 100","gate":"M6 comparative target","status":"planned"},
+    {"id":"Q-16","fixture":"F07","metric":"matched_corrective_ops_or_latency_tokens_reduction_at_equal_quality","comparison":"ge","target":20,"unit":"percent","gate":"M6 comparative target; report metric separately","status":"planned"}
+  ],
+  "aiTrial": {"briefsMin":24,"domains":6,"trialsPerBriefPerEngine":3,"blindJudgesMin":3,"rubricWeights":{"requirements":25,"consistency":20,"responsiveAccessibility":20,"hierarchyUsability":20,"semanticHandoff":15},"sameModelPromptBudget":true,"reportUncertaintyAndDisagreement":true},
+  "note": "All numerical values are proposed engineering targets, not measurements or universal competitor claims. Never mark passed without actual raw evidence."
+}

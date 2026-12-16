@@ -1,0 +1,39 @@
+{
+  "name": "layouthero-m0-openpencil-spike",
+  "version": "0.0.0",
+  "private": true,
+  "type": "module",
+  "dependencies": {
+    "@open-pencil/core": "0.19.0-beta.1",
+    "@open-pencil/scene-graph": "0.19.0-beta.1"
+  },
+  "overrides": {
+    "@open-pencil/fig": "0.19.0-beta.1",
+    "@open-pencil/pen": "0.19.0-beta.1",
+    "@open-pencil/std": "0.19.0-beta.1",
+    "@open-pencil/kiwi": "0.19.0-beta.1",
+    "@open-pencil/taffy": "0.19.0-beta.1",
+    "@open-pencil/comark": "0.19.0-beta.1",
+    "@open-pencil/drawio": "0.19.0-beta.1",
+    "@open-pencil/sketch": "0.19.0-beta.1",
+    "@open-pencil/dom-css": "0.19.0-beta.1",
+    "@open-pencil/mermaid": "0.19.0-beta.1",
+    "@open-pencil/canvaskit": "0.19.0-beta.1",
+    "@open-pencil/design-jsx": "0.19.0-beta.1",
+    "@open-pencil/html-engine": "0.19.0-beta.1",
+    "@open-pencil/scene-graph": "0.19.0-beta.1",
+    "@open-pencil/emit": "0.19.0-beta.1",
+    "pptxgenjs": {
+      "image-size": "2.4.0"
+    }
+  },
+  "devDependencies": {
+    "vite": "8.4.4"
+  },
+  "scripts": {
+    "test": "node run.mjs && node stress.mjs && node mitigation-check.mjs",
+    "build": "node asset-prepare.mjs && vite build",
+    "inventory": "node inventory.mjs",
+    "browser": "python browser_check.py"
+  }
+}

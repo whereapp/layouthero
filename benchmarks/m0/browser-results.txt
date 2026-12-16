@@ -1,0 +1,4 @@
+PASS 320px: 500 SVG bounds match headless geometry
+PASS 390px: 500 SVG bounds match headless geometry
+PASS 768px: 500 SVG bounds match headless geometry
+Chromium 144.0.7559.96

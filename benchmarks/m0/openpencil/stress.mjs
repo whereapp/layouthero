@@ -1,0 +1,6 @@
+import assert from 'node:assert/strict';
+import {writeFileSync} from 'node:fs';
+import {fixture,flatten,geometry,edit,summarize} from './fixture.mjs';
+import {project,layout,boxes} from './candidate.mjs';
+const d=fixture(390,200);assert.equal(flatten(d).length,5000);const initial=process.memoryUsage(),start=performance.now(),p=project(d);layout(p,d);const initialMs=performance.now()-start,ref=geometry(d),actual=boxes(p,d);assert.equal(actual.length,5000);assert.deepEqual(actual,ref);
+const samples=[],edits=[];for(let i=0;i<25;i++){let t=performance.now();layout(p,d);boxes(p,d);if(i>=5)samples.push(performance.now()-t);t=performance.now();edit(d,0,[{type:'text',id:'f0-body0',value:'Revised content'}]);if(i>=5)edits.push(performance.now()-t);}const final=process.memoryUsage();const r={nodes:5000,width:390,initialProjectionAndLayoutMs:+initialMs.toFixed(2),cachedLayoutAndGeometry:summarize(samples),canonicalEditCloneValidate:summarize(edits),processMemoryBefore:initial,processMemoryAfter:final,limitations:'process RSS/heap snapshots, not isolated retained memory; no 5000-node raster or browser FPS; no UI response timing'};writeFileSync('artifacts/stress-results.json',JSON.stringify(r,null,2)+'\n');console.log(JSON.stringify(r,null,2));

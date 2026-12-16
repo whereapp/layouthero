@@ -66,3 +66,11 @@ Use [GitHub Issues](https://github.com/whereapp/layouthero/issues) to propose im
 ## License
 
 MIT — see [LICENSE](LICENSE). Third-party integrations and dependencies retain their respective licenses; compatibility and attribution must be reviewed before adoption. LayoutHero is an independent project and is not affiliated with Figma, Penpot or OpenAI.
+
+### Native engine proposal (M0, not approved for production)
+
+[LayoutHero Native Engine 1.0 master proposal](docs/native-engine/README.md) defines the owned Rust core and native clients, with the original 60-task plan preserved. [ADR-0002](docs/adr/0002-native-engine-direction.md) is a proposed alternative; the existing OpenPencil evidence and production gate are unchanged until owner review and native M0 validation.
+
+## Competitive implementation proposal
+
+[Competitive Advantage & Delivery Plan V1.0](docs/competitive/README.md) adds dated first-party competitor research, 42 measurable acceptance slices mapped to the original backlog, a 24-brief comparison corpus, and an open-source business hypothesis. It is planning only: no new product/benchmark results, no production or release approval.

@@ -20,3 +20,11 @@ M0 is the first executable engineering task. Freeze semantic contracts before co
 ## Visual completion pass V3.1
 
 [Production reference V3.1](../../design/master-design-v3.1/README.md) extends the V3 base with revised shell/dashboard, five contextual editor examples, 69 named component specimens and 72 selectable scenario states covering the 17 supplemental surface families. It supersedes the earlier 12-sample `ui-states.html` as the visual companion. Existing requirements and 60-task dependency order remain unchanged. Actual component stories, all applicable per-route states, real integrations, M0 engine/license audit, cross-browser, full WCAG/manual accessibility and usability research remain explicit gates.
+
+## Proposed native engine alternative
+
+See [Native Engine 1.0](../native-engine/README.md) and [ADR-0002](../adr/0002-native-engine-direction.md). All original scope, dependencies and work package IDs remain authoritative; [the crosswalk](../native-engine/milestone-crosswalk.json) adds native acceptance criteria without marking any task complete. No production scaffolding is authorized by this proposal.
+
+## Competitive advantage and delivery supplement (proposed)
+
+[Competitive plan](../competitive/README.md) translates the researched market into 42 acceptance slices mapped to the original task IDs, with a controlled comparison contract and UX/business hypotheses. Existing scope, route reference, parent dependencies, M0 gate and release authorization remain unchanged. Review explicitly before enforcing supplementary targets.

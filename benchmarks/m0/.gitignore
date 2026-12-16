@@ -1,0 +1,4 @@
+fixture-*.svg
+geometry-*.json
+fixture-preview.png
+__pycache__/

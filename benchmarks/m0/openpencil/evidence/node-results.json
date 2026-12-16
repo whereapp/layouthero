@@ -1,0 +1,92 @@
+{
+  "node": "v24.24.0",
+  "platform": "linux",
+  "arch": "x64",
+  "cpu": "INTEL(R) XEON(R) PLATINUM 8573C",
+  "logicalCPUs": 9,
+  "totalMemory": 10451398656,
+  "fontSha256": "4989b125924991b90d05b2d16e0e388c48f7d5bb8b30539bbf9c755278d0ccaf",
+  "results": [
+    {
+      "width": 320,
+      "nodes": 500,
+      "maxGeometryDelta": 0,
+      "hitTests": 120,
+      "baselineGeometry": {
+        "samples": 100,
+        "p50_ms": 0.376,
+        "p95_ms": 0.988
+      },
+      "candidateCachedLayoutGeometry": {
+        "samples": 100,
+        "p50_ms": 2.945,
+        "p95_ms": 6.893
+      },
+      "candidatePngExportMs": 1085.12,
+      "pngBytes": 273291,
+      "fonts": [
+        {
+          "family": "Inter",
+          "style": "Regular",
+          "status": "available",
+          "source": "bundled"
+        }
+      ],
+      "checks": "fixture disk roundtrip; text edit/inverse/redo; stale and failed batch; candidate projection; exact hit mapping"
+    },
+    {
+      "width": 390,
+      "nodes": 500,
+      "maxGeometryDelta": 0,
+      "hitTests": 120,
+      "baselineGeometry": {
+        "samples": 100,
+        "p50_ms": 0.233,
+        "p95_ms": 0.907
+      },
+      "candidateCachedLayoutGeometry": {
+        "samples": 100,
+        "p50_ms": 2.528,
+        "p95_ms": 4.215
+      },
+      "candidatePngExportMs": 843.49,
+      "pngBytes": 261827,
+      "fonts": [
+        {
+          "family": "Inter",
+          "style": "Regular",
+          "status": "available",
+          "source": "bundled"
+        }
+      ],
+      "checks": "fixture disk roundtrip; text edit/inverse/redo; stale and failed batch; candidate projection; exact hit mapping"
+    },
+    {
+      "width": 768,
+      "nodes": 500,
+      "maxGeometryDelta": 0,
+      "hitTests": 120,
+      "baselineGeometry": {
+        "samples": 100,
+        "p50_ms": 0.23,
+        "p95_ms": 0.658
+      },
+      "candidateCachedLayoutGeometry": {
+        "samples": 100,
+        "p50_ms": 2.504,
+        "p95_ms": 3.532
+      },
+      "candidatePngExportMs": 1485.62,
+      "pngBytes": 264812,
+      "fonts": [
+        {
+          "family": "Inter",
+          "style": "Regular",
+          "status": "available",
+          "source": "bundled"
+        }
+      ],
+      "checks": "fixture disk roundtrip; text edit/inverse/redo; stale and failed batch; candidate projection; exact hit mapping"
+    }
+  ]
+}
