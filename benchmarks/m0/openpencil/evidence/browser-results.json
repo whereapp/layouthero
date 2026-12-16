@@ -1,0 +1,75 @@
+{
+  "widths": [
+    {
+      "width": 320,
+      "dimensions": [
+        1352,
+        3296
+      ],
+      "maxGeometryDelta": 0,
+      "faithfulFont": true,
+      "pixelFractionOver8": 0.0,
+      "meanChannelDelta": 0.0,
+      "maxChannelDelta": 0,
+      "domBaseline": {
+        "width": 320,
+        "nodes": 500,
+        "maxDelta": 0
+      }
+    },
+    {
+      "width": 390,
+      "dimensions": [
+        1632,
+        3296
+      ],
+      "maxGeometryDelta": 0,
+      "faithfulFont": true,
+      "pixelFractionOver8": 0.0,
+      "meanChannelDelta": 0.0,
+      "maxChannelDelta": 0,
+      "domBaseline": {
+        "width": 390,
+        "nodes": 500,
+        "maxDelta": 0
+      }
+    },
+    {
+      "width": 768,
+      "dimensions": [
+        3144,
+        3296
+      ],
+      "maxGeometryDelta": 0,
+      "faithfulFont": true,
+      "pixelFractionOver8": 0.0,
+      "meanChannelDelta": 0.0,
+      "maxChannelDelta": 0,
+      "domBaseline": {
+        "width": 768,
+        "nodes": 500,
+        "maxDelta": 0
+      }
+    }
+  ],
+  "errors": [],
+  "blockedRequests": [],
+  "chromium": "158.0.8127.0",
+  "viewport": {
+    "frameInterval": {
+      "samples": 100,
+      "p50_ms": 16.7,
+      "p95_ms": 16.8
+    },
+    "renderCpu": {
+      "samples": 100,
+      "p50_ms": 11.9,
+      "p95_ms": 18.5
+    },
+    "lastDrawCounts": {
+      "nodes": 500,
+      "culled": 0
+    },
+    "surface": "CanvasKit software, viewport 1440x900, 20 frames fit at zoom ~0.22, synthetic pan/zoom, not GPU production"
+  }
+}

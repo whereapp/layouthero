@@ -1,0 +1,16 @@
+{
+  "lockEntries": 209,
+  "installed": 182,
+  "missingDeclaredLicense": [],
+  "installedWithoutTopLevelNotice": [
+    "node_modules/@dmsnell/diff-match-patch",
+    "node_modules/@rolldown/binding-linux-x64-gnu",
+    "node_modules/@sketch-hq/sketch-file-format-ts",
+    "node_modules/@tokenizer/token",
+    "node_modules/https",
+    "node_modules/isarray",
+    "node_modules/jsondiffpatch",
+    "node_modules/whaticon"
+  ],
+  "assets": 16
+}

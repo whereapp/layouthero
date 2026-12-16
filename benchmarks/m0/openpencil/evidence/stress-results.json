@@ -1,0 +1,30 @@
+{
+  "nodes": 5000,
+  "width": 390,
+  "initialProjectionAndLayoutMs": 285.74,
+  "cachedLayoutAndGeometry": {
+    "samples": 20,
+    "p50_ms": 38.496,
+    "p95_ms": 43.802
+  },
+  "canonicalEditCloneValidate": {
+    "samples": 20,
+    "p50_ms": 13.385,
+    "p95_ms": 19.368
+  },
+  "processMemoryBefore": {
+    "rss": 217501696,
+    "heapTotal": 188428288,
+    "heapUsed": 34354112,
+    "external": 5938062,
+    "arrayBuffers": 805034
+  },
+  "processMemoryAfter": {
+    "rss": 315543552,
+    "heapTotal": 244953088,
+    "heapUsed": 143144688,
+    "external": 6035110,
+    "arrayBuffers": 805034
+  },
+  "limitations": "process RSS/heap snapshots, not isolated retained memory; no 5000-node raster or browser FPS; no UI response timing"
+}
