@@ -65,6 +65,7 @@ fn build_fixture(node_count: usize, width: f32) -> (lh_core::Document, Vec<Id>) 
         semantic_role: None,
         text: None,
         token_bindings: None,
+        variant: None,
     };
 
     let mut doc = lh_core::Document {
@@ -132,6 +133,7 @@ fn build_fixture(node_count: usize, width: f32) -> (lh_core::Document, Vec<Id>) 
                 semantic_role: None,
                 text: None,
                 token_bindings: None,
+                variant: None,
             });
         }
         let frame_node = Node {
@@ -169,6 +171,7 @@ fn build_fixture(node_count: usize, width: f32) -> (lh_core::Document, Vec<Id>) 
             semantic_role: None,
             text: None,
             token_bindings: None,
+            variant: None,
         };
         root_children.push(fid.clone());
         all_leaves.extend(leaves);

@@ -2,6 +2,11 @@
 // Framework-independent: no DOM, React, SDK, or network imports.
 
 import {
+  validateComponents,
+  type ComponentVariant,
+  type VariantAxis,
+} from "./components";
+import {
   validateTokensAndBindings,
   type ArtworkTheme,
   type TokenBindings,
@@ -137,6 +142,7 @@ export interface Node {
   /** Absent on documents written before the unpublished text body. */
   text?: TextBody | null;
   token_bindings?: TokenBindings | null;
+  variant?: Record<string, string> | null;
 }
 
 export interface TokenKindColor {
@@ -168,7 +174,12 @@ export interface Component {
   root_node_id: Id;
   nodes: Node[];
   overrides_whitelist: string[];
+  group?: string | null;
+  variant_axes?: VariantAxis[] | null;
+  variants?: ComponentVariant[] | null;
 }
+
+export type ComponentDefinition = Component;
 
 export interface Page {
   id: Id;
@@ -462,6 +473,16 @@ function validateNodeStructure(raw: unknown, context: string): ValidationError |
       }
     }
   }
+  if (raw.variant != null) {
+    if (!isPlainObject(raw.variant)) {
+      return fail("INVALID_TYPE", `Expected object at ${context}.variant`, { context });
+    }
+    for (const [k, v] of Object.entries(raw.variant)) {
+      if (typeof v !== "string") {
+        return fail("INVALID_TYPE", `Expected string at ${context}.variant.${k}`, { context });
+      }
+    }
+  }
   return null;
 }
 
@@ -620,6 +641,51 @@ function validateDocumentStructure(raw: unknown): ValidationError | null {
       !c.overrides_whitelist.every((item) => typeof item === "string")
     ) {
       return fail("INVALID_TYPE", `components[${ci}].overrides_whitelist must be string[]`);
+    }
+    if (c.group != null && typeof c.group !== "string") {
+      return fail("INVALID_TYPE", `components[${ci}].group must be string or null`);
+    }
+    if (c.variant_axes != null) {
+      if (!Array.isArray(c.variant_axes)) {
+        return fail("INVALID_TYPE", `components[${ci}].variant_axes must be an array`);
+      }
+      for (let ai = 0; ai < c.variant_axes.length; ai++) {
+        const axis = c.variant_axes[ai];
+        if (!isPlainObject(axis) || typeof axis.name !== "string" || !Array.isArray(axis.values)) {
+          return fail("INVALID_TYPE", `components[${ci}].variant_axes[${ai}] is malformed`);
+        }
+        if (!axis.values.every((v) => typeof v === "string")) {
+          return fail("INVALID_TYPE", `components[${ci}].variant_axes[${ai}].values must be string[]`);
+        }
+        if (axis.default_value != null && typeof axis.default_value !== "string") {
+          return fail("INVALID_TYPE", `components[${ci}].variant_axes[${ai}].default_value must be string`);
+        }
+      }
+    }
+    if (c.variants != null) {
+      if (!Array.isArray(c.variants)) {
+        return fail("INVALID_TYPE", `components[${ci}].variants must be an array`);
+      }
+      for (let vi = 0; vi < c.variants.length; vi++) {
+        const variant = c.variants[vi];
+        if (!isPlainObject(variant) || !isPlainObject(variant.combination)) {
+          return fail("INVALID_TYPE", `components[${ci}].variants[${vi}] is malformed`);
+        }
+        for (const [k, v] of Object.entries(variant.combination)) {
+          if (typeof v !== "string") {
+            return fail(
+              "INVALID_TYPE",
+              `components[${ci}].variants[${vi}].combination.${k} must be string`
+            );
+          }
+        }
+        if (variant.properties !== undefined && !isPlainObject(variant.properties)) {
+          return fail(
+            "INVALID_TYPE",
+            `components[${ci}].variants[${vi}].properties must be an object`
+          );
+        }
+      }
     }
   }
 
@@ -1049,6 +1115,14 @@ export function validate(document: Document): ValidationResult<Document> {
   );
   if (tokErr) return { ok: false, error: tokErr };
 
+  const compErr = validateComponents(document.components, document.tokens);
+  if (!compErr.ok) {
+    return {
+      ok: false,
+      error: fail("INVALID_FORMAT", compErr.message),
+    };
+  }
+
   return { ok: true, value: document };
 }
 
@@ -1111,6 +1185,9 @@ function documentToRustWire(document: Document): Record<string, unknown> {
         wire.token_bindings = tb;
       }
     }
+    if (node.variant != null) {
+      wire.variant = node.variant;
+    }
     return wire;
   };
   const manifestWire: Record<string, unknown> = {
@@ -1156,13 +1233,37 @@ function documentToRustWire(document: Document): Record<string, unknown> {
       }
       return tw;
     }),
-    components: document.components.map((component) => ({
-      id: component.id.value,
-      name: component.name,
-      root_node_id: component.root_node_id.value,
-      nodes: component.nodes.map(wireNode),
-      overrides_whitelist: component.overrides_whitelist,
-    })),
+    components: document.components.map((component) => {
+      const cw: Record<string, unknown> = {
+        id: component.id.value,
+        name: component.name,
+        root_node_id: component.root_node_id.value,
+        nodes: component.nodes.map(wireNode),
+        overrides_whitelist: component.overrides_whitelist,
+      };
+      if (component.group != null) {
+        cw.group = component.group;
+      }
+      if (component.variant_axes != null) {
+        cw.variant_axes = component.variant_axes.map((axis) => {
+          const aw: Record<string, unknown> = {
+            name: axis.name,
+            values: axis.values,
+          };
+          if (axis.default_value != null) {
+            aw.default_value = axis.default_value;
+          }
+          return aw;
+        });
+      }
+      if (component.variants != null) {
+        cw.variants = component.variants.map((variant) => ({
+          combination: variant.combination,
+          properties: variant.properties,
+        }));
+      }
+      return cw;
+    }),
   };
 }
 
@@ -1288,6 +1389,19 @@ function readRustNode(raw: unknown, context: string): ValidationResult<Node> {
   if (!text.ok) return text;
   const tokenBindings = readOptionalRustTokenBindings(raw.token_bindings, context);
   if (!tokenBindings.ok) return tokenBindings;
+  let variant: Record<string, string> | undefined;
+  if (raw.variant !== undefined && raw.variant !== null) {
+    if (!isPlainObject(raw.variant)) {
+      return err(fail("INVALID_TYPE", `Expected object at ${context}.variant`, { context }));
+    }
+    variant = {};
+    for (const [k, v] of Object.entries(raw.variant)) {
+      if (typeof v !== "string") {
+        return err(fail("INVALID_TYPE", `Expected string at ${context}.variant.${k}`, { context }));
+      }
+      variant[k] = v;
+    }
+  }
   return ok({
     id: id.value,
     kind: raw.kind as Node["kind"],
@@ -1308,6 +1422,7 @@ function readRustNode(raw: unknown, context: string): ValidationResult<Node> {
     semantic_role: raw.semantic_role as string | null,
     text: text.value,
     ...(tokenBindings.value !== undefined ? { token_bindings: tokenBindings.value } : {}),
+    ...(variant !== undefined ? { variant } : {}),
   });
 }
 
@@ -1435,12 +1550,37 @@ function readRustComponent(raw: unknown, index: number): ValidationResult<Compon
     if (!node.ok) return node;
     nodes.push(node.value);
   }
+  if (raw.group !== undefined && raw.group !== null && typeof raw.group !== "string") {
+    return err(fail("INVALID_TYPE", `${context}.group must be string or null`));
+  }
+  if (raw.variant_axes !== undefined && raw.variant_axes !== null && !Array.isArray(raw.variant_axes)) {
+    return err(fail("INVALID_TYPE", `${context}.variant_axes must be an array`));
+  }
+  if (raw.variants !== undefined && raw.variants !== null && !Array.isArray(raw.variants)) {
+    return err(fail("INVALID_TYPE", `${context}.variants must be an array`));
+  }
   return ok({
     id: id.value,
     name: raw.name as string,
     root_node_id: root.value,
     nodes,
     overrides_whitelist: raw.overrides_whitelist as string[],
+    ...(raw.group !== undefined && raw.group !== null ? { group: raw.group as string } : {}),
+    ...(raw.variant_axes !== undefined && raw.variant_axes !== null
+      ? { variant_axes: raw.variant_axes as VariantAxis[] }
+      : {}),
+    ...(raw.variants !== undefined && raw.variants !== null
+      ? {
+          variants: (raw.variants as Array<Record<string, unknown>>).map((v) => ({
+            combination: (isPlainObject(v) && isPlainObject(v.combination)
+              ? v.combination
+              : {}) as Record<string, string>,
+            properties: (isPlainObject(v) && isPlainObject(v.properties)
+              ? v.properties
+              : {}) as Record<string, unknown>,
+          })),
+        }
+      : {}),
   });
 }
 
@@ -2234,6 +2374,7 @@ export function repairLegacyDocumentWithBackup(
 }
 
 export * from "./commands";
+export * from "./components";
 export * from "./tokens";
 export * from "./dtcg";
 

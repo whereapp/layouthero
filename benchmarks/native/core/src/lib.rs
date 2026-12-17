@@ -9,9 +9,19 @@
 #![warn(clippy::all, clippy::pedantic)]
 #![allow(clippy::module_name_repetitions)]
 
+pub mod components;
 pub mod dtcg;
 pub mod tokens;
 
+pub use components::{
+    ComponentDiagnostic, ComponentDiagnosticCode, ComponentUsage, ComponentVariant,
+    DocumentDependencyGraph, ResolvedInstance, ResolvedInstanceNode, VariantAxis,
+    affected_instance_ids, apply_property_to_node, build_detached_subtree, component_usage,
+    default_variant_map, diagnose_document_components, document_dependency_graph,
+    missing_variant_combinations, parse_property_path, resolve_instance,
+    validate_component_definition, validate_components, validate_override_entry,
+    validate_property_value, validate_variant_selection,
+};
 pub use dtcg::{
     DtcgDiagnostic, DtcgExportOptions, DtcgExportResult, DtcgImportResult, export_tokens_to_dtcg,
     import_tokens_from_dtcg,
@@ -200,6 +210,8 @@ pub struct Node {
     pub text: Option<TextBody>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub token_bindings: Option<TokenBindings>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub variant: Option<BTreeMap<String, String>>,
 }
 
 /// Unpublished text body carried on [`Node::text`] and on the wire.
@@ -215,6 +227,9 @@ pub struct TextBody {
     /// Face id. Only the pinned registered face is paintable.
     pub font_id: String,
 }
+
+/// Pinned font identifier supported by the CPU text shaper.
+pub const PINNED_FONT_ID: &str = "inter-regular-4.0";
 
 /// Canonical wire keys accepted inside a `text` object.
 pub const TEXT_BODY_KEYS: &[&str] = &["characters", "font_size", "font_id"];
@@ -354,7 +369,16 @@ pub struct Component {
     pub root_node_id: Id,
     pub nodes: Vec<Node>,
     pub overrides_whitelist: Vec<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub group: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub variant_axes: Option<Vec<VariantAxis>>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub variants: Option<Vec<ComponentVariant>>,
 }
+
+/// Alias matching the architecture specification terminology.
+pub type ComponentDefinition = Component;
 
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 pub struct Page {
@@ -543,6 +567,8 @@ pub fn validate(document: &Document) -> Result<()> {
 
     // Token typed values, theme modes, alias acyclicity, and node token bindings.
     tokens::validate_tokens(&document.tokens, &manifest.pages, &document.components)?;
+    // Component definitions, variant axes/combinations, and whitelist paths.
+    components::validate_components(&document.components, &document.tokens)?;
 
     Ok(())
 }
@@ -1728,6 +1754,7 @@ mod tests {
             semantic_role: None,
             text: None,
             token_bindings: None,
+            variant: None,
         }
     }
 
@@ -2819,6 +2846,9 @@ mod tests {
             root_node_id: comp_root.clone(),
             nodes: vec![comp_root_node, comp_child_node],
             overrides_whitelist: Vec::new(),
+            group: None,
+            variant_axes: None,
+            variants: None,
         });
         let component_report = repair_legacy_document(&component_doc).unwrap();
         assert!(component_report.repaired);
