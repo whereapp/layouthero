@@ -13,7 +13,7 @@
 
 ## Approved direction and remaining decision
 
-Owner go-ahead on 2026-12-16: proceed with owned native-engine research and competitive implementation plan. Preserve MIT, V3.1 original UX, local-first, independent provider support and current web-first alpha; do not ship OpenPencil as a production dependency. [ADR-0002](docs/adr/0002-native-engine-direction.md) is not formally accepted for production until N0 proof and explicit post-evidence review. No runtime, benchmark victory, paid service, public schema or release is implied by approval of the plan. [PR #1](https://github.com/whereapp/layouthero/pull/1) merged specifications and previous experimental evidence; it did not close the native engine gate.
+Owner go-ahead on 2026-12-16: proceed with owned native-engine research and competitive implementation plan. Under the subsequent [license decision](LICENSING.md), preserve AGPL-3.0-only, V3.1 original UX, local-first, independent provider support and current web-first alpha; do not ship OpenPencil as a production dependency. [ADR-0002](docs/adr/0002-native-engine-direction.md) is not formally accepted for production until N0 proof and explicit post-evidence review. No runtime, benchmark victory, paid service, public schema or release is implied by approval of the plan. [PR #1](https://github.com/whereapp/layouthero/pull/1) merged specifications and previous experimental evidence; it did not close the native engine gate.
 
 ## Requirement sources
 

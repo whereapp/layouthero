@@ -24,6 +24,6 @@ For UI changes, include screenshots or a short recording when a runnable UI exis
 - Small reproducible fixtures and test cases.
 - Documentation corrections and interoperability research.
 
-By submitting contributions you agree to license your contribution under the repository's MIT license and confirm you have the right to submit it. Disclose relevant upstream code and attribution. AI-assisted contributions are welcome when the contributor understands, reviews and validates them.
+Submit original changes under AGPL-3.0-only and confirm you have authority to do so. You retain your copyright. For outside code, maintainers must verify provenance and separately document any rights needed for alternative commercial licensing before merging. See [licensing](LICENSING.md). Disclose relevant upstream code and attribution. AI-assisted contributions are welcome when the contributor understands, reviews and validates them.
 
 Follow the [Code of Conduct](CODE_OF_CONDUCT.md). Report vulnerabilities privately as described in [SECURITY.md](SECURITY.md).

@@ -1,5 +1,5 @@
 # LayoutHero — Production Master Plan (V3.1)
-Status: implementation baseline proposed for maintainer review, 2026-12-14. Approved direction: Cloud Studio V3, web first, MIT, optional provider-neutral AI and MCP. This is a specification, not a release or a claim of implemented features.
+Status: implementation baseline proposed for maintainer review, 2026-12-14. Approved direction: Cloud Studio V3, web first, AGPL-3.0-only, optional provider-neutral AI and MCP. This is a specification, not a release or a claim of implemented features.
 
 ## Live progress
 

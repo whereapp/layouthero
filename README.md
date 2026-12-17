@@ -2,7 +2,7 @@
 
 **An open-source design workspace for humans and AI.**
 
-[![License: MIT](https://img.shields.io/badge/License-MIT-blue.svg)](LICENSE)
+[![License: AGPL-3.0-only](https://img.shields.io/badge/License-AGPL--3.0--only-blue.svg)](LICENSE)
 
 LayoutHero aims to make professional interface design accessible to everyone through editable layouts, an open design model, provider-independent AI, and the Model Context Protocol (MCP).
 
@@ -107,7 +107,7 @@ CI runs the workspace installation, typecheck, unit tests and web production bui
 
 ## License
 
-MIT — see [LICENSE](LICENSE). Third-party integrations and dependencies retain their respective licenses; compatibility and attribution must be reviewed before adoption. LayoutHero is an independent project and is not affiliated with Figma, Penpot or OpenAI.
+Copyright (c) 2026 whereapp. LayoutHero is licensed under the [GNU Affero General Public License v3.0 only](LICENSE). See [scope, legacy MIT rights and commercial licensing](LICENSING.md). Third-party integrations and dependencies retain their respective licenses; compatibility and attribution must be reviewed before adoption. LayoutHero is an independent project and is not affiliated with Figma, Penpot or OpenAI.
 
 ### Native engine proposal (M0, not approved for production)
 
