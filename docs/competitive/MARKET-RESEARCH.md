@@ -38,7 +38,7 @@ Watch list: Relume (sitemap, wireframe and style-guide workflows) [S25], plus an
 - Sketch lists design subscriptions and a Mac license option, shared workspaces and handoff [S16]. Distinguish the desktop license from hosted services.
 - AI builders generally couple generation, editing and/or hosting; no exact price comparisons inferred from feature pages. Benchmark usage-based cost for equal accepted result, not nominal tokens/credits.
 
-Implication: maintain true local MIT core + optional cloud/convenience/governance. A cheaper editor is not enough; monetize hosted collaboration, reproducible agent jobs and managed quality/governance. See BUSINESS-GROWTH.md.
+Implication: maintain local AGPL-3.0-only core + optional cloud/convenience/governance. A cheaper editor is not enough; monetize hosted collaboration, reproducible agent jobs and managed quality/governance. See BUSINESS-GROWTH.md.
 
 ## Evidence register (first-party unless stated)
 Date captured: 2026-12-16. Source pages may change; pin version at time of executable test.
