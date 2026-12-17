@@ -2166,3 +2166,31 @@ export const ERROR_CODES: CommandErrorCodes = {
   FORBIDDEN: "FORBIDDEN",
   LOCKED: "LOCKED",
 };
+
+/** Build an atomic SetLayout batch for a node at the document's current revision. */
+export function setLayoutBatch(
+  document: Document,
+  id: Id,
+  layout: Layout,
+  idempotencyKey?: IdempotencyKey
+): Batch {
+  return {
+    expected_revision: document.manifest.revision,
+    ...(idempotencyKey !== undefined ? { idempotency_key: idempotencyKey } : {}),
+    operations: [{ kind: "SetLayout", id: deepClone(id), layout: deepClone(layout) }],
+  };
+}
+
+/** Build an atomic UpdateNode batch for sizing/min/max/layout changes. */
+export function updateNodeSizingBatch(
+  document: Document,
+  id: Id,
+  patch: Pick<NodePatch, "size_mode" | "min" | "max" | "layout">,
+  idempotencyKey?: IdempotencyKey
+): Batch {
+  return {
+    expected_revision: document.manifest.revision,
+    ...(idempotencyKey !== undefined ? { idempotency_key: idempotencyKey } : {}),
+    operations: [{ kind: "UpdateNode", id: deepClone(id), patch: deepClone(patch) }],
+  };
+}

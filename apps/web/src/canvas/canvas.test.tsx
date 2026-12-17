@@ -1379,4 +1379,96 @@ describe("C1-02 snap, drag, resize, marquee, synthetic trackpad wheel, stale bou
     expect(hits).toEqual(["canvas", "card"]);
     expect(hits).not.toContain("badge");
   });
+
+  it("edits auto-layout, sizing, min/max, diagnoses overflow/impossible constraints, and supports undo/redo (Screen 20 / M2-01)", () => {
+    const { document } = loadFixture();
+    const store = new DocumentStore({ document });
+    const pageId = store.getDocument().manifest.pages[0]!.id.value;
+
+    function Harness() {
+      const [doc, setDoc] = React.useState(() => store.getDocument());
+      return (
+        <div>
+          <button
+            type="button"
+            onClick={() => {
+              if (store.undo().ok) setDoc(store.getDocument());
+            }}
+          >
+            UndoTest
+          </button>
+          <button
+            type="button"
+            onClick={() => {
+              if (store.redo().ok) setDoc(store.getDocument());
+            }}
+          >
+            RedoTest
+          </button>
+          <InspectorPanel
+            document={doc}
+            pageId={pageId}
+            selection={["canvas"]}
+            onCommand={(batch) => {
+              const res = applyCanvasCommand(store, batch);
+              if (res.ok) setDoc(store.getDocument());
+              return res;
+            }}
+            onSelectionChange={() => {}}
+          />
+        </div>
+      );
+    }
+
+    render(<Harness />);
+
+    // 1. Switch layout axis from column to row and adjust gap/padding/align
+    fireEvent.change(screen.getByLabelText(/Układ/), { target: { value: "row" } });
+    fireEvent.change(screen.getByLabelText(/Odstęp \(gap\)/), { target: { value: "16" } });
+    fireEvent.change(screen.getByLabelText(/Wyrównanie/), { target: { value: "justify" } });
+    fireEvent.change(screen.getByLabelText(/Padding lewo/), { target: { value: "20" } });
+
+    const updatedCanvas = store
+      .getDocument()
+      .manifest.pages[0]!.nodes.find((n) => n.id.value === "canvas")!;
+    expect(updatedCanvas.layout).toEqual({
+      kind: "row",
+      gap: 16,
+      padding: { top: 10, right: 10, bottom: 10, left: 20 },
+      align: "justify",
+    });
+
+    // 2. Edit size_mode (fixed/fill/hug) and min/max bounds
+    fireEvent.change(screen.getByLabelText(/Tryb W/), { target: { value: "fill" } });
+    fireEvent.change(screen.getByLabelText(/Tryb H/), { target: { value: "hug" } });
+    fireEvent.change(screen.getByLabelText(/Min W/), { target: { value: "120" } });
+    fireEvent.change(screen.getByLabelText(/Max W/), { target: { value: "1440" } });
+
+    const sizedCanvas = store
+      .getDocument()
+      .manifest.pages[0]!.nodes.find((n) => n.id.value === "canvas")!;
+    expect(sizedCanvas.size_mode).toEqual(["fill", "hug"]);
+    expect(sizedCanvas.min).toEqual([120, 0]);
+    expect(sizedCanvas.max).toEqual([1440, 10000]);
+
+    // 3. Impossible constraint (Min W > Max W) is rejected with alert and leaves revision unchanged
+    const revBeforeInvalid = store.getRevision();
+    fireEvent.change(screen.getByLabelText(/Min W/), { target: { value: "2000" } });
+    expect(screen.getByRole("alert")).toHaveTextContent(/min/i);
+    expect(store.getRevision()).toBe(revBeforeInvalid);
+
+    // 4. Overflow diagnostic is displayed in InspectorPanel (row children 80+24+20+30 + gaps exceed 160-30=130)
+    const diags = screen.getByRole("list", { name: "Diagnostyka układu" });
+    expect(within(diags).getByText(/OVERFLOW_HORIZONTAL/)).toBeInTheDocument();
+
+    // 5. Undo reverts Max W back cleanly
+    fireEvent.click(screen.getByRole("button", { name: "UndoTest" }));
+    expect(
+      store.getDocument().manifest.pages[0]!.nodes.find((n) => n.id.value === "canvas")?.max[0],
+    ).toBe(10000);
+    fireEvent.click(screen.getByRole("button", { name: "RedoTest" }));
+    expect(
+      store.getDocument().manifest.pages[0]!.nodes.find((n) => n.id.value === "canvas")?.max[0],
+    ).toBe(1440);
+  });
 });

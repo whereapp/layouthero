@@ -2377,6 +2377,7 @@ export * from "./commands";
 export * from "./components";
 export * from "./tokens";
 export * from "./dtcg";
+export * from "./layout";
 
 // M2-02: Assets and safe import/export archive.
 export type {

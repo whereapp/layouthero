@@ -1,26 +1,32 @@
 import * as React from "react";
 import {
   PINNED_FONT_ID,
+  analyzeNodeLayoutDiagnostics,
   effectiveArtworkTheme,
   resolveNodeLayout,
   resolveNodePaint,
   resolveNodeRadius,
   resolveNodeTypography,
   resolveToken,
+  type Alignment,
   type ApplyResult,
   type CommandResult,
   type Document,
   type Geometry,
+  type Layout,
+  type Padding,
   type Paint,
   type PreviewResult,
+  type SizeMode,
   type TextBody,
   type TokenBindingProperty,
 } from "@layouthero/core";
-import type { CanvasBatch } from "./types.ts";
+import type { CanvasBatch, SceneBox } from "./types.ts";
 import { DEFAULT_TEXT_FONT_SIZE } from "./frameCommand.ts";
 import {
   deleteNodeCommand,
   moveNodeOrderCommand,
+  setLayoutCommand,
   setStyleCommand,
   updateNodeCommand,
   type NodeCommandResult,
@@ -37,6 +43,7 @@ export interface InspectorPanelProps {
   onPreview?: (batch: CanvasBatch) => CommandResult<PreviewResult>;
   onSelectionChange: (ids: string[]) => void;
   onStatus?: (message: string) => void;
+  projectedNodes?: readonly SceneBox[] | null;
 }
 
 interface InspectorStatus {
@@ -81,6 +88,7 @@ export const InspectorPanel: React.FC<InspectorPanelProps> = ({
   onPreview,
   onSelectionChange,
   onStatus,
+  projectedNodes,
 }) => {
   const page = document.manifest.pages.find((item) => item.id.value === pageId) ?? null;
   const idPrefix = React.useId();
@@ -286,6 +294,123 @@ export const InspectorPanel: React.FC<InspectorPanelProps> = ({
     [apply, document, node, nodeId, pageId, reportError],
   );
 
+  const commitLayout = React.useCallback(
+    (nextLayout: Layout) => {
+      if (!nodeId || !editable) return;
+      apply(
+        setLayoutCommand({
+          document,
+          pageId,
+          id: nodeId,
+          layout: nextLayout,
+        }),
+      );
+    },
+    [apply, document, editable, nodeId, pageId],
+  );
+
+  const setLayoutKind = React.useCallback(
+    (kind: Layout["kind"]) => {
+      if (!node) return;
+      if (kind === "none") {
+        commitLayout({ kind: "none" });
+        return;
+      }
+      if (node.layout.kind === "none") {
+        commitLayout({
+          kind,
+          gap: 8,
+          padding: { top: 8, right: 8, bottom: 8, left: 8 },
+          align: "start",
+        });
+        return;
+      }
+      commitLayout({
+        kind,
+        gap: node.layout.gap,
+        padding: { ...node.layout.padding },
+        align: node.layout.align,
+      });
+    },
+    [commitLayout, node],
+  );
+
+  const setLayoutGap = React.useCallback(
+    (rawValue: string) => {
+      if (!node || node.layout.kind === "none") return;
+      const parsed = Number.parseFloat(rawValue);
+      if (!Number.isFinite(parsed) || parsed < 0) {
+        reportError("Odstęp (gap) musi być liczbą nieujemną.");
+        return;
+      }
+      commitLayout({ ...node.layout, gap: parsed });
+    },
+    [commitLayout, node, reportError],
+  );
+
+  const setLayoutPadding = React.useCallback(
+    (side: keyof Padding, rawValue: string) => {
+      if (!node || node.layout.kind === "none") return;
+      const parsed = Number.parseFloat(rawValue);
+      if (!Number.isFinite(parsed) || parsed < 0) {
+        reportError("Padding musi być liczbą nieujemną.");
+        return;
+      }
+      commitLayout({
+        ...node.layout,
+        padding: { ...node.layout.padding, [side]: parsed },
+      });
+    },
+    [commitLayout, node, reportError],
+  );
+
+  const setLayoutAlign = React.useCallback(
+    (align: Alignment) => {
+      if (!node || node.layout.kind === "none") return;
+      commitLayout({ ...node.layout, align });
+    },
+    [commitLayout, node],
+  );
+
+  const setSizeModeAxis = React.useCallback(
+    (axis: 0 | 1, mode: SizeMode) => {
+      if (!node || !nodeId || !editable) return;
+      const next: [SizeMode, SizeMode] =
+        axis === 0 ? [mode, node.size_mode[1]] : [node.size_mode[0], mode];
+      apply(
+        updateNodeCommand({
+          document,
+          pageId,
+          id: nodeId,
+          patch: { size_mode: next },
+        }),
+      );
+    },
+    [apply, document, editable, node, nodeId, pageId],
+  );
+
+  const setBoundValue = React.useCallback(
+    (kind: "min" | "max", axis: 0 | 1, rawValue: string) => {
+      if (!node || !nodeId || !editable) return;
+      const parsed = Number.parseFloat(rawValue);
+      if (!Number.isFinite(parsed) || parsed < 0) {
+        reportError("Ograniczenie min/max musi być liczbą nieujemną.");
+        return;
+      }
+      const next: [number, number] =
+        axis === 0 ? [parsed, node[kind][1]] : [node[kind][0], parsed];
+      apply(
+        updateNodeCommand({
+          document,
+          pageId,
+          id: nodeId,
+          patch: kind === "min" ? { min: next } : { max: next },
+        }),
+      );
+    },
+    [apply, document, editable, node, nodeId, pageId, reportError],
+  );
+
   const setColor = React.useCallback(
     (event: React.ChangeEvent<HTMLInputElement>) => {
       const paint = fromHex(event.currentTarget.value);
@@ -378,6 +503,12 @@ export const InspectorPanel: React.FC<InspectorPanelProps> = ({
   const fillTokenResolution = fillBindingId
     ? resolveToken(document.tokens, { value: fillBindingId }, artworkTheme)
     : null;
+  const layoutDiagnostics = analyzeNodeLayoutDiagnostics(
+    document,
+    pageId,
+    nodeId,
+    projectedNodes,
+  );
 
   return (
     <div className="lh-inspector">
@@ -626,6 +757,198 @@ export const InspectorPanel: React.FC<InspectorPanelProps> = ({
               </div>
             </div>
           </div>
+          <div className="lh-inspector-field">
+            <span className="lh-inspector-group-label">Rozmiarowanie (Fixed / Fill / Hug)</span>
+            <div className="lh-inspector-grid">
+              <div className="lh-inspector-field">
+                <label htmlFor={`${idPrefix}-size-mode-x`}>Tryb W</label>
+                <select
+                  id={`${idPrefix}-size-mode-x`}
+                  className="lh-inspector-input"
+                  value={node.size_mode[0]}
+                  onChange={(event) => setSizeModeAxis(0, event.currentTarget.value as SizeMode)}
+                  disabled={disabled}
+                >
+                  <option value="fixed">Fixed</option>
+                  <option value="fill">Fill</option>
+                  <option value="hug">Hug</option>
+                </select>
+              </div>
+              <div className="lh-inspector-field">
+                <label htmlFor={`${idPrefix}-size-mode-y`}>Tryb H</label>
+                <select
+                  id={`${idPrefix}-size-mode-y`}
+                  className="lh-inspector-input"
+                  value={node.size_mode[1]}
+                  onChange={(event) => setSizeModeAxis(1, event.currentTarget.value as SizeMode)}
+                  disabled={disabled}
+                >
+                  <option value="fixed">Fixed</option>
+                  <option value="fill">Fill</option>
+                  <option value="hug">Hug</option>
+                </select>
+              </div>
+              <div className="lh-inspector-field">
+                <label htmlFor={`${idPrefix}-min-w`}>Min W</label>
+                <input
+                  id={`${idPrefix}-min-w`}
+                  className="lh-inspector-input"
+                  type="number"
+                  min={0}
+                  value={node.min[0]}
+                  onChange={(event) => setBoundValue("min", 0, event.currentTarget.value)}
+                  disabled={disabled}
+                />
+              </div>
+              <div className="lh-inspector-field">
+                <label htmlFor={`${idPrefix}-max-w`}>Max W</label>
+                <input
+                  id={`${idPrefix}-max-w`}
+                  className="lh-inspector-input"
+                  type="number"
+                  min={0}
+                  value={node.max[0]}
+                  onChange={(event) => setBoundValue("max", 0, event.currentTarget.value)}
+                  disabled={disabled}
+                />
+              </div>
+              <div className="lh-inspector-field">
+                <label htmlFor={`${idPrefix}-min-h`}>Min H</label>
+                <input
+                  id={`${idPrefix}-min-h`}
+                  className="lh-inspector-input"
+                  type="number"
+                  min={0}
+                  value={node.min[1]}
+                  onChange={(event) => setBoundValue("min", 1, event.currentTarget.value)}
+                  disabled={disabled}
+                />
+              </div>
+              <div className="lh-inspector-field">
+                <label htmlFor={`${idPrefix}-max-h`}>Max H</label>
+                <input
+                  id={`${idPrefix}-max-h`}
+                  className="lh-inspector-input"
+                  type="number"
+                  min={0}
+                  value={node.max[1]}
+                  onChange={(event) => setBoundValue("max", 1, event.currentTarget.value)}
+                  disabled={disabled}
+                />
+              </div>
+            </div>
+          </div>
+          {(node.kind === "frame" || node.kind === "group" || node.layout.kind !== "none") && (
+            <div className="lh-inspector-field">
+              <span className="lh-inspector-group-label">Auto layout</span>
+              <div className="lh-inspector-field">
+                <label htmlFor={`${idPrefix}-layout-kind`}>Układ</label>
+                <select
+                  id={`${idPrefix}-layout-kind`}
+                  className="lh-inspector-input"
+                  value={node.layout.kind}
+                  onChange={(event) => setLayoutKind(event.currentTarget.value as Layout["kind"])}
+                  disabled={disabled}
+                >
+                  <option value="none">Brak (none)</option>
+                  <option value="row">Wiersz (row)</option>
+                  <option value="column">Kolumna (column)</option>
+                </select>
+              </div>
+              {node.layout.kind !== "none" && (
+                <div className="lh-inspector-grid">
+                  <div className="lh-inspector-field">
+                    <label htmlFor={`${idPrefix}-layout-gap`}>Odstęp (gap)</label>
+                    <input
+                      id={`${idPrefix}-layout-gap`}
+                      className="lh-inspector-input"
+                      type="number"
+                      min={0}
+                      value={node.layout.gap}
+                      onChange={(event) => setLayoutGap(event.currentTarget.value)}
+                      disabled={disabled}
+                    />
+                  </div>
+                  <div className="lh-inspector-field">
+                    <label htmlFor={`${idPrefix}-layout-align`}>Wyrównanie</label>
+                    <select
+                      id={`${idPrefix}-layout-align`}
+                      className="lh-inspector-input"
+                      value={node.layout.align}
+                      onChange={(event) => setLayoutAlign(event.currentTarget.value as Alignment)}
+                      disabled={disabled}
+                    >
+                      <option value="start">Start</option>
+                      <option value="center">Center</option>
+                      <option value="end">End</option>
+                      <option value="justify">Justify</option>
+                    </select>
+                  </div>
+                  <div className="lh-inspector-field">
+                    <label htmlFor={`${idPrefix}-pad-top`}>Padding góra</label>
+                    <input
+                      id={`${idPrefix}-pad-top`}
+                      className="lh-inspector-input"
+                      type="number"
+                      min={0}
+                      value={node.layout.padding.top}
+                      onChange={(event) => setLayoutPadding("top", event.currentTarget.value)}
+                      disabled={disabled}
+                    />
+                  </div>
+                  <div className="lh-inspector-field">
+                    <label htmlFor={`${idPrefix}-pad-right`}>Padding prawo</label>
+                    <input
+                      id={`${idPrefix}-pad-right`}
+                      className="lh-inspector-input"
+                      type="number"
+                      min={0}
+                      value={node.layout.padding.right}
+                      onChange={(event) => setLayoutPadding("right", event.currentTarget.value)}
+                      disabled={disabled}
+                    />
+                  </div>
+                  <div className="lh-inspector-field">
+                    <label htmlFor={`${idPrefix}-pad-bottom`}>Padding dół</label>
+                    <input
+                      id={`${idPrefix}-pad-bottom`}
+                      className="lh-inspector-input"
+                      type="number"
+                      min={0}
+                      value={node.layout.padding.bottom}
+                      onChange={(event) => setLayoutPadding("bottom", event.currentTarget.value)}
+                      disabled={disabled}
+                    />
+                  </div>
+                  <div className="lh-inspector-field">
+                    <label htmlFor={`${idPrefix}-pad-left`}>Padding lewo</label>
+                    <input
+                      id={`${idPrefix}-pad-left`}
+                      className="lh-inspector-input"
+                      type="number"
+                      min={0}
+                      value={node.layout.padding.left}
+                      onChange={(event) => setLayoutPadding("left", event.currentTarget.value)}
+                      disabled={disabled}
+                    />
+                  </div>
+                </div>
+              )}
+            </div>
+          )}
+          {layoutDiagnostics.length > 0 && (
+            <ul className="lh-inspector-diagnostics" aria-label="Diagnostyka układu">
+              {layoutDiagnostics.map((diag, idx) => (
+                <li
+                  key={`${diag.code}-${idx}`}
+                  className="lh-inspector-status lh-inspector-status--error"
+                  role="status"
+                >
+                  [{diag.code}] {diag.message}
+                </li>
+              ))}
+            </ul>
+          )}
           <div className="lh-inspector-field">
             <label htmlFor={`${idPrefix}-color`}>Wypełnienie</label>
             <input
