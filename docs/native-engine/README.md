@@ -23,7 +23,7 @@ OpenPencil already documents editable designs, AI tools, MCP, CLI, headless read
 ## Scope and compatibility with Master Plan V3.1
 - Retain 65 reference routes, 69 named component specimens, and 72 supplemental scenarios as visual requirements only. The original Cloud Studio five stages and data/UI separation remain. No competitor UI cloning, assets or proprietary format implementation by copying it.
 - Existing 60 M0–M9 work packages and screen owners retain their IDs and dependencies. Native M0 tasks elaborate M0-02/03/04; no release expands scope silently. M1 local vertical slice; M2 layout/library; M3 AI/MCP; M4 quality/export; M5 alpha hardening; M6 beta/V1; M7 desktop; M8 tablet/mobile; M9 extensions. The future engine 1.0 is a production capability goal, not the next commit.
-- No account/API paid requirement for local core; original project license remains MIT. Any dependency is reviewed with its actual license, feature closure, SBOM, notices, target binaries and supply-chain evidence. No blanket guarantee based on root names or language.
+- No account/API paid requirement for local core; original project license remains AGPL-3.0-only. Any dependency is reviewed with its actual license, feature closure, SBOM, notices, target binaries and supply-chain evidence. No blanket guarantee based on root names or language.
 - M0 may prototype only narrow proofs. Existing OpenPencil results are useful comparators, not an accepted native winner. No production code, release, migration or merge is requested by this proposal.
 
 ## What “better” must mean
