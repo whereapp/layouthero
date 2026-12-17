@@ -1,0 +1,1083 @@
+{
+  "schemaVersion": 1,
+  "taskId": "C0-01",
+  "title": "Refresh direct rivals and evidence",
+  "stage": "M0",
+  "parentTask": "M0-01",
+  "status": "complete_manifest_and_source_evidence",
+  "generatedAt": "2026-12-17T09:58:58Z",
+  "generatedBy": "research sub-agent",
+  "scope": {
+    "directTools": [
+      "OpenPencil",
+      "pen.dev",
+      "Penpot",
+      "Figma",
+      "Sketch"
+    ],
+    "included": [
+      "Pinned prior-benchmark and current available versions/builds",
+      "Plan/region/access/OS/license for each direct tool",
+      "Source register and matrix-row coverage (S01-S25)",
+      "Observed prior benchmark data for OpenPencil",
+      "Repository, registry and HTTP source checks",
+      "Limitations and explicit unavailable/unknown data"
+    ],
+    "excluded": [
+      "C0-02 synthetic corpus/oracle freeze",
+      "C0-03 comparative pilot",
+      "C0-04 onboarding research",
+      "C0-05 strategy/architecture decision",
+      "M1 production implementation",
+      "Paid plans, account login, private material and competitor assets"
+    ]
+  },
+  "sourcePolicy": {
+    "accessDate": "2026-12-17",
+    "evidenceLevels": {
+      "E0": "Official documentation, vendor page, registry metadata, release notes or license declaration; advertised/scope-qualified, not a hands-on result.",
+      "E1": "Observed real action on an exact version/build; must name version, host, permissions and command.",
+      "E2": "Reproducible matched microbenchmark; raw samples and environment required.",
+      "E3": "Controlled multi-product task trial; not run for C0-01.",
+      "E4": "Independent replication; not run for C0-01.",
+      "U": "Unavailable in this environment or by policy; reported separately, never as a loss.",
+      "UNKNOWN": "Not published or not confirmed by the checked source; not equivalent to absent."
+    },
+    "rules": [
+      "A lack of documentation is U/UNKNOWN, never 'absent'.",
+      "Observed data is separated from vendor declarations and from unavailable data.",
+      "Source URLs, access dates and HTTP status are recorded for checked pages.",
+      "No paid access, no user-data login, no private material and no competitor assets were used.",
+      "Prior benchmark data is retained as historical E1/E2 evidence and is not represented as current-revision hands-on data."
+    ]
+  },
+  "host": {
+    "os": "Ubuntu 26.04.1 LTS",
+    "kernel": "Linux 7.0.0-48-generic #48-Ubuntu SMP PREEMPT_DYNAMIC Wed Dec 2 13:12:37 UTC 2026 x86_64",
+    "node": "v22.23.5",
+    "npm": "10.9.9",
+    "docker": "29.1.3, build 29.1.3-0ubuntu4.1",
+    "accessTimeUtc": "2026-12-17T09:58:58Z",
+    "note": "No browser/account session was opened. Docker was available but no self-hosted service was started."
+  },
+  "tools": [
+    {
+      "id": "openpencil",
+      "name": "OpenPencil",
+      "category": "direct editable design system / CLI",
+      "pinned": {
+        "priorBenchmarkRevision": {
+          "label": "Prior M0 benchmark revision",
+          "corePackage": "@open-pencil/core@0.19.0-beta.1",
+          "sceneGraphPackage": "@open-pencil/scene-graph@0.19.0-beta.1",
+          "cliPackage": "@open-pencil/cli@0.19.0-beta.1",
+          "sourceCommit": "e3ce9a954c9a9057c633bc6d69e6c0fa872152f1",
+          "sourceCommitSubject": "fix(core): paste copied components and variants as linked instances outside component sets (#2953)",
+          "releaseTag": "v0.19.0-beta.1",
+          "releaseTagCommit": "eaeb1b8",
+          "releaseTagPublished": "2026-12-14T08:18:37.167Z",
+          "cliIntegrity": "sha512-0LBHbKqwgJ4prfhXg4xjzRn93JGfBUGzxASZmOQ7NUxcQ2sW/cNJ8tfU35/z6x9WrJF5NnISY4CCKby5CYr8+A==",
+          "cliShasum": "4bce1753396449de282b54211b34fb8d9d35aa77",
+          "evidencePath": "benchmarks/m0/openpencil",
+          "provenanceNote": "N0-01 pins source commit e3ce9a9; the GitHub v0.19.0-beta.1 tag points to eaeb1b8, its parent. Package-to-commit provenance is not independently attested. The prior benchmark is E1/E2 synthetic evidence, not a current-revision installation."
+        },
+        "currentStable": {
+          "version": "0.18.0",
+          "releaseDate": "2026-12-06",
+          "commit": "f70c35a",
+          "npmVersion": "0.18.0",
+          "downloadPageVersion": "0.18.0",
+          "license": "MIT",
+          "notes": "Current stable on the download page and GitHub releases; npm @open-pencil/cli@0.18.0 published 2026-12-06T19:16:41.757Z."
+        },
+        "prerelease": {
+          "version": "0.19.0-beta.1",
+          "releaseDate": "2026-12-14",
+          "commit": "eaeb1b8",
+          "npmPublished": "2026-12-14T08:18:37.167Z",
+          "status": "pre-release; installed apps on stable do not update to it"
+        },
+        "nightly": {
+          "version": "0.19.0-nightly.20261215",
+          "commit": "f9a9b8b",
+          "npmPublished": "2026-12-15T23:48:58.131Z",
+          "githubDisplayedTimestamp": "2026-11-16 19:45",
+          "note": "GitHub release page displays 16 Nov 19:45 while npm records 2026-12-15T23:48:58Z; the discrepancy is documented, not resolved."
+        }
+      },
+      "commercial": {
+        "plan": "Free MIT desktop/web/CLI download; optional OpenPencil Cloud and self-host/service options are separate. No paid tier is required for the prior benchmark or the CLI.",
+        "region": "Global; desktop builds for macOS/Windows/Linux and a web app. No regional gate was found on the checked pages.",
+        "access": "Download and CLI without sign-up; web app and optional Cloud may require an account. CLI: npm install -g @open-pencil/cli.",
+        "os": [
+          "macOS Apple Silicon and Intel",
+          "Windows x64 and ARM64",
+          "Linux x64 and ARM (AppImage, deb, rpm)"
+        ],
+        "license": "MIT for the open-source editor/packages (download page footer; npm packages @open-pencil/core and @open-pencil/cli report MIT). Optional hosted/self-hosted service terms are separate.",
+        "pricing": "Free download/CLI; optional Cloud plans/self-hosting per openpencil.dev/cloud. Prices not restated here."
+      },
+      "evidence": [
+        {
+          "id": "OP-E0-DOWNLOAD",
+          "kind": "source_declaration",
+          "level": "E0",
+          "url": "https://openpencil.dev/download",
+          "accessed": "2026-12-17",
+          "httpStatus": 200,
+          "facts": [
+            "Version 0.18.0, released December 6, 2026.",
+            "Desktop for macOS, Windows and Linux; free and open source; nothing to sign up for.",
+            "Web app at cloud.openpencil.dev; CLI via npm install -g @open-pencil/cli.",
+            "Released under the MIT License."
+          ]
+        },
+        {
+          "id": "OP-E0-RELEASES",
+          "kind": "source_declaration",
+          "level": "E0",
+          "url": "https://github.com/open-pencil/open-pencil/releases",
+          "accessed": "2026-12-17",
+          "httpStatus": 200,
+          "facts": [
+            "v0.18.0 is Latest, released 2026-12-06, commit f70c35a.",
+            "v0.19.0-beta.1 is a Pre-release, released 2026-12-14, commit eaeb1b8.",
+            "0.19.0-nightly.20261215 is a Pre-release, commit f9a9b8b; the page displays 2026-11-16 19:45.",
+            "The 0.19.0-beta.1 notes list breaking changes and state that stable apps do not update to the beta."
+          ]
+        },
+        {
+          "id": "OP-E0-NPM",
+          "kind": "registry_metadata",
+          "level": "E0",
+          "url": "https://registry.npmjs.org/@open-pencil/cli",
+          "accessed": "2026-12-17",
+          "facts": [
+            "Latest @open-pencil/cli is 0.18.0, integrity sha512-9ZzylBen/B7cdOzCb7N9iu4xIGD8qnCD/eNuwQ7kc178hdf6nksoecOJXsPQ+zSzEXxSVHUvTmOBDmAqFDVqQg==.",
+            "@open-pencil/cli@0.19.0-beta.1 exists, integrity sha512-0LBHbKqwgJ4prfhXg4xjzRn93JGfBUGzxASZmOQ7NUxcQ2sW/cNJ8tfU35/z6x9WrJF5NnISY4CCKby5CYr8+A==, shasum 4bce1753396449de282b54211b34fb8d9d35aa77.",
+            "Publish times: 0.18.0 2026-12-06T19:16:41.757Z; 0.19.0-beta.1 2026-12-14T08:18:37.167Z; nightly 2026-12-15T23:48:58.131Z.",
+            "@open-pencil/core@0.19.0-beta.1 and @open-pencil/cli@0.18.0 report license MIT."
+          ]
+        },
+        {
+          "id": "OP-E1-PRIOR-BENCHMARK",
+          "kind": "observed_prior_benchmark",
+          "level": "E2",
+          "historical": true,
+          "path": "benchmarks/m0/openpencil/README.md and benchmarks/m0/openpencil/evidence/",
+          "accessed": "2026-12-16",
+          "facts": [
+            "Synthetic 500-node fixture: 20 frames x 25 nodes, nested row/column, padding/gap, fixed/fill width, fixed text and hug-height containers.",
+            "Warm layout+geometry p95: 6.893 ms / 4.215 ms / 3.532 ms at 320 / 390 / 768 CSS px.",
+            "5k warm layout+geometry p95: 43.802 ms.",
+            "Software browser draw+flush p95: 18.5 ms; rAF p95: 16.8 ms.",
+            "Host: Linux x64, Node 24.24.0, npm 11.21.3, Chromium 158.0.8127.0 from @sparticuz/chromium 158.0.1; software canvas.",
+            "Original geometry-only baseline: 0.988 / 0.907 / 0.658 ms; not a full renderer comparison.",
+            "This is historical evidence for the prior revision; it is not a current-0.18.0 or current-beta benchmark."
+          ]
+        },
+        {
+          "id": "OP-U-CURRENT-NOT-INSTALLED",
+          "kind": "unavailable",
+          "level": "U",
+          "reason": "Current 0.18.0 and 0.19.0-beta.1 were not installed or exercised in this refresh. The prior benchmark remains the only observed execution.",
+          "effect": "No current-revision speed, compatibility, MCP or CLI claim is made."
+        }
+      ],
+      "handsOn": {
+        "status": "not_run_current_revision; prior_benchmark_only",
+        "commandsRun": [
+          "npm view @open-pencil/cli version dist.tarball dist.integrity",
+          "npm view @open-pencil/cli@0.19.0-beta.1 dist.integrity dist.shasum",
+          "npm view @open-pencil/cli@0.18.0 time --json",
+          "npm view @open-pencil/core@0.19.0-beta.1 license",
+          "curl -sS -L --max-time 20 -o /dev/null -w '...' https://openpencil.dev/download",
+          "curl -sS -L --max-time 20 -o /dev/null -w '...' https://github.com/open-pencil/open-pencil/releases"
+        ],
+        "result": "Registry metadata and HTTP 200 confirmed. No install, login or benchmark run was performed for current revisions."
+      },
+      "limitations": [
+        "The prior benchmark uses 0.19.0-beta.1 package versions but source commit e3ce9a9, while the release tag is eaeb1b8; provenance is not independently attested.",
+        "The GitHub nightly timestamp and npm publish timestamp differ; both are recorded.",
+        "Current stable/beta were not run; no current speed or feature claim is made.",
+        "The prior benchmark is a narrow synthetic subset, not a full editor/agent comparison."
+      ]
+    },
+    {
+      "id": "pen-dev",
+      "name": "pen.dev (formerly Pencil)",
+      "category": "direct editable design system / agentic canvas / CLI",
+      "pinned": {
+        "cli": {
+          "package": "@pen.dev/cli",
+          "version": "0.3.24",
+          "published": "2026-12-15T15:07:15.962Z",
+          "engines": "Node >=22.19.0",
+          "license": "UNLICENSED (npm metadata)",
+          "integrity": "sha512-/J0s5C6JlW5TR322Z7LrdDHDyDasrXfVvs2Oal0qITzEVjenQWEDsw8mBmlIOPaBVGeCrs6XfGslnVtL7O9agg==",
+          "shasum": "fe79a44344dd39200c3df9b826213cfbb1dc8700",
+          "tarball": "https://registry.npmjs.org/@pen.dev/cli/-/cli-0.3.24.tgz"
+        },
+        "desktop": {
+          "version": "2.0.2",
+          "source": "pen.dev changelog entry dated 2026-12-10 (desktop-v2.0.2, cli-v0.3.23)",
+          "note": "Latest changelog entry checked; exact desktop build/checksum is not published. CLI 0.3.24 is newer than the changelog's 0.3.23 entry (published 2026-12-15)."
+        },
+        "docsLastUpdated": "2026-12-11"
+      },
+      "commercial": {
+        "plan": "Free $0; Pro $16/user/month; Ultra $48/user/month; Enterprise custom. Every plan includes the full local-first editor, MCP access, sharing and review; paid plans add hosted AI credits, more image/SVG generations and more parallel agents.",
+        "region": "Global; web, desktop and CLI. No regional gate was found on the checked pages. Sub-processors/privacy terms apply. Displayed amounts use $; the captured page text does not explicitly state USD.",
+        "access": "Free download and CLI; account/workspace for cloud/shared/hosted-AI features. BYOK agent subscriptions/API keys work on every plan. CLI requires Node.js 22.19+.",
+        "os": [
+          "macOS Apple Silicon and Intel",
+          "Windows x64 and ARM64",
+          "Linux x64 and ARM64 (AppImage or tarball)"
+        ],
+        "license": "Proprietary application under the pen.dev EULA; npm package metadata says UNLICENSED. The .pen format is documented as an open JSON schema, which is not the same as an open-source application.",
+        "pricing": "Free $0; Pro $16/user/month; Ultra $48/user/month; Enterprise custom. Image/SVG and model-credit allowances differ by plan; exact currency/tax at checkout is not pinned in the captured text."
+      },
+      "evidence": [
+        {
+          "id": "PD-E0-DOCS",
+          "kind": "source_declaration",
+          "level": "E0",
+          "url": "https://docs.pencil.dev/getting-started/installation",
+          "accessed": "2026-12-17",
+          "httpStatus": 200,
+          "facts": [
+            "Desktop app, IDE extension and CLI are available.",
+            "Desktop supports macOS, Windows and Linux (AppImage/tarball).",
+            "CLI requires Node.js 22.19 or later; install with npm install -g @pen.dev/cli; verify with pen version.",
+            "MCP works with the desktop app or IDE extension; supported clients include Claude Code, Codex, Gemini CLI, Antigravity 2.0, OpenCode CLI, Kiro CLI and Claude Desktop.",
+            "Page last updated 2026-12-11."
+          ]
+        },
+        {
+          "id": "PD-E0-CHANGELOG",
+          "kind": "source_declaration",
+          "level": "E0",
+          "url": "https://pen.dev/changelog",
+          "accessed": "2026-12-17",
+          "httpStatus": 200,
+          "facts": [
+            "2026-12-10: desktop-v2.0.2, cli-v0.3.23.",
+            "2026-12-02: desktop-v2.0.1, cli-v0.3.22/0.3.21/0.3.20.",
+            "2026-11-30: desktop-v2.0.0.",
+            "The changelog is the source for desktop 2.0.2; the desktop app's About/version string was not read."
+          ]
+        },
+        {
+          "id": "PD-E0-PRICING",
+          "kind": "source_declaration",
+          "level": "E0",
+          "url": "https://pen.dev/pricing",
+          "accessed": "2026-12-17",
+          "httpStatus": 200,
+          "facts": [
+            "Free: $0; full local-first editor, MCP, sharing, review; 25 image/SVG generations/month; 5 agent-days/month; 1 agent at a time.",
+            "Pro: $16/user/month; 350 image/SVG generations/month; agents every day; up to 3 agents; organization developer keys.",
+            "Ultra: $48/user/month; 750 image/SVG generations/month; up to 6 agents; shared team usage pool.",
+            "Enterprise: custom/unlimited MCP; contact sales.",
+            "All plans include the full local-first editor, MCP, sharing and review."
+          ]
+        },
+        {
+          "id": "PD-E0-NPM",
+          "kind": "registry_metadata",
+          "level": "E0",
+          "url": "https://registry.npmjs.org/@pen.dev/cli",
+          "accessed": "2026-12-17",
+          "facts": [
+            "Latest @pen.dev/cli is 0.3.24, published 2026-12-15T15:07:15.962Z.",
+            "engines.node is >=22.19.0; npm license is UNLICENSED.",
+            "Integrity sha512-/J0s5C6JlW5TR322Z7LrdDHDyDasrXfVvs2Oal0qITzEVjenQWEDsw8mBmlIOPaBVGeCrs6XfGslnVtL7O9agg==; shasum fe79a44344dd39200c3df9b826213cfbb1dc8700.",
+            "0.3.23 was published 2026-12-10T13:47:29.842Z, matching the changelog entry."
+          ]
+        },
+        {
+          "id": "PD-U-NO-HANDS-ON",
+          "kind": "unavailable",
+          "level": "U",
+          "reason": "The desktop/CLI was not installed or exercised; no account was used and no login was performed.",
+          "effect": "No observed first-run, MCP write, offline or performance claim is made for pen.dev."
+        }
+      ],
+      "handsOn": {
+        "status": "not_run; docs/registry/changelog only",
+        "commandsRun": [
+          "npm view @pen.dev/cli version engines license dist.tarball",
+          "npm view @pen.dev/cli@0.3.24 dist.integrity dist.shasum time --json",
+          "curl -sS -L --max-time 20 -o /dev/null -w '...' https://docs.pencil.dev/getting-started/installation",
+          "curl -sS -L --max-time 20 -o /dev/null -w '...' https://pen.dev/pricing",
+          "curl -sS -L --max-time 20 -o /dev/null -w '...' https://pen.dev/changelog"
+        ],
+        "result": "Registry metadata, changelog and HTTP 200 confirmed. No install or account login."
+      },
+      "limitations": [
+        "Desktop version 2.0.2 comes from the changelog, not an in-app About check.",
+        "CLI 0.3.24 is newer than the 2026-12-10 changelog's 0.3.23 entry.",
+        "No hands-on test of MCP writes, local file access, offline mode or performance.",
+        "The .pen open-format claim is documentation-level; it does not imply an open-source application."
+      ]
+    },
+    {
+      "id": "penpot",
+      "name": "Penpot",
+      "category": "direct editable design system / self-hosted open-source",
+      "pinned": {
+        "release": {
+          "version": "2.20",
+          "codename": "Harder, better, faster, stronger",
+          "releaseDate": "2026-12-03",
+          "notesUrl": "https://penpot.app/release-notes/2-20-harder-better-faster-stronger",
+          "exactPatchBuild": "not stated on the release-notes page",
+          "highlights": [
+            "MCP agents can work across multiple files without keeping a browser tab open; dashboard management; MCP feedback; OAuth connect.",
+            "WebGL rendering out of beta; new accounts start with WebGL; existing accounts can enable it in Preferences.",
+            "Design tokens readable via API; typography tokens can be detached; color token search focused.",
+            "Fix for MCP request bodies over 100KB."
+          ]
+        }
+      },
+      "commercial": {
+        "plan": "Cloud Professional: free, forever. Self-host Professional: free, unlimited users/teams/files, community support, 100% open-source, requires Linux server and Docker knowledge. Enterprise: $25/member/month USD, 14-day trial; audit logs and plugins allowlist (including agentic AI) coming soon, starting at x/month.",
+        "region": "Global; cloud at design.penpot.app or a self-hosted instance. Self-host runs on the organization's own Linux infrastructure. Data processing/GDPR terms are in the vendor DPA/privacy pages; no independent audit was performed.",
+        "access": "Free cloud account for cloud Professional; self-host after deployment with no application account. MCP: remote OAuth or a personal MCP key; local MCP via npx @penpot/mcp@stable with Node.js tested on v22 (v20 should also work). The Penpot tab must stay active for remote MCP; remote MCP has no local filesystem access.",
+        "os": [
+          "Web browser on supported modern OSes (cloud)",
+          "Linux server with Docker for self-host",
+          "No native desktop app; the pricing page points users to Penpot cloud instead"
+        ],
+        "license": "MPL-2.0; the vendor describes the project as 100% open-source. Self-host Professional is free; Enterprise is paid.",
+        "pricing": "Cloud Professional free; self-host Professional free; Enterprise $25/member/month USD; add-on governance/allowlist features starting at x/month (not fully priced on the page)."
+      },
+      "evidence": [
+        {
+          "id": "PT-E0-RELEASE-220",
+          "kind": "source_declaration",
+          "level": "E0",
+          "url": "https://penpot.app/release-notes/2-20-harder-better-faster-stronger",
+          "accessed": "2026-12-17",
+          "httpStatus": 200,
+          "facts": [
+            "2.20 Harder, better, faster, stronger was released 2026-12-03.",
+            "MCP multi-file agents, dashboard management, OAuth, token API, WebGL out of beta and a >100KB request-body fix.",
+            "The page links to the GitHub changelog."
+          ]
+        },
+        {
+          "id": "PT-E0-PRICING",
+          "kind": "source_declaration",
+          "level": "E0",
+          "url": "https://penpot.app/pricing/self-host",
+          "accessed": "2026-12-17",
+          "httpStatus": 200,
+          "facts": [
+            "Cloud Professional is free, forever.",
+            "Self-host Professional is free, forever, with unlimited users/teams/files and community support; requires Linux server and Docker knowledge.",
+            "Enterprise is $25/member/month USD with a 14-day trial; audit logs and plugins allowlist are coming soon.",
+            "All prices are in USD."
+          ]
+        },
+        {
+          "id": "PT-E0-MCP",
+          "kind": "source_declaration",
+          "level": "E0",
+          "url": "https://help.penpot.app/mcp/",
+          "accessed": "2026-12-17",
+          "httpStatus": 200,
+          "facts": [
+            "Remote MCP URL is https://<domain>/mcp/stream; local MCP runs via npx @penpot/mcp@stable on port 4401.",
+            "Remote MCP uses OAuth or a personal MCP key; local MCP uses the active Penpot session.",
+            "Remote MCP has no local filesystem access; local MCP can access local files depending on configuration.",
+            "The Penpot tab must remain active; unfreezing/reloading requires reconnecting.",
+            "Node.js is tested with v22; v20 should also work."
+          ]
+        },
+        {
+          "id": "PT-U-NO-HANDS-ON",
+          "kind": "unavailable",
+          "level": "U",
+          "reason": "Penpot was not installed or exercised; Docker was available but no container/service was started, and no account was used.",
+          "effect": "No observed cloud/self-host/MCP performance or compatibility claim is made."
+        }
+      ],
+      "handsOn": {
+        "status": "not_run; docs/pricing only",
+        "commandsRun": [
+          "curl -sS -L --max-time 20 -o /dev/null -w '...' https://penpot.app/release-notes/2-20-harder-better-faster-stronger",
+          "curl -sS -L --max-time 20 -o /dev/null -w '...' https://penpot.app/pricing/self-host",
+          "curl -sS -L --max-time 20 -o /dev/null -w '...' https://help.penpot.app/mcp/",
+          "docker --version"
+        ],
+        "result": "Source HTTP 200 and Docker 29.1.3 recorded. No Penpot container, account or MCP session was started."
+      },
+      "limitations": [
+        "Exact 2.20 patch/build is not stated on the release-notes page.",
+        "No hands-on test of cloud, self-host, MCP multi-file, tokens API or WebGL.",
+        "The license is declared MPL-2.0/100% open-source by the vendor; the LICENSE file was not independently re-read in this refresh.",
+        "Enterprise add-on pricing is partially unreleased/placeholder ('starting at x / month')."
+      ]
+    },
+    {
+      "id": "figma",
+      "name": "Figma",
+      "category": "direct editable design system / MCP baseline",
+      "pinned": {
+        "desktopBuilds": {
+          "windows": {
+            "version": "126.13.5",
+            "releaseDate": "2026-12-09",
+            "sourceType": "independent version directory (ExeAtlas/everyversion/winget.rocks), not a vendor build page",
+            "vendorConfirmation": "Not found on the official Figma release-notes page checked 2026-12-17."
+          },
+          "macos": {
+            "version": "126.12.8",
+            "releaseDate": "2026-12-03",
+            "sourceType": "independent version directories (ExeAtlas/tryfresh), not a vendor build page",
+            "vendorConfirmation": "Not found on the official Figma release-notes page checked 2026-12-17."
+          }
+        },
+        "officialReleaseNotesChecked": "https://www.figma.com/release-notes/ (product updates dated 2026-12-16 and earlier; no desktop build numbers exposed)"
+      },
+      "commercial": {
+        "plan": "Starter free; Professional monthly/annual; Organization annual; Enterprise annual. Seat types: Full, Dev, Collab (plus free viewer/comment access). MCP write outside drafts requires a Full seat; the desktop MCP server requires a Dev or Full seat on Professional/Education/Organization/Government/Enterprise; Figma for Government supports the desktop server only.",
+        "region": "Global; EU localized file hosting is available on Organization/Enterprise plans. Desktop builds: macOS and Windows (Windows Arm beta); the web app runs in a browser. No Linux desktop build is published.",
+        "access": "Account and paid/free seat required. Remote MCP is recommended and works without the desktop app; desktop MCP runs through the Figma desktop app. MCP rate limits by plan: Starter 20 tool calls/month; Professional 5,000/day; Organization 7,500/day; Enterprise 10,000/day. No hands-on use because no user account/login was used.",
+        "os": [
+          "macOS desktop",
+          "Windows x64 and Windows Arm64 beta",
+          "Web browser",
+          "iOS/Android and Government mobile apps"
+        ],
+        "license": "Proprietary/commercial under Figma's terms of service; not open source. Starter free; Professional/Organization/Enterprise paid.",
+        "pricing": "Starter free. Professional monthly Full $16 / Dev $12 / Collab $3; annual Full $55 / Dev $25 / Collab $5. Organization annual Full $90 / Dev $35 / Collab $5. Enterprise annual Full $90 / Dev $35 / Collab $5. Prices are USD; seat mix, AI credits, add-ons and taxes affect total cost. These are displayed seat prices, not an apples-to-apples total."
+      },
+      "evidence": [
+        {
+          "id": "FG-E0-MCP",
+          "kind": "source_declaration",
+          "level": "E0",
+          "url": "https://developers.figma.com/docs/figma-mcp-server/",
+          "accessed": "2026-12-17",
+          "httpStatus": 200,
+          "facts": [
+            "Remote MCP is recommended and offers the broadest feature set; desktop MCP is for specific organization/enterprise needs.",
+            "Write to canvas requires the remote server and a Full seat outside drafts.",
+            "Desktop server requires a Dev or Full seat on Professional, Education, Organization, Government or Enterprise; Figma for Government supports desktop only.",
+            "Remote write/code-to-canvas and supported client tables are documented; local server has feature limitations.",
+            "Page content is current as accessed; no rate-limit table is on this page."
+          ]
+        },
+        {
+          "id": "FG-E0-PRICING",
+          "kind": "source_declaration",
+          "level": "E0",
+          "url": "https://www.figma.com/pricing/",
+          "accessed": "2026-12-17",
+          "httpStatus": 200,
+          "facts": [
+            "Starter free; Professional monthly Full $16 / Dev $12 / Collab $3, annual Full $55 / Dev $25 / Collab $5.",
+            "Organization annual Full $90 / Dev $35 / Collab $5; Enterprise annual Full $90 / Dev $35 / Collab $5.",
+            "MCP rate limits: Starter 20 tool calls/month; Professional 5,000/day; Organization 7,500/day; Enterprise 10,000/day.",
+            "EU localized file hosting is available on Organization/Enterprise.",
+            "Prices are USD; seat mix, AI credits, add-ons and taxes affect total cost."
+          ]
+        },
+        {
+          "id": "FG-E0-DOWNLOADS",
+          "kind": "source_declaration",
+          "level": "E0",
+          "url": "https://www.figma.com/downloads/",
+          "accessed": "2026-12-17",
+          "httpStatus": 200,
+          "facts": [
+            "Desktop app for macOS and Windows (Windows Arm beta); mobile apps for iOS/iPadOS, Android and Government.",
+            "Web interface is available across web, desktop and mobile.",
+            "No Linux desktop build is listed."
+          ]
+        },
+        {
+          "id": "FG-E0-RELEASE-NOTES",
+          "kind": "source_declaration",
+          "level": "E0",
+          "url": "https://www.figma.com/release-notes/",
+          "accessed": "2026-12-17",
+          "httpStatus": 200,
+          "facts": [
+            "Official release notes include product updates through 2026-12-16 (Slack agent, guidelines, December agent updates, ChatGPT integration, outbound IPs, connectors, prototype controls, video attachments).",
+            "The page does not expose desktop application build numbers such as 126.13.5."
+          ]
+        },
+        {
+          "id": "FG-U-NO-HANDS-ON",
+          "kind": "unavailable",
+          "level": "U",
+          "reason": "No Figma account/login was used and no desktop app was installed; hands-on MCP writes, seat checks and performance are blocked by policy and environment.",
+          "effect": "No observed Figma MCP write, export, responsiveness or seat-scoped result is claimed."
+        }
+      ],
+      "handsOn": {
+        "status": "not_run; docs/pricing/downloads only; account login prohibited by task constraints",
+        "commandsRun": [
+          "curl -sS -L --max-time 20 -o /dev/null -w '...' https://developers.figma.com/docs/figma-mcp-server/",
+          "curl -sS -L --max-time 20 -o /dev/null -w '...' https://www.figma.com/pricing/",
+          "curl -sS -L --max-time 20 -o /dev/null -w '...' https://www.figma.com/downloads/",
+          "curl -sS -L --max-time 20 -o /dev/null -w '...' https://www.figma.com/release-notes/"
+        ],
+        "result": "Source HTTP 200 and documented seat/rate limits recorded. No account or app installation."
+      },
+      "limitations": [
+        "Desktop build numbers come from independent version directories, not vendor confirmation.",
+        "No hands-on test of MCP write scopes, rate limits, exports or performance.",
+        "Displayed prices/seat rules can change; they are not a total-cost comparison.",
+        "Linux desktop support is not published; only web/mobile/desktop macOS/Windows are listed."
+      ]
+    },
+    {
+      "id": "sketch",
+      "name": "Sketch",
+      "category": "direct native macOS design tool / local MCP",
+      "pinned": {
+        "version": "2026.4.2",
+        "releaseDate": "2026-12-07",
+        "previous": [
+          "2026.4.1, 2026-11-26",
+          "Ghent 2026.4, 2026-11-17"
+        ],
+        "requirements": "macOS Sequoia (15.0.0) or newer",
+        "source": "https://www.sketch.com/changelog/"
+      },
+      "commercial": {
+        "plan": "Mac-only license (download/offline, stacks, styles, variables, components/variants/overrides, plugins/integrations, free MCP server; no real-time collaboration/shared Workspace) or Standard subscription (adds real-time collaboration, shared Workspace, online comments/sharing, prototype sharing and other collaboration/handoff features).",
+        "region": "Global; macOS only. No Linux/Windows build. Currency/VAT is localized at checkout; the license page uses a dynamic price/currency field, so no single price is pinned here.",
+        "access": "macOS host with macOS 15 Sequoia or newer; license key or subscription; account/sign-in for license management/updates as applicable. No hands-on use because the host is Linux and no license was used.",
+        "os": [
+          "macOS Sequoia 15.0.0 or newer",
+          "No Linux/Windows build"
+        ],
+        "license": "Commercial desktop license; Mac-only license or Standard subscription. Free MCP server is included in the Mac-only license per the license comparison. Proprietary; not open source.",
+        "pricing": "Not pinned in static text; the license page presents a Mac-only license and a Standard subscription with dynamic currency/VAT and seat/term options. Market research records a Mac license option and design subscriptions."
+      },
+      "evidence": [
+        {
+          "id": "SK-E0-CHANGELOG",
+          "kind": "source_declaration",
+          "level": "E0",
+          "url": "https://www.sketch.com/changelog/",
+          "accessed": "2026-12-17",
+          "httpStatus": 200,
+          "facts": [
+            "2026.4.2 was released 07 Dec 2026 and requires macOS Sequoia 15.0.0 or newer.",
+            "2026.4.1 was released 26 Nov 2026; Ghent 2026.4 was released 17 Nov 2026.",
+            "The changelog documents MCP improvements, components/variants, sections, stacks, performance and API changes."
+          ]
+        },
+        {
+          "id": "SK-E0-LICENSE",
+          "kind": "source_declaration",
+          "level": "E0",
+          "url": "https://www.sketch.com/license/",
+          "accessed": "2026-12-17",
+          "httpStatus": 200,
+          "facts": [
+            "Plans are a Mac-only license and a Standard subscription; the Mac-only license includes download/offline work, stacks, styles, variables, components/variants/overrides, plugins/integrations and a free MCP server.",
+            "Real-time collaboration, shared Workspace, online comments/sharing and prototype sharing are subscription-only.",
+            "Only Editors pay; others can view/comment/inspect in the browser for free.",
+            "The page presents a dynamic license key/price/currency field; no single amount is pinned."
+          ]
+        },
+        {
+          "id": "SK-U-NO-HANDS-ON",
+          "kind": "unavailable",
+          "level": "U",
+          "reason": "The execution host is Linux, Sketch is macOS-only, and no license/account was used.",
+          "effect": "No observed macOS interaction, MCP, typography, performance or licensing result is claimed."
+        }
+      ],
+      "handsOn": {
+        "status": "not_run; docs/changelog/license only; OS mismatch and no license",
+        "commandsRun": [
+          "curl -sS -L --max-time 20 -o /dev/null -w '...' https://www.sketch.com/changelog/",
+          "curl -sS -L --max-time 20 -o /dev/null -w '...' https://www.sketch.com/license/"
+        ],
+        "result": "Source HTTP 200 and version/license facts recorded. No macOS host, license or app install."
+      },
+      "limitations": [
+        "No hands-on macOS test; Linux host and missing license are hard blockers.",
+        "Price/currency is dynamic and not pinned.",
+        "The changelog excerpt does not state CPU architecture (Apple Silicon/Intel) explicitly.",
+        "MCP is documented as included/free on the Mac-only license, but no MCP write/read test was run."
+      ]
+    }
+  ],
+  "matrixCoverage": [
+    {
+      "row": 1,
+      "capability": "Editable visual editor",
+      "task": "C1-02",
+      "metric": "K07",
+      "sourceIds": [
+        "S01",
+        "S04",
+        "S07",
+        "S11",
+        "S15",
+        "S17",
+        "S19",
+        "S20",
+        "S21",
+        "S22",
+        "S23",
+        "S24"
+      ],
+      "refreshScope": "direct 5 re-fetched; other 7 unchanged E0",
+      "status": "source-present"
+    },
+    {
+      "row": 2,
+      "capability": "Native macOS authoring",
+      "task": "C7-01",
+      "metric": "K07",
+      "sourceIds": [
+        "S03",
+        "S04",
+        "S15"
+      ],
+      "refreshScope": "direct 5 re-fetched; U rows unchanged",
+      "status": "source-present-with-U"
+    },
+    {
+      "row": 3,
+      "capability": "Local no-account core",
+      "task": "C1-01",
+      "metric": "K11",
+      "sourceIds": [
+        "S03",
+        "S04",
+        "S06",
+        "S10"
+      ],
+      "refreshScope": "direct 5 re-fetched; U rows unchanged",
+      "status": "source-present-with-U"
+    },
+    {
+      "row": 4,
+      "capability": "Published open-source editor license",
+      "task": "C0-05",
+      "metric": "K08",
+      "sourceIds": [
+        "S03",
+        "S04",
+        "S05",
+        "S07",
+        "S18"
+      ],
+      "refreshScope": "direct 5 re-fetched; U rows unchanged",
+      "status": "source-present-with-U"
+    },
+    {
+      "row": 5,
+      "capability": "Headless CLI editing",
+      "task": "C1-05",
+      "metric": "K08",
+      "sourceIds": [
+        "S01",
+        "S06",
+        "S09",
+        "S15"
+      ],
+      "refreshScope": "direct 5 re-fetched; U rows unchanged",
+      "status": "source-present-with-U"
+    },
+    {
+      "row": 6,
+      "capability": "MCP design writes",
+      "task": "C3-05",
+      "metric": "K13",
+      "sourceIds": [
+        "S01",
+        "S04",
+        "S06",
+        "S08",
+        "S11",
+        "S12",
+        "S15",
+        "S21"
+      ],
+      "refreshScope": "direct 5 re-fetched; other 7 unchanged E0",
+      "status": "source-present"
+    },
+    {
+      "row": 7,
+      "capability": "Custom/model-independent endpoints",
+      "task": "C3-01",
+      "metric": "K06",
+      "sourceIds": [
+        "S01",
+        "S06",
+        "S08",
+        "S15"
+      ],
+      "refreshScope": "direct 5 re-fetched; U rows unchanged",
+      "status": "source-present-with-U"
+    },
+    {
+      "row": 8,
+      "capability": "Versioned design-system tokens/components",
+      "task": "C2-02,C2-03",
+      "metric": "K01",
+      "sourceIds": [
+        "S01",
+        "S05",
+        "S07",
+        "S08",
+        "S13",
+        "S15",
+        "S18",
+        "S19",
+        "S21"
+      ],
+      "refreshScope": "direct 5 re-fetched; other 7 unchanged E0",
+      "status": "source-present"
+    },
+    {
+      "row": 9,
+      "capability": "Responsive layout and CSS semantics",
+      "task": "C2-01",
+      "metric": "K07",
+      "sourceIds": [
+        "S01",
+        "S04",
+        "S07",
+        "S17",
+        "S21",
+        "S22",
+        "S23",
+        "S24"
+      ],
+      "refreshScope": "direct 5 re-fetched; other 7 unchanged E0",
+      "status": "source-present"
+    },
+    {
+      "row": 10,
+      "capability": "Whole flow and exploration",
+      "task": "C6-02,C6-03",
+      "metric": "K01,K04",
+      "sourceIds": [
+        "S01",
+        "S04",
+        "S08",
+        "S14",
+        "S17",
+        "S19",
+        "S20",
+        "S21",
+        "S22",
+        "S23",
+        "S24"
+      ],
+      "refreshScope": "direct 5 re-fetched; other 7 unchanged E0",
+      "status": "source-present"
+    },
+    {
+      "row": 11,
+      "capability": "Cross-file / codebase context",
+      "task": "C6-04",
+      "metric": "K09",
+      "sourceIds": [
+        "S01",
+        "S05",
+        "S08",
+        "S13",
+        "S17",
+        "S19",
+        "S21",
+        "S22",
+        "S23"
+      ],
+      "refreshScope": "direct 5 re-fetched; other 7 unchanged E0",
+      "status": "source-present"
+    },
+    {
+      "row": 12,
+      "capability": "Scoped patch approval with atomic rollback",
+      "task": "C3-03,C3-04",
+      "metric": "K08,K13",
+      "sourceIds": [
+        "S01",
+        "S06",
+        "S08",
+        "S11"
+      ],
+      "refreshScope": "direct 5 re-fetched; U rows unchanged",
+      "status": "source-present-with-U"
+    },
+    {
+      "row": 13,
+      "capability": "Requirement-state-product graph & deterministic coverage",
+      "task": "C6-01,C6-03",
+      "metric": "K01",
+      "sourceIds": [
+        "S17",
+        "S20"
+      ],
+      "refreshScope": "unchanged E0; no direct-tool row",
+      "status": "source-present"
+    },
+    {
+      "row": 14,
+      "capability": "Semantic build/code verification & component reuse",
+      "task": "C4-02,C6-04",
+      "metric": "K09",
+      "sourceIds": [
+        "S01",
+        "S05",
+        "S07",
+        "S13",
+        "S16",
+        "S19",
+        "S20",
+        "S21",
+        "S22",
+        "S23"
+      ],
+      "refreshScope": "direct 5 re-fetched; other 7 unchanged E0",
+      "status": "source-present"
+    },
+    {
+      "row": 15,
+      "capability": "Live team collaboration / sharing",
+      "task": "C6-05",
+      "metric": "K08",
+      "sourceIds": [
+        "S02",
+        "S06",
+        "S10",
+        "S14",
+        "S16",
+        "S17",
+        "S19",
+        "S21",
+        "S24"
+      ],
+      "refreshScope": "direct 5 re-fetched; other 7 unchanged E0",
+      "status": "source-present"
+    },
+    {
+      "row": 16,
+      "capability": "Optional self-hosting",
+      "task": "C5-02",
+      "metric": "K08",
+      "sourceIds": [
+        "S02",
+        "S10"
+      ],
+      "refreshScope": "direct 5 re-fetched; U rows unchanged",
+      "status": "source-present-with-U"
+    },
+    {
+      "row": 17,
+      "capability": "Design-to-code capture / mapping",
+      "task": "C6-04",
+      "metric": "K09",
+      "sourceIds": [
+        "S01",
+        "S05",
+        "S08",
+        "S11",
+        "S13",
+        "S16",
+        "S17",
+        "S19",
+        "S20",
+        "S21",
+        "S22",
+        "S23"
+      ],
+      "refreshScope": "direct 5 re-fetched; other 7 unchanged E0",
+      "status": "source-present"
+    },
+    {
+      "row": 18,
+      "capability": "Production website CMS/hosting",
+      "task": "deferred",
+      "metric": "not compared",
+      "sourceIds": [],
+      "refreshScope": "out of V1 scope",
+      "status": "out-of-scope-U"
+    }
+  ],
+  "sourceRegisterCheck": {
+    "note": "All S01-S25 entries exist in docs/competitive/MARKET-RESEARCH.md. Direct-tool source pages were re-checked on 2026-12-17; other matrix rows retain their existing E0 declarations and were not re-claimed as hands-on.",
+    "checkedDirect": [
+      {
+        "id": "S01",
+        "url": "https://openpencil.dev/overview/features and https://openpencil.dev/developers/",
+        "result": "Existing E0; direct download/release pages fetched separately"
+      },
+      {
+        "id": "S02",
+        "url": "https://openpencil.dev/cloud/",
+        "result": "Existing E0; not re-fetched for this manifest"
+      },
+      {
+        "id": "S03",
+        "url": "https://openpencil.dev/download",
+        "result": "HTTP 200; version 0.18.0/MIT/desktop+web+CLI"
+      },
+      {
+        "id": "S04",
+        "url": "https://www.pencil.dev/ and https://docs.pencil.dev/",
+        "result": "Existing E0; docs installation and pen.dev changelog/pricing fetched separately"
+      },
+      {
+        "id": "S05",
+        "url": "https://docs.pencil.dev/design-and-code/design-to-code and https://docs.pencil.dev/core-concepts/pen-files",
+        "result": "Existing E0; not re-fetched for this manifest"
+      },
+      {
+        "id": "S06",
+        "url": "https://docs.pencil.dev/getting-started/installation, /for-developers/pen-cli, /getting-started/ai-integration",
+        "result": "HTTP 200 on installation; CLI/other subpages existing E0"
+      },
+      {
+        "id": "S07",
+        "url": "https://github.com/penpot/penpot and https://penpot.app/code",
+        "result": "Existing E0; pricing/self-host page confirms 100% open-source"
+      },
+      {
+        "id": "S08",
+        "url": "https://help.penpot.app/mcp/ and https://penpot.app/release-notes/2-20-harder-better-faster-stronger",
+        "result": "HTTP 200; 2.20 MCP/multi-file/token/WebGL facts recorded"
+      },
+      {
+        "id": "S09",
+        "url": "https://penpot.app/roadmap",
+        "result": "Existing E0; not re-fetched for this manifest"
+      },
+      {
+        "id": "S10",
+        "url": "https://penpot.app/pricing/self-host and https://help.penpot.app/user-guide/account-teams/enterprise-plan/",
+        "result": "HTTP 200 on self-host pricing; Enterprise plan page existing E0"
+      },
+      {
+        "id": "S11",
+        "url": "https://developers.figma.com/docs/figma-mcp-server/ and write/code-to-canvas pages",
+        "result": "HTTP 200 on MCP introduction; write/code-to-canvas subpages existing E0"
+      },
+      {
+        "id": "S12",
+        "url": "https://developers.figma.com/docs/figma-mcp-server/local-server-installation/",
+        "result": "Existing E0; local-server limitation recorded in MCP introduction"
+      },
+      {
+        "id": "S13",
+        "url": "https://developers.figma.com/docs/code-connect/ and https://help.figma.com/hc/en-us/articles/15023124644247-Guide-to-Dev-Mode-in-Figma",
+        "result": "Existing E0; not re-fetched for this manifest"
+      },
+      {
+        "id": "S14",
+        "url": "https://www.figma.com/pricing/ and https://www.figma.com/pricing-faq/",
+        "result": "HTTP 200 on pricing; FAQ page existing E0"
+      },
+      {
+        "id": "S15",
+        "url": "https://www.sketch.com/design/ and https://www.sketch.com/docs/mcp-server/",
+        "result": "Existing E0; changelog and license pages fetched separately"
+      },
+      {
+        "id": "S16",
+        "url": "https://www.sketch.com/pricing/ and https://www.sketch.com/collaborate/ and https://www.sketch.com/license/",
+        "result": "HTTP 200 on license; pricing/collaborate pages existing E0"
+      },
+      {
+        "id": "S17-S25",
+        "url": "AI/adjacent source URLs in MARKET-RESEARCH.md",
+        "result": "Existing E0; not re-fetched for this manifest; matrix rows retain source IDs or U"
+      }
+    ]
+  },
+  "checks": [
+    {
+      "command": "date -u +'%Y-%m-%dT%H:%M:%SZ'",
+      "result": "2026-12-17T09:58:58Z",
+      "status": "pass"
+    },
+    {
+      "command": "uname -a; cat /etc/os-release; node --version; npm --version; docker --version",
+      "result": "Ubuntu 26.04.1 LTS; Linux 7.0.0-48-generic x86_64; Node v22.23.5; npm 10.9.9; Docker 29.1.3",
+      "status": "pass"
+    },
+    {
+      "command": "npm view @open-pencil/cli version dist.tarball dist.integrity --json",
+      "result": "0.18.0; tarball cli-0.18.0.tgz; integrity sha512-9ZzylBen/B7cdOzCb7N9iu4xIGD8qnCD/eNuwQ7kc178hdf6nksoecOJXsPQ+zSzEXxSVHUvTmOBDmAqFDVqQg==",
+      "status": "pass"
+    },
+    {
+      "command": "npm view @open-pencil/cli@0.19.0-beta.1 version dist.tarball --json",
+      "result": "0.19.0-beta.1 exists; tarball cli-0.19.0-beta.1.tgz",
+      "status": "pass"
+    },
+    {
+      "command": "npm view @open-pencil/cli@0.19.0-beta.1 dist.integrity dist.shasum --json",
+      "result": "sha512-0LBHbKqwgJ4prfhXg4xjzRn93JGfBUGzxASZmOQ7NUxcQ2sW/cNJ8tfU35/z6x9WrJF5NnISY4CCKby5CYr8+A==; 4bce1753396449de282b54211b34fb8d9d35aa77",
+      "status": "pass"
+    },
+    {
+      "command": "npm view @open-pencil/cli@0.18.0 time --json",
+      "result": "0.18.0 2026-12-06T19:16:41.757Z; 0.19.0-beta.1 2026-12-14T08:18:37.167Z; nightly 2026-12-15T23:48:58.131Z",
+      "status": "pass"
+    },
+    {
+      "command": "npm view @open-pencil/core@0.19.0-beta.1 license; npm view @open-pencil/cli@0.18.0 license",
+      "result": "MIT; MIT",
+      "status": "pass"
+    },
+    {
+      "command": "npm view @pen.dev/cli version engines license dist.tarball --json",
+      "result": "0.3.24; node >=22.19.0; UNLICENSED; cli-0.3.24.tgz",
+      "status": "pass"
+    },
+    {
+      "command": "npm view @pen.dev/cli@0.3.24 dist.integrity dist.shasum time --json",
+      "result": "integrity sha512-/J0s5C6JlW5TR322Z7LrdDHDyDasrXfVvs2Oal0qITzEVjenQWEDsw8mBmlIOPaBVGeCrs6XfGslnVtL7O9agg==; shasum fe79a44344dd39200c3df9b826213cfbb1dc8700; published 2026-12-15T15:07:15.962Z",
+      "status": "pass"
+    },
+    {
+      "command": "curl -sS -L --max-time 20 -o /dev/null -w 'http=%{http_code} type=%{content_type} bytes=%{size_download} url=%{url_effective}\\n' <url>",
+      "result": "All 10 checked URLs returned HTTP 200 with text/html or text/html; charset=...; lengths 44KB-2.8MB",
+      "status": "pass"
+    },
+    {
+      "command": "git -C layouthero status --short",
+      "result": "Pre-existing modifications/untracked packages left intact; this task adds only docs/competitive/evidence/C0-01 files",
+      "status": "pass"
+    }
+  ],
+  "limitations": [
+    "C0-01 is a manifest/source-evidence refresh, not a hands-on comparative trial; no C0-03 pilot or C0-04 onboarding research was run.",
+    "Figma and Sketch hands-on checks are blocked by policy (no user login/license) and by OS/license availability; data is U/not tested, not a negative result.",
+    "pen.dev desktop 2.0.2 is from the changelog; the in-app version string was not checked.",
+    "Figma desktop build numbers come from independent version directories, not vendor-confirmed build pages.",
+    "Penpot 2.20 exact patch/build is not stated on the release-notes page.",
+    "The prior OpenPencil benchmark uses a different toolchain (Node 24.24.0/npm 11.21.3) and source commit than the current host (Node 22.23.5/npm 10.9.9); it was not rerun.",
+    "Prices, seat rules and rate limits can change; they are point-in-time 2026-12-17 declarations, not guarantees.",
+    "No competitor assets, UI, proprietary formats or private material were copied or accessed."
+  ],
+  "nextIds": [
+    "C0-02: freeze synthetic 24-brief oracle, hashes, holdout split and licensed fixtures",
+    "C0-03: run comparative pilot only after C0-02 and with N0-10 for native comparison",
+    "C0-04: observe accessible onboarding journeys; mark unavailable where blocked",
+    "C0-05: owner decision after C0-03/C0-04 and N0-12; M0-04 gate remains open",
+    "N0-01..N0-12: continue native evidence in dependency order; M1 remains gated"
+  ],
+  "gate": {
+    "m004": "Open; consolidated M0-04 still expects C0-05",
+    "adr0002": "Formal ADR acceptance is separate and already recorded in docs/adr/0002-native-engine-direction.md / commit 26ffd92; it does not close M0-04 or C0-05",
+    "m1": "Not started; no M1 production implementation",
+    "c005": "Not started; depends on C0-03 and C0-04",
+    "note": "This manifest does not approve the engine, change the tracker, or create a commit/PR/push."
+  }
+}

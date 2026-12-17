@@ -1,77 +1,340 @@
 import * as React from "react";
-import { Link } from "react-router-dom";
+import { Link, useNavigate } from "react-router-dom";
 import { Button } from "../components/Button";
+import { Drawer } from "../components/Drawer";
+import { useProjects } from "../hooks/useProjects";
+import { formatDateShort } from "./projects/formatDateShort";
+import { type IndexedDbCheckpointRepository } from "../storage/index.ts";
 
-export const Projects: React.FC = () => {
+export const Projects: React.FC<{ repository?: IndexedDbCheckpointRepository }> = ({
+  repository,
+}) => {
+  const {
+    summaries,
+    loading,
+    status,
+    error,
+    renameProject,
+    deleteProject,
+    exportRecoveryJson,
+  } = useProjects({ repository });
+
+  const [renameOpen, setRenameOpen] = React.useState<string | null>(null);
+  const [renameTitle, setRenameTitle] = React.useState("");
+  const [renamePendingId, setRenamePendingId] = React.useState<string | null>(null);
+  const [deleteOpen, setDeleteOpen] = React.useState<string | null>(null);
+  const [exporting, setExporting] = React.useState<string | null>(null);
+
+  const summaryFor = (projectId: string) => summaries.find((s) => s.projectId === projectId);
+
+  const handleRenameSubmit = async (event: React.FormEvent) => {
+    event.preventDefault();
+    const projectId = renameOpen;
+    if (!projectId) return;
+    const summary = summaryFor(projectId);
+    if (!summary) return;
+    setRenamePendingId(projectId);
+    const ok = await renameProject(projectId, summary.revision, renameTitle);
+    if (ok) {
+      setRenameOpen(null);
+      setRenameTitle("");
+    }
+    setRenamePendingId(null);
+  };
+
+  const handleDeleteConfirm = async () => {
+    const projectId = deleteOpen;
+    if (!projectId) return;
+    const summary = summaryFor(projectId);
+    if (!summary) return;
+    setDeleteOpen(null);
+    const ok = await deleteProject(projectId, summary.revision);
+    if (!ok) {
+      setDeleteOpen(projectId);
+    }
+  };
+
+  const handleExport = async (projectId: string) => {
+    setExporting(projectId);
+    const json = await exportRecoveryJson(projectId);
+    setExporting(null);
+    if (!json) return;
+    const blob = new Blob([json], { type: "application/json" });
+    const url = URL.createObjectURL(blob);
+    const fileName = `layouthero-recovery-${projectId}.json`;
+    const anchor = document.createElement("a");
+    anchor.href = url;
+    anchor.download = fileName;
+    document.body.appendChild(anchor);
+    anchor.click();
+    document.body.removeChild(anchor);
+    URL.revokeObjectURL(url);
+  };
+
   return (
     <div className="lh-route lh-projects">
       <div className="lh-projects-hero">
-        <h1>Projects</h1>
-        <p>Pick up where you left off. Local-first — no account or AI required.</p>
+        <h1>Projekty</h1>
+        <p>
+          Twoje lokalne projekty są przechowywane w przeglądarce (IndexedDB). Nie
+          wymagają konta ani połączenia z AI.
+        </p>
         <div className="lh-projects-actions">
-          <Link to="/projects/new"><Button variant="primary">Create project</Button></Link>
-          <Link to="/projects"><Button variant="ghost">Import a design</Button></Link>
+          <Link
+            className="lh-button lh-button--primary lh-button--comfortable"
+            to="/projects/new"
+          >
+            Utwórz projekt
+          </Link>
         </div>
       </div>
 
-      <h2 className="lh-section-title">Recent projects</h2>
-      <div className="lh-projects-list">
-        <article className="lh-project-card">
-          <div className="lh-project-preview">◇</div>
-          <div className="lh-project-info">
-            <h3>Forma</h3>
-            <p>Personal finance · 12 screens · edited today</p>
-          </div>
-          <Link to="/p/Forma/design/overview"><Button variant="ghost">Open project</Button></Link>
-        </article>
-        <article className="lh-project-card">
-          <div className="lh-project-preview">◇</div>
-          <div className="lh-project-info">
-            <h3>Atlas</h3>
-            <p>Travel planning · 8 screens · local</p>
-          </div>
-          <Link to="/p/Atlas/design/overview"><Button variant="ghost">Open project</Button></Link>
-        </article>
-      </div>
+      {error && (
+        <div className="lh-projects-banner lh-banner--error" role="alert">
+          {error}
+        </div>
+      )}
+
+      <h2 className="lh-section-title">Ostatnie projekty</h2>
+
+      {loading ? (
+        <div className="lh-empty-state"><p>Wczytywanie projektów…</p></div>
+      ) : summaries.length === 0 ? (
+        <div className="lh-empty-state">
+          <p>Nie masz jeszcze lokalnych projektów.</p>
+          <p className="lh-empty-hint">
+            Utwórz pierwszy pusty projekt — działa bez konta i bez AI.
+          </p>
+        </div>
+      ) : (
+        <div className="lh-projects-list">
+          {summaries.map((summary) => {
+            const renaming = renameOpen === summary.projectId;
+            return (
+              <article
+                key={summary.projectId}
+                className="lh-project-card"
+                data-testid="project-card"
+              >
+                <div className="lh-project-preview">◇</div>
+                <div className="lh-project-info">
+                  {renaming ? (
+                    <form onSubmit={handleRenameSubmit} className="lh-rename-form">
+                      <input
+                        data-testid="rename-input"
+                        defaultValue={summary.title}
+                        autoFocus
+                        required
+                        maxLength={128}
+                      />
+                      <button
+                        data-testid="rename-save"
+                        className="lh-button lh-button--ghost lh-button--compact"
+                        disabled={status === "saving" && renamePendingId === summary.projectId}
+                      >
+                        Zapisz
+                      </button>
+                      <button
+                        type="button"
+                        data-testid="rename-cancel"
+                        className="lh-button lh-button--ghost lh-button--compact"
+                        onClick={() => {
+                          setRenameOpen(null);
+                          setRenameTitle("");
+                        }}
+                        disabled={status === "saving" && renamePendingId === summary.projectId}
+                      >
+                        Anuluj
+                      </button>
+                    </form>
+                  ) : (
+                    <>
+                      <h3 data-testid="project-title">{summary.title}</h3>
+                      <p className="lh-project-meta">
+                        Zmienione {formatDateShort(summary.updatedAt)} &middot;
+                        rewizja {summary.revision}
+                      </p>
+                    </>
+                  )}
+                </div>
+                <div className="lh-project-actions">
+                  <Link
+                    data-testid="open-project-link"
+                    className="lh-button lh-button--ghost lh-button--comfortable"
+                    to={`/p/${encodeURIComponent(summary.projectId)}/plan`}
+                  >
+                    Otwórz projekt
+                  </Link>
+                  <button
+                    data-testid="rename-project-button"
+                    className="lh-button lh-button--ghost lh-button--comfortable"
+                    onClick={() => {
+                      setRenameOpen(summary.projectId);
+                      setRenameTitle(summary.title);
+                    }}
+                    disabled={status === "saving"}
+                  >
+                    Zmień nazwę
+                  </button>
+                  <button
+                    data-testid="export-recovery-button"
+                    className="lh-button lh-button--ghost lh-button--comfortable"
+                    onClick={() => void handleExport(summary.projectId)}
+                    disabled={status === "saving" || exporting === summary.projectId}
+                  >
+                    {exporting === summary.projectId ? "Eksportowanie…" : "Eksport odzyskiwania"}
+                  </button>
+                  <button
+                    data-testid="delete-project-button"
+                    className="lh-button lh-button--danger lh-button--comfortable"
+                    onClick={() => setDeleteOpen(summary.projectId)}
+                    disabled={status === "saving"}
+                  >
+                    Usuń projekt
+                  </button>
+                </div>
+              </article>
+            );
+          })}
+        </div>
+      )}
+
+      <Drawer
+        isOpen={deleteOpen !== null}
+        onClose={() => setDeleteOpen(null)}
+        title="Usuń projekt"
+      >
+        {deleteOpen !== null && (
+          <>
+            <p>
+              Czy na pewno chcesz trwale usunąć projekt
+              <strong>{summaryFor(deleteOpen)?.title ?? ""}</strong>? Tego nie da
+              się cofnąć.
+            </p>
+            <div className="lh-form-actions">
+              <button
+                data-testid="delete-cancel"
+                className="lh-button lh-button--ghost lh-button--comfortable"
+                onClick={() => setDeleteOpen(null)}
+                disabled={status === "saving"}
+              >
+                Anuluj
+              </button>
+              <button
+                data-testid="delete-confirm"
+                className="lh-button lh-button--danger lh-button--comfortable"
+                onClick={handleDeleteConfirm}
+                disabled={status === "saving"}
+              >
+                {status === "saving" ? "Usuwanie…" : "Usuń projekt"}
+              </button>
+            </div>
+          </>
+        )}
+      </Drawer>
+
+      <Drawer
+        isOpen={renameOpen !== null}
+        onClose={() => {
+          setRenameOpen(null);
+          setRenameTitle("");
+        }}
+        title="Zmień nazwę projektu"
+      >
+        {renameOpen !== null && (
+          <form onSubmit={handleRenameSubmit} className="lh-rename-form">
+            <label htmlFor="rename-dialog-input">Nazwa projektu</label>
+            <input
+              id="rename-dialog-input"
+              data-testid="rename-dialog-input"
+              value={renameTitle}
+              onChange={(event) => setRenameTitle(event.target.value)}
+              autoFocus
+              required
+              maxLength={128}
+            />
+            <div className="lh-form-actions">
+              <button
+                type="button"
+                data-testid="rename-dialog-cancel"
+                className="lh-button lh-button--ghost lh-button--comfortable"
+                onClick={() => {
+                  setRenameOpen(null);
+                  setRenameTitle("");
+                }}
+                disabled={status === "saving" && renamePendingId === renameOpen}
+              >
+                Anuluj
+              </button>
+              <button
+                data-testid="rename-dialog-save"
+                className="lh-button lh-button--primary lh-button--comfortable"
+                type="submit"
+                disabled={!renameTitle.trim() || status === "saving" || renamePendingId !== null}
+              >
+                {renamePendingId !== null ? "Zapisywanie…" : "Zapisz"}
+              </button>
+            </div>
+          </form>
+        )}
+      </Drawer>
     </div>
   );
 };
 
-export const NewProject: React.FC = () => {
+export const NewProject: React.FC<{ repository?: IndexedDbCheckpointRepository }> = ({
+  repository,
+}) => {
+  const navigate = useNavigate();
+  const { createProject, status, error } = useProjects({ repository });
+  const [title, setTitle] = React.useState("");
+
+  const handleSubmit = async (event: React.FormEvent) => {
+    event.preventDefault();
+    const trimmed = title.trim();
+    if (!trimmed) return;
+    const id = await createProject(trimmed);
+    if (id) {
+      navigate(`/p/${encodeURIComponent(id)}/plan`);
+    }
+  };
+
   return (
     <div className="lh-route lh-projects">
-      <h1>New project</h1>
-      <p>Create a blank project or start from a template.</p>
-      <form className="lh-new-project-form">
+      <h1>Nowy projekt</h1>
+      <p className="lh-subtitle">
+        Utwórz pusty projekt lokalnie. Nie wymaga konta ani AI. AI i połączenia
+        z providerami można skonfigurować później w Ustawieniach.
+      </p>
+      {error && <div className="lh-projects-banner lh-banner--error" role="alert">{error}</div>}
+      <form onSubmit={handleSubmit} className="lh-new-project-form">
         <div className="lh-field">
-          <label htmlFor="project-name">Project name</label>
-          <input id="project-name" type="text" defaultValue="My project" required />
-        </div>
-        <div className="lh-field">
-          <label htmlFor="platform">Platform</label>
-          <select id="platform">
-            <option>Mobile application</option>
-            <option>Web application</option>
-            <option>Desktop application</option>
-          </select>
-        </div>
-        <div className="lh-field">
-          <label htmlFor="starter">Starting point</label>
-          <select id="starter">
-            <option>Blank canvas</option>
-            <option>Product brief</option>
-            <option>Design system</option>
-          </select>
+          <label htmlFor="project-name">Nazwa projektu</label>
+          <input
+            id="project-name"
+            required
+            maxLength={128}
+            value={title}
+            onChange={(event) => setTitle(event.target.value)}
+          />
+          <p className="lh-hint">Nazwa jest tylko etykietą lokalną; identyfikator projektu jest nadawany automatycznie i nie zależy od nazwy.</p>
         </div>
         <div className="lh-form-actions">
-          <Button variant="ghost" type="button">Cancel</Button>
-          <Button variant="primary" type="submit">Create project</Button>
+          <Link
+            className="lh-button lh-button--ghost lh-button--comfortable"
+            to="/projects"
+          >
+            Anuluj
+          </Link>
+          <Button
+            variant="primary"
+            type="submit"
+            disabled={!title.trim() || status === "saving"}
+          >
+            {status === "saving" ? "Tworzenie…" : "Utwórz projekt"}
+          </Button>
         </div>
       </form>
-      <p className="lh-hint">
-        Local authoring does not require an account or AI. AI and provider
-        connections are optional and configured later in Settings.
-      </p>
     </div>
   );
 };

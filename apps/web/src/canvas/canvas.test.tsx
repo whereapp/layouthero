@@ -1,0 +1,1045 @@
+import { describe, expect, it, vi } from "vitest";
+import { fireEvent, render, screen, waitFor, within } from "@testing-library/react";
+import fs from "node:fs";
+import path from "node:path";
+import { fileURLToPath } from "node:url";
+import * as React from "react";
+import {
+  CommandError,
+  DocumentStore,
+  fromJson,
+  PINNED_FONT_ID,
+  type Page,
+  type Node,
+} from "@layouthero/core";
+import type { RustRenderer } from "@layouthero/renderer";
+import { Design } from "../routes/Design.tsx";
+import { CanvasViewport } from "./CanvasViewport.tsx";
+import { InspectorPanel } from "./InspectorPanel.tsx";
+import { fitBounds, normalizeRect, screenToWorld, zoomAtPoint } from "./camera.ts";
+import { applyCanvasCommand, previewCanvasCommand } from "./connectCanvas.ts";
+import {
+  createEllipseCommand,
+  createFrameCommand,
+  createRectCommand,
+  createTextCommand,
+} from "./frameCommand.ts";
+import {
+  updateNodeCommand,
+  setStyleCommand,
+  moveNodeOrderCommand,
+  deleteNodeCommand,
+} from "./nodeCommand.ts";
+import {
+  describeSelectionBlock,
+  selectionBlock,
+  toggleSelection,
+  topmostSelectable,
+  topmostIds,
+} from "./selection.ts";
+import type { CanvasTool, SceneBox } from "./types.ts";
+
+const fixturePath = path.resolve(
+  path.dirname(fileURLToPath(import.meta.url)),
+  "../../../../benchmarks/native/adapter/fixtures/m1-04-rects.json",
+);
+
+function loadFixture() {
+  const text = fs.readFileSync(fixturePath, "utf8");
+  const document = fromJson(text);
+  return { text, document };
+}
+
+async function missingWasm(): Promise<never> {
+  throw new Error("Rust renderer WASM is unavailable (test)");
+}
+
+function node(id: string, parent: string | null, children: string[], extra: Partial<Node> = {}): Node {
+  return {
+    id: { value: id },
+    kind: extra.kind ?? "rect",
+    name: extra.name ?? id,
+    parent_id: parent ? { value: parent } : null,
+    children: children.map((child) => ({ value: child })),
+    visible: extra.visible ?? true,
+    locked: extra.locked ?? false,
+    geometry: extra.geometry ?? { x: 0, y: 0, width: 10, height: 10, rotation: 0 },
+    layout: { kind: "none" },
+    size_mode: ["fixed", "fixed"],
+    min: [0, 0],
+    max: [100, 100],
+    paint: { kind: "none" },
+    asset_ref: null,
+    component_ref: null,
+    overrides: {},
+    semantic_role: null,
+  };
+}
+
+describe("canvas camera", () => {
+  it("keeps the cursor's world point fixed while zooming", () => {
+    const camera = { x: 10, y: 20, zoom: 2 };
+    const before = screenToWorld(camera, 30, 40);
+    const next = zoomAtPoint(camera, 30, 40, 4);
+    const after = screenToWorld(next, 30, 40);
+    expect(after.x).toBeCloseTo(before.x);
+    expect(after.y).toBeCloseTo(before.y);
+    expect(next.zoom).toBe(4);
+  });
+
+  it("fits a page inside the view and normalizes a reversed drag", () => {
+    const fitted = fitBounds({ width: 640, height: 400 }, { x: 0, y: 0, width: 160, height: 120 }, 24);
+    expect(fitted.zoom).toBeGreaterThan(1);
+    expect(fitted.zoom).toBeLessThanOrEqual(8);
+    const center = screenToWorld(fitted, 320, 200);
+    expect(center.x).toBeCloseTo(80);
+    expect(center.y).toBeCloseTo(60);
+    expect(normalizeRect(90, 80, 10, 10)).toEqual({ x: 10, y: 10, width: 80, height: 70 });
+    expect(normalizeRect(0, 0, 0.4, 10)).toBeNull();
+  });
+});
+
+describe("selection respects hidden and locked ancestors", () => {
+  const page: Page = {
+    id: { value: "page" },
+    name: "Page",
+    ordered_root_ids: [{ value: "root" }],
+    nodes: [
+      node("root", null, ["mid"], { name: "Root", kind: "frame", geometry: { x: 0, y: 0, width: 200, height: 200, rotation: 0 } }),
+      node("mid", "root", ["child"], { name: "Mid", locked: true, geometry: { x: 0, y: 0, width: 100, height: 100, rotation: 0 } }),
+      node("child", "mid", [], { name: "Child", geometry: { x: 10, y: 10, width: 20, height: 20, rotation: 0 } }),
+      node("ghost", null, [], { name: "Ghost", visible: false, geometry: { x: 0, y: 0, width: 10, height: 10, rotation: 0 } }),
+    ],
+  };
+  page.ordered_root_ids = [{ value: "root" }, { value: "ghost" }];
+
+  const scene: SceneBox[] = [
+    { id: "root", x: 0, y: 0, width: 200, height: 200, painted: true },
+    { id: "mid", x: 0, y: 0, width: 100, height: 100, painted: true },
+    { id: "child", x: 10, y: 10, width: 20, height: 20, painted: true },
+    { id: "ghost", x: 0, y: 0, width: 10, height: 10, painted: false },
+  ];
+
+  it("falls through a locked ancestor to the unlocked root", () => {
+    const hit = topmostSelectable(page, scene, 15, 15);
+    expect(hit.id).toBe("root");
+    expect(hit.reason).toBe("locked-ancestor");
+    expect(selectionBlock(page, "child")).toEqual({ ok: false, reason: "locked-ancestor" });
+    expect(describeSelectionBlock(page, "child", "locked-ancestor")).toBe(
+      "Child is under a locked ancestor.",
+    );
+    expect(selectionBlock(page, "mid").ok).toBe(false);
+    expect(selectionBlock(page, "ghost")).toEqual({ ok: false, reason: "hidden" });
+  });
+
+  it("does not select a hidden node or an empty point", () => {
+    const hiddenParent: Page = {
+      id: { value: "page" },
+      name: "Page",
+      ordered_root_ids: [{ value: "root" }],
+      nodes: [
+        node("root", null, ["child"], {
+          name: "Root",
+          visible: false,
+          kind: "frame",
+          geometry: { x: 0, y: 0, width: 100, height: 100, rotation: 0 },
+        }),
+        node("child", "root", [], {
+          name: "Child",
+          geometry: { x: 10, y: 10, width: 20, height: 20, rotation: 0 },
+        }),
+      ],
+    };
+    const hiddenScene: SceneBox[] = [
+      { id: "root", x: 0, y: 0, width: 100, height: 100, painted: true },
+      { id: "child", x: 10, y: 10, width: 20, height: 20, painted: true },
+    ];
+    const hit = topmostSelectable(hiddenParent, hiddenScene, 15, 15);
+    expect(hit.id).toBeNull();
+    expect(hit.reason).toBe("hidden-ancestor");
+    expect(topmostSelectable(page, scene, 500, 500).id).toBeNull();
+    expect(toggleSelection(["root"], "root")).toEqual([]);
+    expect(toggleSelection(["root"], "child")).toEqual(["root", "child"]);
+  });
+});
+
+describe("frame command on the M1-04 fixture", () => {
+  it("uses the fixture revision and does not write a second copy or a save", () => {
+    const { document } = loadFixture();
+    const originalNodes = document.manifest.pages[0]!.nodes.length;
+    const store = new DocumentStore({ document });
+    const page = store.getDocument().manifest.pages[0]!;
+    expect(page.id.value).toBe("page-m104");
+    expect(store.getRevision()).toBe(7);
+
+    const built = createFrameCommand({
+      document: store.getDocument(),
+      pageId: page.id.value,
+      name: "Frame 2",
+      geometry: { x: 180, y: 8, width: 40, height: 24 },
+    });
+    expect(built.ok).toBe(true);
+    if (!built.ok) return;
+    expect(built.batch.expected_revision).toBe(document.manifest.revision);
+    expect(built.batch.expected_revision).toBe(7);
+
+    const stale = applyCanvasCommand(store, { ...built.batch, expected_revision: 6 });
+    expect(stale.ok).toBe(false);
+    if (!stale.ok) expect(stale.error.code).toBe("REVISION_CONFLICT");
+    expect(store.getRevision()).toBe(7);
+
+    const preview = previewCanvasCommand(store, {
+      ...built.batch,
+      idempotency_key: `create-frame:${built.nodeId}`,
+    });
+    expect(preview.ok).toBe(true);
+    expect(store.getRevision()).toBe(7);
+
+    const applied = applyCanvasCommand(store, {
+      ...built.batch,
+      idempotency_key: `create-frame:${built.nodeId}`,
+    });
+    expect(applied.ok).toBe(true);
+    expect(store.getRevision()).toBe(8);
+    const replay = applyCanvasCommand(store, {
+      ...built.batch,
+      idempotency_key: `create-frame:${built.nodeId}`,
+    });
+    expect(replay.ok).toBe(true);
+    expect(store.getRevision()).toBe(8);
+
+    const next = store.getDocument();
+    const created = next.manifest.pages[0]!.nodes.find((item) => item.id.value === built.nodeId);
+    expect(created?.kind).toBe("frame");
+    expect(created?.parent_id).toBeNull();
+    expect(created?.geometry).toMatchObject({ x: 180, y: 8, width: 40, height: 24 });
+    expect(next.manifest.pages[0]!.ordered_root_ids.some((id) => id.value === built.nodeId)).toBe(true);
+    expect(next.manifest.pages[0]!.nodes).toHaveLength(originalNodes + 1);
+    expect(document.manifest.revision).toBe(7);
+    expect(document.manifest.pages[0]!.nodes).toHaveLength(originalNodes);
+
+    const other = structuredClone(store.getDocument());
+    other.manifest.pages.push({
+      ...other.manifest.pages[0]!,
+      id: { value: "page-other" },
+      name: "Other",
+    });
+    const refused = createFrameCommand({
+      document: other,
+      pageId: "page-other",
+      name: "Frame",
+      geometry: { x: 0, y: 0, width: 20, height: 20 },
+    });
+    expect(refused.ok).toBe(false);
+  });
+});
+
+describe("Design canvas on the fixture", () => {
+  it("keeps the unconnected shell empty", () => {
+    render(<Design />);
+    expect(screen.getByText(/Empty canvas/i)).toBeInTheDocument();
+    for (const name of ["Select (V)", "Frame (F)", "Prostokąt (R)", "Elipsa (O)", "Shape", "Text (T)", "Hand (H)"]) {
+      expect(screen.getByRole("button", { name })).toBeDisabled();
+    }
+  });
+
+  it("selects from the keyboard tree, skips locked and hidden nodes, and creates a frame through the command service", async () => {
+    const { document } = loadFixture();
+    const store = new DocumentStore({ document });
+    const batches: number[] = [];
+
+    function Harness() {
+      const [doc, setDoc] = React.useState(() => store.getDocument());
+      const pageId = doc.manifest.pages[0]!.id.value;
+      return (
+        <Design
+          document={doc}
+          pageId={pageId}
+          loadRenderer={missingWasm}
+          onPreview={(batch) => previewCanvasCommand(store, batch)}
+          onCommand={(batch) => {
+            batches.push(batch.expected_revision);
+            const result = applyCanvasCommand(store, batch);
+            if (result.ok) setDoc(store.getDocument());
+            return result;
+          }}
+        />
+      );
+    }
+
+    render(<Harness />);
+    await waitFor(() => {
+      expect(screen.getByRole("alert")).toHaveTextContent(/WASM is unavailable/);
+    });
+    expect(screen.getByText("Revision 7")).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "Shape" })).toBeDisabled();
+    expect(screen.getByRole("button", { name: "Elipsa (O)" })).toBeEnabled();
+    expect(screen.getByRole("button", { name: "Text (T)" })).toBeEnabled();
+    expect(screen.getByRole("button", { name: "Frame (F)" })).toBeEnabled();
+
+    const tree = screen.getByRole("tree", { name: "Layers" });
+    tree.focus();
+    fireEvent.keyDown(tree, { key: "ArrowDown" });
+    fireEvent.keyDown(tree, { key: "Enter" });
+    expect(screen.getByText("Selected Card (rect).")).toBeInTheDocument();
+    expect(screen.getByRole("treeitem", { name: /Card/ })).toHaveAttribute("aria-selected", "true");
+
+    fireEvent.keyDown(tree, { key: "ArrowDown" });
+    fireEvent.keyDown(tree, { key: "Enter" });
+    expect(screen.getByText("Badge is locked.")).toBeInTheDocument();
+    expect(screen.getByRole("treeitem", { name: /Badge/ })).toHaveAttribute("aria-selected", "false");
+    expect(screen.getByRole("treeitem", { name: /Card/ })).toHaveAttribute("aria-selected", "true");
+
+    fireEvent.keyDown(tree, { key: "End" });
+    fireEvent.keyDown(tree, { key: "Enter" });
+    expect(screen.getByText("Ghost is hidden.")).toBeInTheDocument();
+    expect(screen.getByRole("treeitem", { name: /Ghost/ })).toHaveAttribute("aria-selected", "false");
+
+    const fitZoom = screen.getByText(/Zoom \d+%/).textContent;
+    fireEvent.click(screen.getByRole("button", { name: "Fit selection" }));
+    expect(screen.getByText(/Zoom \d+%/).textContent).not.toBe(fitZoom);
+
+    fireEvent.click(screen.getByRole("button", { name: "Frame (F)" }));
+    const canvas = screen.getByRole("application", { name: "Design canvas" });
+    fireEvent.keyDown(canvas, { key: "Enter" });
+    expect(batches).toEqual([7]);
+    expect(screen.getByText("Revision 8")).toBeInTheDocument();
+    expect(screen.getByText(/Created frame at revision 8/)).toBeInTheDocument();
+    expect(screen.getByRole("treeitem", { name: /Frame 2/ })).toBeInTheDocument();
+    expect(store.getRevision()).toBe(8);
+  });
+
+  it("restores focus when the layers drawer closes", async () => {
+    const fixture = loadFixture().document;
+    render(
+      <Design
+        document={fixture}
+        pageId={fixture.manifest.pages[0]!.id.value}
+        loadRenderer={missingWasm}
+        onCommand={() => {
+          throw new Error("drawer test must not commit");
+        }}
+      />,
+    );
+    const trigger = screen.getByRole("button", { name: "Layers" });
+    trigger.focus();
+    fireEvent.click(trigger);
+    const dialog = screen.getByRole("dialog", { name: "Layers" });
+    await waitFor(() => expect(within(dialog).getByRole("tree", { name: "Layers" })).toHaveFocus());
+    fireEvent.keyDown(document, { key: "Escape" });
+    expect(dialog).not.toBeInTheDocument();
+    expect(trigger).toHaveFocus();
+  });
+});
+
+describe("pointer pan and frame preview", () => {
+  it("pans with the hand tool and commits a dragged frame only on pointer up", () => {
+    const { document } = loadFixture();
+    const store = new DocumentStore({ document });
+    const commands = vi.fn((batch: { expected_revision: number }) => {
+      const result = applyCanvasCommand(store, batch as never);
+      return result;
+    });
+    const previews = vi.fn((batch: { expected_revision: number }) =>
+      previewCanvasCommand(store, batch as never),
+    );
+
+    function Harness() {
+      const [doc, setDoc] = React.useState(() => store.getDocument());
+      const [tool, setTool] = React.useState<CanvasTool>("hand");
+      const [selection, setSelection] = React.useState<string[]>([]);
+      return (
+        <CanvasViewport
+          document={doc}
+          pageId={doc.manifest.pages[0]!.id.value}
+          tool={tool}
+          onToolChange={setTool}
+          selection={selection}
+          onSelectionChange={setSelection}
+          initialCamera={{ x: 0, y: 0, zoom: 1 }}
+          loadRenderer={missingWasm}
+          onPreview={(batch) => {
+            const result = previews(batch);
+            return result;
+          }}
+          onCommand={(batch) => {
+            const result = commands(batch);
+            if (result.ok) setDoc(store.getDocument());
+            return result;
+          }}
+        />
+      );
+    }
+
+    render(<Harness />);
+    const view = screen.getByRole("application", { name: "Design canvas" });
+    view.getBoundingClientRect = () =>
+      ({
+        x: 0,
+        y: 0,
+        left: 0,
+        top: 0,
+        right: 640,
+        bottom: 400,
+        width: 640,
+        height: 400,
+        toJSON() {
+          return {};
+        },
+      }) as DOMRect;
+
+    fireEvent.keyDown(view, { key: "f" });
+    fireEvent.pointerDown(view, { button: 0, clientX: 10, clientY: 10, pointerId: 2 });
+    fireEvent.pointerMove(view, { clientX: 90, clientY: 80, pointerId: 2 });
+    fireEvent.keyDown(view, { key: "Escape" });
+    fireEvent.pointerUp(view, { clientX: 90, clientY: 80, pointerId: 2 });
+    expect(commands).not.toHaveBeenCalled();
+
+    fireEvent.pointerDown(view, { button: 0, clientX: 10, clientY: 10, pointerId: 3 });
+    fireEvent.pointerMove(view, { clientX: 90, clientY: 80, pointerId: 3 });
+    fireEvent.pointerUp(view, { clientX: 90, clientY: 80, pointerId: 3 });
+    expect(previews).toHaveBeenCalledTimes(1);
+    expect(commands).toHaveBeenCalledTimes(1);
+    expect(commands.mock.calls[0]?.[0].expected_revision).toBe(7);
+    const created = store.getDocument().manifest.pages[0]!.nodes.find((item) => item.name === "Frame 2");
+    expect(created?.geometry).toMatchObject({ x: 10, y: 10, width: 80, height: 70, rotation: 0 });
+    expect(created?.parent_id).toBeNull();
+
+    fireEvent.keyDown(view, { key: "h" });
+    fireEvent.pointerDown(view, { button: 0, clientX: 100, clientY: 100, pointerId: 1 });
+    fireEvent.pointerMove(view, { clientX: 140, clientY: 80, pointerId: 1 });
+    fireEvent.pointerUp(view, { clientX: 140, clientY: 80, pointerId: 1 });
+    expect(view.getAttribute("data-camera")).toBe("-40.0,20.0,1.000");
+  });
+});
+
+describe("rectangle commands on the M1-04 fixture", () => {
+  it("creates a rectangle through CreateNode and does not bump revision on replay", () => {
+    const { document } = loadFixture();
+    const store = new DocumentStore({ document });
+    const page = store.getDocument().manifest.pages[0]!;
+    expect(store.getRevision()).toBe(7);
+
+    const built = createRectCommand({
+      document: store.getDocument(),
+      pageId: page.id.value,
+      name: "Prostokąt 1",
+      geometry: { x: 5, y: 5, width: 30, height: 20 },
+    });
+    expect(built.ok).toBe(true);
+    if (!built.ok) return;
+    expect(built.batch.expected_revision).toBe(7);
+    expect(built.nodeId).not.toBe("card");
+
+    const applied = applyCanvasCommand(store, built.batch);
+    expect(applied.ok).toBe(true);
+    expect(store.getRevision()).toBe(8);
+    const rect = store.getDocument().manifest.pages[0]!.nodes.find((item) => item.id.value === built.nodeId);
+    expect(rect?.kind).toBe("rect");
+    expect(rect?.geometry).toMatchObject({ x: 5, y: 5, width: 30, height: 20, rotation: 0 });
+    expect(rect?.paint).toEqual({ kind: "solid", r: 255, g: 255, b: 255, a: 255 });
+    expect(rect?.parent_id).toBeNull();
+
+    const stale = applyCanvasCommand(store, { ...built.batch, expected_revision: 7 });
+    expect(stale.ok).toBe(false);
+    if (!stale.ok) expect(stale.error.code).toBe("REVISION_CONFLICT");
+    expect(store.getRevision()).toBe(8);
+  });
+
+  it("refuses a rectangle with sub-pixel dimensions", () => {
+    const { document } = loadFixture();
+    const store = new DocumentStore({ document });
+    const page = store.getDocument().manifest.pages[0]!;
+    const built = createRectCommand({
+      document: store.getDocument(),
+      pageId: page.id.value,
+      name: "Prostokąt",
+      geometry: { x: 0, y: 0, width: 0.4, height: 10 },
+    });
+    expect(built.ok).toBe(false);
+    expect(store.getRevision()).toBe(7);
+  });
+
+  it("renames and reshapes a rectangle through UpdateNode", () => {
+    const { document } = loadFixture();
+    const store = new DocumentStore({ document });
+    const page = store.getDocument().manifest.pages[0]!;
+
+    const renamed = applyCanvasCommand(store, updateNodeCommand({ document: store.getDocument(), pageId: page.id.value, id: "card", patch: { name: "Karta" } }).batch);
+    expect(renamed.ok).toBe(true);
+    expect(store.getDocument().manifest.pages[0]!.nodes.find((item) => item.id.value === "card")?.name).toBe("Karta");
+
+    const reshaped = applyCanvasCommand(store, updateNodeCommand({ document: store.getDocument(), pageId: page.id.value, id: "card", patch: { geometry: { x: 1, y: 2, width: 40, height: 30, rotation: 0 } } }).batch);
+    expect(reshaped.ok).toBe(true);
+    expect(store.getRevision()).toBe(9);
+    const card = store.getDocument().manifest.pages[0]!.nodes.find((item) => item.id.value === "card")!;
+    expect(card.geometry).toMatchObject({ x: 1, y: 2, width: 40, height: 30, rotation: 0 });
+  });
+
+  it("rejects invalid geometry without mutating the document", () => {
+    const { document } = loadFixture();
+    const store = new DocumentStore({ document });
+    const page = store.getDocument().manifest.pages[0]!;
+    const bad = updateNodeCommand({ document: store.getDocument(), pageId: page.id.value, id: "card", patch: { geometry: { x: 0, y: 0, width: -5, height: 10, rotation: 0 } } });
+    expect(bad.ok).toBe(false);
+    const applied = bad.ok ? applyCanvasCommand(store, bad.batch) : { ok: false, error: { code: "VALIDATION", message: "" } };
+    expect(applied.ok).toBe(false);
+    expect(store.getRevision()).toBe(7);
+  });
+
+  it("changes fill color through SetStyle", () => {
+    const { document } = loadFixture();
+    const store = new DocumentStore({ document });
+    const page = store.getDocument().manifest.pages[0]!;
+
+    const applied = applyCanvasCommand(store, setStyleCommand({ document: store.getDocument(), id: "card", paint: { kind: "solid", r: 10, g: 20, b: 30, a: 255 } }).batch);
+    expect(applied.ok).toBe(true);
+    expect(store.getDocument().manifest.pages[0]!.nodes.find((item) => item.id.value === "card")?.paint).toEqual({ kind: "solid", r: 10, g: 20, b: 30, a: 255 });
+  });
+
+  it("changes paint order through MoveNode", () => {
+    const { document } = loadFixture();
+    const store = new DocumentStore({ document });
+    const page = store.getDocument().manifest.pages[0]!;
+    const canvas = store.getDocument().manifest.pages[0]!.nodes.find((item) => item.id.value === "canvas")!;
+    expect(canvas.children.map((item) => item.value)).toEqual(["card", "badge", "orbit", "turned"]);
+
+    const moved = applyCanvasCommand(store, moveNodeOrderCommand({ document: store.getDocument(), pageId: page.id.value, id: "card", newIndex: 2 }).batch);
+    expect(moved.ok).toBe(true);
+    const reordered = store.getDocument().manifest.pages[0]!.nodes.find((item) => item.id.value === "canvas")!;
+    expect(reordered.children.map((item) => item.value)).toEqual(["badge", "orbit", "card", "turned"]);
+
+    const noop = moveNodeOrderCommand({ document: store.getDocument(), pageId: page.id.value, id: "card", newIndex: 2 });
+    expect(noop.ok).toBe(true);
+    expect(noop.batch.operations).toHaveLength(0);
+  });
+
+  it("deletes a node through DeleteNode and protects locked nodes", () => {
+    const { document } = loadFixture();
+    const store = new DocumentStore({ document });
+
+    const deleted = applyCanvasCommand(store, deleteNodeCommand({ document: store.getDocument(), pageId: "page-m104", id: "turned" }).batch);
+    expect(deleted.ok).toBe(true);
+    expect(store.getRevision()).toBe(8);
+    expect(store.getDocument().manifest.pages[0]!.nodes.find((item) => item.id.value === "turned")).toBeUndefined();
+
+    const locked = applyCanvasCommand(store, updateNodeCommand({ document: store.getDocument(), pageId: "page-m104", id: "badge", patch: { name: "x" } }).batch);
+    expect(locked.ok).toBe(false);
+    if (!locked.ok) expect(locked.error.code).toBe("LOCKED");
+    expect(store.getRevision()).toBe(8);
+  });
+});
+
+describe("selection helpers", () => {
+  it("topmostIds drops descendants of selected nodes", () => {
+    const { document } = loadFixture();
+    const page = document.manifest.pages[0]!;
+    expect(topmostIds(page, ["canvas", "card", "badge", "ghost"])).toEqual(["canvas", "ghost"]);
+    expect(topmostIds(page, ["card", "badge"])).toEqual(["card", "badge"]);
+  });
+});
+
+describe("Design keyboard actions on the fixture", () => {
+  function harness(document: Document) {
+    const store = new DocumentStore({ document });
+    const commands = vi.fn((batch: CanvasBatch) => applyCanvasCommand(store, batch));
+    const pageId = store.getDocument().manifest.pages[0]!.id.value;
+    function Harness() {
+      const [doc, setDoc] = React.useState(() => store.getDocument());
+      const [currentTool, setCurrentTool] = React.useState<CanvasTool>("select");
+      return (
+        <CanvasViewport
+          document={doc}
+          pageId={pageId}
+          tool={currentTool}
+          onToolChange={setCurrentTool}
+          selection={["card"]}
+          onSelectionChange={() => {}}
+          loadRenderer={missingWasm}
+          initialCamera={{ x: 0, y: 0, zoom: 1 }}
+          onCommand={(batch) => {
+            const result = commands(batch);
+            if (result.ok) setDoc(store.getDocument());
+            return result;
+          }}
+        />
+      );
+    }
+    return { store, commands, render: () => render(<Harness />), pageId };
+  }
+
+  it("deletes the selected node with Delete and clears selection", () => {
+    const { store, commands, render } = harness(loadFixture().document);
+    render();
+    const view = screen.getByRole("application", { name: "Design canvas" });
+    fireEvent.keyDown(view, { key: "Delete" });
+    expect(commands).toHaveBeenCalledTimes(1);
+    expect(commands.mock.calls[0]?.[0].operations).toHaveLength(1);
+    expect(commands.mock.calls[0]?.[0].operations[0].kind).toBe("DeleteNode");
+    expect(store.getRevision()).toBe(8);
+  });
+
+  it("nudges a single selected node with arrow keys", () => {
+    const { store, commands, render } = harness(loadFixture().document);
+    render();
+    const view = screen.getByRole("application", { name: "Design canvas" });
+    fireEvent.keyDown(view, { key: "ArrowRight" });
+    expect(commands).toHaveBeenCalledTimes(1);
+    const op = commands.mock.calls[0]?.[0].operations[0];
+    expect(op.kind).toBe("UpdateNode");
+    expect((op as { patch: { geometry: Geometry } }).patch.geometry).toMatchObject({ x: 1, y: 0, width: 80, height: 40 });
+    expect(store.getRevision()).toBe(8);
+  });
+
+  it("switches to the rectangle tool with R", () => {
+    const { render } = harness(loadFixture().document);
+    render();
+    const view = screen.getByRole("application", { name: "Design canvas" });
+    fireEvent.keyDown(view, { key: "r" });
+    expect(view.className).toContain("lh-canvas-view--rect");
+  });
+
+  it("commits a dragged rectangle with the rect tool", async () => {
+    const { store, commands, render } = harness(loadFixture().document);
+    render();
+    const view = screen.getByRole("application", { name: "Design canvas" });
+    view.getBoundingClientRect = () =>
+      ({
+        x: 0, y: 0, left: 0, top: 0, right: 640, bottom: 400, width: 640, height: 400,
+        toJSON() { return {}; },
+      }) as DOMRect;
+    fireEvent.keyDown(view, { key: "r" });
+    await waitFor(() => expect(view.className).toContain("lh-canvas-view--rect"));
+    fireEvent.pointerDown(view, { button: 0, clientX: 10, clientY: 10, pointerId: 4 });
+    fireEvent.pointerMove(view, { clientX: 90, clientY: 80, pointerId: 4 });
+    fireEvent.pointerUp(view, { clientX: 90, clientY: 80, pointerId: 4 });
+    expect(commands).toHaveBeenCalledTimes(1);
+    const callResult = commands.mock.results[0];
+    expect(callResult?.value.ok).toBe(true);
+    expect(commands.mock.calls[0]?.[0].operations[0].kind).toBe("CreateNode");
+    const pageNodes = store.getDocument().manifest.pages[0]!.nodes;
+    const node = pageNodes.find((item) => item.kind === "rect" && item.name.startsWith("Prostokąt"));
+    expect(node?.geometry).toMatchObject({ x: 10, y: 10, width: 80, height: 70, rotation: 0 });
+  });
+});
+
+describe("Inspector panel", () => {
+  it("exposes name, geometry, color, lock and order for a selected rectangle", () => {
+    const { document } = loadFixture();
+    const commands = vi.fn((batch: CanvasBatch) => ({ ok: true } as any));
+    render(
+      <InspectorPanel
+        document={document}
+        pageId={document.manifest.pages[0]!.id.value}
+        selection={["card"]}
+        onCommand={commands}
+        onSelectionChange={() => {}}
+      />,
+    );
+    expect(screen.getByLabelText(/Nazwa/)).toHaveValue("Card");
+    expect(screen.getByLabelText(/Szerokość/)).toHaveValue(80);
+    expect(screen.getByLabelText(/Wypełnienie/)).toBeInTheDocument();
+    expect(screen.getByLabelText(/Zablokowana/)).toBeInTheDocument();
+    expect(screen.getByLabelText(/Ukryta/)).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: /Usuń warstwę/ })).toBeInTheDocument();
+  });
+
+  it("sends an UpdateNode batch when the name changes", () => {
+    const { document } = loadFixture();
+    const commands = vi.fn((batch: CanvasBatch) => ({ ok: true } as any));
+    render(
+      <InspectorPanel
+        document={document}
+        pageId={document.manifest.pages[0]!.id.value}
+        selection={["card"]}
+        onCommand={commands}
+        onSelectionChange={() => {}}
+      />,
+    );
+    const name = screen.getByLabelText(/Nazwa/);
+    fireEvent.change(name, { target: { value: "Karta" } });
+    expect(commands).toHaveBeenCalledTimes(1);
+    const op = commands.mock.calls[0]?.[0].operations[0];
+    expect(op.kind).toBe("UpdateNode");
+    expect((op as { patch: { name: string } }).patch.name).toBe("Karta");
+  });
+
+  it("disables fields for a locked node", () => {
+    const { document } = loadFixture();
+    const commands = vi.fn((batch: CanvasBatch) => ({ ok: true } as any));
+    render(
+      <InspectorPanel
+        document={document}
+        pageId={document.manifest.pages[0]!.id.value}
+        selection={["badge"]}
+        onCommand={commands}
+        onSelectionChange={() => {}}
+      />,
+    );
+    expect(screen.getByLabelText(/Nazwa/)).toBeDisabled();
+    expect(screen.getByLabelText(/Szerokość/)).toBeDisabled();
+    expect(screen.getByLabelText(/Zablokowana/)).toBeDisabled();
+  });
+});
+
+describe("M1-09 ellipse and text commands, projection, IME and keyboard isolation", () => {
+  it("creates ellipse and empty pinned-font text via CreateNode and updates text separately from layer name", () => {
+    const { document } = loadFixture();
+    const store = new DocumentStore({ document });
+    const pageId = store.getDocument().manifest.pages[0]!.id.value;
+
+    const ellipseBuilt = createEllipseCommand({
+      document: store.getDocument(),
+      pageId,
+      name: "Elipsa 1",
+      geometry: { x: 20, y: 20, width: 60, height: 40 },
+    });
+    expect(ellipseBuilt.ok).toBe(true);
+    if (!ellipseBuilt.ok) return;
+    const ellipseApplied = applyCanvasCommand(store, ellipseBuilt.batch);
+    expect(ellipseApplied.ok).toBe(true);
+    expect(store.getRevision()).toBe(8);
+    const ellipseNode = store
+      .getDocument()
+      .manifest.pages[0]!.nodes.find((item) => item.id.value === ellipseBuilt.nodeId);
+    expect(ellipseNode?.kind).toBe("ellipse");
+
+    const textBuilt = createTextCommand({
+      document: store.getDocument(),
+      pageId,
+      name: "Tekst 1",
+      geometry: { x: 100, y: 20, width: 160, height: 48 },
+    });
+    expect(textBuilt.ok).toBe(true);
+    if (!textBuilt.ok) return;
+    const textApplied = applyCanvasCommand(store, textBuilt.batch);
+    expect(textApplied.ok).toBe(true);
+    expect(store.getRevision()).toBe(9);
+    const textNode = store
+      .getDocument()
+      .manifest.pages[0]!.nodes.find((item) => item.id.value === textBuilt.nodeId)!;
+    expect(textNode.kind).toBe("text");
+    expect(textNode.name).toBe("Tekst 1");
+    expect(textNode.text).toEqual({
+      characters: "",
+      font_size: 16,
+      font_id: PINNED_FONT_ID,
+    });
+
+    const badText = updateNodeCommand({
+      document: store.getDocument(),
+      pageId,
+      id: textNode.id.value,
+      patch: { text: { characters: "Bad", font_size: 0, font_id: PINNED_FONT_ID } },
+    });
+    expect(badText.ok).toBe(false);
+    expect(store.getRevision()).toBe(9);
+
+    const updatedText = updateNodeCommand({
+      document: store.getDocument(),
+      pageId,
+      id: textNode.id.value,
+      patch: { text: { characters: "Nagłówek", font_size: 28, font_id: PINNED_FONT_ID } },
+    });
+    expect(updatedText.ok).toBe(true);
+    if (!updatedText.ok) return;
+    expect(applyCanvasCommand(store, updatedText.batch).ok).toBe(true);
+    const afterText = store
+      .getDocument()
+      .manifest.pages[0]!.nodes.find((item) => item.id.value === textNode.id.value)!;
+    expect(afterText.name).toBe("Tekst 1");
+    expect(afterText.text).toEqual({
+      characters: "Nagłówek",
+      font_size: 28,
+      font_id: PINNED_FONT_ID,
+    });
+
+    const stale = applyCanvasCommand(store, { ...updatedText.batch, expected_revision: 8 });
+    expect(stale.ok).toBe(false);
+    if (!stale.ok) expect(stale.error.code).toBe("REVISION_CONFLICT");
+  });
+
+  it("hit-tests ellipse interior without hitting bounding-box corners", () => {
+    const page: Page = {
+      id: { value: "p" },
+      name: "P",
+      ordered_root_ids: [{ value: "bg" }, { value: "el" }],
+      nodes: [
+        node("bg", null, [], { name: "Bg", kind: "rect", geometry: { x: 0, y: 0, width: 100, height: 100, rotation: 0 } }),
+        node("el", null, [], { name: "El", kind: "ellipse", geometry: { x: 0, y: 0, width: 100, height: 100, rotation: 0 } }),
+      ],
+    };
+    const scene: SceneBox[] = [
+      { id: "bg", kind: "rect", x: 0, y: 0, width: 100, height: 100, painted: true },
+      { id: "el", kind: "ellipse", x: 0, y: 0, width: 100, height: 100, painted: true },
+    ];
+    expect(topmostSelectable(page, scene, 50, 50).id).toBe("el");
+    expect(topmostSelectable(page, scene, 2, 2).id).toBe("bg");
+  });
+
+  it("uses projectShapes in CanvasViewport and creates ellipse and text through preview and command service", async () => {
+    const { document } = loadFixture();
+    const store = new DocumentStore({ document });
+    const project = vi.fn(() => {
+      throw new Error("CanvasViewport should call projectShapes, not project");
+    });
+    const projectShapes = vi.fn((doc: Document, width: number, height: number) => ({
+      revision: doc.manifest.revision,
+      width,
+      height,
+      layoutContentHash: `hash-${doc.manifest.revision}`,
+      nodes: doc.manifest.pages[0]!.nodes.map((item) => ({
+        id: item.id.value,
+        kind: item.kind,
+        x: item.geometry.x,
+        y: item.geometry.y,
+        width: item.geometry.width,
+        height: item.geometry.height,
+        painted: item.visible,
+      })),
+      diagnostics: [],
+      png: new Uint8Array(),
+      rgba: new Uint8Array(width * height * 4),
+    }));
+    const fakeRenderer: RustRenderer = {
+      project,
+      projectWire: project,
+      projectShapes,
+      projectShapesWire: project,
+      hitTest: () => null,
+      dispose: () => {},
+    };
+    const previews = vi.fn((batch: CanvasBatch) => previewCanvasCommand(store, batch));
+    const commands = vi.fn((batch: CanvasBatch) => applyCanvasCommand(store, batch));
+
+    function Harness() {
+      const [doc, setDoc] = React.useState(() => store.getDocument());
+      return (
+        <Design
+          document={doc}
+          pageId={doc.manifest.pages[0]!.id.value}
+          loadRenderer={async () => fakeRenderer}
+          onPreview={(batch) => previews(batch)}
+          onCommand={(batch) => {
+            const result = commands(batch);
+            if (result.ok) setDoc(store.getDocument());
+            return result;
+          }}
+        />
+      );
+    }
+
+    render(<Harness />);
+    await waitFor(() => expect(projectShapes).toHaveBeenCalled());
+    expect(project).not.toHaveBeenCalled();
+
+    const canvas = screen.getByRole("application", { name: "Design canvas" });
+    fireEvent.keyDown(canvas, { key: "o" });
+    expect(canvas.className).toContain("lh-canvas-view--ellipse");
+    fireEvent.keyDown(canvas, { key: "Enter" });
+    expect(previews).toHaveBeenCalledTimes(1);
+    expect(commands).toHaveBeenCalledTimes(1);
+    expect(screen.getByText(/Created ellipse at revision 8/)).toBeInTheDocument();
+
+    fireEvent.keyDown(canvas, { key: "t" });
+    expect(canvas.className).toContain("lh-canvas-view--text");
+    fireEvent.keyDown(canvas, { key: "Enter" });
+    expect(previews).toHaveBeenCalledTimes(2);
+    expect(commands).toHaveBeenCalledTimes(2);
+    expect(screen.getByText(/Created text at revision 9/)).toBeInTheDocument();
+
+    const textNode = store.getDocument().manifest.pages[0]!.nodes.find((item) => item.kind === "text")!;
+    expect(textNode.text).toEqual({ characters: "", font_size: 16, font_id: PINNED_FONT_ID });
+    expect(screen.getByLabelText(/Treść tekstu/)).toHaveValue("");
+    expect(screen.getByLabelText(/Nazwa/)).toHaveValue(textNode.name);
+  });
+
+  it("defers IME composition, prevents double commit on Enter/blur, supports rollback and retry on error", () => {
+    const { document } = loadFixture();
+    const store = new DocumentStore({ document });
+    const pageId = store.getDocument().manifest.pages[0]!.id.value;
+    const textBuilt = createTextCommand({
+      document: store.getDocument(),
+      pageId,
+      name: "Tekst 1",
+      geometry: { x: 10, y: 10, width: 120, height: 40 },
+    });
+    expect(textBuilt.ok).toBe(true);
+    if (!textBuilt.ok) return;
+    applyCanvasCommand(store, textBuilt.batch);
+
+    let failNext = false;
+    const commands = vi.fn((batch: CanvasBatch) => {
+      if (failNext) {
+        return {
+          ok: false as const,
+          error: new CommandError("REVISION_CONFLICT", "Stale revision"),
+        };
+      }
+      return applyCanvasCommand(store, batch);
+    });
+
+    function Harness() {
+      const [doc, setDoc] = React.useState(() => store.getDocument());
+      return (
+        <InspectorPanel
+          document={doc}
+          pageId={pageId}
+          selection={[textBuilt.nodeId]}
+          onPreview={(batch) => previewCanvasCommand(store, batch)}
+          onCommand={(batch) => {
+            const result = commands(batch);
+            if (result.ok) setDoc(store.getDocument());
+            return result;
+          }}
+          onSelectionChange={() => {}}
+        />
+      );
+    }
+
+    render(<Harness />);
+    const textarea = screen.getByLabelText(/Treść tekstu/);
+    const sizeInput = screen.getByLabelText(/Rozmiar tekstu/);
+    const nameInput = screen.getByLabelText(/Nazwa/);
+
+    // IME composition must not send partial states or commit on Enter during composition
+    fireEvent.compositionStart(textarea);
+    fireEvent.change(textarea, { target: { value: "ni" } });
+    fireEvent.change(textarea, { target: { value: "nihon" } });
+    fireEvent.keyDown(textarea, { key: "Enter" });
+    expect(commands).not.toHaveBeenCalled();
+
+    // Blur while composing must not send partial composition
+    fireEvent.blur(textarea);
+    expect(commands).not.toHaveBeenCalled();
+
+    // When composition ends after blur, finalized text commits once
+    fireEvent.compositionEnd(textarea, { target: { value: "日本" } });
+    expect(commands).toHaveBeenCalledTimes(1);
+    expect((commands.mock.calls[0]?.[0].operations[0] as { patch: { text: { characters: string } } }).patch.text.characters).toBe("日本");
+
+    // Subsequent Enter + blur on already-committed value must NOT double-commit
+    fireEvent.keyDown(textarea, { key: "Enter" });
+    fireEvent.blur(textarea);
+    expect(commands).toHaveBeenCalledTimes(1);
+
+    // Explicit Enter commit followed by blur must only commit once
+    textarea.focus();
+    fireEvent.change(textarea, { target: { value: "Akapit" } });
+    expect(commands).toHaveBeenCalledTimes(1);
+    fireEvent.keyDown(textarea, { key: "Enter" });
+    fireEvent.blur(textarea);
+    expect(commands).toHaveBeenCalledTimes(2);
+    expect(store.getDocument().manifest.pages[0]!.nodes.find((n) => n.id.value === textBuilt.nodeId)?.name).toBe("Tekst 1");
+
+    // Escape rolls back draft without committing
+    fireEvent.change(textarea, { target: { value: "Do cofnięcia" } });
+    fireEvent.keyDown(textarea, { key: "Escape" });
+    expect(textarea).toHaveValue("Akapit");
+    expect(commands).toHaveBeenCalledTimes(2);
+
+    // Failed commit shows alert, preserves draft, and can be retried cleanly
+    failNext = true;
+    fireEvent.change(textarea, { target: { value: "Ponów" } });
+    fireEvent.keyDown(textarea, { key: "Enter" });
+    expect(commands).toHaveBeenCalledTimes(3);
+    expect(screen.getByRole("alert")).toHaveTextContent("Stale revision");
+    expect(textarea).toHaveValue("Ponów");
+
+    failNext = false;
+    fireEvent.click(screen.getByRole("button", { name: "Zastosuj tekst" }));
+    expect(commands).toHaveBeenCalledTimes(4);
+    expect(screen.queryByRole("alert")).not.toBeInTheDocument();
+    expect(store.getDocument().manifest.pages[0]!.nodes.find((n) => n.id.value === textBuilt.nodeId)?.text?.characters).toBe("Ponów");
+
+    // Font size validation & update
+    fireEvent.change(sizeInput, { target: { value: "0" } });
+    expect(screen.getByRole("alert")).toHaveTextContent(/dodatnią/);
+    expect(commands).toHaveBeenCalledTimes(4);
+    fireEvent.change(sizeInput, { target: { value: "24" } });
+    expect(commands).toHaveBeenCalledTimes(5);
+    expect(store.getDocument().manifest.pages[0]!.nodes.find((n) => n.id.value === textBuilt.nodeId)?.text).toEqual({
+      characters: "Ponów",
+      font_size: 24,
+      font_id: PINNED_FONT_ID,
+    });
+
+    // IME in layer name also waits for compositionEnd
+    fireEvent.compositionStart(nameInput);
+    fireEvent.change(nameInput, { target: { value: "n" } });
+    expect(commands).toHaveBeenCalledTimes(5);
+    fireEvent.compositionEnd(nameInput, { target: { value: "Nagłówek" } });
+    expect(commands).toHaveBeenCalledTimes(6);
+    expect(store.getDocument().manifest.pages[0]!.nodes.find((n) => n.id.value === textBuilt.nodeId)?.name).toBe("Nagłówek");
+    expect(store.getDocument().manifest.pages[0]!.nodes.find((n) => n.id.value === textBuilt.nodeId)?.text?.characters).toBe("Ponów");
+  });
+
+  it("isolates canvas keyboard shortcuts while editing text and respects locked/hidden ancestors", () => {
+    const base = loadFixture().document;
+    const store = new DocumentStore({ document: base });
+    const pageId = store.getDocument().manifest.pages[0]!.id.value;
+    const textBuilt = createTextCommand({
+      document: store.getDocument(),
+      pageId,
+      name: "Tekst",
+      geometry: { x: 10, y: 10, width: 120, height: 40 },
+    });
+    expect(textBuilt.ok).toBe(true);
+    if (!textBuilt.ok) return;
+    applyCanvasCommand(store, textBuilt.batch);
+
+    function Harness() {
+      const [doc, setDoc] = React.useState(() => store.getDocument());
+      return (
+        <Design
+          document={doc}
+          pageId={pageId}
+          loadRenderer={missingWasm}
+          onPreview={(batch) => previewCanvasCommand(store, batch)}
+          onCommand={(batch) => {
+            const result = applyCanvasCommand(store, batch);
+            if (result.ok) setDoc(store.getDocument());
+            return result;
+          }}
+        />
+      );
+    }
+
+    const { unmount } = render(<Harness />);
+    const tree = screen.getByRole("tree", { name: "Layers" });
+    fireEvent.click(within(tree).getByRole("treeitem", { name: /Tekst, text/ }));
+    const textarea = screen.getByLabelText(/Treść tekstu/);
+    textarea.focus();
+
+    for (const key of ["v", "f", "r", "o", "t", "h", "Delete", "Backspace", "ArrowRight", " "]) {
+      fireEvent.keyDown(textarea, { key });
+    }
+    expect(screen.getByRole("button", { name: "Select (V)" })).toHaveAttribute("aria-pressed", "true");
+    expect(store.getDocument().manifest.pages[0]!.nodes.some((n) => n.id.value === textBuilt.nodeId)).toBe(true);
+    unmount();
+
+    // Locked ancestor disables text editing
+    const lockedDoc = structuredClone(store.getDocument());
+    const canvasNode = lockedDoc.manifest.pages[0]!.nodes.find((n) => n.id.value === "canvas")!;
+    canvasNode.locked = true;
+    const childText: Node = {
+      ...node("locked-child-text", "canvas", [], { kind: "text", name: "ChildText" }),
+      text: { characters: "Locked", font_size: 16, font_id: PINNED_FONT_ID },
+    };
+    canvasNode.children.push({ value: "locked-child-text" });
+    lockedDoc.manifest.pages[0]!.nodes.push(childText);
+
+    render(
+      <InspectorPanel
+        document={lockedDoc}
+        pageId={pageId}
+        selection={["locked-child-text"]}
+        onCommand={() => ({ ok: false, error: new CommandError("LOCKED", "Locked") })}
+        onSelectionChange={() => {}}
+      />,
+    );
+    expect(screen.getByLabelText(/Treść tekstu/)).toBeDisabled();
+    expect(screen.getByLabelText(/Rozmiar tekstu/)).toBeDisabled();
+    expect(screen.getByRole("button", { name: "Zastosuj tekst" })).toBeDisabled();
+  });
+});

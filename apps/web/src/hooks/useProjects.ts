@@ -1,0 +1,206 @@
+import * as React from "react";
+import {
+  StorageError,
+  createCheckpointRepository,
+  type IndexedDbCheckpointRepository,
+  type LoadedProject,
+  type ProjectSummary,
+} from "../storage/index.ts";
+
+export type ProjectsStatus = "idle" | "saving";
+
+export interface ProjectsActions {
+  summaries: ProjectSummary[];
+  loading: boolean;
+  status: ProjectsStatus;
+  error: string | null;
+  createProject: (title: string) => Promise<string | null>;
+  openProject: (projectId: string) => Promise<LoadedProject | null>;
+  renameProject: (projectId: string, expectedRevision: number, title: string) => Promise<boolean>;
+  deleteProject: (projectId: string, expectedRevision: number) => Promise<boolean>;
+  exportRecoveryJson: (projectId: string) => Promise<string | null>;
+  refresh: () => Promise<void>;
+}
+
+function userMessage(error: unknown): string {
+  if (error instanceof StorageError) {
+    switch (error.code) {
+      case "VALIDATION":
+        return "Nieprawidłowe dane projektu.";
+      case "NOT_FOUND":
+        return "Projekt nie został znaleziony.";
+      case "REVISION_CONFLICT":
+        return "Projekt został zmieniony w innym miejscu. Odśwież listę i spróbuj ponownie.";
+      case "TAB_CONFLICT":
+        return "Inna karta już edytuje ten projekt. Spróbuj ponownie za chwilę.";
+      case "QUOTA_EXCEEDED":
+        return "Przekroczono limit magazynu lokalnego. Usuń niepotrzebne projekty lub wyczyść dane witryny.";
+      case "INDEXEDDB_UNAVAILABLE":
+        return "Baza danych lokalnej nie jest dostępna w tej przeglądarce.";
+      case "DB_BLOCKED":
+        return "Baza danych jest zablokowana przez inną kartę. Spróbuj ponownie za chwilę.";
+      case "CORRUPTED_DATA":
+        return "Dane projektu są uszkodzone. Użyj eksportu odzyskiwania.";
+      case "TRANSACTION_ABORTED":
+        return "Operacja została przerwana. Spróbuj ponownie.";
+      case "IO_FAILURE":
+        return "Błąd odczytu/zapisu bazy danych lokalnej.";
+      case "SECURITY_VIOLATION":
+        return "Odrzucano treść: wykryto niedozwolony token.";
+      default:
+        return error.message || "Wystąpił błąd magazynu lokalnego.";
+    }
+  }
+  return error instanceof Error ? error.message : "Wystąpił nieoczekiwany błąd.";
+}
+
+export function useProjects({
+  repository,
+}: { repository?: IndexedDbCheckpointRepository } = {}): ProjectsActions {
+  const repo = React.useMemo<IndexedDbCheckpointRepository>(
+    () => repository ?? createCheckpointRepository(),
+    [repository],
+  );
+
+  const [summaries, setSummaries] = React.useState<ProjectSummary[]>([]);
+  const [loading, setLoading] = React.useState(true);
+  const [status, setStatus] = React.useState<ProjectsStatus>("idle");
+  const [error, setError] = React.useState<string | null>(null);
+
+  const load = React.useCallback(async () => {
+    setLoading(true);
+    setError(null);
+    try {
+      const res = await repo.listProjects();
+      if (!res.ok) {
+        throw res.error;
+      }
+      setSummaries(res.value);
+    } catch (err) {
+      setError(userMessage(err));
+    } finally {
+      setLoading(false);
+    }
+  }, [repo]);
+
+  React.useEffect(() => {
+    void load();
+  }, [load]);
+
+  const createProject = React.useCallback(
+    async (title: string): Promise<string | null> => {
+      setStatus("saving");
+      setError(null);
+      try {
+        const res = await repo.createProject({ title });
+        if (!res.ok) {
+          setError(userMessage(res.error));
+          return null;
+        }
+        await load();
+        return res.value.projectId;
+      } catch (err) {
+        setError(userMessage(err));
+        return null;
+      } finally {
+        setStatus("idle");
+      }
+    },
+    [repo, load],
+  );
+
+  const openProject = React.useCallback(
+    async (projectId: string): Promise<LoadedProject | null> => {
+      setError(null);
+      try {
+        const res = await repo.open(projectId);
+        if (!res.ok) {
+          setError(userMessage(res.error));
+          return null;
+        }
+        return res.value;
+      } catch (err) {
+        setError(userMessage(err));
+        return null;
+      }
+    },
+    [repo],
+  );
+
+  const renameProject = React.useCallback(
+    async (projectId: string, expectedRevision: number, title: string): Promise<boolean> => {
+      setStatus("saving");
+      setError(null);
+      try {
+        const res = await repo.renameProject({ projectId, expectedRevision, title });
+        if (!res.ok) {
+          setError(userMessage(res.error));
+          return false;
+        }
+        await load();
+        return true;
+      } catch (err) {
+        setError(userMessage(err));
+        return false;
+      } finally {
+        setStatus("idle");
+      }
+    },
+    [repo, load],
+  );
+
+  const deleteProject = React.useCallback(
+    async (projectId: string, expectedRevision: number): Promise<boolean> => {
+      setStatus("saving");
+      setError(null);
+      try {
+        const res = await repo.deleteProject({ projectId, expectedRevision });
+        if (!res.ok) {
+          setError(userMessage(res.error));
+          return false;
+        }
+        await load();
+        return true;
+      } catch (err) {
+        setError(userMessage(err));
+        return false;
+      } finally {
+        setStatus("idle");
+      }
+    },
+    [repo, load],
+  );
+
+  const exportRecoveryJson = React.useCallback(
+    async (projectId: string): Promise<string | null> => {
+      setError(null);
+      try {
+        const res = await repo.exportBackup({ projectId });
+        if (!res.ok) {
+          setError(userMessage(res.error));
+          return null;
+        }
+        return res.value.json;
+      } catch (err) {
+        setError(userMessage(err));
+        return null;
+      }
+    },
+    [repo],
+  );
+
+  return {
+    summaries,
+    loading,
+    status,
+    error,
+    createProject,
+    openProject,
+    renameProject,
+    deleteProject,
+    exportRecoveryJson,
+    refresh: load,
+  };
+}
+
+export { type LoadedProject };

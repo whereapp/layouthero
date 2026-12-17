@@ -811,7 +811,9 @@ dependencies = [
  "lh-core",
  "lh-layout",
  "lh-render",
+ "lh-text",
  "serde",
+ "serde_json",
  "thiserror",
 ]
 
@@ -830,6 +832,8 @@ dependencies = [
 name = "lh-cli"
 version = "0.1.0"
 dependencies = [
+ "lh-adapter",
+ "lh-commands",
  "lh-core",
  "serde",
  "serde_json",

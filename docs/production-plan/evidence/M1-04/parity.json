@@ -1,0 +1,20 @@
+{
+  "geometryToleranceCssPx": 0.5,
+  "visualCriterion": "Decoded sRGB straight RGBA8 from the same Rust rasterizer must match exactly across native and wasm hosts: maximum per-channel absolute difference is 0. Surface is 160 by 120 CSS px at devicePixelRatio 1. Coverage is half-open [trunc(x), trunc(x+width)) by [trunc(y), trunc(y+height)). No antialiasing. PNG byte identity is expected from the same encoder; a container difference with identical pixels is recorded and is not a visual failure.",
+  "maxAbsGeometryDeltaCssPx": 0,
+  "maxAbsChannelDelta": 0,
+  "pngByteIdentical": true,
+  "revision": 7,
+  "layoutContentHash": "18033280627110276909",
+  "nativeMs": 5.401,
+  "wasmNodeMs": 25.649,
+  "browserMs": 581.762,
+  "chromium": "160.0.8195.19",
+  "sandboxFallback": null,
+  "browserBundleBytes": 20905,
+  "surface": {
+    "width": 160,
+    "height": 120,
+    "dpr": 1
+  }
+}

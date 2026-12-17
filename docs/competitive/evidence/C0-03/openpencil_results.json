@@ -1,0 +1,130 @@
+
+> layouthero-m0-openpencil-spike@0.0.0 test
+> node run.mjs && node stress.mjs && node mitigation-check.mjs
+
+PASS 320 0 120
+PASS 390 0 120
+PASS 768 0 120
+{
+  "node": "v22.23.5",
+  "platform": "linux",
+  "arch": "x64",
+  "cpu": "Intel(R) Core(TM) i5-7400 CPU @ 3.00GHz",
+  "logicalCPUs": 4,
+  "totalMemory": 24540041216,
+  "fontSha256": "4989b125924991b90d05b2d16e0e388c48f7d5bb8b30539bbf9c755278d0ccaf",
+  "results": [
+    {
+      "width": 320,
+      "nodes": 500,
+      "maxGeometryDelta": 0,
+      "hitTests": 120,
+      "baselineGeometry": {
+        "samples": 100,
+        "p50_ms": 0.226,
+        "p95_ms": 0.696
+      },
+      "candidateCachedLayoutGeometry": {
+        "samples": 100,
+        "p50_ms": 2.855,
+        "p95_ms": 3.741
+      },
+      "candidatePngExportMs": 804.25,
+      "pngBytes": 273291,
+      "fonts": [
+        {
+          "family": "Inter",
+          "style": "Regular",
+          "status": "available",
+          "source": "bundled"
+        }
+      ],
+      "checks": "fixture disk roundtrip; text edit/inverse/redo; stale and failed batch; candidate projection; exact hit mapping"
+    },
+    {
+      "width": 390,
+      "nodes": 500,
+      "maxGeometryDelta": 0,
+      "hitTests": 120,
+      "baselineGeometry": {
+        "samples": 100,
+        "p50_ms": 0.233,
+        "p95_ms": 0.708
+      },
+      "candidateCachedLayoutGeometry": {
+        "samples": 100,
+        "p50_ms": 2.846,
+        "p95_ms": 3.212
+      },
+      "candidatePngExportMs": 746,
+      "pngBytes": 261827,
+      "fonts": [
+        {
+          "family": "Inter",
+          "style": "Regular",
+          "status": "available",
+          "source": "bundled"
+        }
+      ],
+      "checks": "fixture disk roundtrip; text edit/inverse/redo; stale and failed batch; candidate projection; exact hit mapping"
+    },
+    {
+      "width": 768,
+      "nodes": 500,
+      "maxGeometryDelta": 0,
+      "hitTests": 120,
+      "baselineGeometry": {
+        "samples": 100,
+        "p50_ms": 0.221,
+        "p95_ms": 0.485
+      },
+      "candidateCachedLayoutGeometry": {
+        "samples": 100,
+        "p50_ms": 2.836,
+        "p95_ms": 3.133
+      },
+      "candidatePngExportMs": 1305.82,
+      "pngBytes": 264812,
+      "fonts": [
+        {
+          "family": "Inter",
+          "style": "Regular",
+          "status": "available",
+          "source": "bundled"
+        }
+      ],
+      "checks": "fixture disk roundtrip; text edit/inverse/redo; stale and failed batch; candidate projection; exact hit mapping"
+    }
+  ]
+}
+{
+  "nodes": 5000,
+  "width": 390,
+  "initialProjectionAndLayoutMs": 199.38,
+  "cachedLayoutAndGeometry": {
+    "samples": 20,
+    "p50_ms": 31.173,
+    "p95_ms": 32.202
+  },
+  "canonicalEditCloneValidate": {
+    "samples": 20,
+    "p50_ms": 11.704,
+    "p95_ms": 13.233
+  },
+  "processMemoryBefore": {
+    "rss": 156344320,
+    "heapTotal": 97533952,
+    "heapUsed": 35371568,
+    "external": 3871858,
+    "arrayBuffers": 617390
+  },
+  "processMemoryAfter": {
+    "rss": 221949952,
+    "heapTotal": 149200896,
+    "heapUsed": 123763432,
+    "external": 3707316,
+    "arrayBuffers": 358147
+  },
+  "limitations": "process RSS/heap snapshots, not isolated retained memory; no 5000-node raster or browser FPS; no UI response timing"
+}
+{"check":"synthetic PNG dimension read + PPTX ZIP signature","png":{"height":3296,"width":1352,"type":"png"},"pptxBytes":318142,"status":"PASS","limitation":"not comprehensive PPTX compatibility"}

@@ -1,0 +1,287 @@
+{
+  "tool": "Figma",
+  "version": "Starter free, web app (Nov 2026)",
+  "accessPolicy": {
+    "browser": "figma.com — free Starter plan (3 files, unlimited drafts)",
+    "desktop": "macOS/Windows (Arm beta) — no Linux build",
+    "accountRequired": true,
+    "mcp": "Remote (recommended, Full seat for writes) or Desktop (Dev/Full seat on paid plans)"
+  },
+  "availabilityStatus": "partial",
+  "availabilityReason": "Web dostępny (Starter), ale konto + CAPTCHA + weryfikacja e-mail wymagane. Pomiar własny E0 (http-source-check, bez konta): figma.com/ → HTTP 200 (648 ms, przekierowanie na www.figma.com; strona startowa zawiera linki Log in/Sign up, brak CAPTCHA na stronie startowej — CAPTCHA pojawia się dopiero przy zakładaniu konta, per relacje zewnętrzne E1, nie obserwowane własnie). Tworzenie konta zabronione polityką zadania → testowanie ręczne niedostępne (U).",
+  "firstActualBlocker": "Konto + weryfikacja e-mail wymagane przed dostępem do produktu (relacje zewnętrzne E1); tworzenie konta zabronione polityką zadania — pierwszy punkt blokady, przed którym nie można przejść (niedostępne, U). Strona startowa sama ładuje się (HTTP 200), co nie jest ukończonym onboardingiem.",
+  "researchMethod": "teardown-zewnetrzny-E1-bez-testu-recznego + wlasne-pomiary-http-E0",
+  "handsOnConducted": false,
+  "interviewsConducted": 0,
+  "interviewNote": "Brak przeprowadzonych wywiadów (brak kontaktów zewnętrznych za zgodą zadania C0-04)",
+  "onboardingJourney": [
+    {
+      "step": 1,
+      "screen": "Homepage → Get started for free",
+      "clicks": 1,
+      "timeEstimateSeconds": 2,
+      "timeIsEstimate": true,
+      "errors": "Modal over homepage",
+      "evidenceLevel": "E1",
+      "evidenceType": "external-report",
+      "source": "UserOnboarding Academy teardown Nov 2026",
+      "note": "Teardown zewnętrzny, nie obserwacja własna badacza"
+    },
+    {
+      "step": 2,
+      "screen": "Welcome modal: email → Continue",
+      "clicks": 2,
+      "timeEstimateSeconds": 5,
+      "timeIsEstimate": true,
+      "errors": "No terms/password yet",
+      "evidenceLevel": "E1",
+      "evidenceType": "external-report",
+      "source": "UserOnboarding Academy teardown Nov 2026",
+      "note": "Teardown zewnętrzny, nie obserwacja własna badacza"
+    },
+    {
+      "step": 3,
+      "screen": "New email → password field appears → Create account",
+      "clicks": 3,
+      "timeEstimateSeconds": 10,
+      "timeIsEstimate": true,
+      "errors": "Terms above buttons",
+      "evidenceLevel": "E1",
+      "evidenceType": "external-report",
+      "source": "UserOnboarding Academy teardown Nov 2026",
+      "note": "Teardown zewnętrzny, nie obserwacja własna badacza"
+    },
+    {
+      "step": 4,
+      "screen": "3-round spatial puzzle CAPTCHA",
+      "clicks": 3,
+      "timeEstimateSeconds": 45,
+      "timeIsEstimate": true,
+      "errors": "Hard P-Gap: forces puzzle before product; audio alt offered",
+      "evidenceLevel": "E1",
+      "evidenceType": "external-report",
+      "source": "UserOnboarding Academy teardown + Timothy Yang walkthrough",
+      "note": "Teardown/relacja zewnętrzna, nie obserwacja własna badacza"
+    },
+    {
+      "step": 5,
+      "screen": "Check your inbox → click Verify email",
+      "clicks": 2,
+      "timeEstimateSeconds": 30,
+      "timeIsEstimate": true,
+      "errors": "Forces exit from app; email looks like placeholder",
+      "evidenceLevel": "E1",
+      "evidenceType": "external-report",
+      "source": "UserOnboarding Academy teardown + Timothy Yang walkthrough",
+      "note": "Teardown/relacja zewnętrzna, nie obserwacja własna badacza"
+    },
+    {
+      "step": 6,
+      "screen": "Setup 1/6: Name (live preview updates cursor)",
+      "clicks": 2,
+      "timeEstimateSeconds": 10,
+      "timeIsEstimate": true,
+      "errors": "Placeholder = email local part",
+      "evidenceLevel": "E1",
+      "evidenceType": "external-report",
+      "source": "UserOnboarding Academy teardown + Timothy Yang walkthrough",
+      "note": "Teardown/relacja zewnętrzna, nie obserwacja własna badacza"
+    },
+    {
+      "step": 7,
+      "screen": "Setup 2/6: Role (10 chips)",
+      "clicks": 2,
+      "timeEstimateSeconds": 10,
+      "timeIsEstimate": true,
+      "errors": "No skip; preview unchanged",
+      "evidenceLevel": "E1",
+      "evidenceType": "external-report",
+      "source": "UserOnboarding Academy teardown + Timothy Yang walkthrough",
+      "note": "Teardown/relacja zewnętrzna, nie obserwacja własna badacza"
+    },
+    {
+      "step": 8,
+      "screen": "Setup 3/6: Invite teammates (3 fields)",
+      "clicks": 1,
+      "timeEstimateSeconds": 5,
+      "timeIsEstimate": true,
+      "errors": "Skip visible; fields empty",
+      "evidenceLevel": "E1",
+      "evidenceType": "external-report",
+      "source": "UserOnboarding Academy teardown + Timothy Yang walkthrough",
+      "note": "Teardown/relacja zewnętrzna, nie obserwacja własna badacza"
+    },
+    {
+      "step": 9,
+      "screen": "Setup 4/6: Prior Figma use (3 chips)",
+      "clicks": 2,
+      "timeEstimateSeconds": 5,
+      "timeIsEstimate": true,
+      "errors": "No hint what changes",
+      "evidenceLevel": "E1",
+      "evidenceType": "external-report",
+      "source": "UserOnboarding Academy teardown + Timothy Yang walkthrough",
+      "note": "Teardown/relacja zewnętrzna, nie obserwacja własna badacza"
+    },
+    {
+      "step": 10,
+      "screen": "Setup 5/6: Plan (Starter/Pro/Org/Ent)",
+      "clicks": 2,
+      "timeEstimateSeconds": 10,
+      "timeIsEstimate": true,
+      "errors": "Nothing preselected; Starter says '3 files'",
+      "evidenceLevel": "E1",
+      "evidenceType": "external-report",
+      "source": "UserOnboarding Academy teardown + Timothy Yang walkthrough",
+      "note": "Teardown/relacja zewnętrzna, nie obserwacja własna badacza"
+    },
+    {
+      "step": 11,
+      "screen": "Setup 6/6: AI prompt (4 starters)",
+      "clicks": 1,
+      "timeEstimateSeconds": 10,
+      "timeIsEstimate": true,
+      "errors": "Skip small, far from prompt; starters not role-matched",
+      "evidenceLevel": "E1",
+      "evidenceType": "external-report",
+      "source": "UserOnboarding Academy teardown + Timothy Yang walkthrough",
+      "note": "Teardown/relacja zewnętrzna, nie obserwacja własna badacza"
+    },
+    {
+      "step": 12,
+      "screen": "Land in Untitled file + Agent panel + Code tooltip + Tour card",
+      "clicks": 0,
+      "timeEstimateSeconds": 0,
+      "timeIsEstimate": true,
+      "errors": "3 popups in <1 min; canvas empty despite App choice",
+      "evidenceLevel": "E1",
+      "evidenceType": "external-report",
+      "source": "Timothy Yang first-use walkthrough Nov 2026",
+      "note": "Relacja zewnętrzna (pierwsze użycie przez inną osobę), nie obserwacja własna badacza"
+    },
+    {
+      "step": 13,
+      "screen": "Frame tool (F) → Mobile app preset → 8 screens appear",
+      "clicks": 2,
+      "timeEstimateSeconds": 5,
+      "timeIsEstimate": true,
+      "errors": "Zoomed to 22%",
+      "evidenceLevel": "E1",
+      "evidenceType": "external-report",
+      "source": "Timothy Yang first-use walkthrough Nov 2026",
+      "note": "Relacja zewnętrzna (pierwsze użycie przez inną osobę), nie obserwacja własna badacza"
+    },
+    {
+      "step": 14,
+      "screen": "Text tool (T) → click → type first text",
+      "clicks": 2,
+      "timeEstimateSeconds": 10,
+      "timeIsEstimate": true,
+      "errors": "6 double-clicks to reach text layer (tour interrupts)",
+      "evidenceLevel": "E1",
+      "evidenceType": "external-report",
+      "source": "Timothy Yang first-use walkthrough Nov 2026",
+      "note": "Relacja zewnętrzna (pierwsze użycie przez inną osobę), nie obserwacja własna badacza"
+    }
+  ],
+  "ownHttpMeasurements": [
+    {
+      "url": "https://figma.com/",
+      "method": "GET",
+      "httpStatus": 200,
+      "effectiveUrl": "https://www.figma.com/",
+      "redirect": 1,
+      "sizeDownloadBytes": 2131612,
+      "timeConnectSeconds": 0.038776,
+      "timeAppconnectSeconds": 0.083893,
+      "timeStarttransferSeconds": 0.567516,
+      "timeTotalSeconds": 0.647576,
+      "userTimeSeconds": null,
+      "userTimeNote": "brak interakcji użytkownika; mierzono wyłącznie czas odpowiedzi sieciowej/serwera osobno od czasu użytkownika (n/d)",
+      "stageAchieved": "strona startowa ładuje się (HTTP 200, www.figma.com; linki Log in/Sign up); nie założyto konta, nie zalogowano, nie rozpoczęto pracy w pliku projektowym",
+      "firstBlocker": null,
+      "clicks": 0,
+      "clicksAreEstimates": false,
+      "clicksNote": "żadnych kliknięć nie wykonano; HTTP ≠ kliknięcia",
+      "timeIsEstimate": false,
+      "timesNote": "zmierzono rzeczywisty czas odpowiedzi HTTP, nie estymata",
+      "evidenceLevel": "E0",
+      "evidenceType": "http-source-check",
+      "accessedAt": "2026-12-17T11:23:41Z",
+      "rawEvidence": [
+        "raw-evidence/fg-home.headers",
+        "raw-evidence/fg-home.body.html"
+      ],
+      "note": "HTTP 200 strony źródłowej, nie ukończony onboarding; nie przypisano kliknięć ani ukończonego onboardingu wywołaniu HTTP"
+    }
+  ],
+  "totals": {
+    "setupScreens": 14,
+    "popups": 3,
+    "timeEstimateMinutes": 4,
+    "accountRequired": true,
+    "clicksAreEstimates": true,
+    "timesAreEstimates": true,
+    "httpClicksAssigned": 0,
+    "httpOnboardingCompleted": false,
+    "httpMeasurementsAreEstimates": false,
+    "ownHandsOnObservations": 0,
+    "ownInterviews": 0
+  },
+  "keyFrictionPoints": [
+    "Email verification P-Gap: Hard exit from app before any product value — relacja zewnętrzna",
+    "5 survey screens pre-value: Name, role, invites, experience, plan — 2–4 min of form-filling — relacja zewnętrzna",
+    "Plan selection mid-onboarding: Commercial decision before experiential foundation (ActivateFirst: 45/100) — audyt zewnętrzny",
+    "Popup storm: Agent panel, Code tooltip, Tour card all within 60 seconds of first file — relacja zewnętrzna",
+    "Redundant questions: 'What do you want to create?' asked twice (setup + first file) — relacja zewnętrzna",
+    "No design engineer role: 10 role chips, none for design+code hybrid — relacja zewnętrzna",
+    "Starter plan confusion: Pricing page says 'Unlimited drafts', setup says '3 files' — relacja zewnętrzna"
+  ],
+  "externalReports": [
+    {
+      "source": "Timothy Yang",
+      "date": "2026-11-18",
+      "type": "first_use_walkthrough",
+      "url": "https://timothyyang.dev/methods/design-critiques/figma",
+      "evidenceType": "external-report",
+      "keyQuotes": [
+        "I pressed Mobile app and eight screens appear at once (What I loved), zoomed out to 22 percent.",
+        "The canvas is empty (Where I got stuck), with no phone and nothing from my App answer. Two things are talking to me before I've done anything.",
+        "Onboarding already asked what I wanted to create first, and I said App. This asks again (Where I got stuck).",
+        "A card opens on top, Design in a new dimension, with a black box in place of a picture (Where I got stuck). That's the third thing to interrupt me in under a minute."
+      ],
+      "note": "Relacja pierwszego użycia przez inną osobę, nie wywiad przeprowadzony przez badacza"
+    },
+    {
+      "source": "UserOnboarding Academy",
+      "date": "2026-11-05",
+      "type": "teardown",
+      "url": "https://useronboarding.academy/onboarding-teardowns/figma",
+      "evidenceType": "external-report",
+      "keyQuotes": [
+        "Figma signs a new user up in a modal over its homepage, then asks for a three-round puzzle and an emailed link before anything else.",
+        "The plan screen preselects nothing, and skipping the last screen opens a blank design file.",
+        "There the welcome is about Figma's AI agent and code layers rather than the role the user just picked."
+      ],
+      "note": "Teardown zewnętrzny, nie wywiad przeprowadzony przez badacza"
+    }
+  ],
+  "hypotheses": [
+    "P-Gap weryfikacji e-mail i ankiety przed wartością mogą zwiększać tarcie wechselu vs V3.1 — hipoteza, nie potwierdzona pomiarem we własnym środowisku"
+  ],
+  "unavailableData": [
+    "Tworzenie konta Figma (zabronione polityką zadania)",
+    "Ręczne testowanie w tym środowisku",
+    "Rzeczywiste czasy i kliknięcia zmierzone własnoręcznie",
+    "CAPTCHA i weryfikacja e-mail per relacje zewnętrzne E1 (nie obserwowane własnie) → nie można przekroczyć pierwszego punktu blokady"
+  ],
+  "evidenceLevel": "E0 (własne pomiary http-source-check strony startowej) + E1 (UserOnboarding Academy teardown Nov 2026 + Timothy Yang walkthrough Nov 2026)",
+  "limitations": [
+    "Brak testu ręcznego; tworzenie konta zabronione polityką zadania",
+    "Pierwszy punkt blokady: konto + weryfikacja e-mail wymagane przed produktem (niedostępne, U)",
+    "Wszystkie czasy i kliknięcia onboardingu to estymaty z relacji zewnętrznych (pomiary HTTP dotyczą tylko strony startowej)",
+    "Brak przeprowadzonych wywiadów (0)"
+  ],
+  "onboardingObservationStatus": "unavailable-U",
+  "interviewAvailabilityStatus": "unavailable-U"
+}

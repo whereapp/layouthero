@@ -1,0 +1,1627 @@
+//! Pure projection from a canonical document into the owned Rust layout and
+//! CPU rasterizer. Hosts do not keep a second mutable scene. Node ids in the
+//! scene are the document ids.
+
+use crate::AdapterError;
+use lh_core::{
+    Document, Geometry, Id, Node, NodeKind, Paint, ValidationError, from_json,
+    text_body_value_issues, validate_strict,
+};
+use lh_layout::{LayoutEngine, run_layout};
+use lh_render::{DisplayItem, Transform, hit_test, intersect_geometry, rasterize, to_png};
+use serde::Serialize;
+use serde_json::{Map, Value};
+use std::collections::{BTreeMap, BTreeSet};
+
+/// Geometry comparison limit for this slice, in CSS px.
+pub const GEOMETRY_TOLERANCE_CSS_PX: f32 = 0.5;
+
+/// Which node kinds the projection may paint.
+///
+/// [`ProjectionProfile::Rectangles`] is the M1-04 path: ellipses stay
+/// unpainted. [`ProjectionProfile::Shapes`] adds ellipses and text whose
+/// characters come from the unpublished text body, not from the node name.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum ProjectionProfile {
+    /// Frame, rectangle and group fills.
+    Rectangles,
+    /// M1-04 kinds plus axis-aligned ellipses and pinned-font text.
+    Shapes,
+}
+
+const NODE_KEYS_SHAPES: &[&str] = &[
+    "id",
+    "kind",
+    "name",
+    "parent_id",
+    "children",
+    "visible",
+    "locked",
+    "geometry",
+    "layout",
+    "size_mode",
+    "min",
+    "max",
+    "paint",
+    "asset_ref",
+    "component_ref",
+    "overrides",
+    "semantic_role",
+    "text",
+];
+
+const MAX_SURFACE: f32 = 4096.0;
+const ROTATION_EPSILON: f32 = 1.0e-6;
+
+const NODE_KEYS: &[&str] = &[
+    "id",
+    "kind",
+    "name",
+    "parent_id",
+    "children",
+    "visible",
+    "locked",
+    "geometry",
+    "layout",
+    "size_mode",
+    "min",
+    "max",
+    "paint",
+    "asset_ref",
+    "component_ref",
+    "overrides",
+    "semantic_role",
+];
+
+const GEOMETRY_KEYS: &[&str] = &["x", "y", "width", "height", "rotation"];
+const LAYOUT_BODY_KEYS: &[&str] = &["gap", "padding", "align"];
+const PADDING_KEYS: &[&str] = &["top", "right", "bottom", "left"];
+const SOLID_KEYS: &[&str] = &["r", "g", "b", "a"];
+
+/// One canonical node after layout. `id` is the document id.
+#[derive(Debug, Clone, PartialEq, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct SceneNode {
+    pub id: String,
+    pub kind: String,
+    pub x: f32,
+    pub y: f32,
+    pub width: f32,
+    pub height: f32,
+    pub painted: bool,
+}
+
+/// Explicit reason a feature was not painted or not resolved.
+#[derive(Debug, Clone, PartialEq, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct Diagnostic {
+    pub code: String,
+    pub node_id: Option<String>,
+    pub message: String,
+}
+
+/// Derived scene. The document revision is echoed, not advanced.
+#[derive(Debug, Clone, PartialEq, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct Scene {
+    pub revision: u64,
+    pub width: u32,
+    pub height: u32,
+    pub layout_content_hash: String,
+    pub nodes: Vec<SceneNode>,
+    pub diagnostics: Vec<Diagnostic>,
+}
+
+struct FieldScan {
+    node_extra: BTreeMap<String, Vec<String>>,
+    document_extra: Vec<String>,
+}
+
+/// Owned raster and hit-test resources for one projection.
+#[derive(Debug)]
+pub struct ProjectionSession {
+    disposed: bool,
+    scene: Option<Scene>,
+    items: Vec<DisplayItem>,
+    png: Vec<u8>,
+    rgba: Vec<u8>,
+}
+
+impl Drop for ProjectionSession {
+    fn drop(&mut self) {
+        self.dispose();
+    }
+}
+
+impl ProjectionSession {
+    /// Project `document` at an integer CSS-px viewport and rasterize supported rectangles.
+    ///
+    /// # Errors
+    /// Returns [`AdapterError::InvalidViewport`], [`AdapterError::Document`], or
+    /// [`AdapterError::NoRootNodes`] when the input cannot be projected.
+    pub fn open(document: &Document, width: f32, height: f32) -> Result<Self, AdapterError> {
+        let document_json =
+            lh_core::to_json(document).map_err(|err| AdapterError::Document(err.to_string()))?;
+        Self::open_profile(&document_json, width, height, ProjectionProfile::Rectangles)
+    }
+
+    /// Project canonical Rust wire JSON.
+    ///
+    /// # Errors
+    /// Returns [`AdapterError::InvalidViewport`], [`AdapterError::Document`], or
+    /// [`AdapterError::NoRootNodes`].
+    pub fn open_wire(document_json: &str, width: f32, height: f32) -> Result<Self, AdapterError> {
+        Self::open_profile(document_json, width, height, ProjectionProfile::Rectangles)
+    }
+
+    /// Project with an explicit paint profile. Rectangle behavior matches
+    /// [`Self::open_wire`].
+    ///
+    /// # Errors
+    /// Returns [`AdapterError::InvalidViewport`], [`AdapterError::Document`], or
+    /// [`AdapterError::NoRootNodes`].
+    pub fn open_profile(
+        document_json: &str,
+        width: f32,
+        height: f32,
+        profile: ProjectionProfile,
+    ) -> Result<Self, AdapterError> {
+        let (surface_w, surface_h) = check_viewport(width, height)?;
+        let value: Value = serde_json::from_str(document_json)
+            .map_err(|err| AdapterError::Document(err.to_string()))?;
+        let scan = scan_fields(&value, profile);
+        let document = from_json(document_json).map_err(document_error)?;
+        validate_strict(&document).map_err(document_error)?;
+
+        let mut roots = Vec::new();
+        for page in &document.manifest.pages {
+            roots.extend(page.ordered_root_ids.iter().cloned());
+        }
+        if roots.is_empty() {
+            return Err(AdapterError::NoRootNodes);
+        }
+
+        let mut engine = LayoutEngine::new(width, height);
+        for page in &document.manifest.pages {
+            for node in &page.nodes {
+                engine.add_node(node, node.parent_id.clone());
+            }
+        }
+        let layout = run_layout(&mut engine, &roots, None);
+
+        let mut diagnostics = Vec::new();
+        if !scan.document_extra.is_empty() {
+            diagnostics.push(Diagnostic {
+                code: "UNSUPPORTED_FIELD".to_string(),
+                node_id: None,
+                message: format!(
+                    "unsupported document field(s) blocked painting: {}",
+                    scan.document_extra.join(", ")
+                ),
+            });
+        }
+        if !document.tokens.is_empty() {
+            diagnostics.push(Diagnostic {
+                code: "UNSUPPORTED_TOKENS".to_string(),
+                node_id: None,
+                message: "token resolution is unsupported in the rectangle subset; literal paints were used".to_string(),
+            });
+        }
+        if !document.components.is_empty() {
+            diagnostics.push(Diagnostic {
+                code: "UNSUPPORTED_COMPONENTS".to_string(),
+                node_id: None,
+                message: "component definitions are not instantiated in the rectangle subset"
+                    .to_string(),
+            });
+        }
+
+        let block_paint = !scan.document_extra.is_empty();
+        let mut ink: BTreeMap<String, Vec<Vec<(f32, f32)>>> = BTreeMap::new();
+        let mut painted = BTreeSet::new();
+        let mut nodes = Vec::new();
+        for page in &document.manifest.pages {
+            for node in &page.nodes {
+                let resolved = layout
+                    .nodes
+                    .get(&node.id)
+                    .ok_or_else(|| AdapterError::Document(format!("layout missed {}", node.id)))?;
+                let mut paint_node = !block_paint;
+                push_node_diagnostics(node, &scan, profile, &mut diagnostics, &mut paint_node);
+                if !matches!(node.paint, Paint::Solid { a, .. } if a > 0) {
+                    paint_node = false;
+                }
+                if profile == ProjectionProfile::Shapes && node.kind == NodeKind::Text {
+                    attach_text(
+                        node,
+                        (resolved.box_.x, resolved.box_.y, resolved.box_.width),
+                        &mut diagnostics,
+                        &mut paint_node,
+                        &mut ink,
+                    );
+                }
+                if paint_node {
+                    painted.insert(node.id.as_str().to_string());
+                }
+                nodes.push(SceneNode {
+                    id: node.id.as_str().to_string(),
+                    kind: kind_name(node.kind).to_string(),
+                    x: resolved.box_.x,
+                    y: resolved.box_.y,
+                    width: resolved.box_.width,
+                    height: resolved.box_.height,
+                    painted: paint_node,
+                });
+            }
+        }
+
+        let mut items = Vec::new();
+        let scene_by_id: BTreeMap<&str, &SceneNode> = nodes
+            .iter()
+            .map(|entry| (entry.id.as_str(), entry))
+            .collect();
+        for page in &document.manifest.pages {
+            let by_id: BTreeMap<&str, &Node> = page
+                .nodes
+                .iter()
+                .map(|node| (node.id.as_str(), node))
+                .collect();
+            for root in &page.ordered_root_ids {
+                push_paint(
+                    &by_id,
+                    &scene_by_id,
+                    &painted,
+                    &ink,
+                    root.as_str(),
+                    None,
+                    &mut items,
+                );
+            }
+        }
+
+        let raster = rasterize(&items, surface_w, surface_h);
+        let rgba = raster.into_image().into_raw();
+        let png = to_png(rasterize(&items, surface_w, surface_h));
+
+        Ok(Self {
+            disposed: false,
+            scene: Some(Scene {
+                revision: document.manifest.revision,
+                width: surface_w,
+                height: surface_h,
+                layout_content_hash: layout.content_hash.to_string(),
+                nodes,
+                diagnostics,
+            }),
+            items,
+            png,
+            rgba,
+        })
+    }
+
+    /// # Errors
+    /// Returns [`AdapterError::Disposed`] after [`Self::dispose`].
+    pub fn scene(&self) -> Result<&Scene, AdapterError> {
+        self.ensure_live()?;
+        self.scene.as_ref().ok_or(AdapterError::Disposed)
+    }
+
+    /// # Errors
+    /// Returns [`AdapterError::Disposed`] after [`Self::dispose`].
+    pub fn png(&self) -> Result<&[u8], AdapterError> {
+        self.ensure_live()?;
+        Ok(&self.png)
+    }
+
+    /// Straight sRGB RGBA8, length `width * height * 4`.
+    ///
+    /// # Errors
+    /// Returns [`AdapterError::Disposed`] after [`Self::dispose`].
+    pub fn rgba(&self) -> Result<&[u8], AdapterError> {
+        self.ensure_live()?;
+        Ok(&self.rgba)
+    }
+
+    /// Topmost painted canonical id at a CSS-px point.
+    ///
+    /// # Errors
+    /// Returns [`AdapterError::Disposed`] after [`Self::dispose`].
+    pub fn hit_test(&self, x: f32, y: f32) -> Result<Option<Id>, AdapterError> {
+        self.ensure_live()?;
+        Ok(hit_test(&self.items, x, y))
+    }
+
+    /// JSON scene plus base64 PNG and RGBA. `ok` is true.
+    ///
+    /// # Errors
+    /// Returns [`AdapterError::Disposed`] after [`Self::dispose`].
+    pub fn scene_json(&self) -> Result<String, AdapterError> {
+        let scene = self.scene()?;
+        let wire = SceneWire {
+            ok: true,
+            error: None,
+            revision: scene.revision,
+            width: scene.width,
+            height: scene.height,
+            layout_content_hash: &scene.layout_content_hash,
+            nodes: &scene.nodes,
+            diagnostics: &scene.diagnostics,
+            png_base64: &base64_encode(&self.png),
+            rgba_base64: &base64_encode(&self.rgba),
+        };
+        serde_json::to_string(&wire).map_err(|err| AdapterError::Document(err.to_string()))
+    }
+
+    /// Drop derived buffers. Further calls fail with [`AdapterError::Disposed`].
+    /// A second call is a no-op.
+    pub fn dispose(&mut self) {
+        self.scene = None;
+        self.items.clear();
+        self.items.shrink_to_fit();
+        self.png.clear();
+        self.png.shrink_to_fit();
+        self.rgba.clear();
+        self.rgba.shrink_to_fit();
+        self.disposed = true;
+    }
+
+    #[must_use]
+    pub fn is_disposed(&self) -> bool {
+        self.disposed
+    }
+
+    fn ensure_live(&self) -> Result<(), AdapterError> {
+        if self.disposed {
+            Err(AdapterError::Disposed)
+        } else {
+            Ok(())
+        }
+    }
+}
+
+#[derive(Serialize)]
+#[serde(rename_all = "camelCase")]
+struct SceneWire<'a> {
+    ok: bool,
+    error: Option<&'a str>,
+    revision: u64,
+    width: u32,
+    height: u32,
+    layout_content_hash: &'a str,
+    nodes: &'a [SceneNode],
+    diagnostics: &'a [Diagnostic],
+    png_base64: &'a str,
+    rgba_base64: &'a str,
+}
+
+fn check_viewport(width: f32, height: f32) -> Result<(u32, u32), AdapterError> {
+    if !width.is_finite() || !height.is_finite() {
+        return Err(AdapterError::InvalidViewport("non-finite size".to_string()));
+    }
+    if !(1.0..=MAX_SURFACE).contains(&width) || !(1.0..=MAX_SURFACE).contains(&height) {
+        return Err(AdapterError::InvalidViewport(
+            "size must be within 1..=4096 CSS px".to_string(),
+        ));
+    }
+    if width.fract() != 0.0 || height.fract() != 0.0 {
+        return Err(AdapterError::InvalidViewport(
+            "fractional CSS px is unsupported in the rectangle subset".to_string(),
+        ));
+    }
+    Ok((width as u32, height as u32))
+}
+
+fn document_error(err: ValidationError) -> AdapterError {
+    AdapterError::Document(err.to_string())
+}
+
+fn kind_name(kind: NodeKind) -> &'static str {
+    match kind {
+        NodeKind::Frame => "frame",
+        NodeKind::Group => "group",
+        NodeKind::Rect => "rect",
+        NodeKind::Ellipse => "ellipse",
+        NodeKind::Text => "text",
+        NodeKind::Image => "image",
+        NodeKind::Instance => "instance",
+    }
+}
+
+fn supported_kind(kind: NodeKind, profile: ProjectionProfile) -> bool {
+    match profile {
+        ProjectionProfile::Rectangles => {
+            matches!(kind, NodeKind::Frame | NodeKind::Rect | NodeKind::Group)
+        }
+        ProjectionProfile::Shapes => matches!(
+            kind,
+            NodeKind::Frame | NodeKind::Rect | NodeKind::Group | NodeKind::Ellipse | NodeKind::Text
+        ),
+    }
+}
+
+fn push_node_diagnostics(
+    node: &Node,
+    scan: &FieldScan,
+    profile: ProjectionProfile,
+    diagnostics: &mut Vec<Diagnostic>,
+    paint_node: &mut bool,
+) {
+    let id = node.id.as_str();
+    if !supported_kind(node.kind, profile) {
+        *paint_node = false;
+        let message = match profile {
+            ProjectionProfile::Rectangles => format!(
+                "node {id} kind {} is outside the M1-04 rectangle subset (frame, rect, group)",
+                kind_name(node.kind)
+            ),
+            ProjectionProfile::Shapes => format!(
+                "node {id} kind {} is outside the M1-09 shape subset (frame, rect, group, ellipse, text)",
+                kind_name(node.kind)
+            ),
+        };
+        diagnostics.push(Diagnostic {
+            code: "UNSUPPORTED_NODE_KIND".to_string(),
+            node_id: Some(id.to_string()),
+            message,
+        });
+    }
+    if node.geometry.rotation.abs() > ROTATION_EPSILON {
+        *paint_node = false;
+        diagnostics.push(Diagnostic {
+            code: "UNSUPPORTED_ROTATION".to_string(),
+            node_id: Some(id.to_string()),
+            message: format!(
+                "node {id} rotation {} is unsupported; axis-aligned rectangles only",
+                node.geometry.rotation
+            ),
+        });
+    }
+    if !node.visible {
+        *paint_node = false;
+        diagnostics.push(Diagnostic {
+            code: "NOT_PAINTED_HIDDEN".to_string(),
+            node_id: Some(id.to_string()),
+            message: format!("node {id} is hidden and was not painted"),
+        });
+    }
+    if node.asset_ref.is_some() {
+        *paint_node = false;
+        diagnostics.push(Diagnostic {
+            code: "UNSUPPORTED_ASSET".to_string(),
+            node_id: Some(id.to_string()),
+            message: format!("node {id} asset_ref is unsupported in the rectangle subset"),
+        });
+    }
+    if node.component_ref.is_some() {
+        *paint_node = false;
+        diagnostics.push(Diagnostic {
+            code: "UNSUPPORTED_COMPONENT_REF".to_string(),
+            node_id: Some(id.to_string()),
+            message: format!("node {id} component_ref is unsupported in the rectangle subset"),
+        });
+    }
+    if !node.overrides.is_empty() {
+        *paint_node = false;
+        diagnostics.push(Diagnostic {
+            code: "UNSUPPORTED_OVERRIDES".to_string(),
+            node_id: Some(id.to_string()),
+            message: format!("node {id} overrides are unsupported in the rectangle subset"),
+        });
+    }
+    if let Some(fields) = scan.node_extra.get(id) {
+        *paint_node = false;
+        diagnostics.push(Diagnostic {
+            code: "UNSUPPORTED_FIELD".to_string(),
+            node_id: Some(id.to_string()),
+            message: format!("node {id} has unsupported field(s): {}", fields.join(", ")),
+        });
+    }
+}
+
+fn intersect_optional_clip(a: Option<Geometry>, b: Option<Geometry>) -> Option<Geometry> {
+    match (a, b) {
+        (Some(lhs), Some(rhs)) => Some(intersect_geometry(lhs, rhs)),
+        (Some(only), None) | (None, Some(only)) => Some(only),
+        (None, None) => None,
+    }
+}
+
+fn push_paint(
+    by_id: &BTreeMap<&str, &Node>,
+    scene_by_id: &BTreeMap<&str, &SceneNode>,
+    painted: &BTreeSet<String>,
+    ink: &BTreeMap<String, Vec<Vec<(f32, f32)>>>,
+    id: &str,
+    inherited_clip: Option<Geometry>,
+    items: &mut Vec<DisplayItem>,
+) {
+    let Some(node) = by_id.get(id) else {
+        return;
+    };
+    let node_rect = scene_by_id.get(id).map(|placed| Geometry {
+        x: placed.x,
+        y: placed.y,
+        width: placed.width,
+        height: placed.height,
+        rotation: 0.0,
+    });
+    if painted.contains(id)
+        && let (Some(rect), Paint::Solid { r, g, b, a }) = (node_rect, node.paint.clone())
+    {
+        // Identity transform: the rect already holds the laid-out box.
+        let paint = Paint::Solid { r, g, b, a };
+        match node.kind {
+            NodeKind::Ellipse => items.push(DisplayItem::Ellipse {
+                id: node.id.clone(),
+                rect,
+                paint,
+                transform: Transform::identity(),
+                clip: inherited_clip,
+            }),
+            NodeKind::Text => items.push(DisplayItem::GlyphInk {
+                id: node.id.clone(),
+                rect,
+                paint,
+                contours: ink.get(id).cloned().unwrap_or_default(),
+                transform: Transform::identity(),
+                clip: intersect_optional_clip(inherited_clip, Some(rect)),
+            }),
+            _ => items.push(DisplayItem::Rect {
+                id: node.id.clone(),
+                rect,
+                paint,
+                transform: Transform::identity(),
+                clip: inherited_clip,
+            }),
+        }
+    }
+    let child_clip = if node.kind == NodeKind::Frame {
+        intersect_optional_clip(inherited_clip, node_rect)
+    } else {
+        inherited_clip
+    };
+    for child in &node.children {
+        push_paint(
+            by_id,
+            scene_by_id,
+            painted,
+            ink,
+            child.as_str(),
+            child_clip,
+            items,
+        );
+    }
+}
+
+fn attach_text(
+    node: &Node,
+    origin: (f32, f32, f32),
+    diagnostics: &mut Vec<Diagnostic>,
+    paint_node: &mut bool,
+    ink: &mut BTreeMap<String, Vec<Vec<(f32, f32)>>>,
+) {
+    let (x, y, width) = origin;
+    let id = node.id.as_str();
+    let Some(body) = node.text.as_ref() else {
+        *paint_node = false;
+        diagnostics.push(Diagnostic {
+            code: "MISSING_TEXT_CONTENT".to_string(),
+            node_id: Some(id.to_string()),
+            message: format!("node {id} has no text body; the node name is not used as characters"),
+        });
+        return;
+    };
+    if lh_text::pinned_font_chain(&body.font_id).is_none() {
+        *paint_node = false;
+        diagnostics.push(Diagnostic {
+            code: "UNSUPPORTED_FONT".to_string(),
+            node_id: Some(id.to_string()),
+            message: format!(
+                "node {id} font {} is not a registered pinned face ({})",
+                body.font_id,
+                lh_text::PINNED_FONT_ID
+            ),
+        });
+        return;
+    }
+    if !*paint_node {
+        return;
+    }
+    match lh_text::shape_pinned_ink(&body.font_id, &body.characters, body.font_size, width, x, y) {
+        Ok(report) => {
+            for fb in report.fallbacks {
+                diagnostics.push(Diagnostic {
+                    code: "FONT_FALLBACK".to_string(),
+                    node_id: Some(id.to_string()),
+                    message: format!(
+                        "node {id} used pinned {} fallback {} ({}) for script(s) {}",
+                        fb.license,
+                        fb.font_id,
+                        fb.font_name,
+                        fb.scripts.join(", ")
+                    ),
+                });
+            }
+            if let Some(missing) = report.missing_glyphs {
+                diagnostics.push(Diagnostic {
+                    code: "MISSING_GLYPH".to_string(),
+                    node_id: Some(id.to_string()),
+                    message: format!(
+                        "node {id} has {} missing glyph(s) ({}; script(s) {}) in pinned font chain starting at {}; rendered .notdef",
+                        missing.count,
+                        missing.codepoints.join(", "),
+                        missing.scripts.join(", "),
+                        body.font_id
+                    ),
+                });
+            }
+            ink.insert(id.to_string(), report.contours);
+        }
+        Err(err) => {
+            *paint_node = false;
+            diagnostics.push(Diagnostic {
+                code: "TEXT_SHAPE_FAILED".to_string(),
+                node_id: Some(id.to_string()),
+                message: err.to_string(),
+            });
+        }
+    }
+}
+
+fn scan_fields(value: &Value, profile: ProjectionProfile) -> FieldScan {
+    let mut scan = FieldScan {
+        node_extra: BTreeMap::new(),
+        document_extra: Vec::new(),
+    };
+    let Some(root) = value.as_object() else {
+        scan.document_extra.push("<root>".to_string());
+        return scan;
+    };
+    extra_keys(
+        root,
+        &["manifest", "tokens", "components"],
+        "",
+        &mut scan.document_extra,
+    );
+    if let Some(manifest) = root.get("manifest").and_then(Value::as_object) {
+        extra_keys(
+            manifest,
+            &[
+                "format_version",
+                "document_id",
+                "project_id",
+                "title",
+                "created_at",
+                "updated_at",
+                "pages",
+                "active_branch",
+                "revision",
+            ],
+            "manifest",
+            &mut scan.document_extra,
+        );
+        if let Some(pages) = manifest.get("pages").and_then(Value::as_array) {
+            for (index, page) in pages.iter().enumerate() {
+                scan_page(page, index, profile, &mut scan);
+            }
+        }
+    }
+    if let Some(tokens) = root.get("tokens").and_then(Value::as_array) {
+        for (index, token) in tokens.iter().enumerate() {
+            if let Some(obj) = token.as_object() {
+                extra_keys(
+                    obj,
+                    &["id", "name", "kind", "value", "alias"],
+                    &format!("tokens[{index}]"),
+                    &mut scan.document_extra,
+                );
+            }
+        }
+    }
+    if let Some(components) = root.get("components").and_then(Value::as_array) {
+        for (index, component) in components.iter().enumerate() {
+            scan_component(component, index, profile, &mut scan);
+        }
+    }
+    scan
+}
+
+fn scan_page(page: &Value, index: usize, profile: ProjectionProfile, scan: &mut FieldScan) {
+    let Some(obj) = page.as_object() else {
+        return;
+    };
+    let prefix = format!("manifest.pages[{index}]");
+    extra_keys(
+        obj,
+        &["id", "name", "nodes", "ordered_root_ids"],
+        &prefix,
+        &mut scan.document_extra,
+    );
+    if let Some(nodes) = obj.get("nodes").and_then(Value::as_array) {
+        for node in nodes {
+            scan_node(node, profile, scan);
+        }
+    }
+}
+
+fn scan_component(
+    component: &Value,
+    index: usize,
+    profile: ProjectionProfile,
+    scan: &mut FieldScan,
+) {
+    let Some(obj) = component.as_object() else {
+        return;
+    };
+    extra_keys(
+        obj,
+        &["id", "name", "root_node_id", "nodes", "overrides_whitelist"],
+        &format!("components[{index}]"),
+        &mut scan.document_extra,
+    );
+    if let Some(nodes) = obj.get("nodes").and_then(Value::as_array) {
+        for node in nodes {
+            scan_node(node, profile, scan);
+        }
+    }
+}
+
+fn scan_node(node: &Value, profile: ProjectionProfile, scan: &mut FieldScan) {
+    let Some(obj) = node.as_object() else {
+        return;
+    };
+    let id = obj.get("id").and_then(Value::as_str).unwrap_or("");
+    let mut fields = Vec::new();
+    extra_keys(obj, node_keys(profile), id, &mut fields);
+    if profile == ProjectionProfile::Shapes {
+        scan_text_record(obj, id, &mut fields);
+    }
+    if let Some(geometry) = obj.get("geometry").and_then(Value::as_object) {
+        extra_keys(
+            geometry,
+            GEOMETRY_KEYS,
+            &format!("{id}.geometry"),
+            &mut fields,
+        );
+    }
+    scan_layout(obj.get("layout"), id, &mut fields);
+    scan_paint(obj.get("paint"), id, &mut fields);
+    if !fields.is_empty() && !id.is_empty() {
+        scan.node_extra.insert(id.to_string(), fields);
+    }
+}
+
+fn node_keys(profile: ProjectionProfile) -> &'static [&'static str] {
+    match profile {
+        ProjectionProfile::Rectangles => NODE_KEYS,
+        ProjectionProfile::Shapes => NODE_KEYS_SHAPES,
+    }
+}
+
+fn scan_text_record(obj: &Map<String, Value>, id: &str, fields: &mut Vec<String>) {
+    let Some(text) = obj.get("text") else {
+        return;
+    };
+    let kind = obj.get("kind").and_then(Value::as_str);
+    if kind != Some("text") || !text.is_object() {
+        fields.push(format!("{id}.text"));
+        return;
+    }
+    for suffix in text_body_value_issues(text) {
+        fields.push(format!("{id}.text{suffix}"));
+    }
+}
+
+fn scan_layout(layout: Option<&Value>, id: &str, fields: &mut Vec<String>) {
+    let Some(layout) = layout else {
+        return;
+    };
+    if layout.as_str() == Some("none") {
+        return;
+    }
+    let Some(obj) = layout.as_object() else {
+        fields.push(format!("{id}.layout"));
+        return;
+    };
+    for key in obj.keys() {
+        if key != "row" && key != "column" {
+            fields.push(format!("{id}.layout.{key}"));
+        }
+    }
+    for key in ["row", "column"] {
+        if let Some(body) = obj.get(key).and_then(Value::as_object) {
+            extra_keys(
+                body,
+                LAYOUT_BODY_KEYS,
+                &format!("{id}.layout.{key}"),
+                fields,
+            );
+            if let Some(padding) = body.get("padding").and_then(Value::as_object) {
+                extra_keys(
+                    padding,
+                    PADDING_KEYS,
+                    &format!("{id}.layout.{key}.padding"),
+                    fields,
+                );
+            }
+        }
+    }
+}
+
+fn scan_paint(paint: Option<&Value>, id: &str, fields: &mut Vec<String>) {
+    let Some(paint) = paint else {
+        return;
+    };
+    if paint.as_str() == Some("none") {
+        return;
+    }
+    let Some(obj) = paint.as_object() else {
+        fields.push(format!("{id}.paint"));
+        return;
+    };
+    for key in obj.keys() {
+        if key != "solid" {
+            fields.push(format!("{id}.paint.{key}"));
+        }
+    }
+    if let Some(solid) = obj.get("solid").and_then(Value::as_object) {
+        extra_keys(solid, SOLID_KEYS, &format!("{id}.paint.solid"), fields);
+    }
+}
+
+fn extra_keys(obj: &Map<String, Value>, allowed: &[&str], prefix: &str, out: &mut Vec<String>) {
+    for key in obj.keys() {
+        if !allowed.contains(&key.as_str()) {
+            if prefix.is_empty() {
+                out.push(key.clone());
+            } else {
+                out.push(format!("{prefix}.{key}"));
+            }
+        }
+    }
+}
+
+fn base64_encode(data: &[u8]) -> String {
+    const TABLE: &[u8] = b"ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/";
+    let mut out = String::new();
+    let mut index = 0;
+    while index + 3 <= data.len() {
+        let n = (u32::from(data[index]) << 16)
+            | (u32::from(data[index + 1]) << 8)
+            | u32::from(data[index + 2]);
+        out.push(TABLE[((n >> 18) & 63) as usize] as char);
+        out.push(TABLE[((n >> 12) & 63) as usize] as char);
+        out.push(TABLE[((n >> 6) & 63) as usize] as char);
+        out.push(TABLE[(n & 63) as usize] as char);
+        index += 3;
+    }
+    if index < data.len() {
+        let remain = data.len() - index;
+        let mut n = u32::from(data[index]) << 16;
+        if remain == 2 {
+            n |= u32::from(data[index + 1]) << 8;
+        }
+        out.push(TABLE[((n >> 18) & 63) as usize] as char);
+        out.push(TABLE[((n >> 12) & 63) as usize] as char);
+        if remain == 2 {
+            out.push(TABLE[((n >> 6) & 63) as usize] as char);
+            out.push('=');
+        } else {
+            out.push('=');
+            out.push('=');
+        }
+    }
+    out
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    const FIXTURE: &str = include_str!("../fixtures/m1-04-rects.json");
+    const EXPECTED: &str = include_str!("../fixtures/m1-04-rects.expected.json");
+
+    #[derive(serde::Deserialize)]
+    #[serde(rename_all = "camelCase")]
+    struct Expected {
+        geometry_tolerance_css_px: f32,
+        width: u32,
+        height: u32,
+        revision: u64,
+        nodes: Vec<ExpectedNode>,
+        diagnostics: Vec<ExpectedDiag>,
+        hit: Vec<ExpectedHit>,
+        samples: Vec<ExpectedSample>,
+    }
+
+    #[derive(serde::Deserialize)]
+    struct ExpectedNode {
+        id: String,
+        kind: String,
+        x: f32,
+        y: f32,
+        width: f32,
+        height: f32,
+        painted: bool,
+    }
+
+    #[derive(serde::Deserialize)]
+    #[serde(rename_all = "camelCase")]
+    struct ExpectedDiag {
+        code: String,
+        node_id: Option<String>,
+    }
+
+    #[derive(serde::Deserialize)]
+    struct ExpectedHit {
+        x: f32,
+        y: f32,
+        id: Option<String>,
+    }
+
+    #[derive(serde::Deserialize)]
+    struct ExpectedSample {
+        x: u32,
+        y: u32,
+        rgba: [u8; 4],
+    }
+
+    fn open_fixture() -> ProjectionSession {
+        ProjectionSession::open_wire(FIXTURE, 160.0, 120.0).expect("fixture projects")
+    }
+
+    #[test]
+    fn rectangle_fixture_matches_hand_geometry_and_pixels() {
+        let expected: Expected = serde_json::from_str(EXPECTED).unwrap();
+        assert!(
+            (expected.geometry_tolerance_css_px - GEOMETRY_TOLERANCE_CSS_PX).abs() < f32::EPSILON
+        );
+        let before = from_json(FIXTURE).unwrap();
+        validate_strict(&before).unwrap();
+        let mut session = open_fixture();
+        let after = from_json(FIXTURE).unwrap();
+        assert_eq!(before, after);
+
+        let scene = session.scene().unwrap();
+        assert_eq!(scene.revision, expected.revision);
+        assert_eq!(scene.width, expected.width);
+        assert_eq!(scene.height, expected.height);
+        assert_eq!(scene.nodes.len(), expected.nodes.len());
+        let document_ids: Vec<&str> = before.manifest.pages[0]
+            .nodes
+            .iter()
+            .map(|node| node.id.as_str())
+            .collect();
+        let scene_ids: Vec<&str> = scene.nodes.iter().map(|node| node.id.as_str()).collect();
+        assert_eq!(scene_ids, document_ids);
+
+        for (got, want) in scene.nodes.iter().zip(&expected.nodes) {
+            assert_eq!(got.id, want.id);
+            assert_eq!(got.kind, want.kind);
+            assert!(
+                (got.x - want.x).abs() <= expected.geometry_tolerance_css_px
+                    && (got.y - want.y).abs() <= expected.geometry_tolerance_css_px
+                    && (got.width - want.width).abs() <= expected.geometry_tolerance_css_px
+                    && (got.height - want.height).abs() <= expected.geometry_tolerance_css_px,
+                "{} geometry {:?} vs {:?}",
+                got.id,
+                (got.x, got.y, got.width, got.height),
+                (want.x, want.y, want.width, want.height)
+            );
+            assert_eq!(got.painted, want.painted, "{}", got.id);
+        }
+
+        assert_eq!(scene.diagnostics.len(), expected.diagnostics.len());
+        for (got, want) in scene.diagnostics.iter().zip(&expected.diagnostics) {
+            assert_eq!(got.code, want.code);
+            assert_eq!(got.node_id, want.node_id);
+            assert!(!got.message.is_empty());
+        }
+
+        for hit in &expected.hit {
+            let got = session.hit_test(hit.x, hit.y).unwrap();
+            assert_eq!(
+                got.as_ref().map(Id::as_str),
+                hit.id.as_deref(),
+                "hit {:?}",
+                (hit.x, hit.y)
+            );
+        }
+
+        let rgba = session.rgba().unwrap();
+        assert_eq!(rgba.len(), (expected.width * expected.height * 4) as usize);
+        for sample in &expected.samples {
+            let index = ((sample.y * expected.width + sample.x) * 4) as usize;
+            assert_eq!(
+                &rgba[index..index + 4],
+                &sample.rgba,
+                "pixel {},{}",
+                sample.x,
+                sample.y
+            );
+        }
+        assert_eq!(
+            &session.png().unwrap()[..8],
+            &[137, 80, 78, 71, 13, 10, 26, 10]
+        );
+
+        let first_png = session.png().unwrap().to_vec();
+        let second = open_fixture();
+        assert_eq!(first_png, second.png().unwrap());
+        assert_eq!(
+            scene.layout_content_hash,
+            second.scene().unwrap().layout_content_hash
+        );
+
+        session.dispose();
+        assert!(session.is_disposed());
+        assert!(session.scene().is_err());
+        assert!(session.png().is_err());
+        assert!(session.rgba().is_err());
+        assert!(session.hit_test(1.0, 1.0).is_err());
+        session.dispose();
+    }
+
+    #[test]
+    fn unknown_field_is_not_painted() {
+        let mut value: Value = serde_json::from_str(FIXTURE).unwrap();
+        value["manifest"]["pages"][0]["nodes"][1]["cornerRadius"] = Value::from(8);
+        let json = value.to_string();
+        let session = ProjectionSession::open_wire(&json, 160.0, 120.0).unwrap();
+        let card = session
+            .scene()
+            .unwrap()
+            .nodes
+            .iter()
+            .find(|node| node.id == "card")
+            .unwrap();
+        assert!(!card.painted);
+        assert!(
+            session
+                .scene()
+                .unwrap()
+                .diagnostics
+                .iter()
+                .any(|d| { d.code == "UNSUPPORTED_FIELD" && d.node_id.as_deref() == Some("card") })
+        );
+        let rgba = session.rgba().unwrap();
+        let index = ((30 * 160 + 50) * 4) as usize;
+        assert_eq!(&rgba[index..index + 4], &[240, 240, 240, 255]);
+    }
+
+    #[test]
+    fn tokens_are_diagnosed_without_a_second_paint_model() {
+        let mut value: Value = serde_json::from_str(FIXTURE).unwrap();
+        value["tokens"] = serde_json::json!([{
+            "id": "tok-ink",
+            "name": "ink",
+            "kind": "color",
+            "value": {"r": 1},
+            "alias": null
+        }]);
+        let session = ProjectionSession::open_wire(&value.to_string(), 160.0, 120.0).unwrap();
+        assert!(
+            session
+                .scene()
+                .unwrap()
+                .diagnostics
+                .iter()
+                .any(|d| d.code == "UNSUPPORTED_TOKENS")
+        );
+        let card = session
+            .scene()
+            .unwrap()
+            .nodes
+            .iter()
+            .find(|n| n.id == "card")
+            .unwrap();
+        assert!(card.painted);
+    }
+
+    #[test]
+    fn fractional_viewport_is_rejected() {
+        let err = ProjectionSession::open_wire(FIXTURE, 160.5, 120.0).unwrap_err();
+        assert!(matches!(err, AdapterError::InvalidViewport(_)));
+    }
+
+    #[test]
+    fn empty_roots_are_rejected() {
+        let json = r#"{
+          "manifest": {
+            "format_version": 1,
+            "document_id": "doc-empty",
+            "project_id": "proj-empty",
+            "title": "Empty",
+            "created_at": "0",
+            "updated_at": "0",
+            "pages": [{ "id": "page-empty", "name": "Empty", "nodes": [], "ordered_root_ids": [] }],
+            "active_branch": null,
+            "revision": 1
+          },
+          "tokens": [],
+          "components": []
+        }"#;
+        let err = ProjectionSession::open_wire(json, 32.0, 32.0).unwrap_err();
+        assert!(matches!(err, AdapterError::NoRootNodes));
+    }
+
+    const ELLIPSE_FIXTURE: &str = include_str!("../fixtures/m1-09-ellipse.json");
+    const ELLIPSE_EXPECTED: &str = include_str!("../fixtures/m1-09-ellipse.expected.json");
+    const TEXT_FIXTURE: &str = include_str!("../fixtures/m1-09-text.json");
+
+    #[test]
+    fn shape_profile_paints_ellipse_interior_only() {
+        let expected: Expected = serde_json::from_str(ELLIPSE_EXPECTED).unwrap();
+        let session = ProjectionSession::open_profile(
+            ELLIPSE_FIXTURE,
+            160.0,
+            120.0,
+            ProjectionProfile::Shapes,
+        )
+        .unwrap();
+        let scene = session.scene().unwrap();
+        assert_eq!(scene.revision, expected.revision);
+        for (got, want) in scene.nodes.iter().zip(&expected.nodes) {
+            assert_eq!(got.id, want.id);
+            assert_eq!(got.kind, want.kind);
+            assert_eq!(got.painted, want.painted, "{}", got.id);
+            assert!((got.x - want.x).abs() <= 0.5 && (got.y - want.y).abs() <= 0.5);
+        }
+        assert_eq!(
+            scene
+                .diagnostics
+                .iter()
+                .map(|d| (d.code.as_str(), d.node_id.as_deref()))
+                .collect::<Vec<_>>(),
+            expected
+                .diagnostics
+                .iter()
+                .map(|d| (d.code.as_str(), d.node_id.as_deref()))
+                .collect::<Vec<_>>()
+        );
+        for hit in &expected.hit {
+            let got = session.hit_test(hit.x, hit.y).unwrap();
+            assert_eq!(
+                got.as_ref().map(Id::as_str),
+                hit.id.as_deref(),
+                "hit {},{}",
+                hit.x,
+                hit.y
+            );
+        }
+        let rgba = session.rgba().unwrap();
+        for sample in &expected.samples {
+            let index = ((sample.y * expected.width + sample.x) * 4) as usize;
+            assert_eq!(
+                &rgba[index..index + 4],
+                &sample.rgba,
+                "{},{}",
+                sample.x,
+                sample.y
+            );
+        }
+
+        let historical = ProjectionSession::open_wire(ELLIPSE_FIXTURE, 160.0, 120.0).unwrap();
+        let disk = historical
+            .scene()
+            .unwrap()
+            .nodes
+            .iter()
+            .find(|node| node.id == "disk")
+            .unwrap();
+        assert!(!disk.painted);
+        assert!(historical.scene().unwrap().diagnostics.iter().any(|d| {
+            d.code == "UNSUPPORTED_NODE_KIND" && d.node_id.as_deref() == Some("disk")
+        }));
+        let rgba = historical.rgba().unwrap();
+        let index = ((50 * 160 + 60) * 4) as usize;
+        assert_eq!(&rgba[index..index + 4], &[240, 240, 240, 255]);
+    }
+
+    #[test]
+    fn shape_profile_renders_pinned_text_without_using_the_name() {
+        let session =
+            ProjectionSession::open_profile(TEXT_FIXTURE, 96.0, 64.0, ProjectionProfile::Shapes)
+                .unwrap();
+        let scene = session.scene().unwrap();
+        let painted = |id: &str| {
+            scene
+                .nodes
+                .iter()
+                .find(|node| node.id == id)
+                .unwrap()
+                .painted
+        };
+        assert!(!painted("decoy"));
+        assert!(painted("letter"));
+        assert!(!painted("tracked"));
+        assert!(!painted("foreign"));
+        let codes = |id: &str| -> Vec<&str> {
+            scene
+                .diagnostics
+                .iter()
+                .filter(|d| d.node_id.as_deref() == Some(id))
+                .map(|d| d.code.as_str())
+                .collect()
+        };
+        assert_eq!(codes("decoy"), ["MISSING_TEXT_CONTENT"]);
+        assert!(codes("tracked").contains(&"UNSUPPORTED_FIELD"));
+        assert_eq!(codes("foreign"), ["UNSUPPORTED_FONT"]);
+        assert!(codes("letter").is_empty());
+
+        let rgba = session.rgba().unwrap();
+        let decoy = ((6 * 96 + 6) * 4) as usize;
+        assert_eq!(&rgba[decoy..decoy + 4], &[240, 240, 240, 255]);
+
+        let mut min_x = 96u32;
+        let mut min_y = 64u32;
+        let mut max_x = 0u32;
+        let mut max_y = 0u32;
+        let mut ink = 0u32;
+        for y in 8..56 {
+            for x in 16..64 {
+                let index = ((y * 96 + x) * 4) as usize;
+                if rgba[index] == 0 && rgba[index + 3] == 255 {
+                    ink += 1;
+                    min_x = min_x.min(x);
+                    min_y = min_y.min(y);
+                    max_x = max_x.max(x);
+                    max_y = max_y.max(y);
+                }
+            }
+        }
+        assert!(ink > 20, "letter O produced {ink} ink pixels");
+        let mut hole = 0u32;
+        for y in min_y..=max_y {
+            for x in min_x..=max_x {
+                let index = ((y * 96 + x) * 4) as usize;
+                if rgba[index] != 0 {
+                    hole += 1;
+                }
+            }
+        }
+        assert!(
+            hole > 10,
+            "glyph bbox {min_x},{min_y}-{max_x},{max_y} has no counter; ink={ink} hole={hole}"
+        );
+
+        // Roundtripping a canonical document without unsupported extra keys preserves
+        // node.text and renders identically.
+        let mut clean_value: Value = serde_json::from_str(TEXT_FIXTURE).unwrap();
+        clean_value["manifest"]["pages"][0]["nodes"][3]
+            .as_object_mut()
+            .unwrap()
+            .get_mut("text")
+            .unwrap()
+            .as_object_mut()
+            .unwrap()
+            .remove("tracking");
+        let clean_json = clean_value.to_string();
+        let clean_session =
+            ProjectionSession::open_profile(&clean_json, 96.0, 64.0, ProjectionProfile::Shapes)
+                .unwrap();
+        let doc = from_json(&clean_json).unwrap();
+        let canonical_json = lh_core::to_json(&doc).unwrap();
+        let roundtrip_session =
+            ProjectionSession::open_profile(&canonical_json, 96.0, 64.0, ProjectionProfile::Shapes)
+                .unwrap();
+        assert_eq!(
+            roundtrip_session.rgba().unwrap(),
+            clean_session.rgba().unwrap()
+        );
+        assert_eq!(
+            roundtrip_session.scene().unwrap().diagnostics,
+            clean_session.scene().unwrap().diagnostics
+        );
+    }
+
+    #[test]
+    fn frame_clipping_inherits_across_groups_and_matches_hit_test() {
+        let json = serde_json::json!({
+            "manifest": {
+                "format_version": 1,
+                "document_id": "doc-clip",
+                "project_id": "proj-clip",
+                "title": "Clip",
+                "created_at": "0",
+                "updated_at": "0",
+                "pages": [{
+                    "id": "p1",
+                    "name": "P1",
+                    "nodes": [
+                        {
+                            "id": "canvas",
+                            "kind": "frame",
+                            "name": "Canvas",
+                            "parent_id": null,
+                            "children": ["outer", "free_group"],
+                            "visible": true,
+                            "locked": false,
+                            "geometry": { "x": 0.0, "y": 0.0, "width": 120.0, "height": 120.0, "rotation": 0.0 },
+                            "layout": "none",
+                            "size_mode": ["fixed", "fixed"],
+                            "min": [0.0, 0.0],
+                            "max": [10000.0, 10000.0],
+                            "paint": { "solid": { "r": 240, "g": 240, "b": 240, "a": 255 } },
+                            "asset_ref": null,
+                            "component_ref": null,
+                            "overrides": {},
+                            "semantic_role": null
+                        },
+                        {
+                            "id": "outer",
+                            "kind": "frame",
+                            "name": "Outer",
+                            "parent_id": "canvas",
+                            "children": ["inner_group"],
+                            "visible": true,
+                            "locked": false,
+                            "geometry": { "x": 10.0, "y": 10.0, "width": 40.0, "height": 40.0, "rotation": 0.0 },
+                            "layout": "none",
+                            "size_mode": ["fixed", "fixed"],
+                            "min": [0.0, 0.0],
+                            "max": [10000.0, 10000.0],
+                            "paint": "none",
+                            "asset_ref": null,
+                            "component_ref": null,
+                            "overrides": {},
+                            "semantic_role": null
+                        },
+                        {
+                            "id": "inner_group",
+                            "kind": "group",
+                            "name": "InnerGroup",
+                            "parent_id": "outer",
+                            "children": ["clipped_rect"],
+                            "visible": true,
+                            "locked": false,
+                            "geometry": { "x": 0.0, "y": 0.0, "width": 10.0, "height": 10.0, "rotation": 0.0 },
+                            "layout": "none",
+                            "size_mode": ["fixed", "fixed"],
+                            "min": [0.0, 0.0],
+                            "max": [10000.0, 10000.0],
+                            "paint": "none",
+                            "asset_ref": null,
+                            "component_ref": null,
+                            "overrides": {},
+                            "semantic_role": null
+                        },
+                        {
+                            "id": "clipped_rect",
+                            "kind": "rect",
+                            "name": "ClippedRect",
+                            "parent_id": "inner_group",
+                            "children": [],
+                            "visible": true,
+                            "locked": false,
+                            "geometry": { "x": 20.0, "y": 20.0, "width": 40.0, "height": 40.0, "rotation": 0.0 },
+                            "layout": "none",
+                            "size_mode": ["fixed", "fixed"],
+                            "min": [0.0, 0.0],
+                            "max": [10000.0, 10000.0],
+                            "paint": { "solid": { "r": 210, "g": 50, "b": 50, "a": 255 } },
+                            "asset_ref": null,
+                            "component_ref": null,
+                            "overrides": {},
+                            "semantic_role": null
+                        },
+                        {
+                            "id": "free_group",
+                            "kind": "group",
+                            "name": "FreeGroup",
+                            "parent_id": "canvas",
+                            "children": ["unclipped_child"],
+                            "visible": true,
+                            "locked": false,
+                            "geometry": { "x": 70.0, "y": 10.0, "width": 10.0, "height": 10.0, "rotation": 0.0 },
+                            "layout": "none",
+                            "size_mode": ["fixed", "fixed"],
+                            "min": [0.0, 0.0],
+                            "max": [10000.0, 10000.0],
+                            "paint": "none",
+                            "asset_ref": null,
+                            "component_ref": null,
+                            "overrides": {},
+                            "semantic_role": null
+                        },
+                        {
+                            "id": "unclipped_child",
+                            "kind": "rect",
+                            "name": "UnclippedChild",
+                            "parent_id": "free_group",
+                            "children": [],
+                            "visible": true,
+                            "locked": false,
+                            "geometry": { "x": 0.0, "y": 0.0, "width": 30.0, "height": 30.0, "rotation": 0.0 },
+                            "layout": "none",
+                            "size_mode": ["fixed", "fixed"],
+                            "min": [0.0, 0.0],
+                            "max": [10000.0, 10000.0],
+                            "paint": { "solid": { "r": 20, "g": 120, "b": 60, "a": 255 } },
+                            "asset_ref": null,
+                            "component_ref": null,
+                            "overrides": {},
+                            "semantic_role": null
+                        }
+                    ],
+                    "ordered_root_ids": ["canvas"]
+                }],
+                "active_branch": null,
+                "revision": 1
+            },
+            "tokens": [],
+            "components": []
+        })
+        .to_string();
+
+        let session =
+            ProjectionSession::open_profile(&json, 120.0, 120.0, ProjectionProfile::Shapes)
+                .unwrap();
+        let rgba = session.rgba().unwrap();
+        // Inside outer [10,50) x [10,50) AND clipped_rect [30,70) x [30,70) -> (40,40) is red
+        let inside = ((40 * 120 + 40) * 4) as usize;
+        assert_eq!(&rgba[inside..inside + 4], &[210, 50, 50, 255]);
+        assert_eq!(
+            session
+                .hit_test(40.0, 40.0)
+                .unwrap()
+                .as_ref()
+                .map(Id::as_str),
+            Some("clipped_rect")
+        );
+        // Outside outer frame at (55, 55) -> canvas background and hitTest returns canvas
+        let outside = ((55 * 120 + 55) * 4) as usize;
+        assert_eq!(&rgba[outside..outside + 4], &[240, 240, 240, 255]);
+        assert_eq!(
+            session
+                .hit_test(55.0, 55.0)
+                .unwrap()
+                .as_ref()
+                .map(Id::as_str),
+            Some("canvas")
+        );
+        // Group does NOT clip its own children: unclipped_child (70..100, 10..40) extends past 10x10 group
+        let group_child = ((30 * 120 + 90) * 4) as usize;
+        assert_eq!(&rgba[group_child..group_child + 4], &[20, 120, 60, 255]);
+        assert_eq!(
+            session
+                .hit_test(90.0, 30.0)
+                .unwrap()
+                .as_ref()
+                .map(Id::as_str),
+            Some("unclipped_child")
+        );
+    }
+
+    #[test]
+    fn shape_profile_reports_fallback_and_missing_glyph_diagnostics() {
+        let json = serde_json::json!({
+            "manifest": {
+                "format_version": 1,
+                "document_id": "doc-diag",
+                "project_id": "proj-diag",
+                "title": "Diag",
+                "created_at": "0",
+                "updated_at": "0",
+                "pages": [{
+                    "id": "p1",
+                    "name": "P1",
+                    "nodes": [
+                        {
+                            "id": "canvas",
+                            "kind": "frame",
+                            "name": "Canvas",
+                            "parent_id": null,
+                            "children": ["heb", "arb", "missing"],
+                            "visible": true,
+                            "locked": false,
+                            "geometry": { "x": 0.0, "y": 0.0, "width": 200.0, "height": 120.0, "rotation": 0.0 },
+                            "layout": "none",
+                            "size_mode": ["fixed", "fixed"],
+                            "min": [0.0, 0.0],
+                            "max": [10000.0, 10000.0],
+                            "paint": { "solid": { "r": 255, "g": 255, "b": 255, "a": 255 } },
+                            "asset_ref": null,
+                            "component_ref": null,
+                            "overrides": {},
+                            "semantic_role": null
+                        },
+                        {
+                            "id": "heb",
+                            "kind": "text",
+                            "name": "heb",
+                            "parent_id": "canvas",
+                            "children": [],
+                            "visible": true,
+                            "locked": false,
+                            "geometry": { "x": 10.0, "y": 10.0, "width": 100.0, "height": 30.0, "rotation": 0.0 },
+                            "layout": "none",
+                            "size_mode": ["fixed", "fixed"],
+                            "min": [0.0, 0.0],
+                            "max": [10000.0, 10000.0],
+                            "paint": { "solid": { "r": 0, "g": 0, "b": 0, "a": 255 } },
+                            "asset_ref": null,
+                            "component_ref": null,
+                            "overrides": {},
+                            "semantic_role": null,
+                            "text": { "characters": "שלום", "font_size": 20.0, "font_id": "inter-regular-4.0" }
+                        },
+                        {
+                            "id": "arb",
+                            "kind": "text",
+                            "name": "arb",
+                            "parent_id": "canvas",
+                            "children": [],
+                            "visible": true,
+                            "locked": false,
+                            "geometry": { "x": 10.0, "y": 45.0, "width": 120.0, "height": 30.0, "rotation": 0.0 },
+                            "layout": "none",
+                            "size_mode": ["fixed", "fixed"],
+                            "min": [0.0, 0.0],
+                            "max": [10000.0, 10000.0],
+                            "paint": { "solid": { "r": 0, "g": 0, "b": 0, "a": 255 } },
+                            "asset_ref": null,
+                            "component_ref": null,
+                            "overrides": {},
+                            "semantic_role": null,
+                            "text": { "characters": "مرحبا", "font_size": 20.0, "font_id": "inter-regular-4.0" }
+                        },
+                        {
+                            "id": "missing",
+                            "kind": "text",
+                            "name": "missing",
+                            "parent_id": "canvas",
+                            "children": [],
+                            "visible": true,
+                            "locked": false,
+                            "geometry": { "x": 10.0, "y": 80.0, "width": 120.0, "height": 30.0, "rotation": 0.0 },
+                            "layout": "none",
+                            "size_mode": ["fixed", "fixed"],
+                            "min": [0.0, 0.0],
+                            "max": [10000.0, 10000.0],
+                            "paint": { "solid": { "r": 0, "g": 0, "b": 0, "a": 255 } },
+                            "asset_ref": null,
+                            "component_ref": null,
+                            "overrides": {},
+                            "semantic_role": null,
+                            "text": { "characters": "Hi \u{2603}", "font_size": 18.0, "font_id": "inter-regular-4.0" }
+                        }
+                    ],
+                    "ordered_root_ids": ["canvas"]
+                }],
+                "active_branch": null,
+                "revision": 1
+            },
+            "tokens": [],
+            "components": []
+        })
+        .to_string();
+
+        let session =
+            ProjectionSession::open_profile(&json, 200.0, 120.0, ProjectionProfile::Shapes)
+                .unwrap();
+        let scene = session.scene().unwrap();
+        assert!(scene.nodes.iter().all(|n| n.painted));
+        assert!(scene.diagnostics.iter().any(|d| {
+            d.code == "FONT_FALLBACK"
+                && d.node_id.as_deref() == Some("heb")
+                && d.message.contains("noto-sans-hebrew-3.001")
+        }));
+        assert!(scene.diagnostics.iter().any(|d| {
+            d.code == "FONT_FALLBACK"
+                && d.node_id.as_deref() == Some("arb")
+                && d.message.contains("amiri-regular-1.001")
+        }));
+        assert!(scene.diagnostics.iter().any(|d| {
+            d.code == "MISSING_GLYPH"
+                && d.node_id.as_deref() == Some("missing")
+                && d.message.contains("U+2603")
+        }));
+        assert!(
+            !scene
+                .diagnostics
+                .iter()
+                .any(|d| d.code == "MISSING_GLYPH" && d.node_id.as_deref() != Some("missing"))
+        );
+    }
+}

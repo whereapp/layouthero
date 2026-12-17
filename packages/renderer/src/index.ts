@@ -1,10 +1,15 @@
-export type { Box2d, Overflow, ResolvedNode, LayoutResult } from "./layout";
-export { LayoutEngine, runLayoutOnDocument } from "./layout";
-
-export type { DrawOp, DisplayList } from "./displayList";
-export { buildDisplayList } from "./displayList";
-
-export type { HitResult } from "./hitTest";
-export { hitTest } from "./hitTest";
-
-export { encodePNG } from "./png";
+export {
+  GEOMETRY_TOLERANCE_CSS_PX,
+  openRustRenderer,
+  type ProjectedNode,
+  type RendererDiagnostic,
+  type RendererScene,
+  type RustRenderer,
+  type RustRendererOptions,
+} from "./session.ts";
+export {
+  instantiateRustWasmHost,
+  type RustHitResult,
+  type RustWasmHost,
+  type RustWasmPayload,
+} from "./wasmHost.ts";

@@ -1,6 +1,6 @@
 import * as React from "react";
 import { NavLink, useLocation } from "react-router-dom";
-import { Layout, Grid, LayoutDashboard, ClipboardList, Rocket, Settings, Sparkles, Menu } from "lucide-react";
+import { Layout, Grid, LayoutDashboard, ClipboardList, Rocket, Settings, Menu } from "lucide-react";
 import { ThemeToggle } from "./ThemeToggle";
 import { ProjectSwitcher } from "./ProjectSwitcher";
 
@@ -13,11 +13,14 @@ const STAGES = [
 ] as const;
 
 export interface HeaderProps {
-  project: { name: string; branch: string };
+  project: { id?: string; name: string; branch: string };
   theme: "light" | "dark";
   onThemeToggle: () => void;
   onProjectChange?: (projectId: string) => void;
   onOpenSidebar?: () => void;
+  mobileMenuRef?: React.RefObject<HTMLButtonElement | null>;
+  drawerId?: string;
+  isSidebarOpen?: boolean;
 }
 
 export const Header: React.FC<HeaderProps> = ({
@@ -26,6 +29,9 @@ export const Header: React.FC<HeaderProps> = ({
   onThemeToggle,
   onProjectChange,
   onOpenSidebar,
+  mobileMenuRef,
+  drawerId,
+  isSidebarOpen = false,
 }) => {
   const location = useLocation();
   const currentStage = STAGES.find((s) => location.pathname.includes(`/${s.route}`));
@@ -49,12 +55,12 @@ export const Header: React.FC<HeaderProps> = ({
             return (
               <NavLink
                 key={stage.key}
-                to={`/p/${encodeURIComponent(project.name)}/${stage.route}`}
+                to={`/p/${encodeURIComponent(project.id ?? project.name)}/${stage.route}${stage.key === "design" ? "/overview" : ""}`}
                 className={({ isActive: active }) =>
                   `lh-stage-button ${active ? "lh-stage-button--active" : ""}`
                 }
                 aria-current={isActive ? "page" : undefined}
-                title={stage.label}
+                aria-label={stage.label}
               >
                 <stage.icon size={16} aria-hidden="true" />
                 <span className="lh-stage-label">{stage.label}</span>
@@ -72,10 +78,14 @@ export const Header: React.FC<HeaderProps> = ({
         <NavLink to="/settings/connections" className="lh-icon-btn" aria-label="Integrations">
           <Settings size={18} />
         </NavLink>
-        <button className="lh-icon-btn lh-ai-btn" aria-label="Agent workspace">
-          <Sparkles size={18} />
-        </button>
-        <button className="lh-icon-btn lh-mobile-menu" onClick={onOpenSidebar} aria-label="Open menu">
+        <button
+          ref={mobileMenuRef}
+          className="lh-icon-btn lh-mobile-menu"
+          onClick={onOpenSidebar}
+          aria-label="Open menu"
+          aria-expanded={isSidebarOpen}
+          aria-controls={drawerId}
+        >
           <Menu size={18} />
         </button>
       </div>

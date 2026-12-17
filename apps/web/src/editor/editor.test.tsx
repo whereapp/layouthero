@@ -1,0 +1,512 @@
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { fireEvent, render, screen, waitFor, within } from "@testing-library/react";
+import { MemoryRouter, Route, Routes } from "react-router-dom";
+import { DocumentStore, FORMAT_VERSION } from "@layouthero/core";
+import { LocalProjectContext } from "../components/LocalProjectContext.ts";
+import { ProjectDesign } from "../routes/ProjectDesign.tsx";
+import {
+  createCheckpointRepository,
+  createProjectSession,
+  type IndexedDbCheckpointRepository,
+  type LoadedProject,
+  type ProjectStorageSession,
+} from "../storage/index.ts";
+import {
+  MockIndexedDbEnvironment,
+  createMockBroadcastChannelBus,
+} from "../storage/__tests__/mockIndexedDb.ts";
+import {
+  annotateShortcutConflicts,
+  buildEditorCommands,
+  commandForShortcut,
+  matchEditorShortcut,
+  searchCommands,
+  type EditorCommand,
+} from "./commands.ts";
+import { compareRevisions, nameRevision, openHistory, planRestore } from "./history.ts";
+import { isIsolatedKeyEvent } from "./inputGuard.ts";
+
+const readyContext = {
+  canEdit: true,
+  canUndo: true,
+  canRedo: false,
+  dirty: false,
+  saving: false,
+  selectionCount: 0,
+  canvasReady: true,
+  tool: "select" as const,
+};
+
+function catalog(): EditorCommand[] {
+  return buildEditorCommands(readyContext, {
+    setTool: () => undefined,
+    undo: () => undefined,
+    redo: () => undefined,
+    save: () => undefined,
+    openHistory: () => undefined,
+    openPalette: () => undefined,
+    deleteSelection: () => undefined,
+    zoomIn: () => undefined,
+    zoomOut: () => undefined,
+    fitPage: () => undefined,
+    fitSelection: () => undefined,
+    focusLayers: () => undefined,
+    focusInspector: () => undefined,
+  });
+}
+
+describe("editor command search and history plans", () => {
+  it("searches working commands by label and shortcut and reports no match", () => {
+    const commands = catalog();
+    expect(searchCommands(commands, "").map((command) => command.id)).toContain("undo");
+    expect(searchCommands(commands, "cof").map((command) => command.id)).toEqual(["undo"]);
+    expect(searchCommands(commands, "Ctrl+Shift+Z").map((command) => command.id)).toEqual(["redo"]);
+    expect(searchCommands(commands, "brak-xyz")).toEqual([]);
+    const pen = searchCommands(commands, "pióro")[0];
+    expect(pen?.available).toBe(false);
+    expect(pen?.unavailableReason).toMatch(/poza zakresem/);
+  });
+
+  it("blocks a shortcut shared by two available commands", () => {
+    const commands = annotateShortcutConflicts([
+      { id: "a", shortcut: "Mod+K", available: true },
+      { id: "b", shortcut: "Mod+K", available: true },
+      { id: "c", shortcut: "Mod+K", available: false },
+    ]);
+    expect(commands.filter((command) => command.shortcutConflict).map((command) => command.id)).toEqual(["a", "b"]);
+    expect(commandForShortcut(commands as EditorCommand[], "Mod+K")).toBe("conflict");
+    expect(matchEditorShortcut({ key: "z", ctrlKey: true, metaKey: false, shiftKey: true, altKey: false })).toBe(
+      "Mod+Shift+Z",
+    );
+    expect(matchEditorShortcut({ key: "k", ctrlKey: false, metaKey: true, shiftKey: false, altKey: false })).toBe(
+      "Mod+K",
+    );
+  });
+
+  it("plans restore for any available older revision and names the current revision", () => {
+    const log = openHistory({
+      manifest: { revision: 1, pages: [{ nodes: [] }] },
+      components: [],
+    } as never);
+    expect(planRestore({ currentRevision: 1, selected: log[0] ?? null, availableRevisions: [] }).ok).toBe(false);
+    const named = nameRevision(log, 1, "  Start  ");
+    expect(named.ok).toBe(true);
+    if (!named.ok) return;
+    expect(named.name).toBe("Start");
+    expect(nameRevision(log, 1, "   ").ok).toBe(false);
+    const selected = { ...named.log[0]!, revision: 2 };
+    expect(planRestore({ currentRevision: 4, selected, availableRevisions: [1, 2, 3] })).toEqual({
+      ok: true,
+      targetRevision: 2,
+    });
+    const missing = planRestore({ currentRevision: 4, selected, availableRevisions: [1, 3] });
+    expect(missing.ok).toBe(false);
+    if (!missing.ok) expect(missing.message).toMatch(/dostępnej historii/);
+    expect(planRestore({ currentRevision: 2, selected, availableRevisions: [1, 2] }).ok).toBe(false);
+    expect(compareRevisions(named.log[0]!, { ...named.log[0]!, revision: 2, nodeCount: 3 })).toMatch(
+      /Różnica węzłów: \+3/,
+    );
+  });
+
+  it("isolates text fields and IME from editor shortcuts", () => {
+    const input = document.createElement("input");
+    const field = document.createElement("textarea");
+    const plain = document.createElement("div");
+    expect(isIsolatedKeyEvent({ target: input, isComposing: false, keyCode: 0 })).toBe(true);
+    expect(isIsolatedKeyEvent({ target: field, isComposing: false, keyCode: 0 })).toBe(true);
+    expect(isIsolatedKeyEvent({ target: plain, isComposing: true, keyCode: 0 })).toBe(true);
+    expect(isIsolatedKeyEvent({ target: plain, isComposing: false, keyCode: 229 })).toBe(true);
+    expect(isIsolatedKeyEvent({ target: plain, isComposing: false, keyCode: 0 })).toBe(false);
+  });
+});
+
+interface Harness {
+  repository: IndexedDbCheckpointRepository;
+  other: IndexedDbCheckpointRepository;
+  session: ProjectStorageSession;
+  commands: DocumentStore;
+  created: LoadedProject;
+  unmount: () => void;
+}
+
+async function renderProject(): Promise<Harness> {
+  const idbEnv = new MockIndexedDbEnvironment();
+  const bus = createMockBroadcastChannelBus();
+  let tick = 0;
+  const now = () => new Date(Date.UTC(2026, 11, 17, 12, 0, tick++));
+  const repository = createCheckpointRepository({
+    dbName: "layouthero-m1-10",
+    tabId: "tab-editor",
+    indexedDB: idbEnv.factory,
+    broadcastChannelFactory: bus,
+    now,
+  });
+  const other = createCheckpointRepository({
+    dbName: "layouthero-m1-10",
+    tabId: "tab-other",
+    indexedDB: idbEnv.factory,
+    broadcastChannelFactory: bus,
+    now,
+  });
+  const created = await repository.createProject({ title: "Historia" });
+  if (!created.ok) throw new Error(created.error.message);
+  const session = createProjectSession({
+    repository,
+    projectId: created.value.projectId,
+    initialProject: created.value,
+    autosaveDebounceMs: null,
+  });
+  const commands = new DocumentStore({ document: created.value.document });
+  const pageId = created.value.document.manifest.pages[0]!.id.value;
+  const view = render(
+    <LocalProjectContext.Provider value={{ opened: created.value, commands, session }}>
+      <MemoryRouter initialEntries={[`/p/${created.value.projectId}/design/${pageId}`]}>
+        <Routes>
+          <Route path="/p/:projectId/design/:pageId" element={<ProjectDesign />} />
+        </Routes>
+      </MemoryRouter>
+    </LocalProjectContext.Provider>,
+  );
+  await screen.findByRole("application", { name: "Design canvas" });
+  return { repository, other, session, commands, created: created.value, unmount: view.unmount };
+}
+
+async function createWithTool(label: string) {
+  fireEvent.click(screen.getByRole("button", { name: label, exact: true }));
+  fireEvent.keyDown(screen.getByRole("application", { name: "Design canvas" }), { key: "Enter" });
+}
+
+describe("project route history, shortcuts and conflicts", () => {
+  beforeEach(() => {
+    vi.stubGlobal("fetch", () => Promise.reject(new Error("wasm unavailable in test")));
+  });
+
+  afterEach(() => {
+    vi.unstubAllGlobals();
+  });
+
+  it("undo and redo publish new revisions and the undone document is what IndexedDB reopens", async () => {
+    const harness = await renderProject();
+    try {
+      expect(screen.getByRole("button", { name: "Cofnij" })).toBeDisabled();
+      expect(screen.getByText("Revision 1")).toBeInTheDocument();
+      await createWithTool("Frame (F)");
+      expect(await screen.findByRole("treeitem", { name: /Frame 1, frame/i })).toBeInTheDocument();
+      expect(screen.getByText("Revision 2")).toBeInTheDocument();
+
+      fireEvent.click(screen.getByRole("button", { name: "Cofnij" }));
+      expect(await screen.findByText("Cofnięto. Nowa rewizja 3.")).toBeInTheDocument();
+      expect(screen.getByText("Revision 3")).toBeInTheDocument();
+      expect(screen.queryByRole("treeitem", { name: /Frame 1, frame/i })).not.toBeInTheDocument();
+      expect(harness.commands.getRevision()).toBe(3);
+
+      fireEvent.click(screen.getByRole("button", { name: "Ponów" }));
+      expect(await screen.findByText("Ponowiono. Nowa rewizja 4.")).toBeInTheDocument();
+      expect(screen.getByRole("treeitem", { name: /Frame 1, frame/i })).toBeInTheDocument();
+
+      fireEvent.click(screen.getByRole("button", { name: "Cofnij" }));
+      await screen.findByText("Cofnięto. Nowa rewizja 5.");
+      await waitFor(async () => {
+        const reopened = await harness.repository.open(harness.created.projectId);
+        expect(reopened.ok).toBe(true);
+        if (!reopened.ok) return;
+        expect(reopened.value.document.manifest.revision).toBe(5);
+        expect(reopened.value.document.manifest.pages[0]!.nodes).toHaveLength(0);
+      });
+      const reopened = await harness.repository.open(harness.created.projectId);
+      expect(reopened.ok).toBe(true);
+      if (!reopened.ok) return;
+      const fresh = new DocumentStore({ document: reopened.value.document });
+      expect(fresh.getRevision()).toBe(5);
+      expect(fresh.undo().ok).toBe(false);
+      expect(fresh.getDocument().manifest.format_version).toBe(FORMAT_VERSION);
+    } finally {
+      harness.unmount();
+      harness.session.dispose();
+      await harness.repository.close();
+      await harness.other.close();
+    }
+  });
+
+  it("tells the user that history from before reload is unavailable", async () => {
+    const harness = await renderProject();
+    let firstMounted = true;
+    let reloaded: { unmount: () => void; session: ProjectStorageSession } | null = null;
+    try {
+      await createWithTool("Frame (F)");
+      await screen.findByRole("treeitem", { name: /Frame 1, frame/i });
+      await waitFor(async () => {
+        const saved = await harness.repository.open(harness.created.projectId);
+        expect(saved.ok).toBe(true);
+        if (!saved.ok) return;
+        expect(saved.value.document.manifest.revision).toBe(2);
+      });
+      harness.unmount();
+      firstMounted = false;
+      harness.session.dispose();
+      const reopened = await harness.repository.open(harness.created.projectId);
+      expect(reopened.ok).toBe(true);
+      if (!reopened.ok) return;
+      const commands = new DocumentStore({ document: reopened.value.document });
+      const session = createProjectSession({
+        repository: harness.repository,
+        projectId: reopened.value.projectId,
+        initialProject: reopened.value,
+        autosaveDebounceMs: null,
+      });
+      const pageId = reopened.value.document.manifest.pages[0]!.id.value;
+      const view = render(
+        <LocalProjectContext.Provider value={{ opened: reopened.value, commands, session }}>
+          <MemoryRouter initialEntries={[`/p/${reopened.value.projectId}/design/${pageId}`]}>
+            <Routes>
+              <Route path="/p/:projectId/design/:pageId" element={<ProjectDesign />} />
+            </Routes>
+          </MemoryRouter>
+        </LocalProjectContext.Provider>,
+      );
+      reloaded = { unmount: view.unmount, session };
+      await screen.findByRole("application", { name: "Design canvas" });
+      expect(screen.getByRole("button", { name: "Cofnij" })).toBeDisabled();
+      fireEvent.click(screen.getByRole("button", { name: "Historia" }));
+      expect(
+        screen.getByText("Historia sprzed ponownego otwarcia jest niedostępna. Zostaje bieżąca rewizja."),
+      ).toBeInTheDocument();
+      expect(commands.getDocument().manifest.format_version).toBe(FORMAT_VERSION);
+      expect(commands.undo().ok).toBe(false);
+    } finally {
+      if (firstMounted) harness.unmount();
+      reloaded?.unmount();
+      reloaded?.session.dispose();
+      harness.session.dispose();
+      await harness.repository.close();
+      await harness.other.close();
+    }
+  });
+
+  it("restores a named checkpoint as a new revision and that restore can be redone", async () => {
+    const harness = await renderProject();
+    try {
+      await createWithTool("Frame (F)");
+      await screen.findByRole("treeitem", { name: /Frame 1, frame/i });
+      fireEvent.click(screen.getByRole("button", { name: "Historia" }));
+      const name = screen.getByLabelText("Nazwa punktu");
+      fireEvent.change(name, { target: { value: "   " } });
+      fireEvent.click(screen.getByRole("button", { name: "Nazwij bieżący punkt" }));
+      expect(screen.getByText("Nazwa punktu nie może być pusta.")).toBeInTheDocument();
+      fireEvent.change(name, { target: { value: "Po ramce" } });
+      fireEvent.keyDown(name, { key: "z", ctrlKey: true });
+      expect(screen.getByText("Revision 2")).toBeInTheDocument();
+      fireEvent.click(screen.getByRole("button", { name: "Nazwij bieżący punkt" }));
+      expect(await screen.findByText(/Nazwano punkt „Po ramce” przy rewizji 2/)).toBeInTheDocument();
+      fireEvent.click(screen.getByRole("button", { name: "Zamknij historię" }));
+
+      await createWithTool("Text (T)");
+      expect(await screen.findByRole("treeitem", { name: /Tekst 1, text/i })).toBeInTheDocument();
+      fireEvent.click(screen.getByRole("button", { name: "Historia" }));
+      fireEvent.click(screen.getByRole("button", { name: /Po ramce/ }));
+      expect(screen.getByText(/Porównanie:/)).toHaveTextContent(/rewizja 2/);
+      fireEvent.click(screen.getByRole("button", { name: "Przywróć zaznaczony punkt" }));
+      expect(await screen.findByText("Przywrócono rewizję 2 jako nową rewizję 4.")).toBeInTheDocument();
+      expect(screen.queryByRole("treeitem", { name: /Tekst 1, text/i })).not.toBeInTheDocument();
+      expect(screen.getByRole("treeitem", { name: /Frame 1, frame/i })).toBeInTheDocument();
+      expect(screen.getByRole("button", { name: /Rewizja 3:/ })).toBeInTheDocument();
+      fireEvent.click(screen.getByRole("button", { name: "Zamknij historię" }));
+      fireEvent.click(screen.getByRole("button", { name: "Cofnij" }));
+      expect(await screen.findByText("Cofnięto. Nowa rewizja 5.")).toBeInTheDocument();
+      expect(screen.getByRole("treeitem", { name: /Tekst 1, text/i })).toBeInTheDocument();
+      fireEvent.click(screen.getByRole("button", { name: "Ponów" }));
+      expect(await screen.findByText("Ponowiono. Nowa rewizja 6.")).toBeInTheDocument();
+      expect(screen.queryByRole("treeitem", { name: /Tekst 1, text/i })).not.toBeInTheDocument();
+    } finally {
+      harness.unmount();
+      harness.session.dispose();
+      await harness.repository.close();
+      await harness.other.close();
+    }
+  });
+
+  it("restores an older named point as one revision, keeps history, and undoes that restore once", async () => {
+    const harness = await renderProject();
+    try {
+      await createWithTool("Frame (F)");
+      await screen.findByRole("treeitem", { name: /Frame 1, frame/i });
+      fireEvent.click(screen.getByRole("button", { name: "Historia" }));
+      fireEvent.change(screen.getByLabelText("Nazwa punktu"), { target: { value: "Po ramce" } });
+      fireEvent.click(screen.getByRole("button", { name: "Nazwij bieżący punkt" }));
+      fireEvent.click(screen.getByRole("button", { name: "Zamknij historię" }));
+      await createWithTool("Text (T)");
+      await screen.findByRole("treeitem", { name: /Tekst 1, text/i });
+      await createWithTool("Elipsa (O)");
+      await screen.findByRole("treeitem", { name: /Elipsa 1, ellipse/i });
+      fireEvent.click(screen.getByRole("button", { name: "Historia" }));
+      expect(screen.getByRole("button", { name: /Rewizja 3:/ })).toBeInTheDocument();
+      expect(screen.getByRole("button", { name: /Rewizja 4:/ })).toBeInTheDocument();
+      fireEvent.click(screen.getByRole("button", { name: /Po ramce/ }));
+      fireEvent.click(screen.getByRole("button", { name: "Przywróć zaznaczony punkt" }));
+      expect(await screen.findByText("Przywrócono rewizję 2 jako nową rewizję 5.")).toBeInTheDocument();
+      expect(screen.getByRole("button", { name: /Rewizja 3:/ })).toBeInTheDocument();
+      expect(screen.getByRole("button", { name: /Rewizja 4:/ })).toBeInTheDocument();
+      expect(screen.getByRole("button", { name: /Po ramce/ })).toBeInTheDocument();
+      expect(screen.queryByRole("treeitem", { name: /Tekst 1, text/i })).not.toBeInTheDocument();
+      expect(screen.queryByRole("treeitem", { name: /Elipsa 1, ellipse/i })).not.toBeInTheDocument();
+      expect(screen.getByRole("treeitem", { name: /Frame 1, frame/i })).toBeInTheDocument();
+      expect(harness.commands.getDocument().manifest.format_version).toBe(FORMAT_VERSION);
+      fireEvent.click(screen.getByRole("button", { name: "Zamknij historię" }));
+      fireEvent.click(screen.getByRole("button", { name: "Cofnij" }));
+      expect(await screen.findByText("Cofnięto. Nowa rewizja 6.")).toBeInTheDocument();
+      expect(screen.getByRole("treeitem", { name: /Tekst 1, text/i })).toBeInTheDocument();
+      expect(screen.getByRole("treeitem", { name: /Elipsa 1, ellipse/i })).toBeInTheDocument();
+      expect(harness.commands.getRevision()).toBe(6);
+    } finally {
+      harness.unmount();
+      harness.session.dispose();
+      await harness.repository.close();
+      await harness.other.close();
+    }
+  });
+
+  it("refuses restore while an IndexedDB tab conflict is open and keeps the local document", async () => {
+    const harness = await renderProject();
+    try {
+      await createWithTool("Frame (F)");
+      await screen.findByRole("treeitem", { name: /Frame 1, frame/i });
+      fireEvent.click(screen.getByRole("button", { name: "Historia" }));
+      fireEvent.change(screen.getByLabelText("Nazwa punktu"), { target: { value: "Po ramce" } });
+      fireEvent.click(screen.getByRole("button", { name: "Nazwij bieżący punkt" }));
+      fireEvent.click(screen.getByRole("button", { name: "Zamknij historię" }));
+      await createWithTool("Text (T)");
+      await screen.findByRole("treeitem", { name: /Tekst 1, text/i });
+      await waitFor(() => {
+        const state = harness.session.getState();
+        expect(state?.status).toBe("clean");
+        expect(state?.documentRevision).toBe(3);
+      });
+      const saved = harness.session.getState();
+      const rival = structuredClone(harness.commands.getDocument());
+      rival.manifest.title = "Inna karta";
+      const committed = await harness.other.commit({
+        projectId: harness.created.projectId,
+        expectedRevision: saved?.revision ?? harness.created.revision,
+        document: rival,
+      });
+      expect(committed.ok).toBe(true);
+      expect(
+        await screen.findByText("Projekt zmienił się w innej karcie. Zmiany lokalne są nadal otwarte."),
+      ).toBeInTheDocument();
+      fireEvent.click(screen.getByRole("button", { name: "Historia" }));
+      fireEvent.click(screen.getByRole("button", { name: /Po ramce/ }));
+      fireEvent.click(screen.getByRole("button", { name: "Przywróć zaznaczony punkt" }));
+      const dialog = screen.getByRole("dialog", { name: "Historia" });
+      expect(
+        await within(dialog).findByText("Projekt zmienił się w innej karcie. Zmiany lokalne są nadal otwarte."),
+      ).toBeInTheDocument();
+      expect(screen.getByRole("treeitem", { name: /Tekst 1, text/i })).toBeInTheDocument();
+      expect(harness.commands.getRevision()).toBe(3);
+    } finally {
+      harness.unmount();
+      harness.session.dispose();
+      await harness.repository.close();
+      await harness.other.close();
+    }
+  });
+
+  it("searches and runs commands from the keyboard, then restores focus", async () => {
+    const harness = await renderProject();
+    try {
+      const canvas = screen.getByRole("application", { name: "Design canvas" });
+      canvas.focus();
+      fireEvent.keyDown(canvas, { key: "z", ctrlKey: true });
+      expect(await screen.findByText("Nie ma nic do cofnięcia.")).toBeInTheDocument();
+      expect(screen.getByText("Revision 1")).toBeInTheDocument();
+
+      await createWithTool("Frame (F)");
+      await screen.findByRole("treeitem", { name: /Frame 1, frame/i });
+      const commands = screen.getByRole("button", { name: "Polecenia" });
+      commands.focus();
+      fireEvent.click(commands);
+      const search = await screen.findByRole("searchbox", { name: "Szukaj polecenia" });
+      expect(search).toHaveFocus();
+      fireEvent.change(search, { target: { value: "zzzz-brak" } });
+      expect(screen.getByText(/Brak poleceń dla „zzzz-brak”/)).toBeInTheDocument();
+      fireEvent.change(search, { target: { value: "pióro" } });
+      expect(screen.getByText("Pióro jest poza zakresem tego etapu.")).toBeInTheDocument();
+      fireEvent.keyDown(search, { key: "Enter" });
+      expect(screen.getByRole("dialog", { name: "Polecenia" })).toBeInTheDocument();
+      fireEvent.change(search, { target: { value: "ctrl+z" } });
+      const option = screen.getByRole("option", { name: /Cofnij/ });
+      expect(option).toHaveAttribute("aria-selected", "true");
+      fireEvent.keyDown(search, { key: "Enter" });
+      expect(await screen.findByText("Cofnięto. Nowa rewizja 3.")).toBeInTheDocument();
+      expect(screen.queryByRole("dialog", { name: "Polecenia" })).not.toBeInTheDocument();
+      expect(commands).toHaveFocus();
+      fireEvent.keyDown(canvas, { key: "y", ctrlKey: true });
+      expect(await screen.findByText("Ponowiono. Nowa rewizja 4.")).toBeInTheDocument();
+
+      fireEvent.click(commands);
+      const zoomSearch = await screen.findByRole("searchbox", { name: "Szukaj polecenia" });
+      const beforeZoom = Number(canvas.getAttribute("data-camera")?.split(",")[2]);
+      fireEvent.change(zoomSearch, { target: { value: "powiększ" } });
+      fireEvent.keyDown(zoomSearch, { key: "Enter" });
+      const afterZoom = Number(canvas.getAttribute("data-camera")?.split(",")[2]);
+      expect(afterZoom).toBeCloseTo(beforeZoom * 1.25, 2);
+    } finally {
+      harness.unmount();
+      harness.session.dispose();
+      await harness.repository.close();
+      await harness.other.close();
+    }
+  });
+
+  it("does not steal undo or palette shortcuts from text fields or IME composition", async () => {
+    const harness = await renderProject();
+    try {
+      await createWithTool("Text (T)");
+      const item = await screen.findByRole("treeitem", { name: /Tekst 1, text/i });
+      fireEvent.click(item);
+      const textarea = screen.getByLabelText(/Treść tekstu/);
+      textarea.focus();
+      fireEvent.keyDown(textarea, { key: "v" });
+      fireEvent.keyDown(textarea, { key: "z", ctrlKey: true });
+      fireEvent.keyDown(textarea, { key: "k", ctrlKey: true });
+      fireEvent.compositionStart(textarea);
+      fireEvent.keyDown(textarea, { key: "k", ctrlKey: true, isComposing: true });
+      fireEvent.keyDown(textarea, { key: "Process", keyCode: 229, ctrlKey: true });
+      expect(screen.getByRole("button", { name: "Text (T)" })).toHaveAttribute("aria-pressed", "true");
+      expect(screen.getByText("Revision 2")).toBeInTheDocument();
+      expect(screen.queryByRole("dialog")).not.toBeInTheDocument();
+      expect(screen.getByRole("treeitem", { name: /Tekst 1, text/i })).toBeInTheDocument();
+    } finally {
+      harness.unmount();
+      harness.session.dispose();
+      await harness.repository.close();
+      await harness.other.close();
+    }
+  });
+
+  it("reports a two-tab save conflict without dropping the local edit", async () => {
+    const harness = await renderProject();
+    try {
+      const rival = structuredClone(harness.created.document);
+      rival.manifest.title = "Inna karta";
+      const committed = await harness.other.commit({
+        projectId: harness.created.projectId,
+        expectedRevision: harness.created.revision,
+        document: rival,
+      });
+      expect(committed.ok).toBe(true);
+      expect(await screen.findByText("Projekt zmienił się w innej karcie. Zmiany lokalne są nadal otwarte.")).toBeInTheDocument();
+      await createWithTool("Frame (F)");
+      expect(await screen.findByRole("treeitem", { name: /Frame 1, frame/i })).toBeInTheDocument();
+      expect(
+        await screen.findByText("Konflikt kart: inna karta zapisała ten projekt. Lokalne zmiany są nadal otwarte."),
+      ).toBeInTheDocument();
+      const layers = screen.getByRole("tree", { name: "Layers" });
+      expect(within(layers).getByRole("treeitem", { name: /Frame 1, frame/i })).toBeInTheDocument();
+    } finally {
+      harness.unmount();
+      harness.session.dispose();
+      await harness.repository.close();
+      await harness.other.close();
+    }
+  });
+});

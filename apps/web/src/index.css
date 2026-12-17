@@ -368,23 +368,6 @@ a:hover { text-decoration: underline; }
   color: var(--text);
 }
 
-.lh-sidebar-close {
-  width: var(--control-height-compact);
-  height: var(--control-height-compact);
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  border: 1px solid var(--line);
-  border-radius: var(--radius-control);
-  background: var(--panel);
-  color: var(--text);
-  font-size: 16px;
-  line-height: 1;
-  padding: 0;
-}
-
-.lh-sidebar-close:hover { background: var(--hover); }
-
 .lh-sidebar-nav {
   display: flex;
   flex-direction: column;
@@ -408,7 +391,7 @@ a:hover { text-decoration: underline; }
 
 .lh-sidebar-item:hover { background: var(--hover); border-color: var(--line); }
 
-.lh-sidebar-item--active {
+.lh-sidebar-item[aria-current="page"] {
   background: var(--stage-Design-surf);
   color: var(--stage-Design-fg);
   border-color: var(--stage-Design-fg);
@@ -613,6 +596,7 @@ a:hover { text-decoration: underline; }
 
 .lh-design-toolbar {
   display: flex;
+  flex-wrap: wrap;
   gap: var(--space-2);
   margin-bottom: var(--space-5);
   padding: var(--space-3);
@@ -620,6 +604,27 @@ a:hover { text-decoration: underline; }
   border: 1px solid var(--line);
   border-radius: var(--radius-card);
 }
+
+.lh-design-workspace {
+  display: grid;
+  grid-template-columns: minmax(0, 170px) minmax(0, 1fr) minmax(0, 190px);
+  gap: var(--space-3);
+}
+
+.lh-design-panel {
+  background: var(--panel);
+  border: 1px solid var(--line);
+  border-radius: var(--radius-card);
+  padding: var(--space-4);
+}
+
+.lh-design-panel h2 {
+  font-size: var(--type-title-size);
+  margin: 0 0 var(--space-3);
+}
+
+.lh-design-panel p { color: var(--muted); }
+.lh-design-panel-controls { display: none; }
 
 .lh-design-canvas {
   padding: var(--space-6);
@@ -656,8 +661,13 @@ a:hover { text-decoration: underline; }
 }
 
 @media (max-width: 1024px) {
-  .lh-sidebar { position: absolute; left: 0; top: var(--desktop-header); bottom: 0; transform: translateX(-100%); transition: transform var(--motion-panel) ease; z-index: 200; box-shadow: 0 4px 12px rgba(0,0,0,0.15); }
-  .lh-sidebar.open { transform: translateX(0); }
+  .lh-sidebar, .lh-design-panel { display: none; }
+  .lh-design-workspace { grid-template-columns: minmax(0, 1fr); }
+  .lh-design-panel-controls {
+    display: flex;
+    gap: var(--space-2);
+    margin-bottom: var(--space-3);
+  }
   .lh-mobile-menu { display: inline-flex; }
   .lh-header-actions { gap: var(--space-1); }
   .lh-icon-btn:not(.lh-mobile-menu) { width: 40px; height: 40px; padding: 0; }
@@ -751,3 +761,138 @@ body.dark .lh-drawer-backdrop { background: rgba(24, 27, 37, 0.6); }
 .lh-drawer-close:hover { background: var(--hover); }
 
 .lh-drawer-content { flex: 1; overflow: auto; padding: var(--space-4); }
+
+/* Projects route */
+.lh-projects-banner {
+  padding: var(--space-3) var(--space-4);
+  margin-bottom: var(--space-5);
+  border-radius: var(--radius-control);
+  background: rgba(179, 62, 71, 0.1);
+  border: 1px solid var(--danger);
+  color: var(--danger);
+  font-size: var(--type-body-size);
+}
+
+.lh-banner--error {
+  background: rgba(179, 62, 71, 0.1);
+  border-color: var(--danger);
+  color: var(--danger);
+}
+
+.lh-empty-state {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  padding: var(--space-9) var(--space-4);
+  color: var(--muted);
+  text-align: center;
+}
+
+.lh-empty-hint {
+  margin-top: var(--space-2);
+  font-size: var(--type-body-size);
+}
+
+.lh-project-actions {
+  display: flex;
+  gap: var(--space-2);
+  flex-wrap: wrap;
+  align-items: center;
+}
+
+.lh-rename-form {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+}
+
+.lh-rename-form input {
+  flex: 1;
+  min-width: 0;
+}
+
+.lh-project-meta {
+  font-size: var(--type-label-size);
+  color: var(--muted);
+}
+
+.lh-project-save {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-2);
+  margin-bottom: var(--space-2);
+  color: var(--muted);
+}
+
+.lh-editor-alert,
+.lh-editor-note {
+  flex-basis: 100%;
+  margin: 0;
+}
+
+.lh-editor-backdrop {
+  position: fixed;
+  inset: 0;
+  background: rgba(24, 27, 37, 0.4);
+  z-index: 330;
+}
+
+.lh-editor-dialog {
+  position: fixed;
+  z-index: 340;
+  top: 12vh;
+  left: 50%;
+  width: min(560px, calc(100vw - 32px));
+  max-height: min(80vh, 720px);
+  overflow: auto;
+  transform: translateX(-50%);
+  background: var(--panel);
+  color: var(--text);
+  border: 1px solid var(--line);
+  border-radius: var(--radius-card);
+  box-shadow: 0 12px 35px rgba(0, 0, 0, 0.15);
+  padding: var(--space-4);
+}
+
+.lh-command-palette,
+.lh-history-dialog {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-3);
+}
+
+.lh-command-search,
+.lh-history-dialog input {
+  width: 100%;
+  box-sizing: border-box;
+}
+
+.lh-command-list {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  max-height: 40vh;
+  overflow: auto;
+}
+
+.lh-command-option,
+.lh-history-entry {
+  display: flex;
+  justify-content: space-between;
+  gap: var(--space-3);
+  width: 100%;
+  text-align: left;
+  padding: var(--space-2) var(--space-3);
+  border-radius: var(--radius-control);
+}
+
+.lh-command-option[aria-selected="true"] {
+  background: var(--hover);
+}
+
+.lh-command-reason {
+  margin: 0 0 var(--space-2);
+  color: var(--muted);
+  font-size: var(--type-label-size);
+}

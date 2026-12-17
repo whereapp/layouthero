@@ -1,0 +1,44 @@
+{
+  "ok": true,
+  "route": "/projects -> /projects/new -> /p/:projectId/design/:pageId",
+  "chromium": "160.0.8195.19",
+  "wasmBytes": 5525301,
+  "steps": [
+    {
+      "name": "open-design-route",
+      "ok": true,
+      "pathname": "/p/ed146d31-064c-4c96-86f7-7d2b33a7b753/design/overview"
+    },
+    {
+      "name": "create-ellipse",
+      "ok": true,
+      "width": 121,
+      "height": 101,
+      "nonZeroAlpha": 6282
+    },
+    {
+      "name": "create-empty-text",
+      "ok": true,
+      "revisionAfterCreate": "Revision 3"
+    },
+    {
+      "name": "edit-text-ime-and-size",
+      "ok": true,
+      "revBeforeIme": "Revision 4",
+      "revAfterText": "Revision 5",
+      "width": 304,
+      "height": 101,
+      "nonZeroAlpha": 7367
+    },
+    {
+      "name": "reload-and-reopen",
+      "ok": true
+    },
+    {
+      "name": "screenshot",
+      "ok": true,
+      "path": "docs/production-plan/evidence/M1-09/chromium-design.png"
+    }
+  ],
+  "error": null
+}

@@ -1,0 +1,34 @@
+{
+  "status": "PASS",
+  "browser": "chromium_headless_shell",
+  "checks": {
+    "saveAndReload": {
+      "ok": true,
+      "revision": 2,
+      "title": "Chromium E2E Project",
+      "nodeNames": [
+        "Hero Frame"
+      ]
+    },
+    "twoTabConflict": {
+      "commitCode": "TAB_CONFLICT",
+      "staleSameTab": "REVISION_CONFLICT",
+      "broadcastReceived": true,
+      "concurrentRaceWinnerCount": 1
+    },
+    "abortedTransactionRollback": {
+      "abortedCode": "TRANSACTION_ABORTED",
+      "preservedRevision": 4,
+      "preservedTitle": "Race Winner A"
+    },
+    "quotaFailureAndRecoveryExport": {
+      "saveCode": "QUOTA_EXCEEDED",
+      "dirtyAfterFail": true,
+      "statusAfterFail": "error",
+      "inMemoryTitleStillIntact": "Unsaved During Quota Failure",
+      "committedTitleStillIntact": "Race Winner A",
+      "isolatedSingleProjectOnly": true,
+      "noSecretsOrLocalStorageCopied": true
+    }
+  }
+}

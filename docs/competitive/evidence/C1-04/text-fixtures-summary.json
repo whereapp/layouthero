@@ -1,0 +1,531 @@
+{
+  "slice": "C1-04",
+  "font": {
+    "id": "inter-regular-4.0",
+    "path": "benchmarks/native/text/fonts/Inter-Regular.ttf",
+    "license": "OFL-1.1",
+    "noticePath": "benchmarks/native/text/fonts/OFL.txt",
+    "noticeExists": true,
+    "sha256": "64f8be6e55c37e32ef03da99714bf3aa58b8f2099bfe4f759a7578e3b8291123",
+    "sha256MatchesPinned": true,
+    "pinnedFallbacks": [
+      {
+        "id": "noto-sans-hebrew-3.001",
+        "path": "benchmarks/native/text/fonts/NotoSansHebrew-Regular.ttf",
+        "license": "OFL-1.1",
+        "noticePath": "benchmarks/native/text/fonts/NotoSansHebrew-OFL.txt",
+        "noticeExists": true,
+        "sha256": "cdefaf8efd47045f6820928eba84db5bed7557539328952b5f828315485e02ee",
+        "sha256MatchesPinned": true
+      },
+      {
+        "id": "amiri-regular-1.001",
+        "path": "benchmarks/native/text/fonts/Amiri-Regular.ttf",
+        "license": "OFL-1.1",
+        "noticePath": "benchmarks/native/text/fonts/Amiri-OFL.txt",
+        "noticeExists": true,
+        "sha256": "72b2702e947f423f5e553224d4bb6f5e32bfbda230a42cad2830b052de24245f",
+        "sha256MatchesPinned": true
+      }
+    ],
+    "cmapGlyphIds": {
+      "polish_lower": {
+        "ą": 533,
+        "ć": 591,
+        "ę": 624,
+        "ł": 739,
+        "ń": 782,
+        "ó": 798,
+        "ś": 876,
+        "ź": 1029,
+        "ż": 1030
+      },
+      "polish_upper": {
+        "Ą": 13,
+        "Ć": 76,
+        "Ę": 103,
+        "Ł": 290,
+        "Ń": 303,
+        "Ó": 328,
+        "Ś": 399,
+        "Ź": 498,
+        "Ż": 499
+      },
+      "combining_marks": {
+        "U+0328": 2703,
+        "U+0301": 1764,
+        "U+0307": 2693
+      },
+      "combining_stroke_u0335": {
+        "U+0335": 0
+      },
+      "hebrew_shalom_primary_inter": {
+        "ש": 0,
+        "ל": 0,
+        "ו": 0,
+        "ם": 0
+      },
+      "hebrew_shalom_fallback_noto": {
+        "ש": 96,
+        "ל": 55,
+        "ו": 124,
+        "ם": 23
+      },
+      "arabic_marhaba_primary_inter": {
+        "م": 0,
+        "ر": 0,
+        "ح": 0,
+        "ب": 0,
+        "ا": 0
+      },
+      "arabic_marhaba_fallback_amiri": {
+        "م": 85,
+        "ر": 65,
+        "ح": 61,
+        "ب": 56,
+        "ا": 55
+      }
+    }
+  },
+  "probes": {
+    "polishNfcVsNfd": {
+      "nfc": {
+        "name": "polish_nfc",
+        "characters": "ąćęńóśźż",
+        "codepoints": [
+          "U+0105",
+          "U+0107",
+          "U+0119",
+          "U+0144",
+          "U+00F3",
+          "U+015B",
+          "U+017A",
+          "U+017C"
+        ],
+        "box": {
+          "x": 8.0,
+          "y": 8.0,
+          "width": 144.0,
+          "height": 32.0
+        },
+        "painted": true,
+        "diagnostics": [],
+        "inkPixels": 272,
+        "inkBbox": [
+          9,
+          11,
+          79,
+          26
+        ]
+      },
+      "nfd": {
+        "name": "polish_nfd",
+        "characters": "ąćęńóśźż",
+        "codepoints": [
+          "U+0061",
+          "U+0328",
+          "U+0063",
+          "U+0301",
+          "U+0065",
+          "U+0328",
+          "U+006E",
+          "U+0301",
+          "U+006F",
+          "U+0301",
+          "U+0073",
+          "U+0301",
+          "U+007A",
+          "U+0301",
+          "U+007A",
+          "U+0307"
+        ],
+        "box": {
+          "x": 8.0,
+          "y": 8.0,
+          "width": 144.0,
+          "height": 32.0
+        },
+        "painted": true,
+        "diagnostics": [],
+        "inkPixels": 272,
+        "inkBbox": [
+          9,
+          11,
+          79,
+          26
+        ]
+      },
+      "rgbaByteIdentical": true,
+      "diffPixelCount": 0
+    },
+    "rtlAndMissingGlyphs": {
+      "hebrew": {
+        "name": "rtl_hebrew",
+        "characters": "שלום",
+        "codepoints": [
+          "U+05E9",
+          "U+05DC",
+          "U+05D5",
+          "U+05DD"
+        ],
+        "box": {
+          "x": 8.0,
+          "y": 8.0,
+          "width": 104.0,
+          "height": 28.0
+        },
+        "painted": true,
+        "diagnostics": [
+          {
+            "code": "FONT_FALLBACK",
+            "message": "node t used pinned OFL-1.1 notice:benchmarks/native/text/fonts/NotoSansHebrew-OFL.txt fallback noto-sans-hebrew-3.001 (Noto Sans Hebrew Regular) for script(s) Hebrew",
+            "nodeId": "t"
+          }
+        ],
+        "inkPixels": 164,
+        "inkBbox": [
+          69,
+          12,
+          110,
+          26
+        ]
+      },
+      "arabic": {
+        "name": "rtl_arabic",
+        "characters": "مرحبا",
+        "codepoints": [
+          "U+0645",
+          "U+0631",
+          "U+062D",
+          "U+0628",
+          "U+0627"
+        ],
+        "box": {
+          "x": 8.0,
+          "y": 8.0,
+          "width": 124.0,
+          "height": 28.0
+        },
+        "painted": true,
+        "diagnostics": [
+          {
+            "code": "FONT_FALLBACK",
+            "message": "node t used pinned OFL-1.1 notice:benchmarks/native/text/fonts/Amiri-OFL.txt fallback amiri-regular-1.001 (Amiri Regular) for script(s) Arabic",
+            "nodeId": "t"
+          }
+        ],
+        "inkPixels": 92,
+        "inkBbox": [
+          94,
+          13,
+          130,
+          33
+        ]
+      },
+      "rloOverrideReversal": {
+        "name": "rtl_rlo_abc",
+        "characters": "‮abc‬",
+        "codepoints": [
+          "U+202E",
+          "U+0061",
+          "U+0062",
+          "U+0063",
+          "U+202C"
+        ],
+        "box": {
+          "x": 8.0,
+          "y": 8.0,
+          "width": 144.0,
+          "height": 32.0
+        },
+        "painted": true,
+        "diagnostics": [],
+        "inkPixels": 115,
+        "inkBbox": [
+          9,
+          12,
+          37,
+          25
+        ]
+      },
+      "rleMixedDigitsLatin": {
+        "name": "rtl_rle_12_abc_34",
+        "characters": "‫12 abc 34‬",
+        "codepoints": [
+          "U+202B",
+          "U+0031",
+          "U+0032",
+          "U+0020",
+          "U+0061",
+          "U+0062",
+          "U+0063",
+          "U+0020",
+          "U+0033",
+          "U+0034",
+          "U+202C"
+        ],
+        "box": {
+          "x": 8.0,
+          "y": 8.0,
+          "width": 144.0,
+          "height": 32.0
+        },
+        "painted": true,
+        "diagnostics": [],
+        "inkPixels": 289,
+        "inkBbox": [
+          9,
+          12,
+          88,
+          25
+        ]
+      },
+      "rlmMixedDigitsLatin": {
+        "name": "rtl_rlm_12_abc_34",
+        "characters": "‏12 abc 34",
+        "codepoints": [
+          "U+200F",
+          "U+0031",
+          "U+0032",
+          "U+0020",
+          "U+0061",
+          "U+0062",
+          "U+0063",
+          "U+0020",
+          "U+0033",
+          "U+0034"
+        ],
+        "box": {
+          "x": 8.0,
+          "y": 8.0,
+          "width": 144.0,
+          "height": 32.0
+        },
+        "painted": true,
+        "diagnostics": [],
+        "inkPixels": 240,
+        "inkBbox": [
+          70,
+          12,
+          138,
+          25
+        ]
+      },
+      "ltrMixedDigitsLatin": {
+        "name": "ltr_12_abc_34",
+        "characters": "12 abc 34",
+        "codepoints": [
+          "U+0031",
+          "U+0032",
+          "U+0020",
+          "U+0061",
+          "U+0062",
+          "U+0063",
+          "U+0020",
+          "U+0033",
+          "U+0034"
+        ],
+        "box": {
+          "x": 8.0,
+          "y": 8.0,
+          "width": 144.0,
+          "height": 32.0
+        },
+        "painted": true,
+        "diagnostics": [],
+        "inkPixels": 295,
+        "inkBbox": [
+          9,
+          12,
+          89,
+          25
+        ]
+      },
+      "rleMatchesLtrByteIdentical": false,
+      "rlmMatchesLtrByteIdentical": false,
+      "hebrewMixedDigitsLatin": {
+        "name": "rtl_hebrew_12_abc_34",
+        "characters": "שלום 12 abc 34",
+        "codepoints": [
+          "U+05E9",
+          "U+05DC",
+          "U+05D5",
+          "U+05DD",
+          "U+0020",
+          "U+0031",
+          "U+0032",
+          "U+0020",
+          "U+0061",
+          "U+0062",
+          "U+0063",
+          "U+0020",
+          "U+0033",
+          "U+0034"
+        ],
+        "box": {
+          "x": 8.0,
+          "y": 8.0,
+          "width": 164.0,
+          "height": 28.0
+        },
+        "painted": true,
+        "diagnostics": [
+          {
+            "code": "FONT_FALLBACK",
+            "message": "node t used pinned OFL-1.1 notice:benchmarks/native/text/fonts/NotoSansHebrew-OFL.txt fallback noto-sans-hebrew-3.001 (Noto Sans Hebrew Regular) for script(s) Hebrew",
+            "nodeId": "t"
+          }
+        ],
+        "inkPixels": 436,
+        "inkBbox": [
+          45,
+          12,
+          170,
+          25
+        ]
+      },
+      "arabicMixedDigitsLatin": {
+        "name": "rtl_arabic_12_abc_34",
+        "characters": "مرحبا 12 abc 34",
+        "codepoints": [
+          "U+0645",
+          "U+0631",
+          "U+062D",
+          "U+0628",
+          "U+0627",
+          "U+0020",
+          "U+0031",
+          "U+0032",
+          "U+0020",
+          "U+0061",
+          "U+0062",
+          "U+0063",
+          "U+0020",
+          "U+0033",
+          "U+0034"
+        ],
+        "box": {
+          "x": 8.0,
+          "y": 8.0,
+          "width": 164.0,
+          "height": 28.0
+        },
+        "painted": true,
+        "diagnostics": [
+          {
+            "code": "FONT_FALLBACK",
+            "message": "node t used pinned OFL-1.1 notice:benchmarks/native/text/fonts/Amiri-OFL.txt fallback amiri-regular-1.001 (Amiri Regular) for script(s) Arabic",
+            "nodeId": "t"
+          }
+        ],
+        "inkPixels": 356,
+        "inkBbox": [
+          50,
+          12,
+          170,
+          30
+        ]
+      },
+      "missingGlyphProbe": {
+        "name": "missing_glyph_snowman_han",
+        "characters": "Hi ☃ 漢字",
+        "codepoints": [
+          "U+0048",
+          "U+0069",
+          "U+0020",
+          "U+2603",
+          "U+0020",
+          "U+6F22",
+          "U+5B57"
+        ],
+        "box": {
+          "x": 8.0,
+          "y": 8.0,
+          "width": 144.0,
+          "height": 32.0
+        },
+        "painted": true,
+        "diagnostics": [
+          {
+            "code": "MISSING_GLYPH",
+            "message": "node t has 3 missing glyph(s) (U+2603, U+5B57, U+6F22; script(s) Han, Other) in pinned font chain starting at inter-regular-4.0; rendered .notdef",
+            "nodeId": "t"
+          }
+        ],
+        "inkPixels": 332,
+        "inkBbox": [
+          10,
+          9,
+          67,
+          28
+        ]
+      }
+    },
+    "narrowWrapCheck": {
+      "name": "ltr_narrow_box_wrap",
+      "characters": "AAAA BBBB",
+      "codepoints": [
+        "U+0041",
+        "U+0041",
+        "U+0041",
+        "U+0041",
+        "U+0020",
+        "U+0042",
+        "U+0042",
+        "U+0042",
+        "U+0042"
+      ],
+      "box": {
+        "x": 4.0,
+        "y": 4.0,
+        "width": 50.0,
+        "height": 48.0
+      },
+      "painted": true,
+      "diagnostics": [],
+      "inkPixels": 457,
+      "inkBbox": [
+        5,
+        8,
+        53,
+        42
+      ]
+    },
+    "rtlNarrowWrapCheck": {
+      "name": "rtl_narrow_box_wrap",
+      "characters": "שלום עולם",
+      "codepoints": [
+        "U+05E9",
+        "U+05DC",
+        "U+05D5",
+        "U+05DD",
+        "U+0020",
+        "U+05E2",
+        "U+05D5",
+        "U+05DC",
+        "U+05DD"
+      ],
+      "box": {
+        "x": 4.0,
+        "y": 4.0,
+        "width": 55.0,
+        "height": 48.0
+      },
+      "painted": true,
+      "diagnostics": [
+        {
+          "code": "FONT_FALLBACK",
+          "message": "node t used pinned OFL-1.1 notice:benchmarks/native/text/fonts/NotoSansHebrew-OFL.txt fallback noto-sans-hebrew-3.001 (Noto Sans Hebrew Regular) for script(s) Hebrew",
+          "nodeId": "t"
+        }
+      ],
+      "inkPixels": 284,
+      "inkBbox": [
+        20,
+        8,
+        57,
+        43
+      ]
+    }
+  }
+}

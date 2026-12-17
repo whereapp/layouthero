@@ -1,0 +1,1219 @@
+import {
+  DocumentStore,
+  FORMAT_VERSION,
+  createOwnerActor,
+  parseId,
+  toJson,
+  type Document,
+  type Node,
+} from "@layouthero/core";
+import { describe, expect, it, vi } from "vitest";
+import {
+  IndexedDbCheckpointRepository,
+  ProjectStorageSession,
+  buildRecoveryBundle,
+  createBlankDocument,
+  createCheckpointRepository,
+  createProjectSession,
+  parseRecoveryBundle,
+} from "./index.ts";
+import {
+  MockIndexedDbEnvironment,
+  createMockBroadcastChannelBus,
+} from "./__tests__/mockIndexedDb.ts";
+
+function makeRectNode(id: string, name = `Rect ${id}`): Node {
+  return {
+    id: parseId(id),
+    kind: "rect",
+    name,
+    parent_id: null,
+    children: [],
+    visible: true,
+    locked: false,
+    geometry: { x: 10, y: 20, width: 120, height: 80, rotation: 0 },
+    layout: { kind: "none" },
+    size_mode: ["fixed", "fixed"],
+    min: [0, 0],
+    max: [1000, 1000],
+    paint: { kind: "solid", r: 45, g: 120, b: 240, a: 255 },
+    asset_ref: null,
+    component_ref: null,
+    overrides: {},
+    semantic_role: null,
+  };
+}
+
+function makeValidDoc(opts: {
+  projectId?: string;
+  documentId?: string;
+  pageId?: string;
+  title?: string;
+  revision?: number;
+  nodes?: Node[];
+} = {}): Document {
+  const projectId = opts.projectId ?? "proj-1";
+  const documentId = opts.documentId ?? "doc-1";
+  const pageId = opts.pageId ?? "page-1";
+  const nodes = opts.nodes ?? [makeRectNode("node-root")];
+
+  return {
+    manifest: {
+      format_version: FORMAT_VERSION,
+      document_id: parseId(documentId),
+      project_id: parseId(projectId),
+      title: opts.title ?? "Test Project",
+      created_at: "2026-12-17T10:00:00.000Z",
+      updated_at: "2026-12-17T10:00:00.000Z",
+      pages: [
+        {
+          id: parseId(pageId),
+          name: "Overview",
+          nodes,
+          ordered_root_ids: nodes.map((n) => n.id),
+        },
+      ],
+      active_branch: null,
+      revision: opts.revision ?? 1,
+    },
+    tokens: [],
+    components: [],
+  };
+}
+
+function createHarness() {
+  const idbEnv = new MockIndexedDbEnvironment();
+  const bus = createMockBroadcastChannelBus();
+  let tick = 0;
+  const now = () => new Date(Date.UTC(2026, 11, 17, 12, 0, tick++));
+
+  const createRepo = (
+    tabId: string,
+    extra: {
+      onBeforeCommit?: (ctx: {
+        projectId: string;
+        nextRevision: number;
+        byteLength: number;
+        transaction: IDBTransaction;
+      }) => void;
+    } = {}
+  ) =>
+    createCheckpointRepository({
+      dbName: "layouthero-test-db",
+      tabId,
+      indexedDB: idbEnv.factory,
+      broadcastChannelFactory: bus,
+      now,
+      onBeforeCommit: extra.onBeforeCommit,
+    });
+
+  return { idbEnv, createRepo };
+}
+
+describe("IndexedDbCheckpointRepository (M1-06)", () => {
+  it("creates, saves, reopens, lists, renames, and deletes projects using strict @layouthero/core contracts", async () => {
+    const { idbEnv, createRepo } = createHarness();
+    const repo = createRepo("tab-a");
+
+    const created = await repo.createProject({
+      projectId: "proj-alpha",
+      documentId: "doc-alpha",
+      title: "Alpha Design",
+    });
+    expect(created.ok ? "ok" : `${created.error.code}: ${created.error.message}`).toBe("ok");
+    if (!created.ok) return;
+    expect(created.value.revision).toBe(1);
+    expect(created.value.documentRevision).toBe(1);
+    expect(created.value.document.manifest.pages).toHaveLength(1);
+
+    // Apply real commands through @layouthero/core DocumentStore, then explicitly save.
+    const store = new DocumentStore({
+      document: created.value.document,
+      defaultActor: createOwnerActor("local-owner"),
+    });
+    const applied = store.applyBatch({
+      expected_revision: 1,
+      operations: [
+        {
+          kind: "CreateNode",
+          node: makeRectNode("hero-card", "Hero Card"),
+        },
+      ],
+    });
+    expect(applied.ok).toBe(true);
+
+    const saved = await repo.save({
+      projectId: "proj-alpha",
+      expectedRevision: 1,
+      document: store.getDocument(),
+    });
+    expect(saved.ok).toBe(true);
+    if (!saved.ok) return;
+    expect(saved.value.revision).toBe(2);
+    expect(saved.value.documentRevision).toBe(2);
+
+    // Simulate reload with a brand-new repository connection.
+    await repo.close();
+    const reloadedRepo = createRepo("tab-a-reloaded");
+    const reopened = await reloadedRepo.reopen("proj-alpha");
+    expect(reopened.ok).toBe(true);
+    if (!reopened.ok) return;
+    expect(reopened.value.revision).toBe(2);
+    expect(reopened.value.document.manifest.pages[0].nodes.map((n) => n.name)).toEqual([
+      "Hero Card",
+    ]);
+
+    // List projects and rename.
+    const second = await reloadedRepo.createProject({
+      projectId: "proj-beta",
+      documentId: "doc-beta",
+      title: "Beta Design",
+    });
+    expect(second.ok).toBe(true);
+
+    const listed = await reloadedRepo.listProjects();
+    expect(listed.ok).toBe(true);
+    if (!listed.ok) return;
+    expect(listed.value.map((p) => p.projectId)).toEqual(["proj-beta", "proj-alpha"]);
+
+    const renamed = await reloadedRepo.renameProject({
+      projectId: "proj-alpha",
+      expectedRevision: 2,
+      title: "Alpha Renamed",
+    });
+    expect(renamed.ok).toBe(true);
+    if (!renamed.ok) return;
+    expect(renamed.value.revision).toBe(3);
+    expect(renamed.value.title).toBe("Alpha Renamed");
+
+    const deleted = await reloadedRepo.deleteProject({
+      projectId: "proj-beta",
+      expectedRevision: 1,
+    });
+    expect(deleted.ok).toBe(true);
+    expect(idbEnv.readRawStoreKeys("layouthero-test-db", "projects")).toEqual(["proj-alpha"]);
+    expect(
+      idbEnv
+        .readRawStoreKeys("layouthero-test-db", "checkpoints")
+        .every((k) => k.startsWith("proj-alpha:"))
+    ).toBe(true);
+  });
+
+  it("rejects invalid @layouthero/core documents (cycles, dangling refs, nonfinite geometry, project mismatch)", async () => {
+    const { createRepo } = createHarness();
+    const repo = createRepo("tab-a");
+
+    // 1. Dangling root ref
+    const danglingDoc = makeValidDoc();
+    danglingDoc.manifest.pages[0].ordered_root_ids.push(parseId("missing-node"));
+    const resDangling = await repo.commit({
+      projectId: "proj-1",
+      expectedRevision: null,
+      document: danglingDoc,
+    });
+    expect(resDangling.ok).toBe(false);
+    if (!resDangling.ok) expect(resDangling.error.code).toBe("VALIDATION");
+
+    // 2. Non-finite geometry
+    const nonFiniteDoc = makeValidDoc();
+    nonFiniteDoc.manifest.pages[0].nodes[0].geometry.width = Number.NaN;
+    const resNan = await repo.commit({
+      projectId: "proj-1",
+      expectedRevision: null,
+      document: nonFiniteDoc,
+    });
+    expect(resNan.ok).toBe(false);
+    if (!resNan.ok) expect(resNan.error.code).toBe("VALIDATION");
+
+    // 3. Mismatched projectId
+    const mismatchDoc = makeValidDoc({ projectId: "proj-other" });
+    const resMismatch = await repo.commit({
+      projectId: "proj-1",
+      expectedRevision: null,
+      document: mismatchDoc,
+    });
+    expect(resMismatch.ok).toBe(false);
+    if (!resMismatch.ok) expect(resMismatch.error.code).toBe("VALIDATION");
+
+    // Nothing should have been persisted.
+    const rev = await repo.readRevision("proj-1");
+    expect(rev.ok).toBe(true);
+    if (rev.ok) expect(rev.value).toBeNull();
+  });
+
+  it("distinguishes two-tab conflicts (TAB_CONFLICT) from same-tab stale revisions (REVISION_CONFLICT) and serializes concurrent commits", async () => {
+    const { createRepo } = createHarness();
+    const tabA = createRepo("tab-alpha");
+    const tabB = createRepo("tab-beta");
+
+    const notificationsForB: string[] = [];
+    tabB.subscribeConflicts((event) => {
+      notificationsForB.push(`${event.type}:${event.writerTabId}:${event.revision}`);
+    });
+
+    const doc1 = makeValidDoc({ projectId: "proj-shared", revision: 1 });
+    const init = await tabA.commit({
+      projectId: "proj-shared",
+      expectedRevision: null,
+      document: doc1,
+    });
+    expect(init).toMatchObject({ ok: true });
+
+    // Tab B opens at revision 1.
+    const loadedB = await tabB.open("proj-shared");
+    expect(loadedB.ok).toBe(true);
+    if (!loadedB.ok) return;
+    expect(loadedB.value.revision).toBe(1);
+
+    // Tab A commits revision 2.
+    const doc2 = makeValidDoc({
+      projectId: "proj-shared",
+      title: "Edited by A",
+      revision: 2,
+    });
+    const commitA = await tabA.commit({
+      projectId: "proj-shared",
+      expectedRevision: 1,
+      document: doc2,
+    });
+    expect(commitA.ok).toBe(true);
+
+    // Let microtask BroadcastChannel settle.
+    await Promise.resolve();
+    expect(notificationsForB).toContain("checkpoint-committed:tab-alpha:2");
+
+    // Same-tab stale expectedRevision (tabA passes 1 instead of 2) -> REVISION_CONFLICT.
+    const staleSameTab = await tabA.commit({
+      projectId: "proj-shared",
+      expectedRevision: 1,
+      document: doc2,
+    });
+    expect(staleSameTab.ok).toBe(false);
+    if (!staleSameTab.ok) {
+      expect(staleSameTab.error.code).toBe("REVISION_CONFLICT");
+    }
+
+    // Cross-tab conflict (tabB passes 1 while tabA already wrote 2) -> TAB_CONFLICT.
+    const docB = makeValidDoc({
+      projectId: "proj-shared",
+      title: "Edited by B",
+      revision: 2,
+    });
+    const conflictB = await tabB.commit({
+      projectId: "proj-shared",
+      expectedRevision: 1,
+      document: docB,
+    });
+    expect(conflictB.ok).toBe(false);
+    if (!conflictB.ok) {
+      expect(conflictB.error.code).toBe("TAB_CONFLICT");
+      expect(conflictB.error.details).toMatchObject({
+        expectedRevision: 1,
+        currentRevision: 2,
+        currentWriterTabId: "tab-alpha",
+        localTabId: "tab-beta",
+      });
+    }
+
+    // Simultaneous Promise.all race from two tabs at expectedRevision 2: exactly one wins, one gets TAB_CONFLICT.
+    const docRaceA = makeValidDoc({
+      projectId: "proj-shared",
+      title: "Race A",
+      revision: 3,
+    });
+    const docRaceB = makeValidDoc({
+      projectId: "proj-shared",
+      title: "Race B",
+      revision: 3,
+    });
+    const [raceA, raceB] = await Promise.all([
+      tabA.commit({ projectId: "proj-shared", expectedRevision: 2, document: docRaceA }),
+      tabB.commit({ projectId: "proj-shared", expectedRevision: 2, document: docRaceB }),
+    ]);
+
+    const outcomes = [raceA, raceB];
+    const successes = outcomes.filter((r) => r.ok);
+    const failures = outcomes.filter((r) => !r.ok);
+    expect(successes).toHaveLength(1);
+    expect(failures).toHaveLength(1);
+    if (!failures[0].ok) {
+      expect(failures[0].error.code).toBe("TAB_CONFLICT");
+    }
+  });
+
+  it("survives aborted transactions without losing or corrupting the previous snapshot", async () => {
+    const { createRepo } = createHarness();
+    let shouldAbortNext = false;
+    const repo = createRepo("tab-abort", {
+      onBeforeCommit: ({ transaction }) => {
+        if (shouldAbortNext) {
+          shouldAbortNext = false;
+          transaction.abort();
+        }
+      },
+    });
+
+    const doc1 = makeValidDoc({ projectId: "proj-abort", title: "Safe V1", revision: 1 });
+    const first = await repo.commit({
+      projectId: "proj-abort",
+      expectedRevision: null,
+      document: doc1,
+    });
+    expect(first.ok).toBe(true);
+
+    // Trigger transaction abort after put() was queued.
+    shouldAbortNext = true;
+    const doc2 = makeValidDoc({ projectId: "proj-abort", title: "Aborted V2", revision: 2 });
+    const failed = await repo.commit({
+      projectId: "proj-abort",
+      expectedRevision: 1,
+      document: doc2,
+    });
+    expect(failed.ok).toBe(false);
+    if (!failed.ok) {
+      expect(failed.error.code).toBe("TRANSACTION_ABORTED");
+    }
+
+    // Reopen must still return Safe V1 at revision 1!
+    const reopened = await repo.reopen("proj-abort");
+    expect(reopened.ok).toBe(true);
+    if (!reopened.ok) return;
+    expect(reopened.value.revision).toBe(1);
+    expect(reopened.value.title).toBe("Safe V1");
+
+    // Repository stays usable afterwards.
+    const doc2Retry = makeValidDoc({
+      projectId: "proj-abort",
+      title: "Recovered V2",
+      revision: 2,
+    });
+    const retried = await repo.commit({
+      projectId: "proj-abort",
+      expectedRevision: 1,
+      document: doc2Retry,
+    });
+    expect(retried.ok).toBe(true);
+    if (retried.ok) expect(retried.value.revision).toBe(2);
+  });
+
+  it("survives QuotaExceededError, never reports saved, and exports recovery without losing current or committed snapshots", async () => {
+    const { idbEnv, createRepo } = createHarness();
+    const repo = createRepo("tab-quota");
+
+    const created = await repo.createProject({
+      projectId: "proj-quota",
+      documentId: "doc-quota",
+      title: "Baseline Title",
+    });
+    expect(created.ok ? "ok" : `${created.error.code}: ${created.error.message}`).toBe("ok");
+    if (!created.ok) return;
+
+    const session = createProjectSession({
+      repository: repo,
+      projectId: "proj-quota",
+      initialProject: created.value,
+      autosaveDebounceMs: null,
+    });
+
+    // Make an edit in memory.
+    const unsavedDoc = makeValidDoc({
+      projectId: "proj-quota",
+      documentId: "doc-quota",
+      title: "Unsaved Important Work",
+      revision: 2,
+      nodes: [makeRectNode("important-frame", "Important Frame")],
+    });
+    session.markDirty(unsavedDoc);
+    expect(session.getState()?.status).toBe("dirty");
+
+    // Inject QuotaExceededError on IndexedDB write.
+    idbEnv.failNextPutWithQuota = true;
+    const saveRes = await session.save();
+    expect(saveRes.ok).toBe(false);
+    if (!saveRes.ok) {
+      expect(saveRes.error.code).toBe("QUOTA_EXCEEDED");
+    }
+
+    // Session MUST NOT report clean/saved.
+    const postErrorState = session.getState();
+    expect(postErrorState?.dirty).toBe(true);
+    expect(postErrorState?.status).toBe("error");
+    expect(postErrorState?.revision).toBe(1);
+    expect(postErrorState?.lastError?.code).toBe("QUOTA_EXCEEDED");
+    expect(postErrorState?.document.manifest.title).toBe("Unsaved Important Work");
+
+    // Also test commit-time QuotaExceededError.
+    idbEnv.failNextCommitWith = "QuotaExceededError";
+    const secondQuota = await session.save();
+    expect(secondQuota.ok).toBe(false);
+    if (!secondQuota.ok) {
+      expect(secondQuota.error.code).toBe("QUOTA_EXCEEDED");
+    }
+    expect(session.getState()?.dirty).toBe(true);
+
+    // Export recovery bundle without losing EITHER the in-memory unsaved snapshot OR the IDB committed snapshot.
+    const backupRes = await session.exportRecovery("quota-exceeded");
+    expect(backupRes.ok).toBe(true);
+    if (!backupRes.ok) return;
+
+    expect(backupRes.value.bundle.activeSnapshot.source).toBe("unsaved");
+    expect(backupRes.value.bundle.committedFallback?.storageRevision).toBe(1);
+
+    const parsedBundle = parseRecoveryBundle(backupRes.value.json);
+    expect(parsedBundle.ok).toBe(true);
+    if (parsedBundle.ok) {
+      expect(parsedBundle.value.activeDocument.manifest.title).toBe("Unsaved Important Work");
+      expect(parsedBundle.value.committedFallbackDocument?.manifest.title).toBe(
+        "Baseline Title"
+      );
+    }
+
+    // Verify in-memory snapshot is still intact AND committed IDB snapshot is still intact!
+    expect(session.getState()?.document.manifest.title).toBe("Unsaved Important Work");
+    const reopened = await repo.reopen("proj-quota");
+    expect(reopened.ok).toBe(true);
+    if (reopened.ok) {
+      expect(reopened.value.revision).toBe(1);
+      expect(reopened.value.title).toBe("Baseline Title");
+    }
+
+    // Import recovery as a new project cleanly.
+    const imported = await repo.importRecovery({
+      bundleOrJson: backupRes.value.json,
+      mode: "save_as_new",
+      newProjectId: "proj-quota-recovered",
+      newDocumentId: "doc-quota-recovered",
+    });
+    expect(imported.ok).toBe(true);
+    if (imported.ok) {
+      expect(imported.value.title).toBe("Unsaved Important Work");
+      expect(imported.value.revision).toBe(1);
+    }
+
+    session.dispose();
+  });
+
+  it("recovers from an earlier valid checkpoint if the primary project record is corrupted and migrates legacy v0 records", async () => {
+    const { idbEnv, createRepo } = createHarness();
+    const repo = createRepo("tab-recover");
+
+    const doc1 = makeValidDoc({ projectId: "proj-rec", title: "Checkpoint 1", revision: 1 });
+    await repo.commit({ projectId: "proj-rec", expectedRevision: null, document: doc1 });
+
+    const doc2 = makeValidDoc({ projectId: "proj-rec", title: "Checkpoint 2", revision: 2 });
+    await repo.commit({ projectId: "proj-rec", expectedRevision: 1, document: doc2 });
+
+    // Corrupt primary record AND latest checkpoint 2 in raw backing store.
+    idbEnv.corruptRawRecord("layouthero-test-db", "projects", "proj-rec", {
+      schemaVersion: 1,
+      projectId: "proj-rec",
+      documentId: "doc-1",
+      title: "Corrupted",
+      formatVersion: 1,
+      storageRevision: 2,
+      documentRevision: 2,
+      documentJson: "{not-valid-json",
+      writerTabId: "tab-recover",
+      createdAt: "2026-12-17T10:00:00.000Z",
+      updatedAt: "2026-12-17T10:00:01.000Z",
+    });
+    idbEnv.corruptRawRecord("layouthero-test-db", "checkpoints", "proj-rec:2", {
+      checkpointKey: "proj-rec:2",
+      schemaVersion: 1,
+      projectId: "proj-rec",
+      documentId: "doc-1",
+      storageRevision: 2,
+      documentRevision: 2,
+      documentJson: "{corrupted-cp-2",
+      writerTabId: "tab-recover",
+      createdAt: "2026-12-17T10:00:01.000Z",
+    });
+
+    const recovered = await repo.recover("proj-rec");
+    expect(recovered.ok).toBe(true);
+    if (!recovered.ok) return;
+    expect(recovered.value.recoveredFromCheckpoint).toBe(true);
+    expect(recovered.value.discardedCorruptedRevisions).toEqual([2, 2]);
+    expect(recovered.value.project.revision).toBe(1);
+    expect(recovered.value.project.title).toBe("Checkpoint 1");
+
+    // Legacy v0 stored document migrates via @layouthero/core migrateWithBackup.
+    const v0Payload = JSON.stringify({
+      manifest: {
+        format_version: 0,
+        document_id: { value: "doc-legacy" },
+        project_id: { value: "proj-legacy" },
+        title: "Legacy V0",
+        created_at: "2026-12-16T00:00:00.000Z",
+        updated_at: "2026-12-16T00:00:00.000Z",
+        pages: [
+          {
+            id: { value: "page-legacy" },
+            name: "Page 1",
+            nodes: [],
+            ordered_root_ids: [],
+          },
+        ],
+        revision: 1,
+      },
+    });
+    await repo.createProject({
+      projectId: "proj-legacy",
+      documentId: "doc-legacy",
+      title: "Placeholder",
+    });
+    idbEnv.corruptRawRecord("layouthero-test-db", "projects", "proj-legacy", {
+      schemaVersion: 1,
+      projectId: "proj-legacy",
+      documentId: "doc-legacy",
+      title: "Legacy V0",
+      formatVersion: 0,
+      storageRevision: 1,
+      documentRevision: 1,
+      documentJson: v0Payload,
+      writerTabId: "tab-recover",
+      createdAt: "2026-12-16T00:00:00.000Z",
+      updatedAt: "2026-12-16T00:00:00.000Z",
+    });
+
+    const migratedOpen = await repo.open("proj-legacy");
+    expect(migratedOpen.ok).toBe(true);
+    if (!migratedOpen.ok) return;
+    expect(migratedOpen.value.migrated).toBe(true);
+    expect(migratedOpen.value.migrationBackup).toBe(v0Payload);
+    expect(migratedOpen.value.document.manifest.format_version).toBe(FORMAT_VERSION);
+    expect(migratedOpen.value.documentRevision).toBe(2);
+  });
+
+  it("never stores API keys/credentials and never copies unrelated projects or full app storage during recovery export", async () => {
+    const { createRepo } = createHarness();
+    const repo = createRepo("tab-sec");
+
+    // Seed unrelated localStorage entry with a secret-like value and a second project.
+    window.localStorage.setItem("ai_provider_key", "sk-secret-do-not-copy-1234567890");
+    await repo.createProject({ projectId: "proj-one", documentId: "doc-one", title: "Project One" });
+    await repo.createProject({ projectId: "proj-two", documentId: "doc-two", title: "Secret Other Project" });
+
+    // Recovery export for proj-one must ONLY include proj-one.
+    const backup = await repo.exportBackup({ projectId: "proj-one" });
+    expect(backup.ok).toBe(true);
+    if (backup.ok) {
+      expect(backup.value.json).not.toContain("proj-two");
+      expect(backup.value.json).not.toContain("Secret Other Project");
+      expect(backup.value.json).not.toContain("sk-secret-do-not-copy");
+      expect(backup.value.json).not.toContain("ai_provider_key");
+    }
+
+    // Reject credential-like keys/strings in document or recovery payloads.
+    const secretDoc = makeValidDoc({ projectId: "proj-secret" });
+    secretDoc.manifest.pages[0].nodes[0].overrides = { apiKey: "sk-1234567890abcdef" };
+    const commitSecret = await repo.commit({
+      projectId: "proj-secret",
+      expectedRevision: null,
+      document: secretDoc,
+    });
+    expect(commitSecret.ok).toBe(false);
+    if (!commitSecret.ok) {
+      expect(commitSecret.error.code).toBe("SECURITY_VIOLATION");
+    }
+
+    const tokenDoc = makeValidDoc({ projectId: "proj-token", title: "Bearer eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9" });
+    const commitBearer = await repo.commit({
+      projectId: "proj-token",
+      expectedRevision: null,
+      document: tokenDoc,
+    });
+    expect(commitBearer.ok).toBe(false);
+    if (!commitBearer.ok) {
+      expect(commitBearer.error.code).toBe("SECURITY_VIOLATION");
+    }
+
+    // Ensure buildRecoveryBundle rejects secret reason strings too, while valid design tokens remain allowed!
+    const designTokenDoc = makeValidDoc({ projectId: "proj-design-tokens" });
+    designTokenDoc.tokens.push({
+      id: parseId("tok-primary"),
+      name: "color.primary",
+      kind: { kind: "color" },
+      value: "#2563eb",
+      alias: null,
+    });
+    const validTokensCommit = await repo.commit({
+      projectId: "proj-design-tokens",
+      expectedRevision: null,
+      document: designTokenDoc,
+    });
+    expect(validTokensCommit).toMatchObject({ ok: true });
+
+    const badBundle = buildRecoveryBundle({
+      projectId: "proj-design-tokens",
+      activeDocument: designTokenDoc,
+      source: "unsaved",
+      baseRevision: 1,
+      reason: "ghp_abcdefghijklmnopqrstuvwxyz1234",
+      committedFallback: null,
+      exportedAt: "2026-12-17T12:00:00.000Z",
+    });
+    expect(badBundle.ok).toBe(false);
+    if (!badBundle.ok) expect(badBundle.error.code).toBe("SECURITY_VIOLATION");
+
+    window.localStorage.removeItem("ai_provider_key");
+  });
+
+  it("supports debounced autosave in ProjectStorageSession and flushes cleanly on explicit save", async () => {
+    vi.useFakeTimers();
+    try {
+      const { createRepo } = createHarness();
+      const repo = createRepo("tab-autosave");
+      const created = await repo.createProject({
+        projectId: "proj-auto",
+        documentId: "doc-auto",
+        title: "Autosave Project",
+      });
+      expect(created.ok).toBe(true);
+      if (!created.ok) return;
+
+      const session = createProjectSession({
+        repository: repo,
+        projectId: "proj-auto",
+        initialProject: created.value,
+        autosaveDebounceMs: 400,
+      });
+
+      const docV2 = makeValidDoc({
+        projectId: "proj-auto",
+        documentId: "doc-auto",
+        title: "Autosaved V2",
+        revision: 2,
+      });
+      session.markDirty(docV2);
+      expect(session.getState()?.status).toBe("dirty");
+
+      await vi.advanceTimersByTimeAsync(450);
+      expect(session.getState()?.status).toBe("clean");
+      expect(session.getState()?.revision).toBe(2);
+
+      // Explicit save flushes before debounce timer fires.
+      const docV3 = makeValidDoc({
+        projectId: "proj-auto",
+        documentId: "doc-auto",
+        title: "Explicit Flush V3",
+        revision: 3,
+      });
+      session.markDirty(docV3);
+      const flushed = await session.save();
+      expect(flushed.ok).toBe(true);
+      expect(session.getState()?.status).toBe("clean");
+      expect(session.getState()?.revision).toBe(3);
+
+      session.dispose();
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  it("creates valid blank documents via createBlankDocument helper for M1-07", () => {
+    const blank = createBlankDocument({ title: "  New Blank Project  " });
+    expect(blank.ok).toBe(true);
+    if (!blank.ok) return;
+    expect(blank.value.manifest.title).toBe("New Blank Project");
+    expect(blank.value.manifest.format_version).toBe(FORMAT_VERSION);
+    expect(blank.value.manifest.revision).toBe(1);
+    expect(blank.value.manifest.pages).toHaveLength(1);
+    expect(toJson(blank.value).length).toBeGreaterThan(0);
+
+    const emptyTitle = createBlankDocument({ title: "   " });
+    expect(emptyTitle.ok).toBe(false);
+    if (!emptyTitle.ok) expect(emptyTitle.error.code).toBe("VALIDATION");
+  });
+});
+
+function createDeferred<T = void>() {
+  let resolve!: (value: T | PromiseLike<T>) => void;
+  let reject!: (reason?: unknown) => void;
+  const promise = new Promise<T>((res, rej) => {
+    resolve = res;
+    reject = rej;
+  });
+  return { promise, resolve, reject };
+}
+
+describe("ProjectStorageSession serialization, reopen safety, and listener isolation (M1-06)", () => {
+  it("serializes concurrent save() calls (3+ calls) when markDirty happens in flight and preserves latest snapshot and exact CommitResult", async () => {
+    const { createRepo } = createHarness();
+    const repo = createRepo("tab-session-serial");
+    const created = await repo.createProject({
+      projectId: "proj-serial",
+      documentId: "doc-serial",
+      title: "Serial V1",
+    });
+    expect(created.ok).toBe(true);
+    if (!created.ok) return;
+
+    const commitGates = [createDeferred<void>(), createDeferred<void>()];
+    const commitEntered = [createDeferred<void>(), createDeferred<void>()];
+    const commitInputs: Array<{ expectedRevision: number | null; title: string }> = [];
+    const origCommit = repo.commit.bind(repo);
+    vi.spyOn(repo, "commit").mockImplementation(async (input) => {
+      const idx = commitInputs.length;
+      commitInputs.push({
+        expectedRevision: input.expectedRevision,
+        title: input.document.manifest.title,
+      });
+      commitEntered[idx]?.resolve();
+      if (commitGates[idx]) {
+        await commitGates[idx].promise;
+      }
+      return origCommit(input);
+    });
+
+    const session = createProjectSession({
+      repository: repo,
+      projectId: "proj-serial",
+      initialProject: created.value,
+      autosaveDebounceMs: null,
+    });
+
+    const docV2 = makeValidDoc({
+      projectId: "proj-serial",
+      documentId: "doc-serial",
+      title: "Serial V2",
+      revision: 2,
+    });
+    const docV3 = makeValidDoc({
+      projectId: "proj-serial",
+      documentId: "doc-serial",
+      title: "Serial V3",
+      revision: 3,
+    });
+    const docV4 = makeValidDoc({
+      projectId: "proj-serial",
+      documentId: "doc-serial",
+      title: "Serial V4 Latest",
+      revision: 4,
+    });
+
+    session.markDirty(docV2);
+    const save1 = session.save();
+    await commitEntered[0].promise;
+
+    // While save1 is in flight: edit twice and trigger 3 additional concurrent save() calls.
+    session.markDirty(docV3);
+    const save2 = session.save();
+    session.markDirty(docV4);
+    const save3 = session.save();
+    const save4 = session.save();
+
+    // No parallel transaction with expectedRevision 1 may start.
+    expect(commitInputs).toEqual([{ expectedRevision: 1, title: "Serial V2" }]);
+
+    // Finish commit #1; commit #2 should start next with expectedRevision 2 and latest snapshot V4.
+    commitGates[0].resolve();
+    const res1 = await save1;
+    await commitEntered[1].promise;
+
+    expect(res1.ok).toBe(true);
+    if (res1.ok) {
+      expect(res1.value.revision).toBe(2);
+      expect(res1.value.documentRevision).toBe(2);
+      expect(res1.value.byteLength).toBeGreaterThan(0);
+    }
+    expect(commitInputs).toEqual([
+      { expectedRevision: 1, title: "Serial V2" },
+      { expectedRevision: 2, title: "Serial V4 Latest" },
+    ]);
+
+    commitGates[1].resolve();
+    const [res2, res3, res4] = await Promise.all([save2, save3, save4]);
+
+    // Only 2 repository transactions in total, and every caller receives the exact CommitResult.
+    expect(commitInputs).toHaveLength(2);
+    expect(res2.ok).toBe(true);
+    if (!res2.ok) return;
+    expect(res2.value.revision).toBe(3);
+    expect(res2.value.documentRevision).toBe(4);
+    expect(res2.value.byteLength).toBeGreaterThan(0);
+    expect(res3).toEqual(res2);
+    expect(res4).toEqual(res2);
+
+    const finalState = session.getState();
+    expect(finalState?.status).toBe("clean");
+    expect(finalState?.dirty).toBe(false);
+    expect(finalState?.revision).toBe(3);
+    expect(finalState?.document.manifest.title).toBe("Serial V4 Latest");
+
+    const reopened = await repo.reopen("proj-serial");
+    expect(reopened.ok).toBe(true);
+    if (reopened.ok) {
+      expect(reopened.value.revision).toBe(3);
+      expect(reopened.value.title).toBe("Serial V4 Latest");
+    }
+
+    session.dispose();
+  });
+
+  it("coalesces identical in-flight saves with exact CommitResult and preserves unqueued in-flight edits as dirty", async () => {
+    const { createRepo } = createHarness();
+    const repo = createRepo("tab-session-coalesce");
+    const created = await repo.createProject({
+      projectId: "proj-coal",
+      documentId: "doc-coal",
+      title: "Coalesce V1",
+    });
+    expect(created.ok).toBe(true);
+    if (!created.ok) return;
+
+    const commitGate = createDeferred<void>();
+    const commitEntered = createDeferred<void>();
+    let commitCount = 0;
+    const origCommit = repo.commit.bind(repo);
+    vi.spyOn(repo, "commit").mockImplementation(async (input) => {
+      commitCount += 1;
+      if (commitCount === 1) {
+        commitEntered.resolve();
+        await commitGate.promise;
+      }
+      return origCommit(input);
+    });
+
+    const session = createProjectSession({
+      repository: repo,
+      projectId: "proj-coal",
+      initialProject: created.value,
+      autosaveDebounceMs: null,
+    });
+
+    const docV2 = makeValidDoc({
+      projectId: "proj-coal",
+      documentId: "doc-coal",
+      title: "Coalesce V2",
+      revision: 2,
+    });
+    const docV3 = makeValidDoc({
+      projectId: "proj-coal",
+      documentId: "doc-coal",
+      title: "Coalesce V3 Unsaved",
+      revision: 3,
+    });
+
+    session.markDirty(docV2);
+    const saveA = session.save();
+    const saveB = session.save();
+    await commitEntered.promise;
+
+    // New edit arrives while saveA/saveB are committing docV2, without another save() call.
+    session.markDirty(docV3);
+    commitGate.resolve();
+
+    const [resA, resB] = await Promise.all([saveA, saveB]);
+    expect(commitCount).toBe(1);
+    expect(resA.ok).toBe(true);
+    expect(resB).toEqual(resA);
+    if (resA.ok) {
+      expect(resA.value.byteLength).toBeGreaterThan(0);
+    }
+
+    const postSaveState = session.getState();
+    expect(postSaveState?.dirty).toBe(true);
+    expect(postSaveState?.status).toBe("dirty");
+    expect(postSaveState?.revision).toBe(2);
+    expect(postSaveState?.document.manifest.title).toBe("Coalesce V3 Unsaved");
+
+    const saveC = await session.save();
+    expect(commitCount).toBe(2);
+    expect(saveC.ok).toBe(true);
+    if (saveC.ok) expect(saveC.value.revision).toBe(3);
+    expect(session.getState()?.status).toBe("clean");
+
+    session.dispose();
+  });
+
+  it("serializes reopen/open behind in-flight save and distinguishes explicit reopen discard from silent data loss", async () => {
+    vi.useFakeTimers();
+    try {
+      const { createRepo } = createHarness();
+      const repo = createRepo("tab-reopen-discard");
+      const created = await repo.createProject({
+        projectId: "proj-reopen",
+        documentId: "doc-reopen",
+        title: "Committed V1",
+      });
+      expect(created.ok).toBe(true);
+      if (!created.ok) return;
+
+      const commitGate = createDeferred<void>();
+      const commitEntered = createDeferred<void>();
+      let commitCount = 0;
+      const origCommit = repo.commit.bind(repo);
+      vi.spyOn(repo, "commit").mockImplementation(async (input) => {
+        commitCount += 1;
+        if (commitCount === 1) {
+          commitEntered.resolve();
+          await commitGate.promise;
+        }
+        return origCommit(input);
+      });
+
+      const reopenSpy = vi.spyOn(repo, "reopen");
+      const openSpy = vi.spyOn(repo, "open");
+
+      const session = createProjectSession({
+        repository: repo,
+        projectId: "proj-reopen",
+        initialProject: created.value,
+        autosaveDebounceMs: 200,
+      });
+
+      const docV2 = makeValidDoc({
+        projectId: "proj-reopen",
+        documentId: "doc-reopen",
+        title: "Committed V2",
+        revision: 2,
+      });
+      session.markDirty(docV2);
+      const saveP = session.save();
+      await commitEntered.promise;
+
+      // Reopen requested while save is in flight (with no newer dirty edits) waits for save to complete.
+      const reopenAfterSaveP = session.reopen();
+      expect(reopenSpy).not.toHaveBeenCalled();
+
+      commitGate.resolve();
+      const [saveRes, reopenRes] = await Promise.all([saveP, reopenAfterSaveP]);
+      expect(saveRes.ok).toBe(true);
+      expect(reopenRes.ok).toBe(true);
+      expect(reopenSpy).toHaveBeenCalledTimes(1);
+      expect(session.getState()?.status).toBe("clean");
+      expect(session.getState()?.revision).toBe(2);
+
+      // Dirty session refuses open/reopen without explicit discardUnsaved to avoid silent data loss.
+      reopenSpy.mockClear();
+      openSpy.mockClear();
+
+      const unsaved = makeValidDoc({
+        projectId: "proj-reopen",
+        documentId: "doc-reopen",
+        title: "Unsaved Local Work",
+        revision: 3,
+      });
+      session.markDirty(unsaved);
+
+      const blockedReopen = await session.reopen();
+      expect(blockedReopen.ok).toBe(false);
+      if (!blockedReopen.ok) expect(blockedReopen.error.code).toBe("UNSAVED_CHANGES");
+
+      const blockedOpen = await session.open();
+      expect(blockedOpen.ok).toBe(false);
+      if (!blockedOpen.ok) expect(blockedOpen.error.code).toBe("UNSAVED_CHANGES");
+
+      expect(reopenSpy).toHaveBeenCalledTimes(0);
+      expect(openSpy).toHaveBeenCalledTimes(0);
+      expect(session.getState()?.dirty).toBe(true);
+      expect(session.getState()?.document.manifest.title).toBe("Unsaved Local Work");
+
+      // Explicit discard reloads committed disk state and cancels pending autosave timer.
+      const discardedReopen = await session.reopen({ discardUnsaved: true });
+      expect(discardedReopen.ok).toBe(true);
+      expect(reopenSpy).toHaveBeenCalledTimes(1);
+      expect(session.getState()?.dirty).toBe(false);
+      expect(session.getState()?.status).toBe("clean");
+      expect(session.getState()?.document.manifest.title).toBe("Committed V2");
+
+      await vi.advanceTimersByTimeAsync(300);
+      expect(commitCount).toBe(1);
+
+      session.dispose();
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  it("preserves a new markDirty edit that arrives while reopen() or open() is in flight", async () => {
+    const { createRepo } = createHarness();
+    const repo = createRepo("tab-edit-during-reopen");
+    const created = await repo.createProject({
+      projectId: "proj-in-reopen",
+      documentId: "doc-in-reopen",
+      title: "Disk V1",
+    });
+    expect(created.ok).toBe(true);
+    if (!created.ok) return;
+
+    // 1. Clean session starts reopen({ discardUnsaved: true }) or reopen(), then markDirty arrives in flight.
+    const reopenGate = createDeferred<void>();
+    const reopenEntered = createDeferred<void>();
+    const origReopen = repo.reopen.bind(repo);
+    vi.spyOn(repo, "reopen").mockImplementation(async (projectId) => {
+      reopenEntered.resolve();
+      await reopenGate.promise;
+      return origReopen(projectId);
+    });
+
+    const session = createProjectSession({
+      repository: repo,
+      projectId: "proj-in-reopen",
+      initialProject: created.value,
+      autosaveDebounceMs: null,
+    });
+
+    const preExistingDirty = makeValidDoc({
+      projectId: "proj-in-reopen",
+      documentId: "doc-in-reopen",
+      title: "Old Pre-Reopen Edit",
+      revision: 2,
+    });
+    session.markDirty(preExistingDirty);
+
+    // Even with explicit discardUnsaved for pre-existing edits, an edit arriving AFTER reopen starts must be preserved.
+    const reopenP = session.reopen({ discardUnsaved: true });
+    await reopenEntered.promise;
+
+    const editDuringReopen = makeValidDoc({
+      projectId: "proj-in-reopen",
+      documentId: "doc-in-reopen",
+      title: "New Edit During Reopen",
+      revision: 2,
+    });
+    session.markDirty(editDuringReopen);
+    reopenGate.resolve();
+
+    const reopenRes = await reopenP;
+    expect(reopenRes.ok).toBe(false);
+    if (!reopenRes.ok) {
+      expect(reopenRes.error.code).toBe("UNSAVED_CHANGES");
+    }
+    expect(session.getState()?.dirty).toBe(true);
+    expect(session.getState()?.status).toBe("dirty");
+    expect(session.getState()?.document.manifest.title).toBe("New Edit During Reopen");
+
+    const savedAfterReopen = await session.save();
+    expect(savedAfterReopen.ok).toBe(true);
+    if (savedAfterReopen.ok) {
+      expect(savedAfterReopen.value.revision).toBe(2);
+    }
+    session.dispose();
+
+    // 2. Uninitialized session (state === null) starts open(), then markDirty arrives while open() is in flight.
+    const openGate = createDeferred<void>();
+    const openEntered = createDeferred<void>();
+    const origOpen = repo.open.bind(repo);
+    vi.spyOn(repo, "open").mockImplementation(async (projectId) => {
+      openEntered.resolve();
+      await openGate.promise;
+      return origOpen(projectId);
+    });
+
+    const freshSession = createProjectSession({
+      repository: repo,
+      projectId: "proj-in-reopen",
+      autosaveDebounceMs: null,
+    });
+
+    const openP = freshSession.open();
+    await openEntered.promise;
+
+    const editDuringOpen = makeValidDoc({
+      projectId: "proj-in-reopen",
+      documentId: "doc-in-reopen",
+      title: "Edit During Initial Open",
+      revision: 3,
+    });
+    freshSession.markDirty(editDuringOpen);
+    openGate.resolve();
+
+    const openRes = await openP;
+    expect(openRes.ok).toBe(false);
+    if (!openRes.ok) {
+      expect(openRes.error.code).toBe("UNSAVED_CHANGES");
+    }
+    expect(freshSession.getState()?.dirty).toBe(true);
+    expect(freshSession.getState()?.revision).toBe(2);
+    expect(freshSession.getState()?.document.manifest.title).toBe("Edit During Initial Open");
+
+    const savedAfterOpen = await freshSession.save();
+    expect(savedAfterOpen.ok).toBe(true);
+    if (savedAfterOpen.ok) {
+      expect(savedAfterOpen.value.revision).toBe(3);
+    }
+    freshSession.dispose();
+  });
+
+  it("isolates throwing state listeners during save() without hiding CommitResult, StorageError, or transaction semantics", async () => {
+    const { idbEnv, createRepo } = createHarness();
+    const repo = createRepo("tab-throwing-listener");
+    const created = await repo.createProject({
+      projectId: "proj-listener",
+      documentId: "doc-listener",
+      title: "Listener V1",
+    });
+    expect(created.ok).toBe(true);
+    if (!created.ok) return;
+
+    const observedStatuses: string[] = [];
+    const session = createProjectSession({
+      repository: repo,
+      projectId: "proj-listener",
+      initialProject: created.value,
+      autosaveDebounceMs: null,
+      onStateChange: (state) => {
+        if (state.status === "saving" || state.status === "clean" || state.status === "error") {
+          throw new Error(`Boom in listener during ${state.status}`);
+        }
+      },
+    });
+    session.subscribe((state) => {
+      observedStatuses.push(state.status);
+    });
+
+    const docV2 = makeValidDoc({
+      projectId: "proj-listener",
+      documentId: "doc-listener",
+      title: "Listener V2 Saved",
+      revision: 2,
+    });
+    session.markDirty(docV2);
+
+    const saveRes = await session.save();
+    expect(saveRes.ok).toBe(true);
+    if (saveRes.ok) {
+      expect(saveRes.value.revision).toBe(2);
+      expect(saveRes.value.byteLength).toBeGreaterThan(0);
+    }
+    expect(session.getState()?.status).toBe("clean");
+    expect(session.getState()?.dirty).toBe(false);
+    expect(observedStatuses).toEqual(["dirty", "saving", "clean"]);
+
+    const reopened = await repo.reopen("proj-listener");
+    expect(reopened.ok).toBe(true);
+    if (reopened.ok) {
+      expect(reopened.value.revision).toBe(2);
+      expect(reopened.value.title).toBe("Listener V2 Saved");
+    }
+
+    // Throwing listener on save failure must not mask the StorageResult error either.
+    const docV3 = makeValidDoc({
+      projectId: "proj-listener",
+      documentId: "doc-listener",
+      title: "Listener V3 Quota",
+      revision: 3,
+    });
+    session.markDirty(docV3);
+    idbEnv.failNextPutWithQuota = true;
+
+    const failRes = await session.save();
+    expect(failRes.ok).toBe(false);
+    if (!failRes.ok) {
+      expect(failRes.error.code).toBe("QUOTA_EXCEEDED");
+    }
+    expect(session.getState()?.status).toBe("error");
+    expect(session.getState()?.dirty).toBe(true);
+    expect(observedStatuses).toEqual(["dirty", "saving", "clean", "dirty", "saving", "error"]);
+
+    session.dispose();
+  });
+});
+
+// Ensure class type export works cleanly without lint issues.
+const _typeCheckRepoRef: typeof IndexedDbCheckpointRepository | undefined = undefined;
+const _typeCheckSessionRef: typeof ProjectStorageSession | undefined = undefined;
+void _typeCheckRepoRef;
+void _typeCheckSessionRef;

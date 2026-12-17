@@ -1,6 +1,6 @@
 # N0-12 — Maintainer engine decision (evidence)
 
-## Status: EVIDENCE COMPLETE — awaiting maintainer ADR approval
+## Status: N0-12 evidence complete and engine direction accepted
 
 ## Dependencies
 - N0-10, N0-11 — satisfied
@@ -81,10 +81,10 @@
 - `docs/adr/0002-native-engine-direction.md` exists, marked **ACCEPTED for production**
 - Approval gate: complete N0-01..N0-12 with exact dependency/license audit, native + WASM proof, all fixture widths, text/wrapping, editable hit tests, deterministic disk + atomic rollback, performance + memory with honest misses
 - All N0 evidence documented; ADR-0002 approved 2026-12-16
-- M0-04 production gate CLOSED 2026-12-16 after ADR-0002 approval
+- Engine direction approved 2026-12-16. The owner accepted the consolidated M0-04 scope on 2026-12-17 in the [C0-05 decision](../../docs/competitive/evidence/C0-05/decision.md).
 
 ## Next
-- ADR-0002 approved; M0-04 gate closed; M1-01 starts (Cargo native core, typed command service + native CLI, WASM worker, V3.1 web shell)
+- Proceed with the active M1 work recorded in the master issue.
 
 ## Tracker note
-- Live status is GitHub issue #2. N0-12 evidence complete; ADR-0002 approved, M0-04 gate closed, M1-01 ready to start. Do not claim tracker synchronized.
+- [GitHub issue #2](https://github.com/whereapp/layouthero/issues/2) records the live consolidated gate and M1 status.

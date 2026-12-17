@@ -22,5 +22,8 @@ The M0 OpenPencil proof renders 500 canonical nodes with exact reference geometr
 ## Consequences
 Higher R&D scope, especially rich text, vector precision, incremental graph layout, accessibility, rendering and cross-platform lifecycle. We trade fastest time-to-feature for long-term engine ownership. Preserve first usable vertical workflow, avoid designing all complexity before runnable proof. Native macOS/Windows/Linux packages later; Apple Silicon test lane first because of maintainer hardware, not an exclusive OS commitment. Initial web CPU fallback remains if GPU support unavailable. If Rust/WebAssembly proof, portability or rendering hard gate fails, narrow supported semantic features and choose a different low-level backend behind same interfaces; reassess architecture explicitly rather than quietly introduce OpenPencil or claim missing functionality.
 
-## Approval gate
-Complete N0-01..N0-12 in [execution plan](../native-engine/EXECUTION.md), including exact dependency/license audit, native and WASM proof, all shared fixture widths, text/wrapping and editable hit tests, deterministic disk and atomic rollback, performance and memory with honest misses. Maintainer approves ADR after evidence. The M0-04 production gate remains open until then; no M1 production implementation, public file-format commitment, main merge or release authorization from this document. The previous direction is still experimental, not adopted production code.
+## Approval and delivery gate
+
+The maintainer accepted the engine direction on 2026-12-16 after reviewing the N0 evidence. The [N0-12 evidence](../../benchmarks/native/N0-12-evidence.md) records the measurements and remaining limitations.
+
+The owner accepted the consolidated M0-04 delivery gate in the [C0-05 decision](../competitive/evidence/C0-05/decision.md), with the pilot scope and remaining evidence recorded there. The live delivery state is tracked in [issue #2](https://github.com/whereapp/layouthero/issues/2).

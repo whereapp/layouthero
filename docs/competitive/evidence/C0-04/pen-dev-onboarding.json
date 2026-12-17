@@ -1,0 +1,252 @@
+{
+  "tool": "pen.dev",
+  "version": "desktop v2.0.2 / CLI v0.3.24",
+  "accessPolicy": {
+    "desktop": "macOS/Windows/Linux (AppImage/tarball) — proprietary, UNLICENSED npm package",
+    "accountRequired": true,
+    "freePlan": "$0 — full local editor, MCP, 25 image gen/month, 5 agent-days/month, 1 agent at a time",
+    "cli": "npm install -g @pen.dev/cli → pen login (interactive) or PEN_CLI_KEY"
+  },
+  "availabilityStatus": "partial",
+  "availabilityReason": "Dostępna dokumentacja E0 (brak testu ręcznego). Pomiar własny E0 (http-source-check, bez konta): pen.dev/ → HTTP 200 (przekierowanie na www.pen.dev, 288 ms); docs.pencil.dev/getting-started/installation → HTTP 200 (295 ms). Strony źródłowe ładują się, ale konto jest wymagane przed jakąkolwiek pracą projektową (brak gościa/anonimowego trybu) per deklaracja E0 docs; tworzenie konta zabronione polityką zadania → testowanie ręczne niedostępne (U).",
+  "firstActualBlocker": "Konto wymagane przed jakąkolwiek pracą projektową (deklaracja E0 docs.pencil.dev); brak gościa/trybu anonimowego; tworzenie konta zabronione polityką zadania — pierwszy punkt blokady, przed którym nie można przejść bez konta (niedostępne, U).",
+  "researchMethod": "dokumentacja-E0-bez-testu-recznego + wlasne-pomiary-http-E0",
+  "handsOnConducted": false,
+  "interviewsConducted": 0,
+  "interviewNote": "Brak przeprowadzonych wywiadów (brak kontaktów zewnętrznych za zgodą zadania C0-04)",
+  "onboardingJourney": [
+    {
+      "step": 1,
+      "action": "Download desktop app from pen.dev/downloads",
+      "clicks": 1,
+      "timeEstimateSeconds": 30,
+      "timeIsEstimate": true,
+      "errors": "Platform-specific binary (~100MB+)",
+      "evidenceLevel": "E0",
+      "evidenceType": "estimate",
+      "source": "docs.pen.dev (dokumentacja)",
+      "note": "Rekonstrukcja z dokumentacji E0, nie obserwacja własna"
+    },
+    {
+      "step": 2,
+      "action": "Install & launch",
+      "clicks": 3,
+      "timeEstimateSeconds": 10,
+      "timeIsEstimate": true,
+      "errors": "Linux: chmod +x + run",
+      "evidenceLevel": "E0",
+      "evidenceType": "estimate",
+      "source": "installation guide (dokumentacja)",
+      "note": "Rekonstrukcja z dokumentacji E0, nie obserwacja własna"
+    },
+    {
+      "step": 3,
+      "action": "Sign-in prompt (email code or password)",
+      "clicks": 4,
+      "timeEstimateSeconds": 45,
+      "timeIsEstimate": true,
+      "errors": "Verification code email required",
+      "evidenceLevel": "E0",
+      "evidenceType": "estimate",
+      "source": "auth guide (dokumentacja)",
+      "note": "Rekonstrukcja z dokumentacji E0, nie obserwacja własna"
+    },
+    {
+      "step": 4,
+      "action": "Stay connected onboarding screen",
+      "clicks": 1,
+      "timeEstimateSeconds": 5,
+      "timeIsEstimate": true,
+      "errors": "Shows X, Discord, email links",
+      "evidenceLevel": "E0",
+      "evidenceType": "estimate",
+      "source": "changelog Oct 2026 (dokumentacja)",
+      "note": "Rekonstrukcja z dokumentacji E0, nie obserwacja własna"
+    },
+    {
+      "step": 5,
+      "action": "File → New File → empty canvas (no frame)",
+      "clicks": 2,
+      "timeEstimateSeconds": 3,
+      "timeIsEstimate": true,
+      "errors": "No default frame; user must create",
+      "evidenceLevel": "E0",
+      "evidenceType": "estimate",
+      "source": "create-first-design (dokumentacja)",
+      "note": "Rekonstrukcja z dokumentacji E0, nie obserwacja własna"
+    },
+    {
+      "step": 6,
+      "action": "Connect AI provider: Settings → Agents → choose model",
+      "clicks": 5,
+      "timeEstimateSeconds": 60,
+      "timeIsEstimate": true,
+      "errors": "Required for agent features; multiple auth methods",
+      "evidenceLevel": "E0",
+      "evidenceType": "estimate",
+      "source": "auth guide (dokumentacja)",
+      "note": "Rekonstrukcja z dokumentacji E0, nie obserwacja własna"
+    },
+    {
+      "step": 7,
+      "action": "Agent composer: prompt \"add blue rectangle 160×48\"",
+      "clicks": 1,
+      "timeEstimateSeconds": 20,
+      "timeIsEstimate": true,
+      "errors": "Agent uses tools; asks permission per action",
+      "evidenceLevel": "E0",
+      "evidenceType": "estimate",
+      "source": "create-first-design (dokumentacja)",
+      "note": "Rekonstrukcja z dokumentacji E0, nie obserwacja własna"
+    },
+    {
+      "step": 8,
+      "action": "Check Layers → Properties → verify rectangle",
+      "clicks": 3,
+      "timeEstimateSeconds": 5,
+      "timeIsEstimate": true,
+      "errors": "—",
+      "evidenceLevel": "E0",
+      "evidenceType": "estimate",
+      "source": "create-first-design (dokumentacja)",
+      "note": "Rekonstrukcja z dokumentacji E0, nie obserwacja własna"
+    },
+    {
+      "step": 9,
+      "action": "File → Save As → first-design.pen",
+      "clicks": 3,
+      "timeEstimateSeconds": 3,
+      "timeIsEstimate": true,
+      "errors": "Auto-save drafts; explicit save for persistence",
+      "evidenceLevel": "E0",
+      "evidenceType": "estimate",
+      "source": "create-first-design (dokumentacja)",
+      "note": "Rekonstrukcja z dokumentacji E0, nie obserwacja własna"
+    }
+  ],
+  "ownHttpMeasurements": [
+    {
+      "url": "https://pen.dev/",
+      "method": "GET",
+      "httpStatus": 200,
+      "effectiveUrl": "https://www.pen.dev/",
+      "redirect": 1,
+      "sizeDownloadBytes": 205906,
+      "timeConnectSeconds": 0.080984,
+      "timeAppconnectSeconds": 0.169895,
+      "timeStarttransferSeconds": 0.265571,
+      "timeTotalSeconds": 0.287947,
+      "userTimeSeconds": null,
+      "userTimeNote": "brak interakcji użytkownika; mierzono wyłącznie czas odpowiedzi sieciowej/serwera osobno od czasu użytkownika (n/d)",
+      "stageAchieved": "strona startowa ładuje się (HTTP 200, przekierowanie na www.pen.dev); nie założyto konta, nie zalogowano, nie rozpoczęto pracy projektowej",
+      "firstBlocker": null,
+      "clicks": 0,
+      "clicksAreEstimates": false,
+      "clicksNote": "żadnych kliknięć nie wykonano; HTTP ≠ kliknięcia",
+      "timeIsEstimate": false,
+      "timesNote": "zmierzono rzeczywisty czas odpowiedzi HTTP, nie estymata",
+      "evidenceLevel": "E0",
+      "evidenceType": "http-source-check",
+      "accessedAt": "2026-12-17T11:23:41Z",
+      "rawEvidence": [
+        "raw-evidence/pd-home.headers",
+        "raw-evidence/pd-home.body.html"
+      ],
+      "note": "HTTP 200 strony źródłowej, nie ukończony onboarding; nie przypisano kliknięć ani ukończonego onboardingu wywołaniu HTTP"
+    },
+    {
+      "url": "https://docs.pencil.dev/getting-started/installation",
+      "method": "GET",
+      "httpStatus": 200,
+      "effectiveUrl": "https://docs.pencil.dev/getting-started/installation",
+      "redirect": 0,
+      "sizeDownloadBytes": 141554,
+      "timeConnectSeconds": 0.033859,
+      "timeAppconnectSeconds": 0.077764,
+      "timeStarttransferSeconds": 0.276234,
+      "timeTotalSeconds": 0.295181,
+      "userTimeSeconds": null,
+      "userTimeNote": "brak interakcji użytkownika; mierzono wyłącznie czas odpowiedzi sieciowej/serwera osobno od czasu użytkownika (n/d)",
+      "stageAchieved": "strona dokumentacji E0 ładuje się; deklaruje konto/workspace dla funkcji chmurowych/współdzielonych/hostowanej AI oraz `pen login` (interaktywnie) lub PEN_CLI_KEY dla CLI",
+      "firstBlocker": null,
+      "clicks": 0,
+      "clicksAreEstimates": false,
+      "clicksNote": "żadnych kliknięć nie wykonano",
+      "timeIsEstimate": false,
+      "timesNote": "zmierzono rzeczywisty czas odpowiedzi HTTP, nie estymata",
+      "evidenceLevel": "E0",
+      "evidenceType": "http-source-check",
+      "accessedAt": "2026-12-17T11:23:41Z",
+      "rawEvidence": [
+        "raw-evidence/pd-docs.headers",
+        "raw-evidence/pd-docs.body.html"
+      ],
+      "note": "Źródło E0 (dokumentacja dostawcy); httpStatus zanotowany per kontrakt C0-01, nie pomiar hands-on"
+    }
+  ],
+  "totals": {
+    "clicks": 20,
+    "timeEstimateSeconds": 180,
+    "accountRequired": true,
+    "clicksAreEstimates": true,
+    "timesAreEstimates": true,
+    "httpClicksAssigned": 0,
+    "httpOnboardingCompleted": false,
+    "httpMeasurementsAreEstimates": false,
+    "ownHandsOnObservations": 0,
+    "ownInterviews": 0
+  },
+  "keyFrictionPoints": [
+    "Mandatory account before any design work (no guest/anonymous mode) — deklaracja dokumentacji E0",
+    "MCP connection order: Desktop app must be running before CLI/agent connects — deklaracja dokumentacji E0",
+    "AI provider setup: Multiple steps (Settings → Agents → provider → auth method → model picker) — deklaracja dokumentacji E0",
+    "Export failures: Docs note 'export failure can exit with status 0' (AnchorTerminal audyt) — relacja zewnętrzna",
+    "Destructive execute tool: No read-only mode for MCP (AnchorTerminal) — relacja zewnętrzna",
+    "14 unanswered GitHub issues cited in AnchorTerminal dossier — relacja zewnętrzna"
+  ],
+  "externalReports": [
+    {
+      "source": "AnchorTerminal Arbiter Review",
+      "date": "2026-10-01",
+      "type": "audit",
+      "url": "https://anchorterminal.com/tools/pen-dev",
+      "evidenceType": "external-report",
+      "keyQuotes": [
+        "Buoy weighs a no-card free plan against a verification code a person must read",
+        "The MCP server takes no credential, but it reaches a signed-in desktop app on the same machine and the owner must enable each client in Settings, MCP and restart it",
+        "Sign-up takes an email, a name and a username, with no card step in the documented flow."
+      ],
+      "note": "Audyt zewnętrzny, nie wywiad przeprowadzony przez badacza"
+    },
+    {
+      "source": "UXMagic Review (Sakshi Soni)",
+      "date": "2026-09-25",
+      "type": "review",
+      "url": "https://uxmagic.ai/blog/pencil-dev-review",
+      "evidenceType": "external-report",
+      "keyQuotes": [
+        "Setup is a toggle: install Claude Code, then enable Claude Code CLI under Settings, MCP, and restart",
+        "Pencil also shows a context-usage panel with an estimated cost at API rates, which the docs describe as an estimate rather than an invoice.",
+        "Interface quality is clean and focused, with quick access to style guides, component libraries, and MCP status. Setup involves downloading the desktop app and configuring MCP in your Claude/Cursor config—straightforward but requires launching Pencil before your AI agent."
+      ],
+      "note": "Recenzja zewnętrzna, nie wywiad przeprowadzony przez badacza"
+    }
+  ],
+  "hypotheses": [
+    "pen.dev wymuszony konto i kolejność MCP mogą zwiększać tarcie wechselu vs V3.1 — hipoteza, nie potwierdzona pomiarem"
+  ],
+  "unavailableData": [
+    "Ręczne testowanie w tym środowisku (konto zabronione, brak instalacji)",
+    "Rzeczywiste czasy i kliknięcia zmierzone własnoręcznie",
+    "Konto wymagane przed pracą projektową; tworzenie konta zabronione polityką → nie można przekroczyć pierwszego punktu blokady"
+  ],
+  "evidenceLevel": "E0 (dokumentacja + własne pomiary http-source-check) + E1 (recenzje/audyt zewnętrzne)",
+  "limitations": [
+    "Brak testu ręcznego; tworzenie konta zabronione polityką zadania",
+    "Pierwszy punkt blokady: wymagane konto przed jakąkolwiek pracą projektową (brak gościa), niedostępne (U)",
+    "Wszystkie czasy i kliknięcia onboardingu to estymaty z dokumentacji (pomiary HTTP dotyczą tylko stron źródłowych)",
+    "Brak przeprowadzonych wywiadów (0)"
+  ],
+  "onboardingObservationStatus": "unavailable-U",
+  "interviewAvailabilityStatus": "unavailable-U"
+}

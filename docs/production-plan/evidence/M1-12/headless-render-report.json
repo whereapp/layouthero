@@ -1,0 +1,12 @@
+{
+  "ok": true,
+  "source": "Playwright recovery export",
+  "revision": 6,
+  "nodes": 1,
+  "viewport": [
+    1280,
+    720
+  ],
+  "pngBytes": 19563,
+  "nativeAndWasmPngByteIdentical": true
+}

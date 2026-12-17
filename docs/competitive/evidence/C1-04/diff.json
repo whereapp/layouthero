@@ -1,0 +1,16 @@
+{
+  "slice": "C1-04",
+  "nativeBinExists": true,
+  "wasmExists": true,
+  "nativePngBytes": 7328,
+  "nodeWasmPngBytes": 7328,
+  "browserWasmPngBytes": 7328,
+  "nativePngSha256": "5e5125bf232914fc1f9d4ab37aeb91c1b8b6dca09411224b674abe0b885fef16",
+  "nodeWasmPngSha256": "5e5125bf232914fc1f9d4ab37aeb91c1b8b6dca09411224b674abe0b885fef16",
+  "browserWasmPngSha256": "5e5125bf232914fc1f9d4ab37aeb91c1b8b6dca09411224b674abe0b885fef16",
+  "pngByteIdenticalAllThree": true,
+  "maxAbsChannelDelta": 0,
+  "maxAbsGeometryDeltaCssPx": 0,
+  "layoutContentHash": "10853104946857784726",
+  "chromium": "160.0.8195.19"
+}

@@ -7,6 +7,7 @@ export const FORMAT_VERSION: FormatVersion = 1;
 
 export const MAX_DOCUMENT_BYTES = 50 * 1024 * 1024;
 export const MAX_NODE_DEPTH = 64;
+export const MAX_COORDINATE = 1_000_000_000;
 
 export interface Id {
   value: string;
@@ -94,6 +95,20 @@ export interface PaintNone {
 
 export type Paint = PaintSolid | PaintNone;
 
+/**
+ * Unpublished text body. Format version stays 1. Older documents omit it.
+ * `name` is not the characters. Extra keys are kept so the engine can
+ * diagnose them instead of painting.
+ */
+export const PINNED_FONT_ID = "inter-regular-4.0";
+
+export interface TextBody {
+  characters: string;
+  font_size: number;
+  font_id: string;
+  [extra: string]: unknown;
+}
+
 export interface Node {
   id: Id;
   kind: NodeKind;
@@ -112,6 +127,8 @@ export interface Node {
   component_ref: Id | null;
   overrides: Record<string, unknown>;
   semantic_role: string | null;
+  /** Absent on documents written before the unpublished text body. */
+  text?: TextBody | null;
 }
 
 export interface TokenKindColor {
@@ -172,13 +189,19 @@ export interface Document {
 export class ValidationError extends Error {
   readonly code:
     | "INVALID_ID"
+    | "INVALID_FORMAT"
+    | "INVALID_TYPE"
+    | "UNSUPPORTED_VERSION"
     | "DANGLING_REFERENCE"
+    | "AMBIGUOUS_PARENT_CHILD"
+    | "LEGACY_GRAPH_DIAGNOSIS"
     | "HIERARCHY_CYCLE"
     | "DEPTH_EXCEEDED"
     | "NONFINITE_GEOMETRY"
     | "INVALID_DIMENSION"
     | "ALIAS_CYCLE"
     | "UNKNOWN_ALIAS"
+    | "ALIAS_TYPE_MISMATCH"
     | "OVERSIZED"
     | "DUPLICATE_ID";
   readonly details?: unknown;
@@ -195,6 +218,48 @@ export type ValidationResult<T> =
   | { ok: true; value: T }
   | { ok: false; error: ValidationError };
 
+export interface MigrationResult {
+  document: Document;
+  migrated: boolean;
+  backup: string | null;
+}
+
+export interface LegacyRepairResult {
+  document: Document;
+  repaired: boolean;
+  migrated_v0: boolean;
+  backup: string | null;
+  actions: string[];
+}
+
+/// Page node with `parent_id` and no children or root membership.
+/// Old page `DeleteNode` and a missing children link share this shape. Default refuses.
+export type DetachedPageNodeChoice = "refuse" | "reattach" | "drop";
+
+/// `parent_id == null` while the node is still listed under one parent.
+/// Old `MoveNode` to root and a children link without `parent_id` share this shape. Default refuses.
+export type NullParentListingChoice = "refuse" | "promote_to_root" | "adopt_listing";
+
+/// Explicit draft when legacy bytes do not identify one history.
+/// Omitted fields refuse. Refusal does not rewrite the caller's bytes.
+export interface LegacyRepairChoices {
+  detachedPageNode?: DetachedPageNodeChoice;
+  nullParentListing?: NullParentListingChoice;
+}
+
+const VALID_NODE_KINDS = new Set<string>([
+  "frame",
+  "group",
+  "rect",
+  "ellipse",
+  "text",
+  "image",
+  "instance",
+]);
+const VALID_SIZE_MODES = new Set<string>(["fixed", "fill", "hug"]);
+const VALID_ALIGNMENTS = new Set<string>(["start", "center", "end", "justify"]);
+const VALID_TOKEN_KINDS = new Set<string>(["color", "spacing", "typography", "radius"]);
+
 function fail(
   code: ValidationError["code"],
   message: string,
@@ -203,49 +268,643 @@ function fail(
   return new ValidationError(code, message, details);
 }
 
+function isPlainObject(v: unknown): v is Record<string, unknown> {
+  return typeof v === "object" && v !== null && !Array.isArray(v);
+}
+
 function isFiniteNumber(v: unknown): v is number {
   return typeof v === "number" && Number.isFinite(v);
 }
 
-function validateGeometry(node: Node): ValidationError | null {
-  const g = node.geometry;
-  for (const [label, v] of [
-    ["x", g.x],
-    ["y", g.y],
-    ["width", g.width],
-    ["height", g.height],
-    ["rotation", g.rotation],
-  ]) {
-    if (!isFiniteNumber(v)) {
-      return fail("NONFINITE_GEOMETRY", `Non-finite ${label} in geometry of node ${node.id.value}`, {
-        nodeId: node.id.value,
-        field: label,
+function utf8ByteLength(text: string): number {
+  let bytes = 0;
+  for (let i = 0; i < text.length; i++) {
+    const code = text.charCodeAt(i);
+    if (code <= 0x7f) {
+      bytes += 1;
+    } else if (code <= 0x7ff) {
+      bytes += 2;
+    } else if (code >= 0xd800 && code <= 0xdbff) {
+      if (i + 1 < text.length) {
+        const next = text.charCodeAt(i + 1);
+        if (next >= 0xdc00 && next <= 0xdfff) {
+          bytes += 4;
+          i++;
+          continue;
+        }
+      }
+      bytes += 3;
+    } else {
+      bytes += 3;
+    }
+  }
+  return bytes;
+}
+
+function checkIdShape(v: unknown, context: string): ValidationError | null {
+  if (!isPlainObject(v) || typeof v.value !== "string") {
+    return fail("INVALID_TYPE", `Expected Id object at ${context}`, { context });
+  }
+  if (!isValidId(v.value)) {
+    return fail("INVALID_ID", `Invalid id "${v.value}" at ${context}`, {
+      context,
+      id: v.value,
+    });
+  }
+  return null;
+}
+
+function validateNodeStructure(raw: unknown, context: string): ValidationError | null {
+  if (!isPlainObject(raw)) {
+    return fail("INVALID_TYPE", `Node at ${context} must be an object`, { context });
+  }
+  const idErr = checkIdShape(raw.id, `${context}.id`);
+  if (idErr) return idErr;
+  if (typeof raw.kind !== "string" || !VALID_NODE_KINDS.has(raw.kind)) {
+    return fail("INVALID_TYPE", `Invalid node kind at ${context}.kind`, { context });
+  }
+  if (typeof raw.name !== "string") {
+    return fail("INVALID_TYPE", `Expected string at ${context}.name`, { context });
+  }
+  if (raw.parent_id !== null) {
+    const pErr = checkIdShape(raw.parent_id, `${context}.parent_id`);
+    if (pErr) return pErr;
+  }
+  if (!Array.isArray(raw.children)) {
+    return fail("INVALID_TYPE", `Expected array at ${context}.children`, { context });
+  }
+  for (let i = 0; i < raw.children.length; i++) {
+    const cErr = checkIdShape(raw.children[i], `${context}.children[${i}]`);
+    if (cErr) return cErr;
+  }
+  if (typeof raw.visible !== "boolean" || typeof raw.locked !== "boolean") {
+    return fail("INVALID_TYPE", `Expected boolean visible/locked at ${context}`, { context });
+  }
+  if (!isPlainObject(raw.geometry)) {
+    return fail("INVALID_TYPE", `Expected object at ${context}.geometry`, { context });
+  }
+  for (const field of ["x", "y", "width", "height", "rotation"]) {
+    if (typeof raw.geometry[field] !== "number") {
+      return fail("INVALID_TYPE", `Expected number at ${context}.geometry.${field}`, { context });
+    }
+  }
+  if (!isPlainObject(raw.layout) || typeof raw.layout.kind !== "string") {
+    return fail("INVALID_TYPE", `Expected layout object at ${context}.layout`, { context });
+  }
+  if (raw.layout.kind === "row" || raw.layout.kind === "column") {
+    if (typeof raw.layout.gap !== "number") {
+      return fail("INVALID_TYPE", `Expected number at ${context}.layout.gap`, { context });
+    }
+    if (typeof raw.layout.align !== "string" || !VALID_ALIGNMENTS.has(raw.layout.align)) {
+      return fail("INVALID_TYPE", `Invalid alignment at ${context}.layout.align`, { context });
+    }
+    if (!isPlainObject(raw.layout.padding)) {
+      return fail("INVALID_TYPE", `Expected padding object at ${context}.layout.padding`, {
+        context,
+      });
+    }
+    for (const side of ["top", "right", "bottom", "left"]) {
+      if (typeof raw.layout.padding[side] !== "number") {
+        return fail("INVALID_TYPE", `Expected number at ${context}.layout.padding.${side}`, {
+          context,
+        });
+      }
+    }
+  } else if (raw.layout.kind !== "none") {
+    return fail("INVALID_TYPE", `Invalid layout kind at ${context}.layout.kind`, { context });
+  }
+
+  if (
+    !Array.isArray(raw.size_mode) ||
+    raw.size_mode.length !== 2 ||
+    typeof raw.size_mode[0] !== "string" ||
+    typeof raw.size_mode[1] !== "string" ||
+    !VALID_SIZE_MODES.has(raw.size_mode[0]) ||
+    !VALID_SIZE_MODES.has(raw.size_mode[1])
+  ) {
+    return fail("INVALID_TYPE", `Invalid size_mode at ${context}.size_mode`, { context });
+  }
+
+  for (const boundField of ["min", "max"] as const) {
+    const arr = raw[boundField];
+    if (
+      !Array.isArray(arr) ||
+      arr.length !== 2 ||
+      typeof arr[0] !== "number" ||
+      typeof arr[1] !== "number"
+    ) {
+      return fail("INVALID_TYPE", `Invalid ${boundField} tuple at ${context}.${boundField}`, {
+        context,
       });
     }
   }
-  if (g.width < 0 || g.height < 0) {
+
+  if (!isPlainObject(raw.paint) || typeof raw.paint.kind !== "string") {
+    return fail("INVALID_TYPE", `Expected paint object at ${context}.paint`, { context });
+  }
+  if (raw.paint.kind === "solid") {
+    for (const ch of ["r", "g", "b", "a"]) {
+      if (typeof raw.paint[ch] !== "number") {
+        return fail("INVALID_TYPE", `Expected number at ${context}.paint.${ch}`, { context });
+      }
+    }
+  } else if (raw.paint.kind !== "none") {
+    return fail("INVALID_TYPE", `Invalid paint kind at ${context}.paint.kind`, { context });
+  }
+
+  if (raw.asset_ref !== null && typeof raw.asset_ref !== "string") {
+    return fail("INVALID_TYPE", `Invalid asset_ref at ${context}.asset_ref`, { context });
+  }
+  if (raw.component_ref !== null) {
+    const compRefErr = checkIdShape(raw.component_ref, `${context}.component_ref`);
+    if (compRefErr) return compRefErr;
+  }
+  if (!isPlainObject(raw.overrides)) {
+    return fail("INVALID_TYPE", `Expected object at ${context}.overrides`, { context });
+  }
+  if (raw.semantic_role !== null && typeof raw.semantic_role !== "string") {
+    return fail("INVALID_TYPE", `Invalid semantic_role at ${context}.semantic_role`, { context });
+  }
+  if (raw.text != null) {
+    const textErr = validateTextBody(raw.text, context);
+    if (textErr) return textErr;
+  }
+  return null;
+}
+
+export function validateTextBody(raw: unknown, context = "node"): ValidationError | null {
+  if (!isPlainObject(raw)) {
+    return fail("INVALID_TYPE", `Expected object at ${context}.text`, { context });
+  }
+  if (typeof raw.characters !== "string") {
+    return fail("INVALID_TYPE", `Expected string at ${context}.text.characters`, { context });
+  }
+  if (typeof raw.font_size !== "number" || !Number.isFinite(raw.font_size) || raw.font_size <= 0) {
+    return fail("INVALID_TYPE", `Expected positive number at ${context}.text.font_size`, {
+      context,
+    });
+  }
+  if (typeof raw.font_id !== "string" || raw.font_id.length === 0) {
+    return fail("INVALID_TYPE", `Expected non-empty string at ${context}.text.font_id`, {
+      context,
+    });
+  }
+  return null;
+}
+
+function validateDocumentStructure(raw: unknown): ValidationError | null {
+  if (!isPlainObject(raw)) {
+    return fail("INVALID_TYPE", "Document must be an object");
+  }
+  if (!isPlainObject(raw.manifest)) {
+    return fail("INVALID_TYPE", "Document.manifest must be an object");
+  }
+  const m = raw.manifest;
+  if (typeof m.format_version !== "number" || !Number.isInteger(m.format_version)) {
+    return fail("INVALID_TYPE", "manifest.format_version must be an integer");
+  }
+  if (m.format_version !== FORMAT_VERSION) {
     return fail(
-      "INVALID_DIMENSION",
-      `Negative width/height for node ${node.id.value}`,
-      { nodeId: node.id.value, field: "width/height" }
+      "UNSUPPORTED_VERSION",
+      `Unsupported format version: ${m.format_version}`,
+      { version: m.format_version }
     );
   }
-  for (const [label, v] of [
-    ["min_x", node.min[0]],
-    ["min_y", node.min[1]],
-    ["max_x", node.max[0]],
-    ["max_y", node.max[1]],
-  ]) {
-    if (!isFiniteNumber(v)) {
-      return fail("NONFINITE_GEOMETRY", `Non-finite ${label} for node ${node.id.value}`, {
-        nodeId: node.id.value,
-        field: label,
+  const docIdErr = checkIdShape(m.document_id, "manifest.document_id");
+  if (docIdErr) return docIdErr;
+  const projIdErr = checkIdShape(m.project_id, "manifest.project_id");
+  if (projIdErr) return projIdErr;
+
+  if (
+    typeof m.title !== "string" ||
+    typeof m.created_at !== "string" ||
+    typeof m.updated_at !== "string"
+  ) {
+    return fail("INVALID_TYPE", "manifest title/timestamps must be strings");
+  }
+  if (m.active_branch !== null && typeof m.active_branch !== "string") {
+    return fail("INVALID_TYPE", "manifest.active_branch must be string or null");
+  }
+  if (typeof m.revision !== "number" || !Number.isSafeInteger(m.revision) || m.revision < 0) {
+    return fail("INVALID_TYPE", "manifest.revision must be a non-negative safe integer");
+  }
+  if (!Array.isArray(m.pages)) {
+    return fail("INVALID_TYPE", "manifest.pages must be an array");
+  }
+  for (let pi = 0; pi < m.pages.length; pi++) {
+    const p = m.pages[pi];
+    if (!isPlainObject(p)) {
+      return fail("INVALID_TYPE", `manifest.pages[${pi}] must be an object`);
+    }
+    const pageIdErr = checkIdShape(p.id, `manifest.pages[${pi}].id`);
+    if (pageIdErr) return pageIdErr;
+    if (typeof p.name !== "string") {
+      return fail("INVALID_TYPE", `manifest.pages[${pi}].name must be a string`);
+    }
+    if (!Array.isArray(p.nodes)) {
+      return fail("INVALID_TYPE", `manifest.pages[${pi}].nodes must be an array`);
+    }
+    for (let ni = 0; ni < p.nodes.length; ni++) {
+      const nodeErr = validateNodeStructure(p.nodes[ni], `manifest.pages[${pi}].nodes[${ni}]`);
+      if (nodeErr) return nodeErr;
+    }
+    if (!Array.isArray(p.ordered_root_ids)) {
+      return fail("INVALID_TYPE", `manifest.pages[${pi}].ordered_root_ids must be an array`);
+    }
+    for (let ri = 0; ri < p.ordered_root_ids.length; ri++) {
+      const rErr = checkIdShape(
+        p.ordered_root_ids[ri],
+        `manifest.pages[${pi}].ordered_root_ids[${ri}]`
+      );
+      if (rErr) return rErr;
+    }
+  }
+
+  if (!Array.isArray(raw.tokens)) {
+    return fail("INVALID_TYPE", "document.tokens must be an array");
+  }
+  for (let ti = 0; ti < raw.tokens.length; ti++) {
+    const t = raw.tokens[ti];
+    if (!isPlainObject(t)) {
+      return fail("INVALID_TYPE", `tokens[${ti}] must be an object`);
+    }
+    const tidErr = checkIdShape(t.id, `tokens[${ti}].id`);
+    if (tidErr) return tidErr;
+    if (typeof t.name !== "string") {
+      return fail("INVALID_TYPE", `tokens[${ti}].name must be a string`);
+    }
+    if (!isPlainObject(t.kind) || typeof t.kind.kind !== "string" || !VALID_TOKEN_KINDS.has(t.kind.kind)) {
+      return fail("INVALID_TYPE", `tokens[${ti}].kind is invalid`);
+    }
+    if (t.alias !== null) {
+      const aliasErr = checkIdShape(t.alias, `tokens[${ti}].alias`);
+      if (aliasErr) return aliasErr;
+    }
+  }
+
+  if (!Array.isArray(raw.components)) {
+    return fail("INVALID_TYPE", "document.components must be an array");
+  }
+  for (let ci = 0; ci < raw.components.length; ci++) {
+    const c = raw.components[ci];
+    if (!isPlainObject(c)) {
+      return fail("INVALID_TYPE", `components[${ci}] must be an object`);
+    }
+    const cidErr = checkIdShape(c.id, `components[${ci}].id`);
+    if (cidErr) return cidErr;
+    if (typeof c.name !== "string") {
+      return fail("INVALID_TYPE", `components[${ci}].name must be a string`);
+    }
+    const rootErr = checkIdShape(c.root_node_id, `components[${ci}].root_node_id`);
+    if (rootErr) return rootErr;
+    if (!Array.isArray(c.nodes)) {
+      return fail("INVALID_TYPE", `components[${ci}].nodes must be an array`);
+    }
+    for (let ni = 0; ni < c.nodes.length; ni++) {
+      const nodeErr = validateNodeStructure(c.nodes[ni], `components[${ci}].nodes[${ni}]`);
+      if (nodeErr) return nodeErr;
+    }
+    if (
+      !Array.isArray(c.overrides_whitelist) ||
+      !c.overrides_whitelist.every((item) => typeof item === "string")
+    ) {
+      return fail("INVALID_TYPE", `components[${ci}].overrides_whitelist must be string[]`);
+    }
+  }
+
+  return null;
+}
+
+function checkScalarBound(
+  nodeId: string,
+  label: string,
+  v: number,
+  nonNegative: boolean
+): ValidationError | null {
+  if (!isFiniteNumber(v)) {
+    return fail("NONFINITE_GEOMETRY", `Non-finite ${label} for node ${nodeId}`, {
+      nodeId,
+      field: label,
+    });
+  }
+  if (nonNegative && v < 0) {
+    return fail("INVALID_DIMENSION", `Negative ${label} for node ${nodeId}`, {
+      nodeId,
+      field: label,
+    });
+  }
+  if (Math.abs(v) > MAX_COORDINATE) {
+    return fail("INVALID_DIMENSION", `${label} exceeds MAX_COORDINATE for node ${nodeId}`, {
+      nodeId,
+      field: label,
+      value: v,
+    });
+  }
+  return null;
+}
+
+function validateGeometry(node: Node): ValidationError | null {
+  const g = node.geometry;
+  const geomFields: Array<[string, number, boolean]> = [
+    ["x", g.x, false],
+    ["y", g.y, false],
+    ["width", g.width, true],
+    ["height", g.height, true],
+    ["rotation", g.rotation, false],
+    ["min_x", node.min[0], true],
+    ["min_y", node.min[1], true],
+    ["max_x", node.max[0], true],
+    ["max_y", node.max[1], true],
+  ];
+  for (const [label, v, nonNegative] of geomFields) {
+    const err = checkScalarBound(node.id.value, label, v, nonNegative);
+    if (err) return err;
+  }
+  if (node.min[0] > node.max[0] || node.min[1] > node.max[1]) {
+    return fail("INVALID_DIMENSION", `min exceeds max for node ${node.id.value}`, {
+      nodeId: node.id.value,
+      field: "min/max",
+    });
+  }
+  if (node.layout.kind === "row" || node.layout.kind === "column") {
+    const layoutFields: Array<[string, number]> = [
+      ["layout.gap", node.layout.gap],
+      ["layout.padding.top", node.layout.padding.top],
+      ["layout.padding.right", node.layout.padding.right],
+      ["layout.padding.bottom", node.layout.padding.bottom],
+      ["layout.padding.left", node.layout.padding.left],
+    ];
+    for (const [label, v] of layoutFields) {
+      const err = checkScalarBound(node.id.value, label, v, true);
+      if (err) return err;
+    }
+  }
+  if (node.paint.kind === "solid") {
+    for (const [ch, v] of [
+      ["paint.r", node.paint.r],
+      ["paint.g", node.paint.g],
+      ["paint.b", node.paint.b],
+      ["paint.a", node.paint.a],
+    ] as const) {
+      if (!isFiniteNumber(v)) {
+        return fail("NONFINITE_GEOMETRY", `Non-finite ${ch} for node ${node.id.value}`, {
+          nodeId: node.id.value,
+          field: ch,
+        });
+      }
+      if (!Number.isInteger(v) || v < 0 || v > 255) {
+        return fail("INVALID_DIMENSION", `Invalid channel ${ch} for node ${node.id.value}`, {
+          nodeId: node.id.value,
+          field: ch,
+          value: v,
+        });
+      }
+    }
+  }
+  return null;
+}
+
+type VisitState = "visiting" | "visited";
+
+function validateNodeGraph(
+  nodes: Node[],
+  roots: Id[],
+  componentIds: Set<string>,
+  scopeLabel: string
+): ValidationError | null {
+  const nodesById = new Map<string, Node>();
+  for (const node of nodes) {
+    nodesById.set(node.id.value, node);
+  }
+
+  for (const node of nodes) {
+    const geomErr = validateGeometry(node);
+    if (geomErr) return geomErr;
+
+    if (node.parent_id) {
+      if (node.parent_id.value === node.id.value) {
+        return fail("HIERARCHY_CYCLE", `Node ${node.id.value} cannot be its own parent`, {
+          id: node.id.value,
+        });
+      }
+      if (!nodesById.has(node.parent_id.value)) {
+        return fail(
+          "DANGLING_REFERENCE",
+          `Dangling parent_id ${node.parent_id.value} on node ${node.id.value} in ${scopeLabel}`,
+          { id: node.parent_id.value, nodeId: node.id.value }
+        );
+      }
+    }
+
+    const seenChildren = new Set<string>();
+    for (const childId of node.children) {
+      if (childId.value === node.id.value) {
+        return fail("HIERARCHY_CYCLE", `Node ${node.id.value} cannot be its own child`, {
+          id: node.id.value,
+        });
+      }
+      if (!nodesById.has(childId.value)) {
+        return fail(
+          "DANGLING_REFERENCE",
+          `Dangling child reference ${childId.value} in node ${node.id.value}`,
+          { id: childId.value, nodeId: node.id.value }
+        );
+      }
+      if (seenChildren.has(childId.value)) {
+        return fail(
+          "AMBIGUOUS_PARENT_CHILD",
+          `Duplicate child ${childId.value} in node ${node.id.value}`,
+          { id: childId.value, nodeId: node.id.value }
+        );
+      }
+      seenChildren.add(childId.value);
+    }
+
+    if (node.component_ref && !componentIds.has(node.component_ref.value)) {
+      return fail(
+        "DANGLING_REFERENCE",
+        `Dangling component_ref ${node.component_ref.value} on node ${node.id.value}`,
+        { id: node.component_ref.value, nodeId: node.id.value }
+      );
+    }
+  }
+
+  const seenRoots = new Set<string>();
+  for (const rootId of roots) {
+    if (seenRoots.has(rootId.value)) {
+      return fail("AMBIGUOUS_PARENT_CHILD", `Duplicate root ${rootId.value} in ${scopeLabel}`, {
+        id: rootId.value,
       });
     }
-    if (v < 0) {
-      return fail("INVALID_DIMENSION", `Negative ${label} for node ${node.id.value}`, {
-        nodeId: node.id.value,
-        field: label,
+    seenRoots.add(rootId.value);
+    if (!nodesById.has(rootId.value)) {
+      return fail("DANGLING_REFERENCE", `Dangling root reference ${rootId.value} in ${scopeLabel}`, {
+        id: rootId.value,
+      });
+    }
+  }
+
+  const reachable = new Set<string>();
+  const visiting = new Set<string>();
+  const walkReachable = (id: Id, depth: number): ValidationError | null => {
+    if (depth > MAX_NODE_DEPTH) {
+      return fail("DEPTH_EXCEEDED", `Node depth exceeds maximum (${MAX_NODE_DEPTH})`, {
+        depth,
+        id: id.value,
+      });
+    }
+    if (visiting.has(id.value)) {
+      return fail("HIERARCHY_CYCLE", `Cycle detected in node hierarchy at ${id.value}`, {
+        id: id.value,
+      });
+    }
+    const node = nodesById.get(id.value);
+    if (!node) {
+      return fail("DANGLING_REFERENCE", `Dangling reference ${id.value} in ${scopeLabel}`, {
+        id: id.value,
+      });
+    }
+    if (reachable.has(id.value)) {
+      return fail(
+        "AMBIGUOUS_PARENT_CHILD",
+        `Node ${id.value} is reachable from multiple parents or roots`,
+        { id: id.value }
+      );
+    }
+    visiting.add(id.value);
+    reachable.add(id.value);
+    for (const childId of node.children) {
+      const childErr = walkReachable(childId, depth + 1);
+      if (childErr) return childErr;
+    }
+    visiting.delete(id.value);
+    return null;
+  };
+
+  for (const rootId of roots) {
+    const err = walkReachable(rootId, 0);
+    if (err) return err;
+  }
+
+  for (const rootId of roots) {
+    const rootNode = nodesById.get(rootId.value);
+    if (rootNode && rootNode.parent_id !== null) {
+      return fail(
+        "AMBIGUOUS_PARENT_CHILD",
+        `Root node ${rootId.value} cannot have parent_id ${rootNode.parent_id.value}`,
+        { id: rootId.value, parentId: rootNode.parent_id.value }
+      );
+    }
+  }
+
+  // Check unreachable subgraphs for `children` cycles (seeded with reachable as visited).
+  const childrenState = new Map<string, VisitState>();
+  for (const id of reachable) {
+    childrenState.set(id, "visited");
+  }
+  const checkChildrenCycles = (id: string, depth: number): ValidationError | null => {
+    if (depth > MAX_NODE_DEPTH) {
+      return fail("DEPTH_EXCEEDED", `Node depth exceeds maximum (${MAX_NODE_DEPTH})`, {
+        depth,
+        id,
+      });
+    }
+    const st = childrenState.get(id);
+    if (st === "visiting") {
+      return fail("HIERARCHY_CYCLE", `Disconnected cycle detected at ${id}`, { id });
+    }
+    if (st === "visited") return null;
+    childrenState.set(id, "visiting");
+    const node = nodesById.get(id);
+    if (node) {
+      for (const childId of node.children) {
+        const err = checkChildrenCycles(childId.value, depth + 1);
+        if (err) return err;
+      }
+    }
+    childrenState.set(id, "visited");
+    return null;
+  };
+  for (const node of nodes) {
+    if (!childrenState.has(node.id.value)) {
+      const err = checkChildrenCycles(node.id.value, 0);
+      if (err) return err;
+    }
+  }
+
+  // Check all `parent_id` chains for cycles.
+  const parentState = new Map<string, VisitState>();
+  for (const node of nodes) {
+    if (parentState.has(node.id.value)) continue;
+    let current: string | null = node.id.value;
+    const chain: string[] = [];
+    while (current !== null) {
+      const st = parentState.get(current);
+      if (st === "visiting") {
+        return fail("HIERARCHY_CYCLE", `Cycle detected in parent_id chain at ${current}`, {
+          id: current,
+        });
+      }
+      if (st === "visited") break;
+      parentState.set(current, "visiting");
+      chain.push(current);
+      current = nodesById.get(current)?.parent_id?.value ?? null;
+    }
+    for (const id of chain) {
+      parentState.set(id, "visited");
+    }
+  }
+
+  return null;
+}
+
+function validateStrictNodeGraph(nodes: Node[], roots: Id[]): ValidationError | null {
+  const nodesById = new Map<string, Node>();
+  for (const node of nodes) {
+    nodesById.set(node.id.value, node);
+  }
+  const childToParent = new Map<string, string>();
+  for (const node of nodes) {
+    for (const child of node.children) {
+      if (childToParent.has(child.value)) {
+        return fail("AMBIGUOUS_PARENT_CHILD", `Node ${child.value} appears under multiple parents`, {
+          id: child.value,
+        });
+      }
+      childToParent.set(child.value, node.id.value);
+      const childNode = nodesById.get(child.value);
+      if (!childNode || childNode.parent_id?.value !== node.id.value) {
+        return fail(
+          "AMBIGUOUS_PARENT_CHILD",
+          `Asymmetric parent_id for child ${child.value} under ${node.id.value}`,
+          { id: child.value, expectedParent: node.id.value }
+        );
+      }
+    }
+  }
+  const rootSet = new Set(roots.map((r) => r.value));
+  for (const rootId of roots) {
+    const rootNode = nodesById.get(rootId.value);
+    if (rootNode && rootNode.parent_id !== null) {
+      return fail(
+        "AMBIGUOUS_PARENT_CHILD",
+        `Root node ${rootId.value} cannot have parent_id ${rootNode.parent_id.value}`,
+        { id: rootId.value, parentId: rootNode.parent_id.value }
+      );
+    }
+  }
+  for (const node of nodes) {
+    if (node.parent_id) {
+      if (childToParent.get(node.id.value) !== node.parent_id.value) {
+        return fail(
+          "AMBIGUOUS_PARENT_CHILD",
+          `Parent ${node.parent_id.value} does not list child ${node.id.value}`,
+          { id: node.id.value, parentId: node.parent_id.value }
+        );
+      }
+    } else if (!rootSet.has(node.id.value)) {
+      return fail("AMBIGUOUS_PARENT_CHILD", `Orphan node ${node.id.value} is not in roots`, {
+        id: node.id.value,
       });
     }
   }
@@ -253,19 +912,27 @@ function validateGeometry(node: Node): ValidationError | null {
 }
 
 export function validate(document: Document): ValidationResult<Document> {
-  const json = JSON.stringify(document);
-  if (json.length > MAX_DOCUMENT_BYTES) {
+  const structErr = validateDocumentStructure(document);
+  if (structErr) {
+    return { ok: false, error: structErr };
+  }
+
+  const json = toJson(document);
+  const byteLen = utf8ByteLength(json);
+  if (byteLen > MAX_DOCUMENT_BYTES) {
     return {
       ok: false,
-      error: fail("OVERSIZED", `Document exceeds maximum size (${json.length} bytes)`, {
-        bytes: json.length,
+      error: fail("OVERSIZED", `Document exceeds maximum size (${byteLen} bytes)`, {
+        bytes: byteLen,
       }),
     };
   }
 
   const seenIds = new Set<string>();
-
   function addId(id: Id): ValidationError | null {
+    if (!isValidId(id.value)) {
+      return fail("INVALID_ID", `Invalid id "${id.value}"`, { id: id.value });
+    }
     if (seenIds.has(id.value)) {
       return fail("DUPLICATE_ID", `Duplicate id ${id.value}`, { id: id.value });
     }
@@ -282,75 +949,46 @@ export function validate(document: Document): ValidationResult<Document> {
   for (const page of manifest.pages) {
     const pageErr = addId(page.id);
     if (pageErr) return { ok: false, error: pageErr };
-
-    const nodesForPage: Node[] = [];
     for (const node of page.nodes) {
       const nodeErr = addId(node.id);
       if (nodeErr) return { ok: false, error: nodeErr };
-      nodesForPage.push(node);
-    }
-
-    for (const rootId of page.ordered_root_ids) {
-      if (!nodesForPage.some((n) => n.id.value === rootId.value)) {
-        return {
-          ok: false,
-          error: fail(
-            "DANGLING_REFERENCE",
-            `Dangling root reference ${rootId.value} in page ${page.id.value}`,
-            { id: rootId.value, pageId: page.id.value }
-          ),
-        };
-      }
-    }
-
-    // Walk tree from roots: cycles, depth, dangling refs, geometry.
-    const visiting = new Set<string>();
-    const walkNode = (id: Id, depth: number): ValidationError | null => {
-      if (depth > MAX_NODE_DEPTH) {
-        return fail("DEPTH_EXCEEDED", `Node depth exceeds maximum (${MAX_NODE_DEPTH})`, {
-          depth,
-          id: id.value,
-        });
-      }
-      if (visiting.has(id.value)) {
-        return fail("HIERARCHY_CYCLE", `Cycle detected in node hierarchy at ${id.value}`, {
-          id: id.value,
-        });
-      }
-      visiting.add(id.value);
-      const node = nodesForPage.find((n) => n.id.value === id.value);
-      if (!node) {
-        return fail("DANGLING_REFERENCE", `Dangling reference ${id.value} in page ${page.id.value}`, {
-          id: id.value,
-          pageId: page.id.value,
-        });
-      }
-      const geomErr = validateGeometry(node);
-      if (geomErr) return geomErr;
-      for (const childId of node.children) {
-        if (!nodesForPage.some((n) => n.id.value === childId.value)) {
-          return fail(
-            "DANGLING_REFERENCE",
-            `Dangling child reference ${childId.value} in node ${node.id.value}`,
-            { id: childId.value, nodeId: node.id.value }
-          );
-        }
-        const childErr = walkNode(childId, depth + 1);
-        if (childErr) return childErr;
-      }
-      visiting.delete(id.value);
-      return null;
-    };
-
-    for (const rootId of page.ordered_root_ids) {
-      const rootErr = walkNode(rootId, 0);
-      if (rootErr) return { ok: false, error: rootErr };
     }
   }
 
   for (const token of document.tokens) {
     const tokenErr = addId(token.id);
     if (tokenErr) return { ok: false, error: tokenErr };
+  }
+
+  const componentIds = new Set<string>();
+  for (const component of document.components) {
+    const compErr = addId(component.id);
+    if (compErr) return { ok: false, error: compErr };
+    componentIds.add(component.id.value);
+    for (const node of component.nodes) {
+      const nodeErr = addId(node.id);
+      if (nodeErr) return { ok: false, error: nodeErr };
+    }
+  }
+
+  for (const page of manifest.pages) {
+    const graphErr = validateNodeGraph(
+      page.nodes,
+      page.ordered_root_ids,
+      componentIds,
+      `page ${page.id.value}`
+    );
+    if (graphErr) return { ok: false, error: graphErr };
+  }
+
+  for (const component of document.components) {
+    const compGraphErr = validateNodeGraph(
+      component.nodes,
+      [component.root_node_id],
+      componentIds,
+      `component ${component.id.value}`
+    );
+    if (compGraphErr) return { ok: false, error: compGraphErr };
   }
 
   const tokenMap = new Map<string, Token>();
@@ -379,6 +1017,16 @@ export function validate(document: Document): ValidationResult<Document> {
           }),
         };
       }
+      if (next.kind.kind !== current.kind.kind) {
+        return {
+          ok: false,
+          error: fail(
+            "ALIAS_TYPE_MISMATCH",
+            `Token alias ${current.id.value} (${current.kind.kind}) mismatches ${next.id.value} (${next.kind.kind})`,
+            { id: current.id.value, targetId: next.id.value }
+          ),
+        };
+      }
       if (path.has(next.id.value)) {
         return {
           ok: false,
@@ -391,95 +1039,1092 @@ export function validate(document: Document): ValidationResult<Document> {
     }
   }
 
-  for (const component of document.components) {
-    const compErr = addId(component.id);
-    if (compErr) return { ok: false, error: compErr };
-
-    if (!component.nodes.some((n) => n.id.value === component.root_node_id.value)) {
-      return {
-        ok: false,
-        error: fail(
-          "DANGLING_REFERENCE",
-          `Component root node ${component.root_node_id.value} not found in component ${component.id.value}`,
-          { id: component.root_node_id.value, componentId: component.id.value }
-        ),
-      };
-    }
-
-    const compVisiting = new Set<string>();
-    const walkComponentNode = (id: Id, depth: number): ValidationError | null => {
-      if (depth > MAX_NODE_DEPTH) {
-        return fail("DEPTH_EXCEEDED", `Node depth exceeds maximum (${MAX_NODE_DEPTH})`, {
-          depth,
-          id: id.value,
-        });
-      }
-      if (compVisiting.has(id.value)) {
-        return fail("HIERARCHY_CYCLE", `Cycle detected in component node hierarchy at ${id.value}`, {
-          id: id.value,
-        });
-      }
-      compVisiting.add(id.value);
-      const node = component.nodes.find((n) => n.id.value === id.value);
-      if (!node) {
-        return fail("DANGLING_REFERENCE", `Dangling reference ${id.value} in component ${component.id.value}`, {
-          id: id.value,
-          componentId: component.id.value,
-        });
-      }
-      const geomErr = validateGeometry(node);
-      if (geomErr) return geomErr;
-      for (const childId of node.children) {
-        if (!component.nodes.some((n) => n.id.value === childId.value)) {
-          return fail(
-            "DANGLING_REFERENCE",
-            `Dangling child reference ${childId.value} in component node ${node.id.value}`,
-            { id: childId.value, nodeId: node.id.value }
-          );
-        }
-        const childErr = walkComponentNode(childId, depth + 1);
-        if (childErr) return childErr;
-      }
-      compVisiting.delete(id.value);
-      return null;
-    };
-
-    const compRootErr = walkComponentNode(component.root_node_id, 0);
-    if (compRootErr) return { ok: false, error: compRootErr };
-  }
-
   return { ok: true, value: document };
 }
 
+export function validateStrict(document: Document): ValidationResult<Document> {
+  const base = validate(document);
+  if (!base.ok) return base;
+  for (const page of document.manifest.pages) {
+    const err = validateStrictNodeGraph(page.nodes, page.ordered_root_ids);
+    if (err) return { ok: false, error: err };
+  }
+  for (const component of document.components) {
+    const err = validateStrictNodeGraph(component.nodes, [component.root_node_id]);
+    if (err) return { ok: false, error: err };
+  }
+  return { ok: true, value: document };
+}
+
+function ok<T>(value: T): ValidationResult<T> {
+  return { ok: true, value };
+}
+
+function err<T>(error: ValidationError): ValidationResult<T> {
+  return { ok: false, error };
+}
+
+/// Rust fixture JSON is the internal write contract. The in-memory model stays
+/// internally tagged (`{ value }`, `{ kind }`). `toJson` writes the Rust shape;
+/// reads accept that shape and the existing TypeScript JSON.
+function documentToRustWire(document: Document): Record<string, unknown> {
+  const wireNode = (node: Node): Record<string, unknown> => {
+    const wire: Record<string, unknown> = {
+      id: node.id.value,
+      kind: node.kind,
+      name: node.name,
+      parent_id: node.parent_id ? node.parent_id.value : null,
+      children: node.children.map((id) => id.value),
+      visible: node.visible,
+      locked: node.locked,
+      geometry: node.geometry,
+      layout: layoutToRustWire(node.layout),
+      size_mode: node.size_mode,
+      min: node.min,
+      max: node.max,
+      paint: paintToRustWire(node.paint),
+      asset_ref: node.asset_ref,
+      component_ref: node.component_ref ? node.component_ref.value : null,
+      overrides: node.overrides,
+      semantic_role: node.semantic_role,
+    };
+    if (node.text != null) {
+      wire.text = node.text;
+    }
+    return wire;
+  };
+  return {
+    manifest: {
+      format_version: document.manifest.format_version,
+      document_id: document.manifest.document_id.value,
+      project_id: document.manifest.project_id.value,
+      title: document.manifest.title,
+      created_at: document.manifest.created_at,
+      updated_at: document.manifest.updated_at,
+      pages: document.manifest.pages.map((page) => ({
+        id: page.id.value,
+        name: page.name,
+        nodes: page.nodes.map(wireNode),
+        ordered_root_ids: page.ordered_root_ids.map((id) => id.value),
+      })),
+      active_branch: document.manifest.active_branch,
+      revision: document.manifest.revision,
+    },
+    tokens: document.tokens.map((token) => ({
+      id: token.id.value,
+      name: token.name,
+      kind: token.kind.kind,
+      value: token.value,
+      alias: token.alias ? token.alias.value : null,
+    })),
+    components: document.components.map((component) => ({
+      id: component.id.value,
+      name: component.name,
+      root_node_id: component.root_node_id.value,
+      nodes: component.nodes.map(wireNode),
+      overrides_whitelist: component.overrides_whitelist,
+    })),
+  };
+}
+
+function layoutToRustWire(layout: Layout): unknown {
+  if (layout.kind === "none") return "none";
+  return {
+    [layout.kind]: { gap: layout.gap, padding: layout.padding, align: layout.align },
+  };
+}
+
+function paintToRustWire(paint: Paint): unknown {
+  if (paint.kind === "none") return "none";
+  return { solid: { r: paint.r, g: paint.g, b: paint.b, a: paint.a } };
+}
+
+function readRustId(raw: unknown, context: string): ValidationResult<Id> {
+  if (typeof raw !== "string") {
+    return err(fail("INVALID_FORMAT", `Unsupported id representation at ${context}`, { context }));
+  }
+  if (!isValidId(raw)) {
+    return err(fail("INVALID_ID", `Invalid id "${raw}" at ${context}`, { context, id: raw }));
+  }
+  return ok({ value: raw });
+}
+
+function readRustIdOrNull(raw: unknown, context: string): ValidationResult<Id | null> {
+  if (raw === null) return ok(null);
+  if (raw === undefined) {
+    return err(fail("INVALID_TYPE", `Missing ${context}`, { context }));
+  }
+  return readRustId(raw, context);
+}
+
+function readRustLayout(raw: unknown, context: string): ValidationResult<Layout> {
+  if (raw === "none") return ok({ kind: "none" });
+  if (!isPlainObject(raw) || typeof raw.kind === "string") {
+    return err(
+      fail("INVALID_FORMAT", `Unsupported layout representation at ${context}`, { context })
+    );
+  }
+  const hasRow = Object.prototype.hasOwnProperty.call(raw, "row");
+  const hasColumn = Object.prototype.hasOwnProperty.call(raw, "column");
+  if (hasRow === hasColumn) {
+    return err(
+      fail("INVALID_FORMAT", `Unsupported layout representation at ${context}`, { context })
+    );
+  }
+  const kind = hasRow ? "row" : "column";
+  const body = raw[kind];
+  if (!isPlainObject(body) || !isPlainObject(body.padding)) {
+    return err(fail("INVALID_TYPE", `Expected layout object at ${context}`, { context }));
+  }
+  if (typeof body.gap !== "number" || typeof body.align !== "string") {
+    return err(fail("INVALID_TYPE", `Expected layout fields at ${context}`, { context }));
+  }
+  const padding = body.padding;
+  for (const side of ["top", "right", "bottom", "left"]) {
+    if (typeof padding[side] !== "number") {
+      return err(fail("INVALID_TYPE", `Expected number at ${context}.padding.${side}`, { context }));
+    }
+  }
+  return ok({
+    kind,
+    gap: body.gap,
+    align: body.align as Alignment,
+    padding: {
+      top: padding.top as number,
+      right: padding.right as number,
+      bottom: padding.bottom as number,
+      left: padding.left as number,
+    },
+  });
+}
+
+function readRustPaint(raw: unknown, context: string): ValidationResult<Paint> {
+  if (raw === "none") return ok({ kind: "none" });
+  if (!isPlainObject(raw) || typeof raw.kind === "string" || !isPlainObject(raw.solid)) {
+    return err(fail("INVALID_FORMAT", `Unsupported paint representation at ${context}`, { context }));
+  }
+  const solid = raw.solid;
+  for (const ch of ["r", "g", "b", "a"]) {
+    if (typeof solid[ch] !== "number") {
+      return err(fail("INVALID_TYPE", `Expected number at ${context}.${ch}`, { context }));
+    }
+  }
+  return ok({
+    kind: "solid",
+    r: solid.r as number,
+    g: solid.g as number,
+    b: solid.b as number,
+    a: solid.a as number,
+  });
+}
+
+function readRustNode(raw: unknown, context: string): ValidationResult<Node> {
+  if (!isPlainObject(raw)) {
+    return err(fail("INVALID_TYPE", `Node at ${context} must be an object`, { context }));
+  }
+  const id = readRustId(raw.id, `${context}.id`);
+  if (!id.ok) return id;
+  const parent = readRustIdOrNull(raw.parent_id, `${context}.parent_id`);
+  if (!parent.ok) return parent;
+  if (!Array.isArray(raw.children)) {
+    return err(fail("INVALID_TYPE", `Expected array at ${context}.children`, { context }));
+  }
+  const children: Id[] = [];
+  for (let i = 0; i < raw.children.length; i++) {
+    const child = readRustId(raw.children[i], `${context}.children[${i}]`);
+    if (!child.ok) return child;
+    children.push(child.value);
+  }
+  const layout = readRustLayout(raw.layout, `${context}.layout`);
+  if (!layout.ok) return layout;
+  const paint = readRustPaint(raw.paint, `${context}.paint`);
+  if (!paint.ok) return paint;
+  let componentRef: Id | null = null;
+  if (raw.component_ref !== null && raw.component_ref !== undefined) {
+    const comp = readRustId(raw.component_ref, `${context}.component_ref`);
+    if (!comp.ok) return comp;
+    componentRef = comp.value;
+  }
+  const text = readOptionalTextBody(raw.text, context);
+  if (!text.ok) return text;
+  return ok({
+    id: id.value,
+    kind: raw.kind as Node["kind"],
+    name: raw.name as string,
+    parent_id: parent.value,
+    children,
+    visible: raw.visible as boolean,
+    locked: raw.locked as boolean,
+    geometry: raw.geometry as Geometry,
+    layout: layout.value,
+    size_mode: raw.size_mode as Node["size_mode"],
+    min: raw.min as [number, number],
+    max: raw.max as [number, number],
+    paint: paint.value,
+    asset_ref: raw.asset_ref as string | null,
+    component_ref: raw.component_ref === undefined ? (undefined as unknown as Id | null) : componentRef,
+    overrides: raw.overrides as Record<string, unknown>,
+    semantic_role: raw.semantic_role as string | null,
+    text: text.value,
+  });
+}
+
+function readOptionalTextBody(raw: unknown, context: string): ValidationResult<TextBody | null> {
+  if (raw === undefined || raw === null) return ok(null);
+  const textErr = validateTextBody(raw, context);
+  if (textErr) return err(textErr);
+  return ok({ ...(raw as Record<string, unknown>) } as TextBody);
+}
+
+function readRustToken(raw: unknown, index: number): ValidationResult<Token> {
+  const context = `tokens[${index}]`;
+  if (!isPlainObject(raw)) {
+    return err(fail("INVALID_TYPE", `${context} must be an object`));
+  }
+  const id = readRustId(raw.id, `${context}.id`);
+  if (!id.ok) return id;
+  if (typeof raw.kind !== "string" || !VALID_TOKEN_KINDS.has(raw.kind)) {
+    return err(fail("INVALID_FORMAT", `Unsupported token kind representation at ${context}.kind`, { context }));
+  }
+  const alias = readRustIdOrNull(raw.alias, `${context}.alias`);
+  if (!alias.ok) return alias;
+  return ok({
+    id: id.value,
+    name: raw.name as string,
+    kind: { kind: raw.kind as TokenKind["kind"] },
+    value: raw.value,
+    alias: alias.value,
+  });
+}
+
+function readRustPage(raw: unknown, index: number): ValidationResult<Page> {
+  const context = `manifest.pages[${index}]`;
+  if (!isPlainObject(raw)) {
+    return err(fail("INVALID_TYPE", `${context} must be an object`));
+  }
+  const id = readRustId(raw.id, `${context}.id`);
+  if (!id.ok) return id;
+  if (!Array.isArray(raw.nodes)) {
+    return err(fail("INVALID_TYPE", `${context}.nodes must be an array`));
+  }
+  const nodes: Node[] = [];
+  for (let ni = 0; ni < raw.nodes.length; ni++) {
+    const node = readRustNode(raw.nodes[ni], `${context}.nodes[${ni}]`);
+    if (!node.ok) return node;
+    nodes.push(node.value);
+  }
+  if (!Array.isArray(raw.ordered_root_ids)) {
+    return err(fail("INVALID_TYPE", `${context}.ordered_root_ids must be an array`));
+  }
+  const ordered: Id[] = [];
+  for (let ri = 0; ri < raw.ordered_root_ids.length; ri++) {
+    const root = readRustId(raw.ordered_root_ids[ri], `${context}.ordered_root_ids[${ri}]`);
+    if (!root.ok) return root;
+    ordered.push(root.value);
+  }
+  return ok({
+    id: id.value,
+    name: raw.name as string,
+    nodes,
+    ordered_root_ids: ordered,
+  });
+}
+
+function readRustComponent(raw: unknown, index: number): ValidationResult<Component> {
+  const context = `components[${index}]`;
+  if (!isPlainObject(raw)) {
+    return err(fail("INVALID_TYPE", `${context} must be an object`));
+  }
+  const id = readRustId(raw.id, `${context}.id`);
+  if (!id.ok) return id;
+  const root = readRustId(raw.root_node_id, `${context}.root_node_id`);
+  if (!root.ok) return root;
+  if (!Array.isArray(raw.nodes)) {
+    return err(fail("INVALID_TYPE", `${context}.nodes must be an array`));
+  }
+  const nodes: Node[] = [];
+  for (let ni = 0; ni < raw.nodes.length; ni++) {
+    const node = readRustNode(raw.nodes[ni], `${context}.nodes[${ni}]`);
+    if (!node.ok) return node;
+    nodes.push(node.value);
+  }
+  return ok({
+    id: id.value,
+    name: raw.name as string,
+    root_node_id: root.value,
+    nodes,
+    overrides_whitelist: raw.overrides_whitelist as string[],
+  });
+}
+
+function rustWireToDocument(raw: Record<string, unknown>): ValidationResult<Document> {
+  const manifestRaw = raw.manifest;
+  if (!isPlainObject(manifestRaw)) {
+    return err(fail("INVALID_TYPE", "Document.manifest must be an object"));
+  }
+  const documentId = readRustId(manifestRaw.document_id, "manifest.document_id");
+  if (!documentId.ok) return documentId;
+  const projectId = readRustId(manifestRaw.project_id, "manifest.project_id");
+  if (!projectId.ok) return projectId;
+  if (!Array.isArray(manifestRaw.pages)) {
+    return err(fail("INVALID_TYPE", "manifest.pages must be an array"));
+  }
+  const pages: Page[] = [];
+  for (let pi = 0; pi < manifestRaw.pages.length; pi++) {
+    const page = readRustPage(manifestRaw.pages[pi], pi);
+    if (!page.ok) return page;
+    pages.push(page.value);
+  }
+  if (!Array.isArray(raw.tokens)) {
+    return err(fail("INVALID_TYPE", "document.tokens must be an array"));
+  }
+  const tokens: Token[] = [];
+  for (let ti = 0; ti < raw.tokens.length; ti++) {
+    const token = readRustToken(raw.tokens[ti], ti);
+    if (!token.ok) return token;
+    tokens.push(token.value);
+  }
+  if (!Array.isArray(raw.components)) {
+    return err(fail("INVALID_TYPE", "document.components must be an array"));
+  }
+  const components: Component[] = [];
+  for (let ci = 0; ci < raw.components.length; ci++) {
+    const component = readRustComponent(raw.components[ci], ci);
+    if (!component.ok) return component;
+    components.push(component.value);
+  }
+  return ok({
+    manifest: {
+      format_version: manifestRaw.format_version as FormatVersion,
+      document_id: documentId.value,
+      project_id: projectId.value,
+      title: manifestRaw.title as string,
+      created_at: manifestRaw.created_at as string,
+      updated_at: manifestRaw.updated_at as string,
+      pages,
+      active_branch: manifestRaw.active_branch as string | null,
+      revision: manifestRaw.revision as number,
+    },
+    tokens,
+    components,
+  });
+}
+
+function decodeDocumentValue(raw: unknown): ValidationResult<Document> {
+  if (!isPlainObject(raw) || !isPlainObject(raw.manifest)) {
+    return err(fail("INVALID_TYPE", "Document must contain a manifest object"));
+  }
+  const version = raw.manifest.format_version;
+  if (typeof version !== "number" || !Number.isInteger(version)) {
+    return err(fail("INVALID_TYPE", "manifest.format_version must be an integer"));
+  }
+  const id = raw.manifest.document_id;
+  if (typeof id === "string") return rustWireToDocument(raw);
+  if (isPlainObject(id)) return ok(raw as unknown as Document);
+  return err(
+    fail("INVALID_FORMAT", "Unsupported document id representation", {
+      context: "manifest.document_id",
+    })
+  );
+}
+
+function decodeJsonText(text: string): ValidationResult<Document> {
+  const byteLen = utf8ByteLength(text);
+  if (byteLen > MAX_DOCUMENT_BYTES) {
+    return err(fail("OVERSIZED", `Document exceeds maximum size (${byteLen} bytes)`, { bytes: byteLen }));
+  }
+  let parsed: unknown;
+  try {
+    parsed = JSON.parse(text);
+  } catch (cause) {
+    return err(
+      fail("INVALID_FORMAT", `Malformed JSON: ${cause instanceof Error ? cause.message : String(cause)}`)
+    );
+  }
+  return decodeDocumentValue(parsed);
+}
+
+function canonicalizeValue(value: unknown): unknown {
+  if (Array.isArray(value)) {
+    return value.map(canonicalizeValue);
+  }
+  if (isPlainObject(value)) {
+    const sorted: Record<string, unknown> = {};
+    for (const key of Object.keys(value).sort()) {
+      const child = value[key];
+      if (child !== undefined) {
+        sorted[key] = canonicalizeValue(child);
+      }
+    }
+    return sorted;
+  }
+  return value;
+}
+
+export function canonicalJson(value: unknown): string {
+  return JSON.stringify(canonicalizeValue(value));
+}
+
 export function toJson(document: Document): string {
-  return JSON.stringify(document);
+  return JSON.stringify(canonicalizeValue(documentToRustWire(document)));
 }
 
 export function fromJson(text: string): Document {
-  return JSON.parse(text) as Document;
+  const decoded = decodeJsonText(text);
+  if (!decoded.ok) throw decoded.error;
+  if (decoded.value.manifest.format_version === FORMAT_VERSION) {
+    const structErr = validateDocumentStructure(decoded.value);
+    if (structErr && structErr.code === "INVALID_TYPE") {
+      throw structErr;
+    }
+  }
+  return decoded.value;
+}
+
+export function parseDocumentJson(text: string): ValidationResult<Document> {
+  const decoded = decodeJsonText(text);
+  if (!decoded.ok) return decoded;
+  return validateStrict(decoded.value);
 }
 
 export function roundtrip(document: Document): Document {
   return fromJson(toJson(document));
 }
 
-/// Migrate a document from an older format version to the current one.
-/// Returns the migrated document, or the document unchanged if already current.
-export function migrate(document: Document): Document {
-  if (document.manifest.format_version === FORMAT_VERSION) {
-    return document;
+function defaultLegacyNodes(nodes: unknown): void {
+  if (!Array.isArray(nodes)) return;
+  for (const node of nodes) {
+    if (!isPlainObject(node)) continue;
+    if (node.asset_ref === undefined) node.asset_ref = null;
+    if (node.component_ref === undefined) node.component_ref = null;
+    if (node.overrides === undefined) node.overrides = {};
+    if (node.semantic_role === undefined) node.semantic_role = null;
   }
-  // Future migrations go here: each format version gets a migration step.
-  // For now, only format v1 exists; anything older is upgraded by setting
-  // the version and normalizing any known differences.
-  return {
-    ...document,
-    manifest: {
-      ...document.manifest,
-      format_version: FORMAT_VERSION,
-      revision: document.manifest.revision + 1,
-    },
+}
+
+function normalizeLegacyV0Raw(raw: Record<string, unknown>): ValidationResult<Record<string, unknown>> {
+  const clone = JSON.parse(JSON.stringify(raw)) as Record<string, unknown>;
+  if (clone.tokens === undefined) clone.tokens = [];
+  if (clone.components === undefined) clone.components = [];
+  if (!isPlainObject(clone.manifest)) {
+    return err(fail("INVALID_TYPE", "Document.manifest must be an object"));
+  }
+  const manifest = clone.manifest;
+  manifest.format_version = FORMAT_VERSION;
+  if (manifest.active_branch === undefined) manifest.active_branch = null;
+  const rev = manifest.revision;
+  if (typeof rev !== "number" || !Number.isInteger(rev) || rev < 0) {
+    return err(fail("INVALID_TYPE", "manifest.revision must be a non-negative integer"));
+  }
+  if (!Number.isSafeInteger(rev) || rev >= Number.MAX_SAFE_INTEGER) {
+    return err(fail("INVALID_FORMAT", "manifest.revision overflow", { revision: rev }));
+  }
+  manifest.revision = rev + 1;
+  if (Array.isArray(manifest.pages)) {
+    for (const page of manifest.pages) {
+      if (isPlainObject(page)) defaultLegacyNodes(page.nodes);
+    }
+  }
+  if (Array.isArray(clone.components)) {
+    for (const component of clone.components) {
+      if (!isPlainObject(component)) continue;
+      if (component.overrides_whitelist === undefined) component.overrides_whitelist = [];
+      defaultLegacyNodes(component.nodes);
+    }
+  }
+  return ok(clone);
+}
+
+/// Migrate a document from a supported older format version (0) to v1.
+/// Rejects unsupported/unknown versions and unvalidated migrated payloads.
+export function migrate(document: Document): Document {
+  const res = migrateWithBackup(document);
+  if (!res.ok) {
+    throw res.error;
+  }
+  return res.value.document;
+}
+
+/// Migrate a document or raw JSON string to v1.
+/// A string keeps its exact bytes as the backup. The migrated document must pass [`validateStrict`].
+export function migrateWithBackup(input: string | Document): ValidationResult<MigrationResult> {
+  let rawObj: unknown;
+  let originalText: string | null = null;
+  if (typeof input === "string") {
+    const byteLen = utf8ByteLength(input);
+    if (byteLen > MAX_DOCUMENT_BYTES) {
+      return err(
+        fail("OVERSIZED", `Document exceeds maximum size (${byteLen} bytes)`, { bytes: byteLen })
+      );
+    }
+    try {
+      rawObj = JSON.parse(input);
+    } catch (cause) {
+      return err(
+        fail(
+          "INVALID_FORMAT",
+          `Malformed JSON: ${cause instanceof Error ? cause.message : String(cause)}`
+        )
+      );
+    }
+    originalText = input;
+  } else {
+    rawObj = input;
+  }
+
+  if (!isPlainObject(rawObj) || !isPlainObject(rawObj.manifest)) {
+    return err(fail("INVALID_TYPE", "Document must contain a manifest object"));
+  }
+  const version = rawObj.manifest.format_version;
+  if (typeof version !== "number" || !Number.isInteger(version)) {
+    return err(fail("INVALID_TYPE", "manifest.format_version must be an integer"));
+  }
+
+  let decoded: ValidationResult<Document>;
+  if (version === FORMAT_VERSION) {
+    decoded = decodeDocumentValue(rawObj);
+    if (!decoded.ok) return decoded;
+    const valid = validateStrict(decoded.value);
+    if (!valid.ok) return valid;
+    return ok({ document: valid.value, migrated: false, backup: null });
+  }
+
+  if (version === 0) {
+    const normalized = normalizeLegacyV0Raw(rawObj);
+    if (!normalized.ok) return normalized;
+    decoded = decodeDocumentValue(normalized.value);
+    if (!decoded.ok) return decoded;
+    const valid = validateStrict(decoded.value);
+    if (!valid.ok) return valid;
+    const backup = originalText ?? toJson(input as Document);
+    return ok({ document: valid.value, migrated: true, backup });
+  }
+
+  return err(fail("UNSUPPORTED_VERSION", `Unsupported format version: ${version}`, { version }));
+}
+
+function repairUnambiguousNodeGraph(
+  nodes: Node[],
+  roots: Id[],
+  componentIds: Set<string>,
+  scopeLabel: string,
+  actions: string[],
+  scope: "page" | "component",
+  choices: { detachedPageNode: DetachedPageNodeChoice; nullParentListing: NullParentListingChoice }
+): ValidationResult<boolean> {
+  const nodesById = new Map<string, Node>();
+  for (const node of nodes) {
+    nodesById.set(node.id.value, node);
+  }
+
+  for (const node of nodes) {
+    const geomErr = validateGeometry(node);
+    if (geomErr) return err(geomErr);
+
+    if (node.parent_id) {
+      if (node.parent_id.value === node.id.value) {
+        return err(
+          fail("HIERARCHY_CYCLE", `Node ${node.id.value} cannot be its own parent`, {
+            id: node.id.value,
+          })
+        );
+      }
+      if (!nodesById.has(node.parent_id.value)) {
+        return err(
+          fail(
+            "DANGLING_REFERENCE",
+            `Dangling parent_id ${node.parent_id.value} on node ${node.id.value} in ${scopeLabel}`,
+            { id: node.parent_id.value, nodeId: node.id.value }
+          )
+        );
+      }
+    }
+
+    const seenChildren = new Set<string>();
+    for (const childId of node.children) {
+      if (childId.value === node.id.value) {
+        return err(
+          fail("HIERARCHY_CYCLE", `Node ${node.id.value} cannot be its own child`, {
+            id: node.id.value,
+          })
+        );
+      }
+      if (!nodesById.has(childId.value)) {
+        return err(
+          fail(
+            "DANGLING_REFERENCE",
+            `Dangling child reference ${childId.value} in node ${node.id.value}`,
+            { id: childId.value, nodeId: node.id.value }
+          )
+        );
+      }
+      if (seenChildren.has(childId.value)) {
+        return err(
+          fail("AMBIGUOUS_PARENT_CHILD", `Duplicate child ${childId.value} in node ${node.id.value}`, {
+            id: childId.value,
+            nodeId: node.id.value,
+          })
+        );
+      }
+      seenChildren.add(childId.value);
+    }
+
+    if (node.component_ref && !componentIds.has(node.component_ref.value)) {
+      return err(
+        fail(
+          "DANGLING_REFERENCE",
+          `Dangling component_ref ${node.component_ref.value} on node ${node.id.value}`,
+          { id: node.component_ref.value, nodeId: node.id.value }
+        )
+      );
+    }
+  }
+
+  const seenRoots = new Set<string>();
+  for (const rootId of roots) {
+    if (seenRoots.has(rootId.value)) {
+      return err(
+        fail("AMBIGUOUS_PARENT_CHILD", `Duplicate root ${rootId.value} in ${scopeLabel}`, {
+          id: rootId.value,
+        })
+      );
+    }
+    seenRoots.add(rootId.value);
+    if (!nodesById.has(rootId.value)) {
+      return err(
+        fail("DANGLING_REFERENCE", `Dangling root reference ${rootId.value} in ${scopeLabel}`, {
+          id: rootId.value,
+        })
+      );
+    }
+  }
+
+  // Check for cycles in `children` and `parent_id` chains before attempting any repair.
+  const childrenState = new Map<string, VisitState>();
+  const checkChildrenCycles = (id: string, depth: number): ValidationError | null => {
+    if (depth > MAX_NODE_DEPTH) {
+      return fail("DEPTH_EXCEEDED", `Node depth exceeds maximum (${MAX_NODE_DEPTH})`, { depth, id });
+    }
+    const st = childrenState.get(id);
+    if (st === "visiting") {
+      return fail("HIERARCHY_CYCLE", `Cycle detected in children at ${id}`, { id });
+    }
+    if (st === "visited") return null;
+    childrenState.set(id, "visiting");
+    const node = nodesById.get(id);
+    if (node) {
+      for (const childId of node.children) {
+        const childErr = checkChildrenCycles(childId.value, depth + 1);
+        if (childErr) return childErr;
+      }
+    }
+    childrenState.set(id, "visited");
+    return null;
   };
+  for (const node of nodes) {
+    if (!childrenState.has(node.id.value)) {
+      const cycleErr = checkChildrenCycles(node.id.value, 0);
+      if (cycleErr) return err(cycleErr);
+    }
+  }
+
+  const parentState = new Map<string, VisitState>();
+  for (const node of nodes) {
+    if (parentState.has(node.id.value)) continue;
+    let current: string | null = node.id.value;
+    const chain: string[] = [];
+    while (current !== null) {
+      const st = parentState.get(current);
+      if (st === "visiting") {
+        return err(
+          fail("HIERARCHY_CYCLE", `Cycle detected in parent_id chain at ${current}`, { id: current })
+        );
+      }
+      if (st === "visited") break;
+      parentState.set(current, "visiting");
+      chain.push(current);
+      current = nodesById.get(current)?.parent_id?.value ?? null;
+    }
+    for (const id of chain) {
+      parentState.set(id, "visited");
+    }
+  }
+
+  const childClaims = new Map<string, Id[]>();
+  for (const node of nodes) {
+    for (const child of node.children) {
+      const list = childClaims.get(child.value);
+      if (list) {
+        list.push(node.id);
+      } else {
+        childClaims.set(child.value, [node.id]);
+      }
+    }
+  }
+
+  for (const [childId, parents] of childClaims.entries()) {
+    if (parents.length > 1) {
+      return err(
+        fail(
+          "AMBIGUOUS_PARENT_CHILD",
+          `Unresolvable: node ${childId} is listed in children of multiple parents (${parents.map((p) => p.value).join(", ")})`,
+          { id: childId, parents: parents.map((p) => p.value) }
+        )
+      );
+    }
+  }
+
+  for (const rootId of roots) {
+    if (childClaims.has(rootId.value)) {
+      return err(
+        fail(
+          "AMBIGUOUS_PARENT_CHILD",
+          `Unresolvable: root node ${rootId.value} is also listed as a child in ${scopeLabel}`,
+          { id: rootId.value }
+        )
+      );
+    }
+  }
+
+  type RepairPlan =
+    | { kind: "move-child"; from: Id; to: Id; child: Id }
+    | { kind: "move-from-root"; to: Id; child: Id }
+    | { kind: "promote-to-root"; from: Id; child: Id }
+    | { kind: "adopt-listing"; parent: Id; child: Id }
+    | { kind: "reattach"; parent: Id; child: Id; component: boolean }
+    | { kind: "drop"; child: Id };
+
+  const plans: RepairPlan[] = [];
+  for (const node of nodes) {
+    const claims = childClaims.get(node.id.value);
+    const listed = claims?.[0];
+    const isRoot = seenRoots.has(node.id.value);
+    if (!node.parent_id && !listed && isRoot) continue;
+    if (node.parent_id && listed && !isRoot && listed.value === node.parent_id.value) continue;
+    if (node.parent_id && listed && !isRoot) {
+      plans.push({ kind: "move-child", from: listed, to: node.parent_id, child: node.id });
+      continue;
+    }
+    if (node.parent_id && !listed && isRoot) {
+      if (scope === "component") {
+        return err(
+          fail(
+            "LEGACY_GRAPH_DIAGNOSIS",
+            `Legacy graph diagnosis for node ${node.id.value}: component root has parent_id=${node.parent_id.value}. Old MoveNode wrote parent_id without a replacement root; refusing to invent one, so the bytes stay unchanged.`,
+            { id: node.id.value, parentId: node.parent_id.value }
+          )
+        );
+      }
+      plans.push({ kind: "move-from-root", to: node.parent_id, child: node.id });
+      continue;
+    }
+    if (!node.parent_id && listed && !isRoot) {
+      if (choices.nullParentListing === "promote_to_root") {
+        if (scope === "component") {
+          return err(
+            fail(
+              "LEGACY_GRAPH_DIAGNOSIS",
+              `Legacy graph diagnosis for node ${node.id.value}: promote_to_root would invent a second component root. Bytes stay unchanged.`,
+              { id: node.id.value }
+            )
+          );
+        }
+        plans.push({ kind: "promote-to-root", from: listed, child: node.id });
+      } else if (choices.nullParentListing === "adopt_listing") {
+        plans.push({ kind: "adopt-listing", parent: listed, child: node.id });
+      } else {
+        return err(
+          fail(
+            "LEGACY_GRAPH_DIAGNOSIS",
+            `Legacy graph diagnosis for node ${node.id.value}: parent_id is null while the node is still listed under ${listed.value}. Old MoveNode to root wrote only parent_id and left the children entry; a children link without parent_id looks the same. Refusing to rewrite bytes. Pass nullParentListing promote_to_root or adopt_listing.`,
+            { id: node.id.value, parentId: listed.value }
+          )
+        );
+      }
+      continue;
+    }
+    if (node.parent_id && !listed && !isRoot) {
+      if (scope === "component") {
+        plans.push({ kind: "reattach", parent: node.parent_id, child: node.id, component: true });
+      } else if (choices.detachedPageNode === "reattach") {
+        plans.push({ kind: "reattach", parent: node.parent_id, child: node.id, component: false });
+      } else if (choices.detachedPageNode === "drop") {
+        plans.push({ kind: "drop", child: node.id });
+      } else {
+        return err(
+          fail(
+            "LEGACY_GRAPH_DIAGNOSIS",
+            `Legacy graph diagnosis for node ${node.id.value}: page node has parent_id=${node.parent_id.value} but is absent from children and roots. Old DeleteNode left deleted page nodes in this shape, and a missing children link looks the same. Refusing to rewrite bytes. Pass detachedPageNode reattach to keep the node linked, or drop to remove it while retaining the backup.`,
+            { id: node.id.value, parentId: node.parent_id.value }
+          )
+        );
+      }
+      continue;
+    }
+    if (!node.parent_id && !listed && !isRoot) {
+      return err(
+        fail(
+          "LEGACY_GRAPH_DIAGNOSIS",
+          `Legacy graph diagnosis for node ${node.id.value}: orphan node has no parent_id, root entry, or children link. It is not dropped and not promoted, so the bytes stay unchanged.`,
+          { id: node.id.value }
+        )
+      );
+    }
+    return err(
+      fail(
+        "AMBIGUOUS_PARENT_CHILD",
+        `Unresolvable: node ${node.id.value} has overlapping root and children membership in ${scopeLabel}`,
+        { id: node.id.value }
+      )
+    );
+  }
+
+  const dropped = new Set(plans.filter((plan) => plan.kind === "drop").map((plan) => plan.child.value));
+  for (const plan of plans) {
+    const needed =
+      plan.kind === "move-child" || plan.kind === "move-from-root"
+        ? plan.to
+        : plan.kind === "adopt-listing" || plan.kind === "reattach"
+          ? plan.parent
+          : null;
+    if (needed && dropped.has(needed.value)) {
+      const child = plan.child;
+      return err(
+        fail(
+          "LEGACY_GRAPH_DIAGNOSIS",
+          `Legacy graph diagnosis: explicit drop of ${needed.value} would discard the parent still required by ${child.value}. Refusing so the bytes stay unchanged. Choose nullParentListing promote_to_root to keep ${child.value} without that parent, or detachedPageNode reattach to keep ${needed.value}.`,
+          { id: child.value, parentId: needed.value }
+        )
+      );
+    }
+  }
+
+  if (plans.length === 0) return ok(false);
+
+  for (const plan of plans) {
+    if (plan.kind === "move-child") {
+      const from = nodesById.get(plan.from.value);
+      if (from) from.children = from.children.filter((id) => id.value !== plan.child.value);
+      const to = nodesById.get(plan.to.value);
+      if (to && !to.children.some((id) => id.value === plan.child.value)) to.children.push(plan.child);
+      actions.push(
+        `moved ${plan.child.value} from children of ${plan.from.value} to children of ${plan.to.value} (legacy MoveNode parent_id)`
+      );
+    } else if (plan.kind === "move-from-root") {
+      const index = roots.findIndex((id) => id.value === plan.child.value);
+      if (index >= 0) roots.splice(index, 1);
+      const to = nodesById.get(plan.to.value);
+      if (to && !to.children.some((id) => id.value === plan.child.value)) to.children.push(plan.child);
+      actions.push(
+        `moved ${plan.child.value} from roots to children of ${plan.to.value} (legacy MoveNode parent_id)`
+      );
+    } else if (plan.kind === "promote-to-root") {
+      const from = nodesById.get(plan.from.value);
+      if (from) from.children = from.children.filter((id) => id.value !== plan.child.value);
+      if (!roots.some((id) => id.value === plan.child.value)) roots.push(plan.child);
+      actions.push(`promoted ${plan.child.value} to root (explicit null parent_id)`);
+    } else if (plan.kind === "adopt-listing") {
+      const child = nodesById.get(plan.child.value);
+      if (child) child.parent_id = plan.parent;
+      actions.push(
+        `set parent_id on ${plan.child.value} to ${plan.parent.value} (explicit children listing)`
+      );
+    } else if (plan.kind === "reattach") {
+      const parent = nodesById.get(plan.parent.value);
+      if (parent && !parent.children.some((id) => id.value === plan.child.value)) {
+        parent.children.push(plan.child);
+      }
+      const note = plan.component
+        ? "component node was not removed by old DeleteNode"
+        : "explicit missing-link draft";
+      actions.push(
+        `linked child ${plan.child.value} into parent ${plan.parent.value}.children (${note})`
+      );
+    } else {
+      const childId = plan.child.value;
+      const removeAt = nodes.findIndex((node) => node.id.value === childId);
+      if (removeAt >= 0) nodes.splice(removeAt, 1);
+      nodesById.delete(childId);
+      for (const node of nodes) {
+        node.children = node.children.filter((id) => id.value !== childId);
+      }
+      const rootAt = roots.findIndex((id) => id.value === childId);
+      if (rootAt >= 0) roots.splice(rootAt, 1);
+      actions.push(`removed detached page node ${childId} (explicit old DeleteNode draft)`);
+    }
+  }
+
+  return ok(true);
+}
+
+/// Repair a legacy graph. Default choices follow old `MoveNode` when `parent_id` disagrees with
+/// exactly one stale listing, and refuse page shapes that are either old `DeleteNode` or a missing
+/// link. A string input is kept as the backup verbatim; refusal does not rewrite those bytes.
+/// Pass `choices` to recover one explicit draft. Ordinary `parseDocumentJson` stays strict.
+export function repairLegacyDocumentWithBackup(
+  input: string | Document,
+  choices?: LegacyRepairChoices
+): ValidationResult<LegacyRepairResult> {
+  const resolvedChoices = {
+    detachedPageNode: choices?.detachedPageNode ?? "refuse",
+    nullParentListing: choices?.nullParentListing ?? "refuse",
+  };
+  let rawObj: unknown;
+  let originalText: string | null = null;
+  if (typeof input === "string") {
+    const byteLen = utf8ByteLength(input);
+    if (byteLen > MAX_DOCUMENT_BYTES) {
+      return err(
+        fail("OVERSIZED", `Document exceeds maximum size (${byteLen} bytes)`, { bytes: byteLen })
+      );
+    }
+    try {
+      rawObj = JSON.parse(input);
+    } catch (cause) {
+      return err(
+        fail(
+          "INVALID_FORMAT",
+          `Malformed JSON: ${cause instanceof Error ? cause.message : String(cause)}`
+        )
+      );
+    }
+    originalText = input;
+  } else {
+    rawObj = JSON.parse(JSON.stringify(input));
+  }
+
+  if (!isPlainObject(rawObj) || !isPlainObject(rawObj.manifest)) {
+    return err(fail("INVALID_TYPE", "Document must contain a manifest object"));
+  }
+  const version = rawObj.manifest.format_version;
+  if (typeof version !== "number" || !Number.isInteger(version)) {
+    return err(fail("INVALID_TYPE", "manifest.format_version must be an integer"));
+  }
+
+  let migratedV0 = false;
+  const actions: string[] = [];
+  let workingRaw: Record<string, unknown>;
+  if (version === FORMAT_VERSION) {
+    workingRaw = rawObj;
+  } else if (version === 0) {
+    const normalized = normalizeLegacyV0Raw(rawObj);
+    if (!normalized.ok) return normalized;
+    workingRaw = normalized.value;
+    migratedV0 = true;
+    actions.push("migrated format_version 0 -> 1");
+  } else {
+    return err(fail("UNSUPPORTED_VERSION", `Unsupported format version: ${version}`, { version }));
+  }
+
+  const decoded = decodeDocumentValue(workingRaw);
+  if (!decoded.ok) return decoded;
+  const doc = decoded.value;
+
+  const alreadyStrict = validateStrict(doc);
+  if (alreadyStrict.ok) {
+    const backup = migratedV0 ? (originalText ?? toJson(input as Document)) : null;
+    return ok({
+      document: alreadyStrict.value,
+      repaired: false,
+      migrated_v0: migratedV0,
+      backup,
+      actions,
+    });
+  }
+
+  const structErr = validateDocumentStructure(doc);
+  if (structErr) return err(structErr);
+
+  const seenIds = new Set<string>();
+  for (const id of [doc.manifest.document_id, doc.manifest.project_id]) {
+    if (!isValidId(id.value)) return err(fail("INVALID_ID", `Invalid id "${id.value}"`, { id: id.value }));
+    if (seenIds.has(id.value)) return err(fail("DUPLICATE_ID", `Duplicate id ${id.value}`, { id: id.value }));
+    seenIds.add(id.value);
+  }
+  for (const page of doc.manifest.pages) {
+    if (!isValidId(page.id.value)) return err(fail("INVALID_ID", `Invalid id "${page.id.value}"`));
+    if (seenIds.has(page.id.value)) return err(fail("DUPLICATE_ID", `Duplicate id ${page.id.value}`));
+    seenIds.add(page.id.value);
+    for (const node of page.nodes) {
+      if (!isValidId(node.id.value)) return err(fail("INVALID_ID", `Invalid id "${node.id.value}"`));
+      if (seenIds.has(node.id.value)) return err(fail("DUPLICATE_ID", `Duplicate id ${node.id.value}`));
+      seenIds.add(node.id.value);
+    }
+  }
+  for (const token of doc.tokens) {
+    if (!isValidId(token.id.value)) return err(fail("INVALID_ID", `Invalid id "${token.id.value}"`));
+    if (seenIds.has(token.id.value)) return err(fail("DUPLICATE_ID", `Duplicate id ${token.id.value}`));
+    seenIds.add(token.id.value);
+  }
+  const componentIds = new Set<string>();
+  for (const comp of doc.components) {
+    if (!isValidId(comp.id.value)) return err(fail("INVALID_ID", `Invalid id "${comp.id.value}"`));
+    if (seenIds.has(comp.id.value)) return err(fail("DUPLICATE_ID", `Duplicate id ${comp.id.value}`));
+    seenIds.add(comp.id.value);
+    componentIds.add(comp.id.value);
+    for (const node of comp.nodes) {
+      if (!isValidId(node.id.value)) return err(fail("INVALID_ID", `Invalid id "${node.id.value}"`));
+      if (seenIds.has(node.id.value)) return err(fail("DUPLICATE_ID", `Duplicate id ${node.id.value}`));
+      seenIds.add(node.id.value);
+    }
+  }
+
+  let repaired = false;
+  for (const page of doc.manifest.pages) {
+    const res = repairUnambiguousNodeGraph(
+      page.nodes,
+      page.ordered_root_ids,
+      componentIds,
+      `page ${page.id.value}`,
+      actions,
+      "page",
+      resolvedChoices
+    );
+    if (!res.ok) return res;
+    if (res.value) repaired = true;
+  }
+  for (const comp of doc.components) {
+    const componentRoots = [comp.root_node_id];
+    const res = repairUnambiguousNodeGraph(
+      comp.nodes,
+      componentRoots,
+      componentIds,
+      `component ${comp.id.value}`,
+      actions,
+      "component",
+      resolvedChoices
+    );
+    if (res.ok && (componentRoots.length !== 1 || componentRoots[0]!.value !== comp.root_node_id.value)) {
+      return err(
+        fail(
+          "LEGACY_GRAPH_DIAGNOSIS",
+          "component root list changed; refusing to invent a component root"
+        )
+      );
+    }
+    if (!res.ok) return res;
+    if (res.value) repaired = true;
+  }
+
+  if (repaired && !migratedV0) {
+    const rev = doc.manifest.revision;
+    if (!Number.isSafeInteger(rev) || rev >= Number.MAX_SAFE_INTEGER) {
+      return err(fail("INVALID_FORMAT", "manifest.revision overflow", { revision: rev }));
+    }
+    doc.manifest.revision = rev + 1;
+  }
+
+  const finalCheck = validateStrict(doc);
+  if (!finalCheck.ok) return finalCheck;
+
+  const backup = repaired || migratedV0 ? (originalText ?? toJson(input as Document)) : null;
+  return ok({
+    document: finalCheck.value,
+    repaired,
+    migrated_v0: migratedV0,
+    backup,
+    actions,
+  });
 }
 
 export * from "./commands";

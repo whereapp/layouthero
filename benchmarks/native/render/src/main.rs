@@ -53,6 +53,7 @@ fn main() {
         component_ref: None,
         overrides: Default::default(),
         semantic_role: None,
+        text: None,
     };
 
     let mut doc = lh_core::Document {
@@ -121,6 +122,7 @@ fn main() {
                 component_ref: None,
                 overrides: Default::default(),
                 semantic_role: None,
+                text: None,
             });
         }
         let frame_node = Node {
@@ -161,6 +163,7 @@ fn main() {
             component_ref: None,
             overrides: Default::default(),
             semantic_role: None,
+            text: None,
         };
         all_leaves.extend(leaves);
         all_frames.push(frame_node);

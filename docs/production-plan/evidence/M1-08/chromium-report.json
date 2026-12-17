@@ -1,0 +1,45 @@
+{
+  "ok": true,
+  "chromium": "160.0.8195.19",
+  "wasmBytes": 3955756,
+  "steps": [
+    {
+      "name": "renderer",
+      "ok": true,
+      "revision": 7
+    },
+    {
+      "name": "hit-card",
+      "ok": true,
+      "x": 651.9612,
+      "y": 238.9592
+    },
+    {
+      "name": "hit-locked-badge",
+      "ok": true,
+      "x": 597.8371999999999,
+      "y": 308.5472
+    },
+    {
+      "name": "keyboard-tree",
+      "ok": true
+    },
+    {
+      "name": "zoom-fit",
+      "ok": true,
+      "zoomBefore": "Zoom 193%"
+    },
+    {
+      "name": "create-frame",
+      "ok": true,
+      "revision": 8
+    },
+    {
+      "name": "screenshot",
+      "ok": true,
+      "path": "docs/production-plan/evidence/M1-08/chromium-canvas.png"
+    }
+  ],
+  "error": null,
+  "misses": []
+}

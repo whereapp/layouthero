@@ -9,8 +9,8 @@
 #![warn(clippy::all, clippy::pedantic)]
 #![allow(clippy::module_name_repetitions)]
 
-use serde::{Deserialize, Serialize};
-use std::collections::{BTreeMap, HashSet};
+use serde::{Deserialize, Deserializer, Serialize};
+use std::collections::{BTreeMap, HashMap, HashSet};
 use thiserror::Error;
 
 /// Canonical document format version. Bumped on breaking schema changes.
@@ -31,17 +31,40 @@ pub const MAX_DOCUMENT_BYTES: usize = 50 * 1024 * 1024;
 /// Maximum nesting depth for node hierarchy before cycle/depth rejection.
 pub const MAX_NODE_DEPTH: usize = 64;
 
+/// Maximum absolute coordinate/dimension magnitude (CSS px) to prevent float overflow.
+pub const MAX_COORDINATE: f32 = 1_000_000_000.0;
+
 /// Stable, opaque identifier for documents, pages, nodes, tokens, components.
-#[derive(Debug, Clone, PartialEq, Eq, Hash, Ord, PartialOrd, Serialize, Deserialize)]
+#[derive(Debug, Clone, PartialEq, Eq, Hash, Ord, PartialOrd, Serialize)]
 pub struct Id(String);
+
+impl<'de> Deserialize<'de> for Id {
+    fn deserialize<D>(deserializer: D) -> std::result::Result<Self, D::Error>
+    where
+        D: Deserializer<'de>,
+    {
+        let raw = String::deserialize(deserializer)?;
+        Id::parse(&raw).map_err(|e| serde::de::Error::custom(e.to_string()))
+    }
+}
+
+impl Default for Id {
+    fn default() -> Self {
+        Self::new()
+    }
+}
 
 impl Id {
     /// Generate a new random v4 identifier.
+    #[must_use]
     pub fn new() -> Self {
         Self(uuid::Uuid::new_v4().to_string())
     }
 
     /// Parse an identifier, rejecting empty or overly long values.
+    ///
+    /// # Errors
+    /// Returns [`ValidationError::InvalidId`] if the identifier is empty or exceeds 128 bytes.
     pub fn parse(s: &str) -> std::result::Result<Self, ValidationError> {
         if s.is_empty() || s.len() > 128 {
             return Err(ValidationError::InvalidId);
@@ -49,6 +72,7 @@ impl Id {
         Ok(Self(s.to_string()))
     }
 
+    #[must_use]
     pub fn as_str(&self) -> &str {
         &self.0
     }
@@ -156,6 +180,131 @@ pub struct Node {
     pub component_ref: Option<Id>,
     pub overrides: BTreeMap<String, serde_json::Value>,
     pub semantic_role: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub text: Option<TextBody>,
+}
+
+/// Unpublished text body carried on [`Node::text`] and on the wire.
+///
+/// Format version stays 1. Documents written before this record omit it and
+/// parse with `text: None`. The node `name` is a label, not the characters to shape.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct TextBody {
+    /// Logical characters, in document order.
+    pub characters: String,
+    /// CSS px. Must be finite and greater than zero.
+    pub font_size: f32,
+    /// Face id. Only the pinned registered face is paintable.
+    pub font_id: String,
+}
+
+/// Canonical wire keys accepted inside a `text` object.
+pub const TEXT_BODY_KEYS: &[&str] = &["characters", "font_size", "font_id"];
+
+/// Validate canonical invariants on a [`TextBody`].
+///
+/// # Errors
+/// Returns a message when `font_size` is not finite and positive or `font_id` is empty.
+pub fn validate_text_body(body: &TextBody) -> std::result::Result<(), String> {
+    if !body.font_size.is_finite() || body.font_size <= 0.0 {
+        return Err("text.font_size must be finite and positive".to_string());
+    }
+    if body.font_id.is_empty() {
+        return Err("text.font_id must be non-empty".to_string());
+    }
+    Ok(())
+}
+
+/// Inspect a raw JSON `text` value and return field-suffix issues (empty string for
+/// non-object, `.characters`, `.font_size`, `.font_id`, or `.{extra_key}`).
+#[must_use]
+pub fn text_body_value_issues(text: &serde_json::Value) -> Vec<String> {
+    let mut issues = Vec::new();
+    let Some(obj) = text.as_object() else {
+        issues.push(String::new());
+        return issues;
+    };
+    for key in obj.keys() {
+        if !TEXT_BODY_KEYS.contains(&key.as_str()) {
+            issues.push(format!(".{key}"));
+        }
+    }
+    if !obj
+        .get("characters")
+        .is_some_and(serde_json::Value::is_string)
+    {
+        issues.push(".characters".to_string());
+    }
+    let valid_size = obj
+        .get("font_size")
+        .and_then(serde_json::Value::as_f64)
+        .is_some_and(|size| {
+            if !size.is_finite() || size <= 0.0 {
+                return false;
+            }
+            #[allow(clippy::cast_possible_truncation)]
+            let size_f32 = size as f32;
+            size_f32.is_finite() && size_f32 > 0.0
+        });
+    if !valid_size {
+        issues.push(".font_size".to_string());
+    }
+    match obj.get("font_id").and_then(serde_json::Value::as_str) {
+        Some(font_id) if !font_id.is_empty() => {}
+        _ => issues.push(".font_id".to_string()),
+    }
+    issues
+}
+
+/// Read an unpublished text body from a node JSON object.
+///
+/// `None` means the key is absent (older documents). `Some(Err)` means the
+/// key is present but not the supported record, including extra properties.
+/// The node's `name` is never consulted.
+#[must_use]
+pub fn text_body_from_value(
+    node: &serde_json::Value,
+) -> Option<std::result::Result<TextBody, String>> {
+    let obj = node.as_object()?;
+    let text = obj.get("text")?;
+    Some(parse_text_body(text))
+}
+
+fn parse_text_body(text: &serde_json::Value) -> std::result::Result<TextBody, String> {
+    let Some(obj) = text.as_object() else {
+        return Err("text body must be an object".to_string());
+    };
+    let mut extra = Vec::new();
+    for key in obj.keys() {
+        if !TEXT_BODY_KEYS.contains(&key.as_str()) {
+            extra.push(key.clone());
+        }
+    }
+    if !extra.is_empty() {
+        return Err(format!("unsupported text field(s): {}", extra.join(", ")));
+    }
+    let Some(characters) = obj.get("characters").and_then(serde_json::Value::as_str) else {
+        return Err("text.characters must be a string".to_string());
+    };
+    let Some(font_size) = obj.get("font_size").and_then(serde_json::Value::as_f64) else {
+        return Err("text.font_size must be a number".to_string());
+    };
+    if !font_size.is_finite() || font_size <= 0.0 {
+        return Err("text.font_size must be finite and positive".to_string());
+    }
+    #[allow(clippy::cast_possible_truncation)]
+    let font_size = font_size as f32;
+    let body = TextBody {
+        characters: characters.to_string(),
+        font_size,
+        font_id: obj
+            .get("font_id")
+            .and_then(serde_json::Value::as_str)
+            .ok_or_else(|| "text.font_id must be a string".to_string())?
+            .to_string(),
+    };
+    validate_text_body(&body)?;
+    Ok(body)
 }
 
 /// Typed token with optional alias. Aliases form a graph that must be acyclic.
@@ -220,8 +369,18 @@ pub struct Document {
 pub enum ValidationError {
     #[error("invalid id")]
     InvalidId,
+    #[error("invalid format: {0}")]
+    InvalidFormat(String),
+    #[error("unsupported format version: {0}")]
+    UnsupportedVersion(u32),
     #[error("dangling reference: {0}")]
     DanglingReference(Id),
+    #[error("ambiguous parent/child relation for node {0}")]
+    AmbiguousParentChild(Id),
+    /// Repair refused to guess. The original bytes are left unchanged.
+    /// The string names the node and the explicit [`LegacyRepairChoices`] that recover a draft.
+    #[error("{0}")]
+    LegacyGraphDiagnosis(String),
     #[error("cycle detected in node hierarchy")]
     HierarchyCycle,
     #[error("node depth exceeds maximum ({0})")]
@@ -234,6 +393,8 @@ pub enum ValidationError {
     AliasCycle(Id),
     #[error("unknown token alias {0}")]
     UnknownAlias(Id),
+    #[error("token alias type mismatch involving {0}")]
+    AliasTypeMismatch(Id),
     #[error("document exceeds maximum size ({0} bytes)")]
     Oversized(usize),
     #[error("duplicate id {0}")]
@@ -243,9 +404,79 @@ pub enum ValidationError {
 /// Result type for validation and command application.
 pub type Result<T> = std::result::Result<T, ValidationError>;
 
-/// Validate a complete document: IDs unique, references resolve, no cycles,
-/// finite dimensions, acyclic token aliases, size bound.
+/// Result of migrating a document to [`FORMAT_VERSION`], retaining a pre-migration backup.
+#[derive(Debug, Clone, PartialEq)]
+pub struct MigrationResult {
+    pub document: Document,
+    pub migrated: bool,
+    pub backup_json: Option<String>,
+}
+
+/// Result of explicitly repairing an unambiguous legacy graph (and/or migrating v0)
+/// with a reversible pre-repair JSON backup and explicit diagnostic actions.
+#[derive(Debug, Clone, PartialEq)]
+pub struct LegacyRepairReport {
+    pub document: Document,
+    pub repaired: bool,
+    pub migrated_v0: bool,
+    pub backup_json: Option<String>,
+    pub actions: Vec<String>,
+}
+
+/// What to do with a page node that still has `parent_id` but is absent from
+/// every `children` list and from `ordered_root_ids`.
+///
+/// Old page `DeleteNode` removed those links and left the node in `page.nodes`.
+/// A missing children entry has the same bytes. The default refuses both readings.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
+pub enum DetachedPageNodeChoice {
+    /// Do not rewrite the document.
+    #[default]
+    Refuse,
+    /// Append the node to `parent_id`'s children (missing-link draft).
+    Reattach,
+    /// Remove the node from the page. Its bytes stay in the pre-repair backup.
+    Drop,
+}
+
+/// What to do when `parent_id` is null but the node is still listed under exactly one parent.
+///
+/// Old `MoveNode` to the root wrote only `parent_id = null` and left the children entry.
+/// A children link that never received `parent_id` looks the same. The default refuses both readings.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
+pub enum NullParentListingChoice {
+    /// Do not rewrite the document.
+    #[default]
+    Refuse,
+    /// Trust `parent_id`: drop the stale children entry and append the node to roots.
+    PromoteToRoot,
+    /// Trust the children listing: set `parent_id` to that parent.
+    AdoptListing,
+}
+
+/// Explicit readings for legacy graphs whose bytes do not identify one history.
+///
+/// Default is refusal. [`repair_legacy_json`] keeps the caller's bytes unchanged
+/// unless a choice below selects a draft. The pre-repair backup is the original string.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
+pub struct LegacyRepairChoices {
+    /// Page node with `parent_id` and no children or root membership.
+    pub detached_page_node: DetachedPageNodeChoice,
+    /// `parent_id == null` while still listed under one parent.
+    pub null_parent_listing: NullParentListingChoice,
+}
+
+/// Validate a complete document: format version, size bound, unique global IDs,
+/// resolved references, acyclic hierarchy and token aliases, finite bounded geometry/layout.
+///
+/// # Errors
+/// Returns a [`ValidationError`] describing the first violated invariant.
 pub fn validate(document: &Document) -> Result<()> {
+    let manifest = &document.manifest;
+    if manifest.format_version != FORMAT_VERSION {
+        return Err(ValidationError::UnsupportedVersion(manifest.format_version));
+    }
+
     let json = to_json(document)?;
     if json.len() > MAX_DOCUMENT_BYTES {
         return Err(ValidationError::Oversized(json.len()));
@@ -253,152 +484,353 @@ pub fn validate(document: &Document) -> Result<()> {
 
     let mut seen_ids: HashSet<String> = HashSet::new();
 
-    let manifest = &document.manifest;
-    insert_id(&mut seen_ids, manifest.document_id.as_str())?;
-    insert_id(&mut seen_ids, manifest.project_id.as_str())?;
+    insert_id(&mut seen_ids, &manifest.document_id)?;
+    insert_id(&mut seen_ids, &manifest.project_id)?;
 
     for page in &manifest.pages {
-        insert_id(&mut seen_ids, page.id.as_str())?;
-        for root_id in &page.ordered_root_ids {
-            if !page.nodes.iter().any(|n| n.id.as_str() == root_id.as_str()) {
-                return Err(ValidationError::DanglingReference(root_id.clone()));
-            }
+        insert_id(&mut seen_ids, &page.id)?;
+        for node in &page.nodes {
+            insert_id(&mut seen_ids, &node.id)?;
         }
-        validate_page_nodes(page, &mut HashSet::new())?;
     }
 
     for token in &document.tokens {
-        insert_id(&mut seen_ids, token.id.as_str())?;
+        insert_id(&mut seen_ids, &token.id)?;
+    }
+
+    let mut component_ids: HashSet<&str> = HashSet::new();
+    for component in &document.components {
+        insert_id(&mut seen_ids, &component.id)?;
+        component_ids.insert(component.id.as_str());
+        for node in &component.nodes {
+            insert_id(&mut seen_ids, &node.id)?;
+        }
+    }
+
+    for page in &manifest.pages {
+        validate_node_graph(&page.nodes, &page.ordered_root_ids, &component_ids)?;
     }
 
     for component in &document.components {
-        insert_id(&mut seen_ids, component.id.as_str())?;
-        if !component
-            .nodes
-            .iter()
-            .any(|n| n.id == component.root_node_id)
-        {
-            return Err(ValidationError::DanglingReference(
-                component.root_node_id.clone(),
-            ));
-        }
-        validate_component_nodes(component, &mut HashSet::new())?;
+        validate_node_graph(
+            &component.nodes,
+            std::slice::from_ref(&component.root_node_id),
+            &component_ids,
+        )?;
     }
 
-    // Token alias acyclicity.
+    // Token alias acyclicity and kind consistency.
     let token_map: BTreeMap<&str, &Token> =
         document.tokens.iter().map(|t| (t.id.as_str(), t)).collect();
     for token in &document.tokens {
+        if let Some(alias) = &token.alias {
+            Id::parse(alias.as_str())?;
+        }
         check_alias_acyclic(token, &token_map)?;
     }
 
     Ok(())
 }
 
-fn insert_id(seen: &mut HashSet<String>, id: &str) -> Result<()> {
-    if !seen.insert(id.to_string()) {
-        return Err(ValidationError::DuplicateId(Id::parse(id)?));
+/// Validate a complete document including strict bidirectional parent/child link
+/// symmetry and absence of disconnected orphan nodes.
+///
+/// # Errors
+/// Returns [`ValidationError`] if [`validate`] fails or if parent/child links are
+/// asymmetric or any node is unreachable from page roots / component root.
+pub fn validate_strict(document: &Document) -> Result<()> {
+    validate(document)?;
+    for page in &document.manifest.pages {
+        validate_strict_node_graph(&page.nodes, &page.ordered_root_ids)?;
+    }
+    for component in &document.components {
+        validate_strict_node_graph(
+            &component.nodes,
+            std::slice::from_ref(&component.root_node_id),
+        )?;
     }
     Ok(())
 }
 
-fn validate_page_nodes(page: &Page, visiting: &mut HashSet<String>) -> Result<()> {
-    for root in &page.ordered_root_ids {
-        walk_node_tree(page, root, 0, visiting)?;
+fn insert_id(seen: &mut HashSet<String>, id: &Id) -> Result<()> {
+    let parsed = Id::parse(id.as_str())?;
+    if !seen.insert(parsed.as_str().to_string()) {
+        return Err(ValidationError::DuplicateId(parsed));
     }
     Ok(())
 }
 
-fn validate_component_nodes(component: &Component, visiting: &mut HashSet<String>) -> Result<()> {
-    walk_node_tree_inline(&component.nodes, &component.root_node_id, 0, visiting)
+#[derive(Clone, Copy, PartialEq, Eq)]
+enum VisitState {
+    Visiting,
+    Visited,
 }
 
-fn walk_node_tree(
-    page: &Page,
+fn validate_node_graph(nodes: &[Node], roots: &[Id], component_ids: &HashSet<&str>) -> Result<()> {
+    let nodes_by_id: HashMap<&str, &Node> = nodes.iter().map(|n| (n.id.as_str(), n)).collect();
+
+    for node in nodes {
+        validate_node_fields(node, &nodes_by_id, component_ids)?;
+    }
+
+    let mut seen_roots: HashSet<&str> = HashSet::new();
+    for root_id in roots {
+        Id::parse(root_id.as_str())?;
+        if !seen_roots.insert(root_id.as_str()) {
+            return Err(ValidationError::AmbiguousParentChild(root_id.clone()));
+        }
+        if !nodes_by_id.contains_key(root_id.as_str()) {
+            return Err(ValidationError::DanglingReference(root_id.clone()));
+        }
+    }
+
+    let mut reachable: HashSet<&str> = HashSet::new();
+    let mut visiting: HashSet<&str> = HashSet::new();
+    for root_id in roots {
+        walk_reachable_tree(&nodes_by_id, root_id, 0, &mut visiting, &mut reachable)?;
+    }
+
+    for root_id in roots {
+        if let Some(root_node) = nodes_by_id.get(root_id.as_str())
+            && root_node.parent_id.is_some()
+        {
+            return Err(ValidationError::AmbiguousParentChild(root_id.clone()));
+        }
+    }
+
+    // Check unreachable subgraphs for cycles in `children` without rejecting
+    // multi-parent edges originating from detached nodes (used by M1-03 MoveNode).
+    let mut children_state: HashMap<&str, VisitState> = reachable
+        .iter()
+        .map(|id| (*id, VisitState::Visited))
+        .collect();
+    for node in nodes {
+        if !children_state.contains_key(node.id.as_str()) {
+            check_children_cycles(&nodes_by_id, node.id.as_str(), 0, &mut children_state)?;
+        }
+    }
+
+    // Check all `parent_id` chains for cycles (reachable or detached).
+    let mut parent_state: HashMap<&str, VisitState> = HashMap::new();
+    for node in nodes {
+        if !parent_state.contains_key(node.id.as_str()) {
+            check_parent_cycles(&nodes_by_id, node.id.as_str(), &mut parent_state)?;
+        }
+    }
+
+    Ok(())
+}
+
+fn validate_node_fields(
+    node: &Node,
+    nodes_by_id: &HashMap<&str, &Node>,
+    component_ids: &HashSet<&str>,
+) -> Result<()> {
+    Id::parse(node.id.as_str())?;
+    check_geometry(node)?;
+    if let Some(text) = &node.text {
+        validate_text_body(text)
+            .map_err(|msg| ValidationError::InvalidFormat(format!("node {}: {msg}", node.id)))?;
+    }
+
+    if let Some(pid) = &node.parent_id {
+        Id::parse(pid.as_str())?;
+        if pid == &node.id {
+            return Err(ValidationError::HierarchyCycle);
+        }
+        if !nodes_by_id.contains_key(pid.as_str()) {
+            return Err(ValidationError::DanglingReference(pid.clone()));
+        }
+    }
+
+    let mut seen_children: HashSet<&str> = HashSet::new();
+    for child in &node.children {
+        Id::parse(child.as_str())?;
+        if child == &node.id {
+            return Err(ValidationError::HierarchyCycle);
+        }
+        if !nodes_by_id.contains_key(child.as_str()) {
+            return Err(ValidationError::DanglingReference(child.clone()));
+        }
+        if !seen_children.insert(child.as_str()) {
+            return Err(ValidationError::AmbiguousParentChild(child.clone()));
+        }
+    }
+
+    if let Some(comp_id) = &node.component_ref {
+        Id::parse(comp_id.as_str())?;
+        if !component_ids.contains(comp_id.as_str()) {
+            return Err(ValidationError::DanglingReference(comp_id.clone()));
+        }
+    }
+
+    Ok(())
+}
+
+fn walk_reachable_tree<'a>(
+    nodes_by_id: &HashMap<&'a str, &'a Node>,
     id: &Id,
     depth: usize,
-    visiting: &mut HashSet<String>,
+    visiting: &mut HashSet<&'a str>,
+    reachable: &mut HashSet<&'a str>,
 ) -> Result<()> {
     if depth > MAX_NODE_DEPTH {
         return Err(ValidationError::DepthExceeded(depth));
     }
-    if !visiting.insert(id.as_str().to_string()) {
+    let (&key, &node) = nodes_by_id
+        .get_key_value(id.as_str())
+        .ok_or_else(|| ValidationError::DanglingReference(id.clone()))?;
+    if visiting.contains(key) {
         return Err(ValidationError::HierarchyCycle);
     }
-    let node = page
-        .nodes
-        .iter()
-        .find(|n| n.id.as_str() == id.as_str())
-        .ok_or_else(|| ValidationError::DanglingReference(id.clone()))?;
-    check_geometry(node)?;
-    for child in &node.children {
-        if !page.nodes.iter().any(|n| n.id.as_str() == child.as_str()) {
-            return Err(ValidationError::DanglingReference(child.clone()));
-        }
-        walk_node_tree(page, child, depth + 1, visiting)?;
+    if !reachable.insert(key) {
+        return Err(ValidationError::AmbiguousParentChild(id.clone()));
     }
+    visiting.insert(key);
+    for child in &node.children {
+        walk_reachable_tree(nodes_by_id, child, depth + 1, visiting, reachable)?;
+    }
+    visiting.remove(key);
     Ok(())
 }
 
-fn walk_node_tree_inline(
-    nodes: &[Node],
-    id: &Id,
+fn check_children_cycles<'a>(
+    nodes_by_id: &HashMap<&'a str, &'a Node>,
+    id: &'a str,
     depth: usize,
-    visiting: &mut HashSet<String>,
+    state: &mut HashMap<&'a str, VisitState>,
 ) -> Result<()> {
     if depth > MAX_NODE_DEPTH {
         return Err(ValidationError::DepthExceeded(depth));
     }
-    if !visiting.insert(id.as_str().to_string()) {
-        return Err(ValidationError::HierarchyCycle);
+    match state.get(id) {
+        Some(VisitState::Visiting) => return Err(ValidationError::HierarchyCycle),
+        Some(VisitState::Visited) => return Ok(()),
+        None => {}
     }
-    let node = nodes
-        .iter()
-        .find(|n| n.id.as_str() == id.as_str())
-        .ok_or_else(|| ValidationError::DanglingReference(id.clone()))?;
-    check_geometry(node)?;
-    for child in &node.children {
-        if !nodes.iter().any(|n| n.id.as_str() == child.as_str()) {
-            return Err(ValidationError::DanglingReference(child.clone()));
+    state.insert(id, VisitState::Visiting);
+    if let Some(node) = nodes_by_id.get(id) {
+        for child in &node.children {
+            check_children_cycles(nodes_by_id, child.as_str(), depth + 1, state)?;
         }
-        walk_node_tree_inline(nodes, child, depth + 1, visiting)?;
+    }
+    state.insert(id, VisitState::Visited);
+    Ok(())
+}
+
+fn check_parent_cycles<'a>(
+    nodes_by_id: &HashMap<&'a str, &'a Node>,
+    start_id: &'a str,
+    state: &mut HashMap<&'a str, VisitState>,
+) -> Result<()> {
+    let mut current = Some(start_id);
+    let mut chain: Vec<&'a str> = Vec::new();
+    while let Some(id) = current {
+        match state.get(id) {
+            Some(VisitState::Visiting) => return Err(ValidationError::HierarchyCycle),
+            Some(VisitState::Visited) => break,
+            None => {}
+        }
+        state.insert(id, VisitState::Visiting);
+        chain.push(id);
+        current = nodes_by_id
+            .get(id)
+            .and_then(|n| n.parent_id.as_ref())
+            .map(Id::as_str);
+    }
+    for id in chain {
+        state.insert(id, VisitState::Visited);
+    }
+    Ok(())
+}
+
+fn validate_strict_node_graph(nodes: &[Node], roots: &[Id]) -> Result<()> {
+    let nodes_by_id: HashMap<&str, &Node> = nodes.iter().map(|n| (n.id.as_str(), n)).collect();
+    let mut child_to_parent: HashMap<&str, &str> = HashMap::new();
+    for node in nodes {
+        for child in &node.children {
+            if child_to_parent
+                .insert(child.as_str(), node.id.as_str())
+                .is_some()
+            {
+                return Err(ValidationError::AmbiguousParentChild(child.clone()));
+            }
+            let child_node = nodes_by_id
+                .get(child.as_str())
+                .ok_or_else(|| ValidationError::DanglingReference(child.clone()))?;
+            if child_node.parent_id.as_ref() != Some(&node.id) {
+                return Err(ValidationError::AmbiguousParentChild(child.clone()));
+            }
+        }
+    }
+    let root_set: HashSet<&str> = roots.iter().map(Id::as_str).collect();
+    for node in nodes {
+        match &node.parent_id {
+            Some(pid) => {
+                if child_to_parent.get(node.id.as_str()).copied() != Some(pid.as_str()) {
+                    return Err(ValidationError::AmbiguousParentChild(node.id.clone()));
+                }
+            }
+            None => {
+                if !root_set.contains(node.id.as_str()) {
+                    return Err(ValidationError::AmbiguousParentChild(node.id.clone()));
+                }
+            }
+        }
+    }
+    Ok(())
+}
+
+fn check_scalar_bound(node_id: &Id, label: &str, v: f32, non_negative: bool) -> Result<()> {
+    if !v.is_finite() {
+        return Err(ValidationError::NonFiniteGeometry(node_id.clone()));
+    }
+    if non_negative && v < 0.0 {
+        return Err(ValidationError::InvalidDimension(
+            node_id.clone(),
+            label.to_string(),
+        ));
+    }
+    if v.abs() > MAX_COORDINATE {
+        return Err(ValidationError::InvalidDimension(
+            node_id.clone(),
+            format!("{label} exceeds bound"),
+        ));
     }
     Ok(())
 }
 
 fn check_geometry(node: &Node) -> Result<()> {
     let g = &node.geometry;
-    for (_label, v) in [
-        ("x", g.x),
-        ("y", g.y),
-        ("width", g.width),
-        ("height", g.height),
-        ("rotation", g.rotation),
-    ] {
-        if !v.is_finite() {
-            return Err(ValidationError::NonFiniteGeometry(node.id.clone()));
-        }
-    }
-    if g.width < 0.0 || g.height < 0.0 {
-        return Err(ValidationError::InvalidDimension(
-            node.id.clone(),
-            "negative width/height".to_string(),
-        ));
-    }
+    check_scalar_bound(&node.id, "x", g.x, false)?;
+    check_scalar_bound(&node.id, "y", g.y, false)?;
+    check_scalar_bound(&node.id, "width", g.width, true)?;
+    check_scalar_bound(&node.id, "height", g.height, true)?;
+    check_scalar_bound(&node.id, "rotation", g.rotation, false)?;
+
     for (label, v) in [
         ("min_x", node.min.0),
         ("min_y", node.min.1),
         ("max_x", node.max.0),
         ("max_y", node.max.1),
     ] {
-        if !v.is_finite() {
-            return Err(ValidationError::NonFiniteGeometry(node.id.clone()));
-        }
-        if v < 0.0 {
-            return Err(ValidationError::InvalidDimension(
-                node.id.clone(),
-                label.to_string(),
-            ));
+        check_scalar_bound(&node.id, label, v, true)?;
+    }
+    if node.min.0 > node.max.0 || node.min.1 > node.max.1 {
+        return Err(ValidationError::InvalidDimension(
+            node.id.clone(),
+            "min exceeds max".to_string(),
+        ));
+    }
+
+    match &node.layout {
+        Layout::None => {}
+        Layout::Row { gap, padding, .. } | Layout::Column { gap, padding, .. } => {
+            check_scalar_bound(&node.id, "layout.gap", *gap, true)?;
+            check_scalar_bound(&node.id, "layout.padding.top", padding.top, true)?;
+            check_scalar_bound(&node.id, "layout.padding.right", padding.right, true)?;
+            check_scalar_bound(&node.id, "layout.padding.bottom", padding.bottom, true)?;
+            check_scalar_bound(&node.id, "layout.padding.left", padding.left, true)?;
         }
     }
     Ok(())
@@ -414,6 +846,9 @@ fn check_alias_acyclic(token: &Token, map: &BTreeMap<&str, &Token>) -> Result<()
         let next = map
             .get(alias_id.as_str())
             .ok_or_else(|| ValidationError::UnknownAlias(alias_id.clone()))?;
+        if next.kind != current.kind {
+            return Err(ValidationError::AliasTypeMismatch(current.id.clone()));
+        }
         if path.contains(next.id.as_str()) {
             return Err(ValidationError::AliasCycle(next.id.clone()));
         }
@@ -423,13 +858,724 @@ fn check_alias_acyclic(token: &Token, map: &BTreeMap<&str, &Token>) -> Result<()
 }
 
 /// Serialize document to canonical JSON (sorted keys, stable ordering).
+///
+/// # Errors
+/// Returns [`ValidationError::InvalidFormat`] if serialization fails.
 pub fn to_json(document: &Document) -> Result<String> {
-    serde_json::to_string(document).map_err(|_| ValidationError::Oversized(0))
+    serde_json::to_string(document).map_err(|e| ValidationError::InvalidFormat(e.to_string()))
 }
 
-/// Deserialize document from canonical JSON.
+/// Deserialize document from canonical JSON, enforcing [`MAX_DOCUMENT_BYTES`] before allocation.
+///
+/// # Errors
+/// Returns [`ValidationError::Oversized`] if input exceeds [`MAX_DOCUMENT_BYTES`], or
+/// [`ValidationError::InvalidFormat`] if JSON syntax or types are invalid.
 pub fn from_json(s: &str) -> Result<Document> {
-    serde_json::from_str(s).map_err(|_| ValidationError::InvalidId)
+    if s.len() > MAX_DOCUMENT_BYTES {
+        return Err(ValidationError::Oversized(s.len()));
+    }
+    serde_json::from_str(s).map_err(|e| ValidationError::InvalidFormat(e.to_string()))
+}
+
+/// Parse JSON and validate the resulting document with [`validate_strict`].
+///
+/// # Errors
+/// Returns [`ValidationError`] on size overflow, invalid JSON/types, unsupported version, or
+/// violated document invariants, including asymmetric parent/child links and orphan nodes.
+pub fn parse_and_validate_json(s: &str) -> Result<Document> {
+    let doc = from_json(s)?;
+    validate_strict(&doc)?;
+    Ok(doc)
+}
+
+/// Migrate raw JSON from a supported legacy version (`0`) to [`FORMAT_VERSION`], retaining an
+/// exact pre-migration backup string and [`validate_strict`] on the migrated result.
+///
+/// # Errors
+/// Returns [`ValidationError::Oversized`], [`ValidationError::InvalidFormat`],
+/// [`ValidationError::UnsupportedVersion`], or any invariant error from [`validate_strict`].
+pub fn migrate_json(raw_json: &str) -> Result<MigrationResult> {
+    if raw_json.len() > MAX_DOCUMENT_BYTES {
+        return Err(ValidationError::Oversized(raw_json.len()));
+    }
+    let mut value: serde_json::Value = serde_json::from_str(raw_json)
+        .map_err(|e| ValidationError::InvalidFormat(e.to_string()))?;
+
+    let version_raw = value
+        .get("manifest")
+        .and_then(|m| m.get("format_version"))
+        .and_then(serde_json::Value::as_u64)
+        .ok_or_else(|| {
+            ValidationError::InvalidFormat("missing or invalid manifest.format_version".to_string())
+        })?;
+    let version = u32::try_from(version_raw).map_err(|_| {
+        ValidationError::InvalidFormat("format_version out of u32 range".to_string())
+    })?;
+
+    match version {
+        FORMAT_VERSION => {
+            let document: Document = serde_json::from_value(value)
+                .map_err(|e| ValidationError::InvalidFormat(e.to_string()))?;
+            validate_strict(&document)?;
+            Ok(MigrationResult {
+                document,
+                migrated: false,
+                backup_json: None,
+            })
+        }
+        0 => {
+            let backup_json = Some(raw_json.to_string());
+            normalize_v0_value(&mut value)?;
+            let document: Document = serde_json::from_value(value)
+                .map_err(|e| ValidationError::InvalidFormat(e.to_string()))?;
+            validate_strict(&document)?;
+            Ok(MigrationResult {
+                document,
+                migrated: true,
+                backup_json,
+            })
+        }
+        other => Err(ValidationError::UnsupportedVersion(other)),
+    }
+}
+
+/// Migrate an in-memory [`Document`] if it uses legacy version `0`, retaining a JSON backup.
+///
+/// # Errors
+/// Returns [`ValidationError::UnsupportedVersion`] for unknown versions or any validation error.
+pub fn migrate_document(document: &Document) -> Result<MigrationResult> {
+    let raw = to_json(document)?;
+    migrate_json(&raw)
+}
+
+/// Repair a legacy graph with [`LegacyRepairChoices::default`].
+///
+/// Old `MoveNode` wrote only `parent_id` and left `children` / `ordered_root_ids` stale.
+/// When a node has exactly one such stale listing and `parent_id` names a different existing
+/// parent, this follows `parent_id`. Old page `DeleteNode` left the node in `page.nodes`
+/// with its `parent_id` after removing it from every children list and from roots; a missing
+/// children link has the same shape, so the default refuses it and does not rewrite bytes.
+/// `parent_id == null` while a children listing remains is the same kind of tie (move to root
+/// versus adopt the listing) and is also refused until [`repair_legacy_json_with_choices`].
+///
+/// A string backup is the exact input. Structural conflicts, cycles, orphans, and dangling
+/// references are not guessed.
+///
+/// # Errors
+/// Returns [`ValidationError`] if the payload is oversized, malformed, uses an unsupported
+/// version, or the graph does not identify a single history under the default choices.
+pub fn repair_legacy_json(raw_json: &str) -> Result<LegacyRepairReport> {
+    repair_legacy_json_with_choices(raw_json, LegacyRepairChoices::default())
+}
+
+/// Like [`repair_legacy_json`], selecting an explicit draft where the bytes are ambiguous.
+///
+/// `detached_page_node: Reattach` keeps a detached page node by linking `parent_id`.
+/// `Drop` removes that node; the backup still contains it. `null_parent_listing: PromoteToRoot`
+/// treats a null `parent_id` as old `MoveNode` to the root. `AdoptListing` copies the children
+/// parent into `parent_id`. Refusal leaves the caller's bytes unchanged.
+///
+/// # Errors
+/// Returns [`ValidationError::LegacyGraphDiagnosis`] when the selected choices still do not
+/// determine a strict document, including an explicit drop that would discard a parent another
+/// kept node still needs.
+pub fn repair_legacy_json_with_choices(
+    raw_json: &str,
+    choices: LegacyRepairChoices,
+) -> Result<LegacyRepairReport> {
+    if raw_json.len() > MAX_DOCUMENT_BYTES {
+        return Err(ValidationError::Oversized(raw_json.len()));
+    }
+    let mut value: serde_json::Value = serde_json::from_str(raw_json)
+        .map_err(|e| ValidationError::InvalidFormat(e.to_string()))?;
+
+    let version_raw = value
+        .get("manifest")
+        .and_then(|m| m.get("format_version"))
+        .and_then(serde_json::Value::as_u64)
+        .ok_or_else(|| {
+            ValidationError::InvalidFormat("missing or invalid manifest.format_version".to_string())
+        })?;
+    let version = u32::try_from(version_raw).map_err(|_| {
+        ValidationError::InvalidFormat("format_version out of u32 range".to_string())
+    })?;
+
+    let mut migrated_v0 = false;
+    let mut actions: Vec<String> = Vec::new();
+    match version {
+        FORMAT_VERSION => {}
+        0 => {
+            normalize_v0_value(&mut value)?;
+            migrated_v0 = true;
+            actions.push("migrated format_version 0 -> 1".to_string());
+        }
+        other => return Err(ValidationError::UnsupportedVersion(other)),
+    }
+
+    let mut document: Document =
+        serde_json::from_value(value).map_err(|e| ValidationError::InvalidFormat(e.to_string()))?;
+
+    if validate_strict(&document).is_ok() {
+        return Ok(LegacyRepairReport {
+            document,
+            repaired: false,
+            migrated_v0,
+            backup_json: if migrated_v0 {
+                Some(raw_json.to_string())
+            } else {
+                None
+            },
+            actions,
+        });
+    }
+
+    let repaired = repair_unambiguous_document_graph(&mut document, &mut actions, choices)?;
+    if repaired && !migrated_v0 {
+        let next_rev = document.manifest.revision.checked_add(1).ok_or_else(|| {
+            ValidationError::InvalidFormat("manifest.revision overflow".to_string())
+        })?;
+        document.manifest.revision = next_rev;
+    }
+
+    validate_strict(&document)?;
+
+    Ok(LegacyRepairReport {
+        document,
+        repaired,
+        migrated_v0,
+        backup_json: if repaired || migrated_v0 {
+            Some(raw_json.to_string())
+        } else {
+            None
+        },
+        actions,
+    })
+}
+
+/// Explicitly repair an in-memory [`Document`] with [`LegacyRepairChoices::default`].
+///
+/// The backup is canonical JSON of this value, not a previous file's bytes. Pass the original
+/// string to [`repair_legacy_json`] when those bytes must be kept verbatim.
+///
+/// # Errors
+/// Returns [`ValidationError`] if the document uses an unsupported version or the default
+/// choices cannot identify a single history.
+pub fn repair_legacy_document(document: &Document) -> Result<LegacyRepairReport> {
+    repair_legacy_document_with_choices(document, LegacyRepairChoices::default())
+}
+
+/// Like [`repair_legacy_document`] with an explicit ambiguous-history draft.
+///
+/// # Errors
+/// See [`repair_legacy_json_with_choices`].
+pub fn repair_legacy_document_with_choices(
+    document: &Document,
+    choices: LegacyRepairChoices,
+) -> Result<LegacyRepairReport> {
+    let raw = to_json(document)?;
+    repair_legacy_json_with_choices(&raw, choices)
+}
+
+fn repair_unambiguous_document_graph(
+    document: &mut Document,
+    actions: &mut Vec<String>,
+    choices: LegacyRepairChoices,
+) -> Result<bool> {
+    if document.manifest.format_version != FORMAT_VERSION {
+        return Err(ValidationError::UnsupportedVersion(
+            document.manifest.format_version,
+        ));
+    }
+    let json = to_json(document)?;
+    if json.len() > MAX_DOCUMENT_BYTES {
+        return Err(ValidationError::Oversized(json.len()));
+    }
+
+    let mut seen_ids: HashSet<String> = HashSet::new();
+    insert_id(&mut seen_ids, &document.manifest.document_id)?;
+    insert_id(&mut seen_ids, &document.manifest.project_id)?;
+    for page in &document.manifest.pages {
+        insert_id(&mut seen_ids, &page.id)?;
+        for node in &page.nodes {
+            insert_id(&mut seen_ids, &node.id)?;
+        }
+    }
+    for token in &document.tokens {
+        insert_id(&mut seen_ids, &token.id)?;
+    }
+    let mut component_ids: HashSet<String> = HashSet::new();
+    for component in &document.components {
+        insert_id(&mut seen_ids, &component.id)?;
+        component_ids.insert(component.id.as_str().to_string());
+        for node in &component.nodes {
+            insert_id(&mut seen_ids, &node.id)?;
+        }
+    }
+    let component_id_refs: HashSet<&str> = component_ids.iter().map(String::as_str).collect();
+
+    let token_map: BTreeMap<&str, &Token> =
+        document.tokens.iter().map(|t| (t.id.as_str(), t)).collect();
+    for token in &document.tokens {
+        if let Some(alias) = &token.alias {
+            Id::parse(alias.as_str())?;
+        }
+        check_alias_acyclic(token, &token_map)?;
+    }
+
+    let mut repaired = false;
+    for page in &mut document.manifest.pages {
+        if repair_unambiguous_node_graph(
+            &mut page.nodes,
+            &mut page.ordered_root_ids,
+            &component_id_refs,
+            actions,
+            GraphScope::Page,
+            choices,
+        )? {
+            repaired = true;
+        }
+    }
+    for component in &mut document.components {
+        let root_before = component.root_node_id.clone();
+        let mut roots = vec![root_before.clone()];
+        if repair_unambiguous_node_graph(
+            &mut component.nodes,
+            &mut roots,
+            &component_id_refs,
+            actions,
+            GraphScope::Component,
+            choices,
+        )? {
+            repaired = true;
+        }
+        if roots.len() != 1 || roots[0] != root_before {
+            return Err(ValidationError::LegacyGraphDiagnosis(
+                "component root list changed; refusing to invent a component root".to_string(),
+            ));
+        }
+    }
+
+    Ok(repaired)
+}
+
+#[derive(Clone, Copy, PartialEq, Eq)]
+enum GraphScope {
+    Page,
+    Component,
+}
+
+enum RepairPlan {
+    MoveChild {
+        from: Id,
+        to: Id,
+        child: Id,
+    },
+    MoveFromRoot {
+        to: Id,
+        child: Id,
+    },
+    PromoteToRoot {
+        from: Id,
+        child: Id,
+    },
+    AdoptListing {
+        parent: Id,
+        child: Id,
+    },
+    Reattach {
+        parent: Id,
+        child: Id,
+        component: bool,
+    },
+    Drop {
+        child: Id,
+    },
+}
+
+fn legacy_diagnosis(message: String) -> ValidationError {
+    ValidationError::LegacyGraphDiagnosis(message)
+}
+
+fn repair_unambiguous_node_graph(
+    nodes: &mut Vec<Node>,
+    roots: &mut Vec<Id>,
+    component_ids: &HashSet<&str>,
+    actions: &mut Vec<String>,
+    scope: GraphScope,
+    choices: LegacyRepairChoices,
+) -> Result<bool> {
+    {
+        let nodes_by_id: HashMap<&str, &Node> = nodes.iter().map(|n| (n.id.as_str(), n)).collect();
+        for node in nodes.iter() {
+            validate_node_fields(node, &nodes_by_id, component_ids)?;
+        }
+
+        let mut seen_roots: HashSet<&str> = HashSet::new();
+        for root_id in roots.iter() {
+            Id::parse(root_id.as_str())?;
+            if !seen_roots.insert(root_id.as_str()) {
+                return Err(ValidationError::AmbiguousParentChild(root_id.clone()));
+            }
+            if !nodes_by_id.contains_key(root_id.as_str()) {
+                return Err(ValidationError::DanglingReference(root_id.clone()));
+            }
+        }
+
+        let mut children_state: HashMap<&str, VisitState> = HashMap::new();
+        for node in nodes.iter() {
+            if !children_state.contains_key(node.id.as_str()) {
+                check_children_cycles(&nodes_by_id, node.id.as_str(), 0, &mut children_state)?;
+            }
+        }
+        let mut parent_state: HashMap<&str, VisitState> = HashMap::new();
+        for node in nodes.iter() {
+            if !parent_state.contains_key(node.id.as_str()) {
+                check_parent_cycles(&nodes_by_id, node.id.as_str(), &mut parent_state)?;
+            }
+        }
+    }
+
+    let plans = classify_legacy_repairs(nodes, roots, scope, choices)?;
+    if plans.is_empty() {
+        return Ok(false);
+    }
+    apply_repair_plans(nodes, roots, &plans, actions);
+    Ok(true)
+}
+
+#[allow(clippy::too_many_lines)]
+fn classify_legacy_repairs(
+    nodes: &[Node],
+    roots: &[Id],
+    scope: GraphScope,
+    choices: LegacyRepairChoices,
+) -> Result<Vec<RepairPlan>> {
+    let root_set: HashSet<String> = roots.iter().map(|r| r.as_str().to_string()).collect();
+    let mut child_claims: HashMap<String, Vec<Id>> = HashMap::new();
+    for node in nodes {
+        for child in &node.children {
+            child_claims
+                .entry(child.as_str().to_string())
+                .or_default()
+                .push(node.id.clone());
+        }
+    }
+
+    for (child_id, parents) in &child_claims {
+        if parents.len() > 1 {
+            return Err(ValidationError::AmbiguousParentChild(Id::parse(child_id)?));
+        }
+    }
+
+    for root_id in roots {
+        if child_claims.contains_key(root_id.as_str()) {
+            return Err(ValidationError::AmbiguousParentChild(root_id.clone()));
+        }
+    }
+
+    let mut plans = Vec::new();
+    for node in nodes {
+        let claims = child_claims.get(node.id.as_str());
+        let listed = claims.and_then(|parents| parents.first());
+        let is_root = root_set.contains(node.id.as_str());
+        match (&node.parent_id, listed, is_root) {
+            (None, None, true) => {}
+            (Some(parent_id), Some(listed_under), false) if listed_under == parent_id => {}
+            (Some(parent_id), Some(listed_under), false) => {
+                plans.push(RepairPlan::MoveChild {
+                    from: listed_under.clone(),
+                    to: parent_id.clone(),
+                    child: node.id.clone(),
+                });
+            }
+            (Some(parent_id), None, true) => {
+                if scope == GraphScope::Component {
+                    return Err(legacy_diagnosis(format!(
+                        "Legacy graph diagnosis for node {}: component root has parent_id={}. Old MoveNode wrote parent_id without a replacement root; refusing to invent one, so the bytes stay unchanged.",
+                        node.id, parent_id
+                    )));
+                }
+                plans.push(RepairPlan::MoveFromRoot {
+                    to: parent_id.clone(),
+                    child: node.id.clone(),
+                });
+            }
+            (None, Some(listed_under), false) => match choices.null_parent_listing {
+                NullParentListingChoice::Refuse => {
+                    return Err(legacy_diagnosis(format!(
+                        "Legacy graph diagnosis for node {}: parent_id is null while the node is still listed under {}. Old MoveNode to root wrote only parent_id and left the children entry; a children link without parent_id looks the same. Refusing to rewrite bytes. Pass null_parent_listing promote_to_root or adopt_listing.",
+                        node.id, listed_under
+                    )));
+                }
+                NullParentListingChoice::PromoteToRoot => {
+                    if scope == GraphScope::Component {
+                        return Err(legacy_diagnosis(format!(
+                            "Legacy graph diagnosis for node {}: promote_to_root would invent a second component root. Bytes stay unchanged.",
+                            node.id
+                        )));
+                    }
+                    plans.push(RepairPlan::PromoteToRoot {
+                        from: listed_under.clone(),
+                        child: node.id.clone(),
+                    });
+                }
+                NullParentListingChoice::AdoptListing => {
+                    plans.push(RepairPlan::AdoptListing {
+                        parent: listed_under.clone(),
+                        child: node.id.clone(),
+                    });
+                }
+            },
+            (Some(parent_id), None, false) => {
+                if scope == GraphScope::Component {
+                    plans.push(RepairPlan::Reattach {
+                        parent: parent_id.clone(),
+                        child: node.id.clone(),
+                        component: true,
+                    });
+                } else {
+                    match choices.detached_page_node {
+                        DetachedPageNodeChoice::Refuse => {
+                            return Err(legacy_diagnosis(format!(
+                                "Legacy graph diagnosis for node {}: page node has parent_id={parent_id} but is absent from children and roots. Old DeleteNode left deleted page nodes in this shape, and a missing children link looks the same. Refusing to rewrite bytes. Pass detached_page_node reattach to keep the node linked, or drop to remove it while retaining the backup.",
+                                node.id
+                            )));
+                        }
+                        DetachedPageNodeChoice::Reattach => {
+                            plans.push(RepairPlan::Reattach {
+                                parent: parent_id.clone(),
+                                child: node.id.clone(),
+                                component: false,
+                            });
+                        }
+                        DetachedPageNodeChoice::Drop => {
+                            plans.push(RepairPlan::Drop {
+                                child: node.id.clone(),
+                            });
+                        }
+                    }
+                }
+            }
+            (None, None, false) => {
+                return Err(legacy_diagnosis(format!(
+                    "Legacy graph diagnosis for node {}: orphan node has no parent_id, root entry, or children link. It is not dropped and not promoted, so the bytes stay unchanged.",
+                    node.id
+                )));
+            }
+            (Some(_) | None, Some(_), true) => {
+                return Err(ValidationError::AmbiguousParentChild(node.id.clone()));
+            }
+        }
+    }
+
+    if let Some((parent, child)) = explicit_drop_discards_required_parent(&plans) {
+        return Err(legacy_diagnosis(format!(
+            "Legacy graph diagnosis: explicit drop of {parent} would discard the parent still required by {child}. Refusing so the bytes stay unchanged. Choose null_parent_listing promote_to_root to keep {child} without that parent, or detached_page_node reattach to keep {parent}."
+        )));
+    }
+
+    Ok(plans)
+}
+
+fn explicit_drop_discards_required_parent(plans: &[RepairPlan]) -> Option<(Id, Id)> {
+    let dropped: HashSet<String> = plans
+        .iter()
+        .filter_map(|plan| match plan {
+            RepairPlan::Drop { child } => Some(child.as_str().to_string()),
+            _ => None,
+        })
+        .collect();
+    for plan in plans {
+        let needed = match plan {
+            RepairPlan::MoveChild { to, child, .. }
+            | RepairPlan::MoveFromRoot { to, child }
+            | RepairPlan::AdoptListing { parent: to, child }
+            | RepairPlan::Reattach {
+                parent: to,
+                child,
+                component: _,
+            } => Some((to, child)),
+            RepairPlan::PromoteToRoot { .. } | RepairPlan::Drop { .. } => None,
+        };
+        if let Some((parent, child)) = needed
+            && dropped.contains(parent.as_str())
+        {
+            return Some((parent.clone(), child.clone()));
+        }
+    }
+    None
+}
+
+fn apply_repair_plans(
+    nodes: &mut Vec<Node>,
+    roots: &mut Vec<Id>,
+    plans: &[RepairPlan],
+    actions: &mut Vec<String>,
+) {
+    for plan in plans {
+        match plan {
+            RepairPlan::MoveChild { from, to, child } => {
+                if let Some(parent) = nodes.iter_mut().find(|node| &node.id == from) {
+                    parent.children.retain(|id| id != child);
+                }
+                if let Some(parent) = nodes.iter_mut().find(|node| &node.id == to)
+                    && !parent.children.contains(child)
+                {
+                    parent.children.push(child.clone());
+                }
+                actions.push(format!(
+                    "moved {child} from children of {from} to children of {to} (legacy MoveNode parent_id)"
+                ));
+            }
+            RepairPlan::MoveFromRoot { to, child } => {
+                roots.retain(|id| id != child);
+                if let Some(parent) = nodes.iter_mut().find(|node| &node.id == to)
+                    && !parent.children.contains(child)
+                {
+                    parent.children.push(child.clone());
+                }
+                actions.push(format!(
+                    "moved {child} from roots to children of {to} (legacy MoveNode parent_id)"
+                ));
+            }
+            RepairPlan::PromoteToRoot { from, child } => {
+                if let Some(parent) = nodes.iter_mut().find(|node| &node.id == from) {
+                    parent.children.retain(|id| id != child);
+                }
+                if !roots.contains(child) {
+                    roots.push(child.clone());
+                }
+                actions.push(format!(
+                    "promoted {child} to root (explicit null parent_id)"
+                ));
+            }
+            RepairPlan::AdoptListing { parent, child } => {
+                if let Some(node) = nodes.iter_mut().find(|node| &node.id == child) {
+                    node.parent_id = Some(parent.clone());
+                }
+                actions.push(format!(
+                    "set parent_id on {child} to {parent} (explicit children listing)"
+                ));
+            }
+            RepairPlan::Reattach {
+                parent,
+                child,
+                component,
+            } => {
+                if let Some(node) = nodes.iter_mut().find(|node| &node.id == parent)
+                    && !node.children.contains(child)
+                {
+                    node.children.push(child.clone());
+                }
+                let note = if *component {
+                    "component node was not removed by old DeleteNode"
+                } else {
+                    "explicit missing-link draft"
+                };
+                actions.push(format!(
+                    "linked child {child} into parent {parent}.children ({note})"
+                ));
+            }
+            RepairPlan::Drop { child } => {
+                nodes.retain(|node| &node.id != child);
+                for node in nodes.iter_mut() {
+                    node.children.retain(|id| id != child);
+                }
+                roots.retain(|id| id != child);
+                actions.push(format!(
+                    "removed detached page node {child} (explicit old DeleteNode draft)"
+                ));
+            }
+        }
+    }
+}
+
+fn normalize_v0_value(root: &mut serde_json::Value) -> Result<()> {
+    let obj = root.as_object_mut().ok_or_else(|| {
+        ValidationError::InvalidFormat("document root must be object".to_string())
+    })?;
+
+    obj.entry("tokens")
+        .or_insert_with(|| serde_json::Value::Array(Vec::new()));
+    obj.entry("components")
+        .or_insert_with(|| serde_json::Value::Array(Vec::new()));
+
+    let manifest = obj
+        .get_mut("manifest")
+        .and_then(serde_json::Value::as_object_mut)
+        .ok_or_else(|| ValidationError::InvalidFormat("manifest must be object".to_string()))?;
+
+    manifest.insert(
+        "format_version".to_string(),
+        serde_json::Value::Number(u64::from(FORMAT_VERSION).into()),
+    );
+    manifest
+        .entry("active_branch")
+        .or_insert(serde_json::Value::Null);
+
+    let rev = manifest
+        .get("revision")
+        .and_then(serde_json::Value::as_u64)
+        .ok_or_else(|| {
+            ValidationError::InvalidFormat("manifest.revision must be u64".to_string())
+        })?;
+    let next = rev
+        .checked_add(1)
+        .ok_or_else(|| ValidationError::InvalidFormat("manifest.revision overflow".to_string()))?;
+    manifest.insert(
+        "revision".to_string(),
+        serde_json::Value::Number(next.into()),
+    );
+
+    if let Some(pages) = manifest
+        .get_mut("pages")
+        .and_then(serde_json::Value::as_array_mut)
+    {
+        for page in pages {
+            if let Some(nodes) = page
+                .as_object_mut()
+                .and_then(|p| p.get_mut("nodes"))
+                .and_then(serde_json::Value::as_array_mut)
+            {
+                normalize_v0_nodes(nodes);
+            }
+        }
+    }
+
+    if let Some(components) = obj
+        .get_mut("components")
+        .and_then(serde_json::Value::as_array_mut)
+    {
+        for comp in components {
+            if let Some(comp_obj) = comp.as_object_mut() {
+                comp_obj
+                    .entry("overrides_whitelist")
+                    .or_insert_with(|| serde_json::Value::Array(Vec::new()));
+                if let Some(nodes) = comp_obj
+                    .get_mut("nodes")
+                    .and_then(serde_json::Value::as_array_mut)
+                {
+                    normalize_v0_nodes(nodes);
+                }
+            }
+        }
+    }
+
+    Ok(())
+}
+
+fn normalize_v0_nodes(nodes: &mut [serde_json::Value]) {
+    for node in nodes {
+        if let Some(nobj) = node.as_object_mut() {
+            nobj.entry("asset_ref").or_insert(serde_json::Value::Null);
+            nobj.entry("component_ref")
+                .or_insert(serde_json::Value::Null);
+            nobj.entry("overrides")
+                .or_insert_with(|| serde_json::Value::Object(serde_json::Map::new()));
+            nobj.entry("semantic_role")
+                .or_insert(serde_json::Value::Null);
+        }
+    }
 }
 
 /// Canonical test fixtures for the document v1 schema.
@@ -469,6 +1615,7 @@ mod tests {
             component_ref: None,
             overrides: BTreeMap::new(),
             semantic_role: None,
+            text: None,
         }
     }
 
@@ -503,6 +1650,95 @@ mod tests {
         let back = from_json(&json).unwrap();
         assert_eq!(doc, back);
         assert_eq!(back.manifest.format_version, FORMAT_VERSION);
+    }
+
+    #[test]
+    fn old_documents_parse_and_text_body_is_not_the_name() {
+        let legacy = include_str!("../fixtures/minimal.json");
+        let parsed: serde_json::Value = serde_json::from_str(legacy).unwrap();
+        assert!(text_body_from_value(&parsed["manifest"]["pages"][0]["nodes"][0]).is_none());
+        let doc = from_json(legacy).unwrap();
+        assert_eq!(doc.manifest.format_version, FORMAT_VERSION);
+        assert!(doc.manifest.pages[0].nodes[0].text.is_none());
+        let legacy_roundtrip: serde_json::Value =
+            serde_json::from_str(&to_json(&doc).unwrap()).unwrap();
+        assert!(
+            legacy_roundtrip["manifest"]["pages"][0]["nodes"][0]
+                .get("text")
+                .is_none()
+        );
+        validate_strict(&doc).unwrap();
+
+        let mut with_text = parsed;
+        {
+            let node = &mut with_text["manifest"]["pages"][0]["nodes"][0];
+            node["name"] = serde_json::Value::String("label".to_string());
+            node["text"] = serde_json::json!({
+                "characters": "O",
+                "font_size": 16.0,
+                "font_id": "inter-regular-4.0"
+            });
+            let body = text_body_from_value(node).unwrap().unwrap();
+            assert_eq!(body.characters, "O");
+            assert_ne!(body.characters, node["name"].as_str().unwrap());
+        }
+        let still = from_json(&with_text.to_string()).unwrap();
+        assert_eq!(still.manifest.pages[0].nodes[0].name, "label");
+        assert_eq!(
+            still.manifest.pages[0].nodes[0].text,
+            Some(TextBody {
+                characters: "O".to_string(),
+                font_size: 16.0,
+                font_id: "inter-regular-4.0".to_string(),
+            })
+        );
+        let round = from_json(&to_json(&still).unwrap()).unwrap();
+        assert_eq!(round, still);
+
+        with_text["manifest"]["pages"][0]["nodes"][0]["text"]["tracking"] = serde_json::json!(20);
+        let err = text_body_from_value(&with_text["manifest"]["pages"][0]["nodes"][0])
+            .unwrap()
+            .unwrap_err();
+        assert!(err.contains("tracking"));
+    }
+
+    #[test]
+    fn rejects_invalid_text_body_on_node() {
+        for bad_text in [
+            TextBody {
+                characters: "O".to_string(),
+                font_size: 0.0,
+                font_id: "inter-regular-4.0".to_string(),
+            },
+            TextBody {
+                characters: "O".to_string(),
+                font_size: -12.0,
+                font_id: "inter-regular-4.0".to_string(),
+            },
+            TextBody {
+                characters: "O".to_string(),
+                font_size: f32::NAN,
+                font_id: "inter-regular-4.0".to_string(),
+            },
+            TextBody {
+                characters: "O".to_string(),
+                font_size: f32::INFINITY,
+                font_id: "inter-regular-4.0".to_string(),
+            },
+            TextBody {
+                characters: "O".to_string(),
+                font_size: 16.0,
+                font_id: String::new(),
+            },
+        ] {
+            let mut doc = basic_document();
+            doc.manifest.pages[0].nodes[0].kind = NodeKind::Text;
+            doc.manifest.pages[0].nodes[0].text = Some(bad_text);
+            assert!(matches!(
+                validate(&doc),
+                Err(ValidationError::InvalidFormat(_))
+            ));
+        }
     }
 
     #[test]
@@ -650,5 +1886,833 @@ mod tests {
     fn schema_version_is_v1() {
         assert_eq!(SchemaVersion::V1.0, 1);
         assert_eq!(FORMAT_VERSION, SchemaVersion::V1.0);
+    }
+
+    #[test]
+    fn fixtures_pass_strict_validation_and_deterministic_roundtrip() {
+        for (name, doc) in fixtures::all() {
+            assert!(
+                validate_strict(&doc).is_ok(),
+                "fixture '{name}' must pass strict validation"
+            );
+            let json1 = to_json(&doc).unwrap();
+            let parsed = parse_and_validate_json(&json1).unwrap();
+            assert_eq!(doc, parsed, "fixture '{name}' roundtrip mismatch");
+            let json2 = to_json(&parsed).unwrap();
+            assert_eq!(json1, json2, "fixture '{name}' JSON must be deterministic");
+        }
+    }
+
+    #[test]
+    fn rejects_unsupported_versions_in_validate_and_migrate() {
+        for bad_version in [0_u32, 2, 99] {
+            let mut doc = basic_document();
+            doc.manifest.format_version = bad_version;
+            assert_eq!(
+                validate(&doc),
+                Err(ValidationError::UnsupportedVersion(bad_version))
+            );
+        }
+
+        for unknown_version in [2_u32, 99] {
+            let mut doc = basic_document();
+            doc.manifest.format_version = unknown_version;
+            assert_eq!(
+                migrate_document(&doc),
+                Err(ValidationError::UnsupportedVersion(unknown_version))
+            );
+        }
+    }
+
+    #[test]
+    fn migrate_legacy_v0_fixture_retains_backup_and_validates() {
+        let raw = fixtures::legacy_v0_json();
+        // Legacy v0 fixture cannot pass v1 validation directly.
+        let legacy_val: serde_json::Value = serde_json::from_str(raw).unwrap();
+        assert_eq!(legacy_val["manifest"]["format_version"], 0);
+
+        let migrated = migrate_json(raw).unwrap();
+        assert!(migrated.migrated);
+        assert_eq!(migrated.backup_json.as_deref(), Some(raw));
+        assert_eq!(migrated.document.manifest.format_version, FORMAT_VERSION);
+        assert_eq!(migrated.document.manifest.revision, 2);
+        assert!(validate_strict(&migrated.document).is_ok());
+        assert_eq!(migrated.document.tokens[0].name, "Primary");
+        assert_eq!(
+            migrated.document.manifest.pages[0].nodes[0].geometry.width,
+            390.0
+        );
+        assert!(
+            migrated.document.manifest.pages[0].nodes[0]
+                .asset_ref
+                .is_none()
+        );
+        assert_eq!(migrated.document.components.len(), 1);
+        assert_eq!(migrated.document.components[0].name, "Badge");
+        assert_eq!(
+            migrated.document.components[0].overrides_whitelist,
+            Vec::<String>::new()
+        );
+        assert_eq!(migrated.document.components[0].nodes[0].name, "Badge");
+        assert_eq!(
+            migrated.document.components[0].nodes[0].geometry.width,
+            80.0
+        );
+        assert!(migrated.document.components[0].nodes[0].asset_ref.is_none());
+        assert_eq!(
+            migrated.document.components[0].nodes[0].overrides,
+            std::collections::BTreeMap::new()
+        );
+        assert!(
+            migrated.document.components[0].nodes[0]
+                .semantic_role
+                .is_none()
+        );
+        assert!(
+            migrated.document.components[0].nodes[1]
+                .component_ref
+                .is_none()
+        );
+
+        // Migrating an already-v1 document produces no backup and keeps revision.
+        let v1_json = to_json(&migrated.document).unwrap();
+        let noop = migrate_json(&v1_json).unwrap();
+        assert!(!noop.migrated);
+        assert!(noop.backup_json.is_none());
+        assert_eq!(noop.document.manifest.revision, 2);
+    }
+
+    #[test]
+    fn migrate_rejects_invalid_v0_payload_without_returning_doc() {
+        let mut val: serde_json::Value = serde_json::from_str(fixtures::legacy_v0_json()).unwrap();
+        val["manifest"]["pages"][0]["nodes"][0]["geometry"]["width"] = serde_json::json!(-10.0);
+        let bad_v0 = serde_json::to_string(&val).unwrap();
+        assert!(matches!(
+            migrate_json(&bad_v0),
+            Err(ValidationError::InvalidDimension(_, _))
+        ));
+    }
+
+    #[test]
+    fn migrate_rejects_revision_overflow_and_keeps_unknown_fields() {
+        let mut overflow: serde_json::Value =
+            serde_json::from_str(fixtures::legacy_v0_json()).unwrap();
+        overflow["manifest"]["revision"] = serde_json::json!(u64::MAX);
+        let overflow_json = serde_json::to_string(&overflow).unwrap();
+        assert!(matches!(
+            migrate_json(&overflow_json),
+            Err(ValidationError::InvalidFormat(ref message)) if message.contains("overflow")
+        ));
+
+        let mut with_unknown: serde_json::Value =
+            serde_json::from_str(fixtures::legacy_v0_json()).unwrap();
+        with_unknown["manifest"]["unspecified_field"] = serde_json::json!("ignored");
+        let unknown_json = serde_json::to_string(&with_unknown).unwrap();
+        let migrated = migrate_json(&unknown_json).unwrap();
+        assert!(migrated.migrated);
+        assert_eq!(migrated.backup_json.as_deref(), Some(unknown_json.as_str()));
+        assert_eq!(migrated.document.components[0].name, "Badge");
+    }
+
+    #[test]
+    fn parse_and_migrate_use_strict_validation() {
+        let mut doc = basic_document();
+        doc.manifest.pages[0]
+            .nodes
+            .push(rect_node(Id::parse("orphan").unwrap()));
+        assert!(validate(&doc).is_ok());
+        let json = to_json(&doc).unwrap();
+        assert!(matches!(
+            parse_and_validate_json(&json),
+            Err(ValidationError::AmbiguousParentChild(_))
+        ));
+        assert!(matches!(
+            migrate_json(&json),
+            Err(ValidationError::AmbiguousParentChild(_))
+        ));
+    }
+
+    #[test]
+    fn rejects_invalid_json_types_empty_id_and_oversized_input() {
+        assert!(matches!(
+            from_json("{not json"),
+            Err(ValidationError::InvalidFormat(_))
+        ));
+        assert!(matches!(
+            from_json(r#"{"manifest":{"format_version":"1"}}"#),
+            Err(ValidationError::InvalidFormat(_))
+        ));
+
+        let mut val: serde_json::Value =
+            serde_json::from_str(&to_json(&basic_document()).unwrap()).unwrap();
+        val["manifest"]["pages"][0]["nodes"][0]["id"] = serde_json::json!("");
+        let empty_id_json = serde_json::to_string(&val).unwrap();
+        assert!(matches!(
+            from_json(&empty_id_json),
+            Err(ValidationError::InvalidFormat(_))
+        ));
+
+        let oversized = " ".repeat(MAX_DOCUMENT_BYTES + 1);
+        assert_eq!(
+            from_json(&oversized),
+            Err(ValidationError::Oversized(MAX_DOCUMENT_BYTES + 1))
+        );
+        assert_eq!(
+            migrate_json(&oversized),
+            Err(ValidationError::Oversized(MAX_DOCUMENT_BYTES + 1))
+        );
+    }
+
+    #[test]
+    fn rejects_duplicate_node_ids_within_and_across_pages_and_components() {
+        // Duplicate node ID on same page
+        let mut doc = basic_document();
+        let dup_node = doc.manifest.pages[0].nodes[0].clone();
+        doc.manifest.pages[0].nodes.push(dup_node);
+        assert!(matches!(
+            validate(&doc),
+            Err(ValidationError::DuplicateId(_))
+        ));
+
+        // Duplicate node ID across page and component
+        let mut doc2 = fixtures::standard();
+        let page_node_id = doc2.manifest.pages[0].nodes[0].id.clone();
+        doc2.components[0].nodes[0].id = page_node_id.clone();
+        assert_eq!(
+            validate(&doc2),
+            Err(ValidationError::DuplicateId(page_node_id))
+        );
+    }
+
+    #[test]
+    fn rejects_dangling_parent_and_component_refs() {
+        let mut doc = basic_document();
+        doc.manifest.pages[0].nodes[0].parent_id = Some(Id::parse("missing-parent").unwrap());
+        // Root has parent_id AND parent_id doesn't exist -> DanglingReference checked in node fields first
+        assert_eq!(
+            validate(&doc),
+            Err(ValidationError::DanglingReference(
+                Id::parse("missing-parent").unwrap()
+            ))
+        );
+
+        let mut doc2 = basic_document();
+        doc2.manifest.pages[0].nodes[0].component_ref = Some(Id::parse("missing-comp").unwrap());
+        assert_eq!(
+            validate(&doc2),
+            Err(ValidationError::DanglingReference(
+                Id::parse("missing-comp").unwrap()
+            ))
+        );
+    }
+
+    #[test]
+    fn rejects_ambiguous_parent_child_relations() {
+        // Root listed in ordered_root_ids cannot have parent_id
+        let mut doc = basic_document();
+        let second = rect_node(Id::parse("second").unwrap());
+        doc.manifest.pages[0].nodes.push(second);
+        doc.manifest.pages[0]
+            .ordered_root_ids
+            .push(Id::parse("second").unwrap());
+        doc.manifest.pages[0].nodes[1].parent_id = Some(doc.manifest.pages[0].nodes[0].id.clone());
+        assert_eq!(
+            validate(&doc),
+            Err(ValidationError::AmbiguousParentChild(
+                Id::parse("second").unwrap()
+            ))
+        );
+
+        // Diamond / multi-parent child in reachable tree
+        let mut doc2 = basic_document();
+        let root_id = doc2.manifest.pages[0].nodes[0].id.clone();
+        let a_id = Id::parse("a").unwrap();
+        let b_id = Id::parse("b").unwrap();
+        let c_id = Id::parse("c").unwrap();
+        let mut a = rect_node(a_id.clone());
+        a.parent_id = Some(root_id.clone());
+        a.children = vec![c_id.clone()];
+        let mut b = rect_node(b_id.clone());
+        b.parent_id = Some(root_id.clone());
+        b.children = vec![c_id.clone()];
+        let mut c = rect_node(c_id.clone());
+        c.parent_id = Some(a_id.clone());
+        doc2.manifest.pages[0].nodes[0].children = vec![a_id, b_id];
+        doc2.manifest.pages[0].nodes.extend([a, b, c]);
+        assert_eq!(
+            validate(&doc2),
+            Err(ValidationError::AmbiguousParentChild(c_id))
+        );
+
+        // Strict validation catches orphan node and asymmetric parent_id != parent.id
+        let mut doc3 = basic_document();
+        let orphan = rect_node(Id::parse("orphan").unwrap());
+        doc3.manifest.pages[0].nodes.push(orphan);
+        assert!(validate(&doc3).is_ok());
+        assert_eq!(
+            validate_strict(&doc3),
+            Err(ValidationError::AmbiguousParentChild(
+                Id::parse("orphan").unwrap()
+            ))
+        );
+    }
+
+    #[test]
+    fn rejects_reachable_and_disconnected_cycles() {
+        // Disconnected children cycle (A -> B -> A not in ordered_root_ids)
+        let mut doc = basic_document();
+        let a_id = Id::parse("cyc-a").unwrap();
+        let b_id = Id::parse("cyc-b").unwrap();
+        let mut a = rect_node(a_id.clone());
+        a.children = vec![b_id.clone()];
+        let mut b = rect_node(b_id.clone());
+        b.children = vec![a_id.clone()];
+        doc.manifest.pages[0].nodes.extend([a, b]);
+        assert_eq!(validate(&doc), Err(ValidationError::HierarchyCycle));
+
+        // Disconnected parent_id cycle (children empty, parent_id A <-> B)
+        let mut doc2 = basic_document();
+        let mut pa = rect_node(a_id.clone());
+        pa.parent_id = Some(b_id.clone());
+        let mut pb = rect_node(b_id.clone());
+        pb.parent_id = Some(a_id.clone());
+        doc2.manifest.pages[0].nodes.extend([pa, pb]);
+        assert_eq!(validate(&doc2), Err(ValidationError::HierarchyCycle));
+
+        // Self-parent
+        let mut doc3 = basic_document();
+        let root_id = doc3.manifest.pages[0].nodes[0].id.clone();
+        doc3.manifest.pages[0].nodes[0].parent_id = Some(root_id);
+        assert_eq!(validate(&doc3), Err(ValidationError::HierarchyCycle));
+    }
+
+    #[test]
+    fn rejects_token_alias_type_mismatch() {
+        let mut doc = basic_document();
+        let base_id = Id::parse("tok-spacing").unwrap();
+        let bad_id = Id::parse("tok-color").unwrap();
+        doc.tokens = vec![
+            Token {
+                id: base_id.clone(),
+                name: "Space".to_string(),
+                kind: TokenKind::Spacing,
+                value: serde_json::json!(8.0),
+                alias: None,
+            },
+            Token {
+                id: bad_id.clone(),
+                name: "Color".to_string(),
+                kind: TokenKind::Color,
+                value: serde_json::json!({"r": 0, "g": 0, "b": 0, "a": 255}),
+                alias: Some(base_id),
+            },
+        ];
+        assert_eq!(
+            validate(&doc),
+            Err(ValidationError::AliasTypeMismatch(bad_id))
+        );
+    }
+
+    #[test]
+    fn rejects_invalid_layout_bounds_min_max_and_depth_boundaries() {
+        // Negative layout gap
+        let mut doc = basic_document();
+        doc.manifest.pages[0].nodes[0].layout = Layout::Row {
+            gap: -2.0,
+            padding: Padding::default(),
+            align: Alignment::Start,
+        };
+        assert!(matches!(
+            validate(&doc),
+            Err(ValidationError::InvalidDimension(_, _))
+        ));
+
+        // Non-finite layout padding
+        let mut doc2 = basic_document();
+        doc2.manifest.pages[0].nodes[0].layout = Layout::Column {
+            gap: 4.0,
+            padding: Padding {
+                top: f32::INFINITY,
+                ..Padding::default()
+            },
+            align: Alignment::Start,
+        };
+        assert!(matches!(
+            validate(&doc2),
+            Err(ValidationError::NonFiniteGeometry(_))
+        ));
+
+        // min > max
+        let mut doc3 = basic_document();
+        doc3.manifest.pages[0].nodes[0].min = (200.0, 0.0);
+        doc3.manifest.pages[0].nodes[0].max = (100.0, 100.0);
+        assert!(matches!(
+            validate(&doc3),
+            Err(ValidationError::InvalidDimension(_, _))
+        ));
+
+        // Coordinate bound overflow (exact boundary passes; exceeding bound rejected)
+        let mut doc4_ok = basic_document();
+        doc4_ok.manifest.pages[0].nodes[0].geometry.width = MAX_COORDINATE;
+        assert!(validate(&doc4_ok).is_ok());
+
+        let mut doc4 = basic_document();
+        doc4.manifest.pages[0].nodes[0].geometry.width = MAX_COORDINATE + 1024.0;
+        assert!(matches!(
+            validate(&doc4),
+            Err(ValidationError::InvalidDimension(_, _))
+        ));
+
+        // ID length boundary: 128 valid, 129 rejected
+        assert!(Id::parse(&"a".repeat(128)).is_ok());
+        assert_eq!(Id::parse(&"a".repeat(129)), Err(ValidationError::InvalidId));
+
+        // Depth boundary: depth 64 passes, depth 65 rejected
+        let build_chain = |max_depth: usize| -> Document {
+            let mut doc = basic_document();
+            doc.manifest.pages[0].nodes.clear();
+            doc.manifest.pages[0].ordered_root_ids.clear();
+            let mut prev: Option<Id> = None;
+            for d in 0..=max_depth {
+                let id = Id::parse(&format!("n-{d}")).unwrap();
+                let mut n = rect_node(id.clone());
+                n.parent_id = prev.clone();
+                if let Some(p_id) = &prev {
+                    let parent = doc.manifest.pages[0]
+                        .nodes
+                        .iter_mut()
+                        .find(|x| &x.id == p_id)
+                        .unwrap();
+                    parent.children.push(id.clone());
+                } else {
+                    doc.manifest.pages[0].ordered_root_ids.push(id.clone());
+                }
+                doc.manifest.pages[0].nodes.push(n);
+                prev = Some(id);
+            }
+            doc
+        };
+        assert!(validate_strict(&build_chain(MAX_NODE_DEPTH)).is_ok());
+        assert_eq!(
+            validate(&build_chain(MAX_NODE_DEPTH + 1)),
+            Err(ValidationError::DepthExceeded(MAX_NODE_DEPTH + 1))
+        );
+    }
+
+    #[test]
+    #[allow(clippy::too_many_lines)]
+    fn repair_legacy_graph_fixes_unambiguous_links_with_backup_and_rejects_ambiguous() {
+        // 1. Valid v1 is a no-op with no backup.
+        let clean = fixtures::standard();
+        let clean_json = to_json(&clean).unwrap();
+        let clean_res = repair_legacy_json(&clean_json).unwrap();
+        assert!(!clean_res.repaired);
+        assert!(!clean_res.migrated_v0);
+        assert!(clean_res.backup_json.is_none());
+        assert_eq!(clean_res.actions, Vec::<String>::new());
+
+        // 2. Page node with parent_id and no listing is delete-or-missing-link.
+        //    Default refuses. Explicit reattach + adopt listing recovers a strict draft.
+        let mut doc = basic_document();
+        let root_id = doc.manifest.pages[0].nodes[0].id.clone();
+        let c1_id = Id::parse("c1").unwrap();
+        let mut c1 = rect_node(c1_id.clone());
+        c1.parent_id = Some(root_id.clone());
+        let c2_id = Id::parse("c2").unwrap();
+        let c2 = rect_node(c2_id.clone());
+        doc.manifest.pages[0].nodes[0].children.push(c2_id.clone());
+        doc.manifest.pages[0].nodes.extend([c1, c2]);
+        assert!(validate(&doc).is_ok());
+        assert!(validate_strict(&doc).is_err());
+
+        let raw_before = to_json(&doc).unwrap();
+        match repair_legacy_json(&raw_before) {
+            Err(ValidationError::LegacyGraphDiagnosis(message)) => {
+                assert!(message.contains("c1"));
+                assert!(message.contains("DeleteNode"));
+                assert!(message.contains("reattach"));
+                assert!(message.contains("drop"));
+            }
+            other => panic!("expected diagnosis, got {other:?}"),
+        }
+        assert_eq!(from_json(&raw_before).unwrap(), doc);
+
+        let report = repair_legacy_json_with_choices(
+            &raw_before,
+            LegacyRepairChoices {
+                detached_page_node: DetachedPageNodeChoice::Reattach,
+                null_parent_listing: NullParentListingChoice::AdoptListing,
+            },
+        )
+        .unwrap();
+        assert!(report.repaired);
+        assert!(!report.migrated_v0);
+        assert_eq!(report.backup_json.as_deref(), Some(raw_before.as_str()));
+        assert_eq!(report.document.manifest.revision, doc.manifest.revision + 1);
+        assert_eq!(report.actions.len(), 2);
+        assert!(validate_strict(&report.document).is_ok());
+        assert_eq!(
+            from_json(report.backup_json.as_deref().unwrap()).unwrap(),
+            doc
+        );
+
+        // 3. parent_id names a different single listing: old MoveNode. Trust parent_id.
+        let mut conflict = basic_document();
+        let r_id = conflict.manifest.pages[0].nodes[0].id.clone();
+        let alt_id = Id::parse("alt-parent").unwrap();
+        let mut alt = rect_node(alt_id.clone());
+        alt.parent_id = Some(r_id.clone());
+        let child_id = Id::parse("conflicted-child").unwrap();
+        let mut child = rect_node(child_id.clone());
+        child.parent_id = Some(alt_id.clone());
+        conflict.manifest.pages[0].nodes[0]
+            .children
+            .extend([alt_id.clone(), child_id.clone()]);
+        conflict.manifest.pages[0].nodes.extend([alt, child]);
+        assert!(validate(&conflict).is_ok());
+        let raw_conflict = to_json(&conflict).unwrap();
+        assert!(parse_and_validate_json(&raw_conflict).is_err());
+        let moved = repair_legacy_json(&raw_conflict).unwrap();
+        assert!(moved.repaired);
+        assert_eq!(moved.backup_json.as_deref(), Some(raw_conflict.as_str()));
+        let page = &moved.document.manifest.pages[0];
+        let root = page.nodes.iter().find(|node| node.id == r_id).unwrap();
+        let alt = page.nodes.iter().find(|node| node.id == alt_id).unwrap();
+        assert!(!root.children.iter().any(|id| id == &child_id));
+        assert_eq!(alt.children, vec![child_id]);
+        assert!(validate_strict(&moved.document).is_ok());
+
+        // 4. Orphan is not invented as a root and is not dropped.
+        let mut orphan_doc = basic_document();
+        let orphan_id = Id::parse("orphan-node").unwrap();
+        orphan_doc.manifest.pages[0]
+            .nodes
+            .push(rect_node(orphan_id.clone()));
+        match repair_legacy_document(&orphan_doc) {
+            Err(ValidationError::LegacyGraphDiagnosis(message)) => {
+                assert!(message.contains(orphan_id.as_str()));
+                assert!(message.contains("not dropped"));
+            }
+            other => panic!("expected diagnosis, got {other:?}"),
+        }
+        assert!(
+            orphan_doc.manifest.pages[0]
+                .nodes
+                .iter()
+                .any(|node| node.id == orphan_id)
+        );
+
+        // 5. Root listed in ordered_root_ids that also appears in children -> rejected.
+        let mut root_child_doc = basic_document();
+        let second_root_id = Id::parse("root-2").unwrap();
+        let r2 = rect_node(second_root_id.clone());
+        root_child_doc.manifest.pages[0].nodes[0]
+            .children
+            .push(second_root_id.clone());
+        root_child_doc.manifest.pages[0].nodes.push(r2);
+        root_child_doc.manifest.pages[0]
+            .ordered_root_ids
+            .push(second_root_id.clone());
+        assert_eq!(
+            repair_legacy_document(&root_child_doc),
+            Err(ValidationError::AmbiguousParentChild(second_root_id))
+        );
+    }
+
+    fn node_named<'a>(doc: &'a Document, id: &str) -> &'a Node {
+        doc.manifest.pages[0]
+            .nodes
+            .iter()
+            .find(|node| node.id.as_str() == id)
+            .unwrap()
+    }
+
+    #[test]
+    #[allow(clippy::too_many_lines)]
+    fn repair_follows_recorded_move_delete_and_create_commands() {
+        // CreateNode in HEAD required the node to already exist and did not insert or relink.
+        let create_raw = fixtures::legacy_create_noop_json();
+        let create_doc = from_json(create_raw).unwrap();
+        assert!(validate(&create_doc).is_ok());
+        assert!(parse_and_validate_json(create_raw).is_ok());
+        let create_report = repair_legacy_json(create_raw).unwrap();
+        assert!(!create_report.repaired);
+        assert!(create_report.backup_json.is_none());
+        assert_eq!(create_report.document, create_doc);
+
+        // MoveNode wrote parent_id only. Child stays in the old parent's children.
+        let move_raw = fixtures::legacy_move_between_parents_json();
+        let move_doc = from_json(move_raw).unwrap();
+        assert!(validate(&move_doc).is_ok());
+        assert!(parse_and_validate_json(move_raw).is_err());
+        let moved = repair_legacy_json(move_raw).unwrap();
+        assert!(moved.repaired);
+        assert_eq!(moved.backup_json.as_deref(), Some(move_raw));
+        assert_eq!(
+            node_named(&moved.document, "root").children,
+            Vec::<Id>::new()
+        );
+        assert_eq!(
+            node_named(&moved.document, "new-parent").children,
+            vec![Id::parse("child").unwrap()]
+        );
+        assert_eq!(
+            node_named(&moved.document, "child")
+                .parent_id
+                .as_ref()
+                .map(Id::as_str),
+            Some("new-parent")
+        );
+        assert!(validate_strict(&moved.document).is_ok());
+        assert_eq!(
+            from_json(moved.backup_json.as_deref().unwrap()).unwrap(),
+            move_doc
+        );
+
+        // MoveNode to root: parent_id null, children listing kept. Same bytes as a missing parent_id.
+        let to_root_raw = fixtures::legacy_move_to_root_json();
+        let to_root_doc = from_json(to_root_raw).unwrap();
+        assert!(validate(&to_root_doc).is_ok());
+        assert!(parse_and_validate_json(to_root_raw).is_err());
+        match repair_legacy_json(to_root_raw) {
+            Err(ValidationError::LegacyGraphDiagnosis(message)) => {
+                assert!(message.contains("child"));
+                assert!(message.contains("promote_to_root"));
+                assert!(message.contains("adopt_listing"));
+            }
+            other => panic!("expected diagnosis, got {other:?}"),
+        }
+        assert_eq!(from_json(to_root_raw).unwrap(), to_root_doc);
+        let promoted = repair_legacy_json_with_choices(
+            to_root_raw,
+            LegacyRepairChoices {
+                null_parent_listing: NullParentListingChoice::PromoteToRoot,
+                ..LegacyRepairChoices::default()
+            },
+        )
+        .unwrap();
+        assert_eq!(promoted.backup_json.as_deref(), Some(to_root_raw));
+        assert_eq!(
+            node_named(&promoted.document, "root").children,
+            Vec::<Id>::new()
+        );
+        assert!(
+            promoted.document.manifest.pages[0]
+                .ordered_root_ids
+                .iter()
+                .any(|id| id.as_str() == "child")
+        );
+        assert!(validate_strict(&promoted.document).is_ok());
+        let adopted = repair_legacy_json_with_choices(
+            to_root_raw,
+            LegacyRepairChoices {
+                null_parent_listing: NullParentListingChoice::AdoptListing,
+                ..LegacyRepairChoices::default()
+            },
+        )
+        .unwrap();
+        assert_eq!(adopted.backup_json.as_deref(), Some(to_root_raw));
+        assert_eq!(
+            node_named(&adopted.document, "child")
+                .parent_id
+                .as_ref()
+                .map(Id::as_str),
+            Some("root")
+        );
+        assert_eq!(
+            node_named(&adopted.document, "root").children,
+            vec![Id::parse("child").unwrap()]
+        );
+        assert!(validate_strict(&adopted.document).is_ok());
+
+        // MoveNode from a root set parent_id and left ordered_root_ids. Old validate rejected
+        // that saved shape; the in-memory write is still recoverable and strict parse stays closed.
+        let mut from_root = basic_document();
+        let root_id = from_root.manifest.pages[0].nodes[0].id.clone();
+        let moved_root = Id::parse("moved-root").unwrap();
+        let mut moved_node = rect_node(moved_root.clone());
+        moved_node.parent_id = Some(root_id.clone());
+        from_root.manifest.pages[0].nodes.push(moved_node);
+        from_root.manifest.pages[0]
+            .ordered_root_ids
+            .push(moved_root.clone());
+        assert!(matches!(
+            validate(&from_root),
+            Err(ValidationError::AmbiguousParentChild(_))
+        ));
+        let from_root_raw = to_json(&from_root).unwrap();
+        assert!(parse_and_validate_json(&from_root_raw).is_err());
+        let from_root_report = repair_legacy_json(&from_root_raw).unwrap();
+        assert_eq!(
+            from_root_report.backup_json.as_deref(),
+            Some(from_root_raw.as_str())
+        );
+        let repaired_page = &from_root_report.document.manifest.pages[0];
+        assert!(
+            !repaired_page
+                .ordered_root_ids
+                .iter()
+                .any(|id| id == &moved_root)
+        );
+        assert!(
+            repaired_page
+                .nodes
+                .iter()
+                .find(|node| node.id == root_id)
+                .unwrap()
+                .children
+                .contains(&moved_root)
+        );
+        assert!(validate_strict(&from_root_report.document).is_ok());
+
+        // DeleteNode on a page unlinked the node and left it in page.nodes. Do not resurrect it.
+        let delete_raw = fixtures::legacy_delete_child_json();
+        let delete_doc = from_json(delete_raw).unwrap();
+        assert!(validate(&delete_doc).is_ok());
+        assert!(parse_and_validate_json(delete_raw).is_err());
+        match repair_legacy_json(delete_raw) {
+            Err(ValidationError::LegacyGraphDiagnosis(message)) => {
+                assert!(message.contains("child"));
+                assert!(message.contains("DeleteNode"));
+                assert!(message.contains("bytes"));
+            }
+            other => panic!("expected diagnosis, got {other:?}"),
+        }
+        assert!(
+            delete_doc.manifest.pages[0]
+                .nodes
+                .iter()
+                .any(|node| node.id.as_str() == "child")
+        );
+        let dropped = repair_legacy_json_with_choices(
+            delete_raw,
+            LegacyRepairChoices {
+                detached_page_node: DetachedPageNodeChoice::Drop,
+                ..LegacyRepairChoices::default()
+            },
+        )
+        .unwrap();
+        assert_eq!(dropped.backup_json.as_deref(), Some(delete_raw));
+        assert!(
+            !dropped.document.manifest.pages[0]
+                .nodes
+                .iter()
+                .any(|node| node.id.as_str() == "child")
+        );
+        assert!(
+            from_json(dropped.backup_json.as_deref().unwrap())
+                .unwrap()
+                .manifest
+                .pages[0]
+                .nodes
+                .iter()
+                .any(|node| node.id.as_str() == "child")
+        );
+        assert!(validate_strict(&dropped.document).is_ok());
+        let reattached = repair_legacy_json_with_choices(
+            delete_raw,
+            LegacyRepairChoices {
+                detached_page_node: DetachedPageNodeChoice::Reattach,
+                ..LegacyRepairChoices::default()
+            },
+        )
+        .unwrap();
+        assert_eq!(reattached.backup_json.as_deref(), Some(delete_raw));
+        assert_eq!(
+            node_named(&reattached.document, "root").children,
+            vec![Id::parse("child").unwrap()]
+        );
+        assert!(validate_strict(&reattached.document).is_ok());
+
+        // DeleteNode(parent) cleared the child's parent_id and left the child listed under the
+        // deleted parent. Drop alone must not discard the child; an explicit pair keeps it.
+        let mut subtree = basic_document();
+        let subtree_root = subtree.manifest.pages[0].nodes[0].id.clone();
+        let old_parent = Id::parse("old-parent").unwrap();
+        let kept_child = Id::parse("kept-child").unwrap();
+        let mut parent = rect_node(old_parent.clone());
+        parent.parent_id = Some(subtree_root);
+        parent.children = vec![kept_child.clone()];
+        subtree.manifest.pages[0]
+            .nodes
+            .extend([parent, rect_node(kept_child.clone())]);
+        assert!(validate(&subtree).is_ok());
+        let subtree_raw = to_json(&subtree).unwrap();
+        assert!(
+            repair_legacy_json_with_choices(
+                &subtree_raw,
+                LegacyRepairChoices {
+                    detached_page_node: DetachedPageNodeChoice::Drop,
+                    null_parent_listing: NullParentListingChoice::Refuse,
+                },
+            )
+            .is_err()
+        );
+        assert!(
+            from_json(&subtree_raw).unwrap().manifest.pages[0]
+                .nodes
+                .iter()
+                .any(|node| node.id == kept_child)
+        );
+        let kept = repair_legacy_json_with_choices(
+            &subtree_raw,
+            LegacyRepairChoices {
+                detached_page_node: DetachedPageNodeChoice::Drop,
+                null_parent_listing: NullParentListingChoice::PromoteToRoot,
+            },
+        )
+        .unwrap();
+        assert_eq!(kept.backup_json.as_deref(), Some(subtree_raw.as_str()));
+        assert!(
+            !kept.document.manifest.pages[0]
+                .nodes
+                .iter()
+                .any(|node| node.id == old_parent)
+        );
+        assert!(
+            kept.document.manifest.pages[0]
+                .ordered_root_ids
+                .iter()
+                .any(|id| id == &kept_child)
+        );
+        assert!(
+            from_json(kept.backup_json.as_deref().unwrap())
+                .unwrap()
+                .manifest
+                .pages[0]
+                .nodes
+                .iter()
+                .any(|node| node.id == kept_child)
+        );
+        assert!(validate_strict(&kept.document).is_ok());
+
+        // Component DeleteNode removed the node. A present component node with parent_id and no
+        // children entry is a missing link, not that deletion.
+        let comp_root = Id::parse("comp-root").unwrap();
+        let comp_child = Id::parse("comp-child").unwrap();
+        let mut component_doc = basic_document();
+        let mut comp_root_node = rect_node(comp_root.clone());
+        comp_root_node.children.clear();
+        let mut comp_child_node = rect_node(comp_child.clone());
+        comp_child_node.parent_id = Some(comp_root.clone());
+        component_doc.components.push(Component {
+            id: Id::parse("comp-1").unwrap(),
+            name: "Badge".to_string(),
+            root_node_id: comp_root.clone(),
+            nodes: vec![comp_root_node, comp_child_node],
+            overrides_whitelist: Vec::new(),
+        });
+        let component_report = repair_legacy_document(&component_doc).unwrap();
+        assert!(component_report.repaired);
+        assert!(
+            component_report.document.components[0]
+                .nodes
+                .iter()
+                .find(|node| node.id == comp_root)
+                .unwrap()
+                .children
+                .contains(&comp_child)
+        );
+        assert!(validate_strict(&component_report.document).is_ok());
     }
 }
