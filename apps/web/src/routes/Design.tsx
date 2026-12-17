@@ -21,7 +21,7 @@ import { LayerTree } from "../canvas/LayerTree.tsx";
 import { LibraryPanel } from "../canvas/LibraryPanel.tsx";
 import { InspectorPanel } from "../canvas/InspectorPanel.tsx";
 import { setArtworkThemeCommand } from "../canvas/tokenCommand.ts";
-import type { CanvasBatch, CanvasTool } from "../canvas/types.ts";
+import type { CanvasBatch, CanvasTool, SceneBox } from "../canvas/types.ts";
 import type { RustRenderer } from "@layouthero/renderer";
 import { EditorChrome } from "../editor/EditorChrome.tsx";
 import type { EditorSession } from "../editor/useEditorSession.ts";
@@ -60,6 +60,7 @@ export const Design: React.FC<DesignProps> = ({
   const [assetPanelOpen, setAssetPanelOpen] = React.useState(false);
   const [assets, setAssets] = React.useState<Asset[]>([]);
   const [assetBytes, setAssetBytes] = React.useState<Record<string, Uint8Array>>({});
+  const [projectedNodes, setProjectedNodes] = React.useState<readonly SceneBox[] | null>(null);
 
   const dataUrlFor = (kind: ImportFileKind, data: Uint8Array): string => {
     let base64 = "";
@@ -423,6 +424,7 @@ export const Design: React.FC<DesignProps> = ({
               onPreview={onPreview}
               loadRenderer={loadRenderer}
               bindCommands={editor ? bindCommands : undefined}
+              onSceneChange={setProjectedNodes}
             />
           )}
         </section>
@@ -436,6 +438,7 @@ export const Design: React.FC<DesignProps> = ({
               onCommand={onCommand}
               onPreview={onPreview}
               onSelectionChange={setSelection}
+              projectedNodes={projectedNodes}
             />
           ) : (
             <p>{inspectorText}</p>
@@ -480,6 +483,7 @@ export const Design: React.FC<DesignProps> = ({
               onCommand={onCommand}
               onPreview={onPreview}
               onSelectionChange={setSelection}
+              projectedNodes={projectedNodes}
             />
           ) : (
             <p>{activePanel === "inspector" ? inspectorText : panel.description}</p>

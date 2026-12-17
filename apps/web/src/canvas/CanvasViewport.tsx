@@ -36,7 +36,7 @@ import {
   type SnapHandle,
 } from "./snap.ts";
 import { surfaceForPage } from "./surface.ts";
-import type { Camera, CanvasBatch, CanvasTool, Rect } from "./types.ts";
+import type { Camera, CanvasBatch, CanvasTool, Rect, SceneBox } from "./types.ts";
 import { loadCanvasRenderer } from "./wasmArtifact.ts";
 
 const HANDLES: readonly SnapHandle[] = ["nw", "n", "ne", "e", "se", "s", "sw", "w"];
@@ -110,6 +110,7 @@ export interface CanvasViewportProps {
   loadRenderer?: (signal?: AbortSignal) => Promise<RustRenderer>;
   initialCamera?: Camera;
   bindCommands?: (actions: CanvasActions | null) => void;
+  onSceneChange?: (nodes: readonly SceneBox[] | null) => void;
 }
 
 function roundCoord(value: number): number {
@@ -185,6 +186,7 @@ export const CanvasViewport: React.FC<CanvasViewportProps> = ({
   loadRenderer = loadCanvasRenderer,
   initialCamera,
   bindCommands,
+  onSceneChange,
 }) => {
   const page = document.manifest.pages.find((item) => item.id.value === pageId) ?? null;
   const viewRef = React.useRef<HTMLDivElement>(null);
@@ -216,6 +218,10 @@ export const CanvasViewport: React.FC<CanvasViewportProps> = ({
   // Guard against stale bounds: only expose scene when it matches the current document wire and page.
   const activeScene =
     sceneState && sceneState.wire === wire && sceneState.pageId === pageId ? sceneState.scene : null;
+
+  React.useEffect(() => {
+    onSceneChange?.(activeScene?.nodes ?? null);
+  }, [activeScene, onSceneChange]);
 
   const report = React.useCallback(
     (message: string) => {
