@@ -33,7 +33,7 @@ Summarize changes, tests actually run and their outcomes, limitations, and next 
 
 ## Approved design reference
 
-Use `design/master-design-v3/MASTER-DESIGN.md`, `screens.json`, `design-tokens.json` and `index.html` as the V3 visual/UX reference. Start with the engine spike and a tested end-to-end editing workflow; do not mistake mock UI, fictional data, or sample AI/MCP operations for a working product. Do not copy prototype-only screen-catalog navigation into the production UI. Preserve the MIT license and truthful project status.
+Use `design/master-design-v3/MASTER-DESIGN.md`, `screens.json`, `design-tokens.json` and `index.html` as the V3 visual/UX reference. Start with the engine spike and a tested end-to-end editing workflow; do not mistake mock UI, fictional data, or sample AI/MCP operations for a working product. Do not copy prototype-only screen-catalog navigation into the production UI. Follow LICENSING.md and preserve AGPL-3.0-only and truthful project status.
 
 ## Production execution baseline
 

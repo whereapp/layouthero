@@ -1,6 +1,6 @@
 # Open-source business, acquisition and product learning
 
-**Proposal / no prices live, no financial forecast.** Maintain MIT core without telemetry by default, BYOK, local editing, local export and native CLI/MCP without account or artificial capacity limit (physical resource limits are documented). Preserve existing license; review trademark/commercial terms separately before launch. Open source does not preclude forks or guarantee moat. Positioning: trustworthy local design workflow with paid convenience, not artificial limitations.
+**Proposal / no prices live, no financial forecast.** Maintain AGPL-3.0-only core without telemetry by default, BYOK, local editing, local export and native CLI/MCP without account or artificial capacity limit (physical resource limits are documented). Preserve existing license; review trademark/commercial terms separately before launch. Open source does not preclude forks or guarantee moat. Positioning: trustworthy local design workflow with paid convenience, not artificial limitations.
 
 ## Packaging hypotheses (USD, before any taxes; validate in interviews)
 | Offer | Pricing hypothesis | Included / not promised |
