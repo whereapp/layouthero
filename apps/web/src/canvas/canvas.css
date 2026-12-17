@@ -554,3 +554,46 @@
   background: var(--panel, #fff);
   border: 1px solid var(--line, #dfe3ed);
 }
+
+.lh-component-filter-row {
+  display: grid;
+  grid-template-columns: 1fr auto;
+  gap: var(--space-1, 4px);
+}
+
+.lh-component-group-badge {
+  margin-left: 6px;
+  padding: 1px 6px;
+  border-radius: 999px;
+  font-style: normal;
+  font-size: 11px;
+  background: var(--selection, #edeaff);
+  color: var(--accent, #5849d5);
+}
+
+.lh-component-variants-editor,
+.lh-instance-inspector,
+.lh-override-row {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-1, 4px);
+}
+
+.lh-override-row {
+  padding: 6px;
+  border: 1px solid var(--line, #dfe3ed);
+  border-radius: var(--radius-control, 8px);
+  background: var(--panel, #fff);
+}
+
+.lh-sr-only {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  padding: 0;
+  margin: -1px;
+  overflow: hidden;
+  clip: rect(0, 0, 0, 0);
+  white-space: nowrap;
+  border: 0;
+}

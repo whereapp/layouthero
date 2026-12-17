@@ -31,8 +31,9 @@ import {
   updateTokenCommand,
   type TokenCommandResult,
 } from "./tokenCommand.ts";
+import { ComponentLibrarySection } from "./ComponentLibrarySection.tsx";
 
-export type LibrarySection = "overview" | "colors" | "typography" | "spacing";
+export type LibrarySection = "overview" | "colors" | "typography" | "spacing" | "components";
 
 export interface LibraryPanelProps {
   document: Document;
@@ -40,6 +41,7 @@ export interface LibraryPanelProps {
   selection: readonly string[];
   onCommand: (batch: CanvasBatch) => CommandResult<ApplyResult>;
   onPreview?: (batch: CanvasBatch) => CommandResult<PreviewResult>;
+  onSelectionChange?: (ids: string[]) => void;
   onStatus?: (message: string) => void;
 }
 
@@ -52,6 +54,7 @@ export const LibraryPanel: React.FC<LibraryPanelProps> = ({
   selection,
   onCommand,
   onPreview,
+  onSelectionChange,
   onStatus,
 }) => {
   const idPrefix = React.useId();
@@ -658,6 +661,7 @@ export const LibraryPanel: React.FC<LibraryPanelProps> = ({
             ["colors", "Colors"],
             ["typography", "Type"],
             ["spacing", "Spacing & Radius"],
+            ["components", "Components"],
           ] as const
         ).map(([key, label]) => (
           <button
@@ -1264,6 +1268,18 @@ export const LibraryPanel: React.FC<LibraryPanelProps> = ({
             </div>
           </form>
         </div>
+      )}
+
+      {section === "components" && (
+        <ComponentLibrarySection
+          document={document}
+          pageId={pageId}
+          selectedNode={selectedNode}
+          onCommand={onCommand}
+          onPreview={onPreview}
+          onSelectionChange={onSelectionChange}
+          report={report}
+        />
       )}
 
       {status && (

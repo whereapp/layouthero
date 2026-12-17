@@ -9,8 +9,10 @@
 //! monotonic revisions, and atomic disk persistence. EXPERIMENTAL, NOT FOR PRODUCTION.
 
 use lh_core::{
-    ArtworkTheme, Geometry, Id, Layout, MAX_DOCUMENT_BYTES, Node, Paint, SizeMode, TextBody, Token,
-    TokenBindingProperty, TokenBindings, TokenModes, ValidationError, from_json, validate_strict,
+    ArtworkTheme, Component, ComponentVariant, Geometry, Id, Layout, MAX_DOCUMENT_BYTES, Node,
+    NodeKind, Paint, SizeMode, TextBody, Token, TokenBindingProperty, TokenBindings, TokenModes,
+    ValidationError, VariantAxis, affected_instance_ids, build_detached_subtree, component_usage,
+    from_json, validate_override_entry, validate_strict, validate_variant_selection,
 };
 use serde::{Deserialize, Serialize};
 use std::collections::{BTreeMap, HashMap, HashSet};
@@ -264,6 +266,86 @@ pub enum Operation {
         #[serde(default, skip_serializing_if = "Option::is_none")]
         override_key: Option<String>,
     },
+    CreateComponent {
+        component: Component,
+    },
+    UpdateComponent {
+        id: Id,
+        patch: ComponentPatch,
+    },
+    DeleteComponent {
+        id: Id,
+        #[serde(default)]
+        detach_instances: bool,
+    },
+    CreateInstance {
+        id: Id,
+        component_id: Id,
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        parent_id: Option<Id>,
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        page_id: Option<Id>,
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        name: Option<String>,
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        geometry: Option<Geometry>,
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        variant: Option<BTreeMap<String, String>>,
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        overrides: Option<BTreeMap<String, serde_json::Value>>,
+    },
+    SetOverride {
+        instance_id: Id,
+        key: String,
+        value: serde_json::Value,
+    },
+    ResetOverride {
+        instance_id: Id,
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        key: Option<String>,
+    },
+    SetInstanceVariant {
+        instance_id: Id,
+        variant: BTreeMap<String, String>,
+    },
+    DetachInstance {
+        instance_id: Id,
+    },
+}
+
+/// Target node patch inside [`ComponentPatch::node_patches`].
+#[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
+#[serde(default)]
+pub struct ComponentNodePatch {
+    pub id: Id,
+    pub patch: NodePatch,
+}
+
+/// Partial component definition fields updatable via `UpdateComponent`.
+#[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
+#[serde(default)]
+pub struct ComponentPatch {
+    pub name: Option<String>,
+    #[serde(
+        default,
+        skip_serializing_if = "Option::is_none",
+        deserialize_with = "deserialize_double_option"
+    )]
+    pub group: Option<Option<String>>,
+    pub overrides_whitelist: Option<Vec<String>>,
+    #[serde(
+        default,
+        skip_serializing_if = "Option::is_none",
+        deserialize_with = "deserialize_double_option"
+    )]
+    pub variant_axes: Option<Option<Vec<VariantAxis>>>,
+    #[serde(
+        default,
+        skip_serializing_if = "Option::is_none",
+        deserialize_with = "deserialize_double_option"
+    )]
+    pub variants: Option<Option<Vec<ComponentVariant>>>,
+    pub node_patches: Option<Vec<ComponentNodePatch>>,
 }
 
 /// Partial token fields updatable via `UpdateToken`.
@@ -325,6 +407,12 @@ pub struct NodePatch {
         deserialize_with = "deserialize_double_option"
     )]
     pub token_bindings: Option<Option<TokenBindings>>,
+    #[serde(
+        default,
+        skip_serializing_if = "Option::is_none",
+        deserialize_with = "deserialize_double_option"
+    )]
+    pub variant: Option<Option<BTreeMap<String, String>>>,
 }
 
 impl NodePatch {
@@ -344,6 +432,7 @@ impl NodePatch {
             && self.text.is_none()
             && self.overrides.is_none()
             && self.token_bindings.is_none()
+            && self.variant.is_none()
     }
 }
 
@@ -369,6 +458,10 @@ pub struct PreviewDiff {
     pub added_ids: Vec<Id>,
     pub removed_ids: Vec<Id>,
     pub modified_ids: Vec<Id>,
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub affected_instance_ids: Vec<Id>,
+    #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
+    pub dependency_counts: BTreeMap<String, usize>,
 }
 
 /// Non-mutating dry-run result from [`DocumentStore::preview_batch`].
@@ -401,6 +494,14 @@ pub enum CommandError {
     NodeNotFound(Id),
     #[error("token not found: {0}")]
     TokenNotFound(Id),
+    #[error("component not found: {0}")]
+    ComponentNotFound(Id),
+    #[error("missing component source for instance: {0}")]
+    MissingSource(Id),
+    #[error("invalid variant: {0}")]
+    InvalidVariant(String),
+    #[error("invalid override: {0}")]
+    InvalidOverride(String),
     #[error("idempotency key mismatch: batch operations differ from cached apply")]
     IdempotencyMismatch,
     #[error("forbidden: {0}")]
@@ -934,51 +1035,7 @@ impl DocumentStore {
                 }
                 let node = find_node_in_container_mut(doc, container, id)
                     .ok_or_else(|| CommandError::NodeNotFound(id.clone()))?;
-                if let Some(name) = &patch.name {
-                    node.name = name.clone();
-                }
-                if let Some(v) = patch.visible {
-                    node.visible = v;
-                }
-                if let Some(l) = patch.locked {
-                    node.locked = l;
-                }
-                if let Some(g) = &patch.geometry {
-                    node.geometry = *g;
-                }
-                if let Some(l) = &patch.layout {
-                    node.layout = l.clone();
-                }
-                if let Some(s) = patch.size_mode {
-                    node.size_mode = s;
-                }
-                if let Some(m) = patch.min {
-                    node.min = m;
-                }
-                if let Some(m) = patch.max {
-                    node.max = m;
-                }
-                if let Some(p) = &patch.paint {
-                    node.paint = p.clone();
-                }
-                if let Some(a) = &patch.asset_ref {
-                    node.asset_ref = a.clone();
-                }
-                if let Some(c) = &patch.component_ref {
-                    node.component_ref = c.clone();
-                }
-                if let Some(r) = &patch.semantic_role {
-                    node.semantic_role = r.clone();
-                }
-                if let Some(t) = &patch.text {
-                    node.text = t.clone();
-                }
-                if let Some(o) = &patch.overrides {
-                    node.overrides = o.clone();
-                }
-                if let Some(tb) = &patch.token_bindings {
-                    node.token_bindings = tb.clone();
-                }
+                apply_node_patch_fields(node, patch);
                 changed_ids.push(id.clone());
                 Ok(())
             }
@@ -1221,19 +1278,42 @@ impl DocumentStore {
                         ));
                     }
                 }
-                let node = find_node_in_container_mut(doc, container, node_id)
-                    .ok_or_else(|| CommandError::NodeNotFound(node_id.clone()))?;
                 if let Some(key) = override_key
                     && !key.trim().is_empty()
                 {
                     let trimmed = key.trim().to_string();
+                    let (is_instance, comp_ref) = {
+                        let node = find_node_in_container(doc, container, node_id)
+                            .ok_or_else(|| CommandError::NodeNotFound(node_id.clone()))?;
+                        (node.kind == NodeKind::Instance, node.component_ref.clone())
+                    };
+                    if is_instance && token_id.is_some() {
+                        let Some(comp_id) = comp_ref else {
+                            return Err(CommandError::MissingSource(node_id.clone()));
+                        };
+                        let comp = doc
+                            .components
+                            .iter()
+                            .find(|c| c.id == comp_id)
+                            .ok_or_else(|| CommandError::MissingSource(comp_id.clone()))?;
+                        let val = serde_json::json!({
+                            "token_id": token_id.as_ref().map(Id::as_str).unwrap_or_default()
+                        });
+                        validate_override_entry(comp, &trimmed, &val, &doc.tokens)
+                            .map_err(CommandError::InvalidOverride)?;
+                    }
+                    let node_mut = find_node_in_container_mut(doc, container, node_id)
+                        .ok_or_else(|| CommandError::NodeNotFound(node_id.clone()))?;
                     if let Some(tid) = token_id {
-                        node.overrides
+                        node_mut
+                            .overrides
                             .insert(trimmed, serde_json::json!({ "token_id": tid.as_str() }));
                     } else {
-                        node.overrides.remove(&trimmed);
+                        node_mut.overrides.remove(&trimmed);
                     }
                 } else {
+                    let node = find_node_in_container_mut(doc, container, node_id)
+                        .ok_or_else(|| CommandError::NodeNotFound(node_id.clone()))?;
                     let mut bindings = node.token_bindings.clone().unwrap_or_default();
                     bindings.set(*property, token_id.clone());
                     node.token_bindings = if bindings.is_empty() {
@@ -1245,8 +1325,388 @@ impl DocumentStore {
                 changed_ids.push(node_id.clone());
                 Ok(())
             }
+            Operation::CreateComponent { component } => {
+                if id_exists_in_document(doc, &component.id)
+                    || batch_deleted.contains(component.id.as_str())
+                {
+                    return Err(CommandError::Validation(ValidationError::DuplicateId(
+                        component.id.clone(),
+                    )));
+                }
+                for n in &component.nodes {
+                    if id_exists_in_document(doc, &n.id) || batch_deleted.contains(n.id.as_str()) {
+                        return Err(CommandError::Validation(ValidationError::DuplicateId(
+                            n.id.clone(),
+                        )));
+                    }
+                }
+                doc.components.push(component.clone());
+                changed_ids.push(component.id.clone());
+                Ok(())
+            }
+            Operation::UpdateComponent { id, patch } => {
+                let comp_idx = doc
+                    .components
+                    .iter()
+                    .position(|c| &c.id == id)
+                    .ok_or_else(|| CommandError::ComponentNotFound(id.clone()))?;
+                if let Some(name) = &patch.name {
+                    doc.components[comp_idx].name = name.clone();
+                }
+                if let Some(group_opt) = &patch.group {
+                    doc.components[comp_idx].group = group_opt.clone();
+                }
+                if let Some(wl) = &patch.overrides_whitelist {
+                    doc.components[comp_idx].overrides_whitelist = wl.clone();
+                }
+                if let Some(axes_opt) = &patch.variant_axes {
+                    doc.components[comp_idx].variant_axes = axes_opt.clone();
+                }
+                if let Some(vars_opt) = &patch.variants {
+                    doc.components[comp_idx].variants = vars_opt.clone();
+                }
+                if let Some(node_patches) = &patch.node_patches {
+                    for np in node_patches {
+                        let node = doc.components[comp_idx]
+                            .nodes
+                            .iter_mut()
+                            .find(|n| n.id == np.id)
+                            .ok_or_else(|| CommandError::NodeNotFound(np.id.clone()))?;
+                        apply_node_patch_fields(node, &np.patch);
+                        changed_ids.push(np.id.clone());
+                    }
+                }
+                changed_ids.push(id.clone());
+                Ok(())
+            }
+            Operation::DeleteComponent {
+                id,
+                detach_instances,
+            } => {
+                let comp_idx = doc
+                    .components
+                    .iter()
+                    .position(|c| &c.id == id)
+                    .ok_or_else(|| CommandError::ComponentNotFound(id.clone()))?;
+                if *detach_instances {
+                    let instance_ids: Vec<Id> = doc
+                        .manifest
+                        .pages
+                        .iter()
+                        .flat_map(|p| p.nodes.iter())
+                        .filter(|n| {
+                            n.kind == NodeKind::Instance && n.component_ref.as_ref() == Some(id)
+                        })
+                        .map(|n| n.id.clone())
+                        .collect();
+                    for inst_id in instance_ids {
+                        detach_instance_in_doc(doc, &inst_id, changed_ids, batch_deleted)?;
+                    }
+                }
+                let comp_node_ids: Vec<Id> = doc.components[comp_idx]
+                    .nodes
+                    .iter()
+                    .map(|n| n.id.clone())
+                    .collect();
+                doc.components.remove(comp_idx);
+                for nid in comp_node_ids {
+                    batch_deleted.insert(nid.as_str().to_string());
+                }
+                changed_ids.push(id.clone());
+                Ok(())
+            }
+            Operation::CreateInstance {
+                id,
+                component_id,
+                parent_id,
+                page_id,
+                name,
+                geometry,
+                variant,
+                overrides,
+            } => {
+                if id_exists_in_document(doc, id) || batch_deleted.contains(id.as_str()) {
+                    return Err(CommandError::Validation(ValidationError::DuplicateId(
+                        id.clone(),
+                    )));
+                }
+                let component = doc
+                    .components
+                    .iter()
+                    .find(|c| &c.id == component_id)
+                    .ok_or_else(|| CommandError::ComponentNotFound(component_id.clone()))?
+                    .clone();
+                let root_tpl = component
+                    .nodes
+                    .iter()
+                    .find(|n| n.id == component.root_node_id)
+                    .ok_or_else(|| {
+                        CommandError::Validation(ValidationError::DanglingReference(
+                            component.root_node_id.clone(),
+                        ))
+                    })?;
+                let raw_variant = variant.clone().unwrap_or_default();
+                let effective_variant = validate_variant_selection(&component, &raw_variant)
+                    .map_err(CommandError::InvalidVariant)?;
+                let effective_overrides = overrides.clone().unwrap_or_default();
+                for (k, v) in &effective_overrides {
+                    validate_override_entry(&component, k, v, &doc.tokens)
+                        .map_err(CommandError::InvalidOverride)?;
+                }
+                let inst_geom = geometry.unwrap_or(root_tpl.geometry);
+                let inst_name = name
+                    .clone()
+                    .unwrap_or_else(|| format!("{} Instance", component.name));
+                let inst_node = Node {
+                    id: id.clone(),
+                    kind: NodeKind::Instance,
+                    name: inst_name,
+                    parent_id: parent_id.clone(),
+                    children: Vec::new(),
+                    visible: true,
+                    locked: false,
+                    geometry: inst_geom,
+                    layout: Layout::None,
+                    size_mode: root_tpl.size_mode,
+                    min: root_tpl.min,
+                    max: root_tpl.max,
+                    paint: Paint::None,
+                    asset_ref: None,
+                    component_ref: Some(component_id.clone()),
+                    overrides: effective_overrides,
+                    semantic_role: root_tpl.semantic_role.clone(),
+                    text: None,
+                    token_bindings: None,
+                    variant: if effective_variant.is_empty() {
+                        None
+                    } else {
+                        Some(effective_variant)
+                    },
+                };
+                if let Some(pid) = parent_id {
+                    let container = find_node_container(doc, pid)
+                        .ok_or_else(|| CommandError::NodeNotFound(pid.clone()))?;
+                    ensure_unlocked(doc, container, pid)?;
+                    push_node_to_container(doc, container, inst_node);
+                    if let Some(parent) = find_node_in_container_mut(doc, container, pid)
+                        && !parent.children.contains(id)
+                    {
+                        parent.children.push(id.clone());
+                    }
+                } else {
+                    if doc.manifest.pages.is_empty() {
+                        return Err(CommandError::Validation(ValidationError::InvalidFormat(
+                            "document has no pages".to_string(),
+                        )));
+                    }
+                    let page_idx = if let Some(pg_id) = page_id {
+                        doc.manifest
+                            .pages
+                            .iter()
+                            .position(|p| &p.id == pg_id)
+                            .ok_or_else(|| CommandError::NodeNotFound(pg_id.clone()))?
+                    } else {
+                        0
+                    };
+                    let page = &mut doc.manifest.pages[page_idx];
+                    page.nodes.push(inst_node);
+                    if !page.ordered_root_ids.contains(id) {
+                        page.ordered_root_ids.push(id.clone());
+                    }
+                }
+                changed_ids.push(id.clone());
+                Ok(())
+            }
+            Operation::SetOverride {
+                instance_id,
+                key,
+                value,
+            } => {
+                let container = find_node_container(doc, instance_id)
+                    .ok_or_else(|| CommandError::NodeNotFound(instance_id.clone()))?;
+                ensure_unlocked(doc, container, instance_id)?;
+                let node = find_node_in_container(doc, container, instance_id)
+                    .ok_or_else(|| CommandError::NodeNotFound(instance_id.clone()))?;
+                if node.kind != NodeKind::Instance {
+                    return Err(CommandError::InvalidOverride(format!(
+                        "node {instance_id} is not a component instance"
+                    )));
+                }
+                let Some(comp_id) = &node.component_ref else {
+                    return Err(CommandError::MissingSource(instance_id.clone()));
+                };
+                let component = doc
+                    .components
+                    .iter()
+                    .find(|c| &c.id == comp_id)
+                    .ok_or_else(|| CommandError::MissingSource(comp_id.clone()))?
+                    .clone();
+                validate_override_entry(&component, key, value, &doc.tokens)
+                    .map_err(CommandError::InvalidOverride)?;
+                let node_mut = find_node_in_container_mut(doc, container, instance_id)
+                    .ok_or_else(|| CommandError::NodeNotFound(instance_id.clone()))?;
+                node_mut.overrides.insert(key.clone(), value.clone());
+                changed_ids.push(instance_id.clone());
+                Ok(())
+            }
+            Operation::ResetOverride { instance_id, key } => {
+                let container = find_node_container(doc, instance_id)
+                    .ok_or_else(|| CommandError::NodeNotFound(instance_id.clone()))?;
+                ensure_unlocked(doc, container, instance_id)?;
+                let node_mut = find_node_in_container_mut(doc, container, instance_id)
+                    .ok_or_else(|| CommandError::NodeNotFound(instance_id.clone()))?;
+                if node_mut.kind != NodeKind::Instance {
+                    return Err(CommandError::InvalidOverride(format!(
+                        "node {instance_id} is not a component instance"
+                    )));
+                }
+                match key {
+                    Some(k) => {
+                        node_mut.overrides.remove(k);
+                    }
+                    None => {
+                        node_mut.overrides.clear();
+                    }
+                }
+                changed_ids.push(instance_id.clone());
+                Ok(())
+            }
+            Operation::SetInstanceVariant {
+                instance_id,
+                variant,
+            } => {
+                let container = find_node_container(doc, instance_id)
+                    .ok_or_else(|| CommandError::NodeNotFound(instance_id.clone()))?;
+                ensure_unlocked(doc, container, instance_id)?;
+                let node = find_node_in_container(doc, container, instance_id)
+                    .ok_or_else(|| CommandError::NodeNotFound(instance_id.clone()))?;
+                if node.kind != NodeKind::Instance {
+                    return Err(CommandError::InvalidVariant(format!(
+                        "node {instance_id} is not a component instance"
+                    )));
+                }
+                let Some(comp_id) = &node.component_ref else {
+                    return Err(CommandError::MissingSource(instance_id.clone()));
+                };
+                let component = doc
+                    .components
+                    .iter()
+                    .find(|c| &c.id == comp_id)
+                    .ok_or_else(|| CommandError::MissingSource(comp_id.clone()))?
+                    .clone();
+                let mut merged = node.variant.clone().unwrap_or_default();
+                for (k, v) in variant {
+                    merged.insert(k.clone(), v.clone());
+                }
+                let validated = validate_variant_selection(&component, &merged)
+                    .map_err(CommandError::InvalidVariant)?;
+                let node_mut = find_node_in_container_mut(doc, container, instance_id)
+                    .ok_or_else(|| CommandError::NodeNotFound(instance_id.clone()))?;
+                node_mut.variant = if validated.is_empty() {
+                    None
+                } else {
+                    Some(validated)
+                };
+                changed_ids.push(instance_id.clone());
+                Ok(())
+            }
+            Operation::DetachInstance { instance_id } => {
+                detach_instance_in_doc(doc, instance_id, changed_ids, batch_deleted)
+            }
         }
     }
+}
+
+fn apply_node_patch_fields(node: &mut Node, patch: &NodePatch) {
+    if let Some(name) = &patch.name {
+        node.name = name.clone();
+    }
+    if let Some(v) = patch.visible {
+        node.visible = v;
+    }
+    if let Some(l) = patch.locked {
+        node.locked = l;
+    }
+    if let Some(g) = &patch.geometry {
+        node.geometry = *g;
+    }
+    if let Some(l) = &patch.layout {
+        node.layout = l.clone();
+    }
+    if let Some(s) = patch.size_mode {
+        node.size_mode = s;
+    }
+    if let Some(m) = patch.min {
+        node.min = m;
+    }
+    if let Some(m) = patch.max {
+        node.max = m;
+    }
+    if let Some(p) = &patch.paint {
+        node.paint = p.clone();
+    }
+    if let Some(a) = &patch.asset_ref {
+        node.asset_ref = a.clone();
+    }
+    if let Some(c) = &patch.component_ref {
+        node.component_ref = c.clone();
+    }
+    if let Some(r) = &patch.semantic_role {
+        node.semantic_role = r.clone();
+    }
+    if let Some(t) = &patch.text {
+        node.text = t.clone();
+    }
+    if let Some(o) = &patch.overrides {
+        node.overrides = o.clone();
+    }
+    if let Some(tb) = &patch.token_bindings {
+        node.token_bindings = tb.clone();
+    }
+    if let Some(var_opt) = &patch.variant {
+        node.variant = var_opt.clone();
+    }
+}
+
+fn detach_instance_in_doc(
+    doc: &mut lh_core::Document,
+    instance_id: &Id,
+    changed_ids: &mut Vec<Id>,
+    batch_deleted: &HashSet<String>,
+) -> CommandResult<()> {
+    let container = find_node_container(doc, instance_id)
+        .ok_or_else(|| CommandError::NodeNotFound(instance_id.clone()))?;
+    let Container::Page(page_idx) = container else {
+        return Err(CommandError::Validation(ValidationError::InvalidFormat(
+            format!("cannot detach instance {instance_id} inside a component definition"),
+        )));
+    };
+    ensure_unlocked(doc, container, instance_id)?;
+    let node = find_node_in_container(doc, container, instance_id)
+        .ok_or_else(|| CommandError::NodeNotFound(instance_id.clone()))?
+        .clone();
+    if node.kind != NodeKind::Instance {
+        return Err(CommandError::Validation(ValidationError::InvalidFormat(
+            format!("node {instance_id} is not an instance"),
+        )));
+    }
+    if node.component_ref.is_none() {
+        return Err(CommandError::MissingSource(instance_id.clone()));
+    }
+    let mut used_ids = collect_all_node_ids(doc);
+    used_ids.extend(batch_deleted.iter().cloned());
+    let (detached_root, detached_children) = build_detached_subtree(doc, &node, &used_ids)
+        .map_err(|msg| CommandError::Validation(ValidationError::InvalidFormat(msg)))?;
+    let page = &mut doc.manifest.pages[page_idx];
+    if let Some(slot) = page.nodes.iter_mut().find(|n| &n.id == instance_id) {
+        *slot = detached_root;
+    }
+    changed_ids.push(instance_id.clone());
+    for child in detached_children {
+        changed_ids.push(child.id.clone());
+        page.nodes.push(child);
+    }
+    Ok(())
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -1417,7 +1877,15 @@ fn collect_target_ids(operations: &[Operation]) -> Vec<Id> {
             | Operation::SetLayout { id, .. }
             | Operation::SetStyle { id, .. }
             | Operation::UpdateToken { id, .. }
-            | Operation::DeleteToken { id } => Some(id.clone()),
+            | Operation::DeleteToken { id }
+            | Operation::UpdateComponent { id, .. }
+            | Operation::DeleteComponent { id, .. } => Some(id.clone()),
+            Operation::CreateComponent { component } => Some(component.id.clone()),
+            Operation::CreateInstance { id, .. } => Some(id.clone()),
+            Operation::SetOverride { instance_id, .. }
+            | Operation::ResetOverride { instance_id, .. }
+            | Operation::SetInstanceVariant { instance_id, .. }
+            | Operation::DetachInstance { instance_id } => Some(instance_id.clone()),
         })
         .collect()
 }
@@ -1488,11 +1956,40 @@ fn compute_preview_diff(prev: &lh_core::Document, next: &lh_core::Document) -> P
     if prev.manifest.artwork_theme != next.manifest.artwork_theme {
         modified_ids.push(next.manifest.document_id.clone());
     }
+    let prev_comps: BTreeMap<&Id, &Component> =
+        prev.components.iter().map(|c| (&c.id, c)).collect();
+    let next_comps: BTreeMap<&Id, &Component> =
+        next.components.iter().map(|c| (&c.id, c)).collect();
+    for (id, next_comp) in &next_comps {
+        match prev_comps.get(id) {
+            None => added_ids.push((*id).clone()),
+            Some(prev_comp) if prev_comp != next_comp => modified_ids.push((*id).clone()),
+            Some(_) => {}
+        }
+    }
+    for id in prev_comps.keys() {
+        if !next_comps.contains_key(id) {
+            removed_ids.push((*id).clone());
+        }
+    }
+
+    let affected_instances = affected_instance_ids(prev, next);
+    let mut dependency_counts = BTreeMap::new();
+    if !affected_instances.is_empty() || prev.components != next.components {
+        for comp in &next.components {
+            let usage = component_usage(next, &comp.id);
+            if !usage.instance_ids.is_empty() {
+                dependency_counts.insert(comp.id.as_str().to_string(), usage.instance_ids.len());
+            }
+        }
+    }
 
     PreviewDiff {
         added_ids,
         removed_ids,
         modified_ids,
+        affected_instance_ids: affected_instances,
+        dependency_counts,
     }
 }
 
@@ -1702,6 +2199,7 @@ mod tests {
             semantic_role: None,
             text: None,
             token_bindings: None,
+            variant: None,
         }
     }
 
@@ -2418,6 +2916,7 @@ mod tests {
                         text: None,
                         overrides: None,
                         token_bindings: None,
+                        variant: None,
                     },
                 }],
             })
@@ -2458,6 +2957,7 @@ mod tests {
                         text: None,
                         overrides: None,
                         token_bindings: None,
+                        variant: None,
                     },
                 }],
             })
@@ -2660,6 +3160,7 @@ mod tests {
                                     text: None,
                                     overrides: None,
                                     token_bindings: None,
+                                    variant: None,
                                 },
                             });
                         }
@@ -2830,6 +3331,7 @@ mod tests {
                                 text: None,
                                 overrides: None,
                                 token_bindings: None,
+                                variant: None,
                             },
                         },
                         Operation::CreateNode {
@@ -2857,6 +3359,7 @@ mod tests {
                                 text: None,
                                 overrides: None,
                                 token_bindings: None,
+                                variant: None,
                             },
                         },
                     ],
@@ -3025,6 +3528,7 @@ mod tests {
                 text: None,
                 overrides: None,
                 token_bindings: None,
+                variant: None,
             },
         }];
         let owner_batch = Batch {
@@ -3787,5 +4291,292 @@ mod tests {
         assert!(store.current.tokens.is_empty());
         store.undo().unwrap();
         assert_eq!(store.current.tokens.len(), 2);
+    }
+
+    #[test]
+    fn component_variant_override_propagation_preview_and_detach_undo() {
+        let mut store = make_store();
+        let tok_primary = Id::parse("tok-primary").unwrap();
+        let tok_alt = Id::parse("tok-alt").unwrap();
+        store
+            .apply_batch(&Batch {
+                expected_revision: store.revision(),
+                idempotency_key: None,
+                operations: vec![
+                    Operation::CreateToken {
+                        token: Token {
+                            id: tok_primary.clone(),
+                            name: "brand.primary".to_string(),
+                            kind: TokenKind::Color,
+                            value: serde_json::json!({"r": 88, "g": 73, "b": 213, "a": 255}),
+                            alias: None,
+                            modes: None,
+                        },
+                    },
+                    Operation::CreateToken {
+                        token: Token {
+                            id: tok_alt.clone(),
+                            name: "brand.alt".to_string(),
+                            kind: TokenKind::Color,
+                            value: serde_json::json!({"r": 16, "g": 185, "b": 129, "a": 255}),
+                            alias: None,
+                            modes: None,
+                        },
+                    },
+                ],
+            })
+            .unwrap();
+
+        let comp_id = Id::parse("comp-cta").unwrap();
+        let tpl_root_id = Id::parse("cta-root").unwrap();
+        let tpl_label_id = Id::parse("cta-label").unwrap();
+        let mut tpl_root = make_node(tpl_root_id.clone(), NodeKind::Frame, None);
+        tpl_root.children = vec![tpl_label_id.clone()];
+        tpl_root.geometry = Geometry {
+            x: 0.0,
+            y: 0.0,
+            width: 140.0,
+            height: 40.0,
+            rotation: 0.0,
+        };
+        tpl_root.token_bindings = Some(TokenBindings {
+            fill: Some(tok_primary.clone()),
+            ..Default::default()
+        });
+        let mut tpl_label = make_node(
+            tpl_label_id.clone(),
+            NodeKind::Text,
+            Some(tpl_root_id.clone()),
+        );
+        tpl_label.text = Some(TextBody {
+            characters: "Buy".to_string(),
+            font_size: 14.0,
+            font_id: lh_core::PINNED_FONT_ID.to_string(),
+        });
+
+        let mut combo_primary = BTreeMap::new();
+        combo_primary.insert("tone".to_string(), "primary".to_string());
+        let mut combo_alt = BTreeMap::new();
+        combo_alt.insert("tone".to_string(), "alt".to_string());
+
+        let comp = Component {
+            id: comp_id.clone(),
+            name: "CTA".to_string(),
+            root_node_id: tpl_root_id.clone(),
+            nodes: vec![tpl_root, tpl_label],
+            overrides_whitelist: vec!["cta-label.text.characters".to_string(), "paint".to_string()],
+            group: Some("Actions".to_string()),
+            variant_axes: Some(vec![VariantAxis {
+                name: "tone".to_string(),
+                values: vec!["primary".to_string(), "alt".to_string()],
+                default_value: Some("primary".to_string()),
+            }]),
+            variants: Some(vec![
+                ComponentVariant {
+                    combination: combo_primary,
+                    properties: BTreeMap::new(),
+                },
+                ComponentVariant {
+                    combination: combo_alt,
+                    properties: BTreeMap::from([(
+                        "token_bindings.fill".to_string(),
+                        serde_json::json!({"token_id": "tok-alt"}),
+                    )]),
+                },
+            ]),
+        };
+
+        store
+            .apply_batch(&Batch {
+                expected_revision: store.revision(),
+                idempotency_key: None,
+                operations: vec![Operation::CreateComponent { component: comp }],
+            })
+            .unwrap();
+
+        let inst_a = Id::parse("inst-a").unwrap();
+        let inst_b = Id::parse("inst-b").unwrap();
+        store
+            .apply_batch(&Batch {
+                expected_revision: store.revision(),
+                idempotency_key: None,
+                operations: vec![
+                    Operation::CreateInstance {
+                        id: inst_a.clone(),
+                        component_id: comp_id.clone(),
+                        parent_id: None,
+                        page_id: None,
+                        name: Some("CTA A".to_string()),
+                        geometry: None,
+                        variant: None,
+                        overrides: None,
+                    },
+                    Operation::CreateInstance {
+                        id: inst_b.clone(),
+                        component_id: comp_id.clone(),
+                        parent_id: None,
+                        page_id: None,
+                        name: Some("CTA B".to_string()),
+                        geometry: None,
+                        variant: None,
+                        overrides: Some(BTreeMap::from([(
+                            "paint".to_string(),
+                            serde_json::json!({"solid": {"r": 1, "g": 2, "b": 3, "a": 255}}),
+                        )])),
+                    },
+                ],
+            })
+            .unwrap();
+
+        // Disallowed override rejected with InvalidOverride
+        let err_ov = store
+            .apply_batch(&Batch {
+                expected_revision: store.revision(),
+                idempotency_key: None,
+                operations: vec![Operation::SetOverride {
+                    instance_id: inst_a.clone(),
+                    key: "locked".to_string(),
+                    value: serde_json::json!(true),
+                }],
+            })
+            .unwrap_err();
+        assert!(matches!(err_ov, CommandError::InvalidOverride(_)));
+
+        // Invalid variant rejected with InvalidVariant
+        let err_var = store
+            .apply_batch(&Batch {
+                expected_revision: store.revision(),
+                idempotency_key: None,
+                operations: vec![Operation::SetInstanceVariant {
+                    instance_id: inst_a.clone(),
+                    variant: BTreeMap::from([("tone".to_string(), "ghost".to_string())]),
+                }],
+            })
+            .unwrap_err();
+        assert!(matches!(err_var, CommandError::InvalidVariant(_)));
+
+        // Valid whitelisted override + variant switch preserves compatible override
+        store
+            .apply_batch(&Batch {
+                expected_revision: store.revision(),
+                idempotency_key: None,
+                operations: vec![
+                    Operation::SetOverride {
+                        instance_id: inst_a.clone(),
+                        key: "cta-label.text.characters".to_string(),
+                        value: serde_json::json!("Checkout"),
+                    },
+                    Operation::SetInstanceVariant {
+                        instance_id: inst_a.clone(),
+                        variant: BTreeMap::from([("tone".to_string(), "alt".to_string())]),
+                    },
+                ],
+            })
+            .unwrap();
+        let resolved_a = lh_core::resolve_instance(
+            &store.current,
+            store.current.manifest.pages[0]
+                .nodes
+                .iter()
+                .find(|n| n.id == inst_a)
+                .unwrap(),
+            ArtworkTheme::Light,
+        );
+        assert_eq!(
+            resolved_a.resolved_nodes[1]
+                .node
+                .text
+                .as_ref()
+                .unwrap()
+                .characters,
+            "Checkout"
+        );
+        assert_eq!(
+            resolved_a.resolved_nodes[0].effective_paint,
+            Paint::Solid {
+                r: 16,
+                g: 185,
+                b: 129,
+                a: 255
+            }
+        );
+
+        // Preview diff on token update lists affected instances and dependency counts
+        let tok_preview = store
+            .preview_batch(&Batch {
+                expected_revision: store.revision(),
+                idempotency_key: None,
+                operations: vec![Operation::UpdateToken {
+                    id: tok_alt,
+                    patch: TokenPatch {
+                        value: Some(serde_json::json!({"r": 245, "g": 158, "b": 11, "a": 255})),
+                        ..TokenPatch::default()
+                    },
+                }],
+            })
+            .unwrap();
+        assert!(tok_preview.diff.affected_instance_ids.contains(&inst_a));
+        assert_eq!(
+            tok_preview.diff.dependency_counts.get("comp-cta").copied(),
+            Some(2)
+        );
+
+        // Reset override restores master label, Detach converts to concrete nodes and undoes cleanly
+        store
+            .apply_batch(&Batch {
+                expected_revision: store.revision(),
+                idempotency_key: None,
+                operations: vec![Operation::ResetOverride {
+                    instance_id: inst_a.clone(),
+                    key: Some("cta-label.text.characters".to_string()),
+                }],
+            })
+            .unwrap();
+        let after_reset = lh_core::resolve_instance(
+            &store.current,
+            store.current.manifest.pages[0]
+                .nodes
+                .iter()
+                .find(|n| n.id == inst_a)
+                .unwrap(),
+            ArtworkTheme::Light,
+        );
+        assert_eq!(
+            after_reset.resolved_nodes[1]
+                .node
+                .text
+                .as_ref()
+                .unwrap()
+                .characters,
+            "Buy"
+        );
+
+        let detach_res = store
+            .apply_batch(&Batch {
+                expected_revision: store.revision(),
+                idempotency_key: None,
+                operations: vec![Operation::DetachInstance {
+                    instance_id: inst_b.clone(),
+                }],
+            })
+            .unwrap();
+        assert!(detach_res.changed_ids.contains(&inst_b));
+        let detached_b = store.current.manifest.pages[0]
+            .nodes
+            .iter()
+            .find(|n| n.id == inst_b)
+            .unwrap();
+        assert_eq!(detached_b.kind, NodeKind::Frame);
+        assert!(detached_b.component_ref.is_none());
+        assert_eq!(detached_b.children.len(), 1);
+
+        store.undo().unwrap();
+        let restored_b = store.current.manifest.pages[0]
+            .nodes
+            .iter()
+            .find(|n| n.id == inst_b)
+            .unwrap();
+        assert_eq!(restored_b.kind, NodeKind::Instance);
+        assert_eq!(restored_b.component_ref.as_ref(), Some(&comp_id));
     }
 }

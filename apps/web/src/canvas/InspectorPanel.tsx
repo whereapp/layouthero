@@ -26,6 +26,7 @@ import {
   type NodeCommandResult,
 } from "./nodeCommand.ts";
 import { bindNodeTokenCommand } from "./tokenCommand.ts";
+import { ComponentInstanceInspector } from "./ComponentInstanceInspector.tsx";
 import { selectionBlock } from "./selection.ts";
 
 export interface InspectorPanelProps {
@@ -794,6 +795,17 @@ export const InspectorPanel: React.FC<InspectorPanelProps> = ({
             )}
           </div>
         </>
+      ) : node.kind === "instance" ? (
+        <ComponentInstanceInspector
+          document={document}
+          pageId={pageId}
+          node={node}
+          disabled={disabled}
+          onCommand={onCommand}
+          onPreview={onPreview}
+          onError={reportError}
+          onInfo={reportInfo}
+        />
       ) : (
         <p className="lh-inspector-hint">Edycja geometrii i koloru tego typu warstwy czeka na obsługę silnika.</p>
       )}

@@ -55,6 +55,7 @@ fn main() {
         semantic_role: None,
         text: None,
         token_bindings: None,
+        variant: None,
     };
 
     let mut doc = lh_core::Document {
@@ -126,6 +127,7 @@ fn main() {
                 semantic_role: None,
                 text: None,
                 token_bindings: None,
+                variant: None,
             });
         }
         let frame_node = Node {
@@ -168,6 +170,7 @@ fn main() {
             semantic_role: None,
             text: None,
             token_bindings: None,
+            variant: None,
         };
         all_leaves.extend(leaves);
         all_frames.push(frame_node);

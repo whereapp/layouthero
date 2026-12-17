@@ -348,6 +348,7 @@ fn limit_exceeded_is_uniform_across_inspect_apply_and_render() {
             semantic_role: None,
             text: None,
             token_bindings: None,
+            variant: None,
         });
         prev_id = Some(id);
     }

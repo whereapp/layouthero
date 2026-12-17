@@ -1,0 +1,481 @@
+{
+  "fixture": "docs/competitive/evidence/C2-03/component-fixtures.json",
+  "componentGroups": [
+    {
+      "id": "comp-nav-item",
+      "name": "NavItem",
+      "group": "Navigation",
+      "axes": [
+        "state",
+        "density"
+      ],
+      "variantCount": 4,
+      "whitelist": [
+        "nav-label.text.characters",
+        "paint",
+        "token_bindings.fill",
+        "nav-badge.paint",
+        "nav-badge.visible"
+      ]
+    },
+    {
+      "id": "comp-action-btn",
+      "name": "ActionButton",
+      "group": "Actions",
+      "axes": [
+        "tone",
+        "state"
+      ],
+      "variantCount": 4,
+      "whitelist": [
+        "btn-label.text.characters",
+        "paint",
+        "token_bindings.fill",
+        "radius"
+      ]
+    },
+    {
+      "id": "comp-metric-card",
+      "name": "MetricCard",
+      "group": "Data Display",
+      "axes": [
+        "emphasis"
+      ],
+      "variantCount": 2,
+      "whitelist": [
+        "card-title.text.characters",
+        "card-value.text.characters",
+        "paint",
+        "token_bindings.fill",
+        "card-accent.paint"
+      ]
+    }
+  ],
+  "totalInstances": 12,
+  "initialDiagnostics": [],
+  "usageSummary": [
+    {
+      "component_id": "comp-nav-item",
+      "instance_ids": [
+        {
+          "value": "inst-nav-1"
+        },
+        {
+          "value": "inst-nav-2"
+        },
+        {
+          "value": "inst-nav-3"
+        },
+        {
+          "value": "inst-nav-4"
+        }
+      ],
+      "count_by_page": {
+        "page-dashboard": 3,
+        "page-settings": 1
+      }
+    },
+    {
+      "component_id": "comp-action-btn",
+      "instance_ids": [
+        {
+          "value": "inst-btn-1"
+        },
+        {
+          "value": "inst-btn-2"
+        },
+        {
+          "value": "inst-btn-3"
+        },
+        {
+          "value": "inst-btn-4"
+        }
+      ],
+      "count_by_page": {
+        "page-dashboard": 2,
+        "page-settings": 2
+      }
+    },
+    {
+      "component_id": "comp-metric-card",
+      "instance_ids": [
+        {
+          "value": "inst-card-1"
+        },
+        {
+          "value": "inst-card-2"
+        },
+        {
+          "value": "inst-card-3"
+        },
+        {
+          "value": "inst-card-4"
+        }
+      ],
+      "count_by_page": {
+        "page-dashboard": 3,
+        "page-settings": 1
+      }
+    }
+  ],
+  "dependencyGraph": {
+    "components": {
+      "comp-nav-item": [
+        "inst-nav-1",
+        "inst-nav-2",
+        "inst-nav-3",
+        "inst-nav-4"
+      ],
+      "comp-action-btn": [
+        "inst-btn-1",
+        "inst-btn-2",
+        "inst-btn-3",
+        "inst-btn-4"
+      ],
+      "comp-metric-card": [
+        "inst-card-1",
+        "inst-card-2",
+        "inst-card-3",
+        "inst-card-4"
+      ]
+    },
+    "tokens_to_components": {
+      "tok-brand-primary": [
+        "comp-nav-item",
+        "comp-action-btn"
+      ],
+      "tok-radius-md": [
+        "comp-nav-item",
+        "comp-action-btn",
+        "comp-metric-card"
+      ],
+      "tok-space-sm": [
+        "comp-nav-item",
+        "comp-action-btn",
+        "comp-metric-card"
+      ],
+      "tok-surface-nav": [
+        "comp-nav-item"
+      ],
+      "tok-type-label": [
+        "comp-nav-item",
+        "comp-action-btn",
+        "comp-metric-card"
+      ],
+      "tok-surface-card": [
+        "comp-action-btn",
+        "comp-metric-card"
+      ],
+      "tok-brand-accent": [
+        "comp-metric-card"
+      ]
+    },
+    "tokens_to_instances": {
+      "tok-brand-primary": [
+        "inst-nav-1",
+        "inst-nav-2",
+        "inst-nav-3",
+        "inst-btn-1",
+        "inst-btn-2",
+        "inst-nav-4",
+        "inst-btn-3",
+        "inst-btn-4"
+      ],
+      "tok-radius-md": [
+        "inst-nav-1",
+        "inst-nav-2",
+        "inst-nav-3",
+        "inst-btn-1",
+        "inst-btn-2",
+        "inst-card-1",
+        "inst-card-2",
+        "inst-card-3",
+        "inst-nav-4",
+        "inst-btn-3",
+        "inst-btn-4",
+        "inst-card-4"
+      ],
+      "tok-space-sm": [
+        "inst-nav-1",
+        "inst-nav-2",
+        "inst-nav-3",
+        "inst-btn-1",
+        "inst-btn-2",
+        "inst-card-1",
+        "inst-card-2",
+        "inst-card-3",
+        "inst-nav-4",
+        "inst-btn-3",
+        "inst-btn-4",
+        "inst-card-4"
+      ],
+      "tok-surface-nav": [
+        "inst-nav-1",
+        "inst-nav-2",
+        "inst-nav-3",
+        "inst-nav-4"
+      ],
+      "tok-type-label": [
+        "inst-nav-1",
+        "inst-nav-2",
+        "inst-nav-3",
+        "inst-btn-1",
+        "inst-btn-2",
+        "inst-card-1",
+        "inst-card-2",
+        "inst-card-3",
+        "inst-nav-4",
+        "inst-btn-3",
+        "inst-btn-4",
+        "inst-card-4"
+      ],
+      "tok-surface-card": [
+        "inst-btn-1",
+        "inst-btn-2",
+        "inst-card-1",
+        "inst-card-2",
+        "inst-card-3",
+        "inst-btn-3",
+        "inst-btn-4",
+        "inst-card-4"
+      ],
+      "tok-brand-accent": [
+        "inst-card-1",
+        "inst-card-2",
+        "inst-card-3",
+        "inst-btn-4",
+        "inst-card-4"
+      ]
+    }
+  },
+  "diffs": {
+    "sharedTypographyTokenEdit": {
+      "preview": {
+        "base_revision": 1,
+        "revision": 2,
+        "changed_ids": [
+          {
+            "value": "tok-type-label"
+          }
+        ],
+        "valid": true,
+        "diff": {
+          "added_ids": [],
+          "removed_ids": [],
+          "modified_ids": [
+            {
+              "value": "tok-type-label"
+            }
+          ],
+          "affected_instance_ids": [
+            {
+              "value": "inst-nav-1"
+            },
+            {
+              "value": "inst-nav-2"
+            },
+            {
+              "value": "inst-nav-3"
+            },
+            {
+              "value": "inst-btn-1"
+            },
+            {
+              "value": "inst-btn-2"
+            },
+            {
+              "value": "inst-card-1"
+            },
+            {
+              "value": "inst-card-2"
+            },
+            {
+              "value": "inst-card-3"
+            },
+            {
+              "value": "inst-nav-4"
+            },
+            {
+              "value": "inst-btn-3"
+            },
+            {
+              "value": "inst-btn-4"
+            },
+            {
+              "value": "inst-card-4"
+            }
+          ],
+          "dependency_counts": {
+            "comp-nav-item": 4,
+            "comp-action-btn": 4,
+            "comp-metric-card": 4
+          }
+        }
+      },
+      "applied": {
+        "revision": 2,
+        "changed_ids": [
+          {
+            "value": "tok-type-label"
+          }
+        ],
+        "undo_ref": 1
+      }
+    },
+    "masterComponentEdit": {
+      "preview": {
+        "base_revision": 2,
+        "revision": 3,
+        "changed_ids": [
+          {
+            "value": "btn-label"
+          },
+          {
+            "value": "comp-action-btn"
+          },
+          {
+            "value": "nav-badge"
+          },
+          {
+            "value": "comp-nav-item"
+          }
+        ],
+        "valid": true,
+        "diff": {
+          "added_ids": [],
+          "removed_ids": [],
+          "modified_ids": [
+            {
+              "value": "nav-badge"
+            },
+            {
+              "value": "btn-label"
+            },
+            {
+              "value": "comp-nav-item"
+            },
+            {
+              "value": "comp-action-btn"
+            }
+          ],
+          "affected_instance_ids": [
+            {
+              "value": "inst-nav-2"
+            },
+            {
+              "value": "inst-nav-3"
+            }
+          ],
+          "dependency_counts": {
+            "comp-nav-item": 4,
+            "comp-action-btn": 4,
+            "comp-metric-card": 4
+          }
+        }
+      },
+      "applied": {
+        "revision": 3,
+        "changed_ids": [
+          {
+            "value": "btn-label"
+          },
+          {
+            "value": "comp-action-btn"
+          },
+          {
+            "value": "nav-badge"
+          },
+          {
+            "value": "comp-nav-item"
+          }
+        ],
+        "undo_ref": 2
+      }
+    },
+    "artworkDarkThemeSwitch": {
+      "preview": {
+        "base_revision": 3,
+        "revision": 4,
+        "changed_ids": [
+          {
+            "value": "doc-c2-03-components"
+          }
+        ],
+        "valid": true,
+        "diff": {
+          "added_ids": [],
+          "removed_ids": [],
+          "modified_ids": [
+            {
+              "value": "doc-c2-03-components"
+            }
+          ],
+          "affected_instance_ids": [
+            {
+              "value": "inst-nav-2"
+            },
+            {
+              "value": "inst-nav-3"
+            },
+            {
+              "value": "inst-btn-1"
+            },
+            {
+              "value": "inst-btn-2"
+            },
+            {
+              "value": "inst-card-1"
+            },
+            {
+              "value": "inst-card-2"
+            },
+            {
+              "value": "inst-card-3"
+            }
+          ],
+          "dependency_counts": {
+            "comp-nav-item": 4,
+            "comp-action-btn": 4,
+            "comp-metric-card": 4
+          }
+        }
+      },
+      "applied": {
+        "revision": 4,
+        "changed_ids": [
+          {
+            "value": "doc-c2-03-components"
+          }
+        ],
+        "undo_ref": 3
+      }
+    }
+  },
+  "overridePreservationVerification": {
+    "instCard2InheritedDarkFill": {
+      "kind": "solid",
+      "r": 24,
+      "g": 27,
+      "b": 37,
+      "a": 255
+    },
+    "instCard2UpdatedTokenFontSize": 16,
+    "instCard4PreservedLocalPaintOverride": {
+      "kind": "solid",
+      "r": 254,
+      "g": 243,
+      "b": 199,
+      "a": 255
+    },
+    "instCard4PreservedTextOverride": "Storage Quota",
+    "instCard4UpdatedTokenFontSize": 16,
+    "instNav4PreservedBadgeHiddenOverride": false,
+    "instNav4PreservedLocalPaintOverride": {
+      "kind": "solid",
+      "r": 238,
+      "g": 242,
+      "b": 255,
+      "a": 255
+    }
+  }
+}

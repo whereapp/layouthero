@@ -262,6 +262,7 @@ export const Design: React.FC<DesignProps> = ({
                   selection={selection}
                   onCommand={onCommand}
                   onPreview={onPreview}
+                  onSelectionChange={setSelection}
                 />
               ) : (
                 <p>{PANELS.library.description}</p>
@@ -341,6 +342,7 @@ export const Design: React.FC<DesignProps> = ({
               selection={selection}
               onCommand={onCommand}
               onPreview={onPreview}
+              onSelectionChange={setSelection}
             />
           ) : activePanel === "inspector" && hasPage && onCommand ? (
             <InspectorPanel

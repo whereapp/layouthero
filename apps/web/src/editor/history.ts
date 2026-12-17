@@ -21,6 +21,14 @@ const OPERATION_LABELS: Record<Operation["kind"], string> = {
   DeleteToken: "Usunięcie tokenu",
   SetArtworkTheme: "Motyw płótna",
   BindToken: "Powiązanie tokenu",
+  CreateComponent: "Nowy komponent",
+  UpdateComponent: "Edycja komponentu",
+  DeleteComponent: "Usunięcie komponentu",
+  CreateInstance: "Wstawienie instancji",
+  SetOverride: "Nadpisanie instancji",
+  ResetOverride: "Reset nadpisania",
+  SetInstanceVariant: "Zmiana wariantu",
+  DetachInstance: "Odłączenie instancji",
 };
 
 export function countNodes(document: Document): number {

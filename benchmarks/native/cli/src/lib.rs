@@ -64,6 +64,7 @@ mod tests {
                         semantic_role: None,
                         text: None,
                         token_bindings: None,
+                        variant: None,
                     }],
                     ordered_root_ids: vec![root],
                 }],

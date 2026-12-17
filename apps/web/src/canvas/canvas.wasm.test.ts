@@ -203,4 +203,30 @@ withWasm("real lh_adapter.wasm hit testing", () => {
       renderer.dispose();
     }
   }, 60_000);
+
+  it("projects C2-03 component instances with variants, overrides, and hit testing via lh_adapter.wasm", async () => {
+    const c203Path = path.join(repoDir, "docs/competitive/evidence/C2-03/component-fixtures.json");
+    const doc = fromJson(fs.readFileSync(c203Path, "utf8"));
+    doc.manifest.pages = [doc.manifest.pages[0]!];
+    const page = doc.manifest.pages[0]!;
+    const renderer = await openCanvasRenderer(new Uint8Array(fs.readFileSync(wasmPath)));
+    try {
+      const scene = renderer.projectShapes(doc, 1280, 720);
+      expect(scene.diagnostics.filter((d) => d.code !== "UNSUPPORTED_CORNER_RADIUS")).toEqual([]);
+      const btnBox = scene.nodes.find((n) => n.id === "inst-btn-1")!;
+      const cardBox = scene.nodes.find((n) => n.id === "inst-card-1")!;
+      expect(btnBox.painted).toBe(true);
+      expect(cardBox.painted).toBe(true);
+      const btnCx = btnBox.x + btnBox.width / 2;
+      const btnCy = btnBox.y + btnBox.height / 2;
+      const cardCx = cardBox.x + cardBox.width / 2;
+      const cardCy = cardBox.y + cardBox.height / 2;
+      expect(renderer.hitTest(btnCx, btnCy)).toBe("inst-btn-1");
+      expect(topmostSelectable(page, scene.nodes, btnCx, btnCy).id).toBe("inst-btn-1");
+      expect(renderer.hitTest(cardCx, cardCy)).toBe("inst-card-1");
+      expect(topmostSelectable(page, scene.nodes, cardCx, cardCy).id).toBe("inst-card-1");
+    } finally {
+      renderer.dispose();
+    }
+  }, 60_000);
 });

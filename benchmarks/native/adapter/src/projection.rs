@@ -4,9 +4,10 @@
 
 use crate::AdapterError;
 use lh_core::{
-    Document, Geometry, Id, Node, NodeKind, Paint, ValidationError, effective_artwork_theme,
-    from_json, resolve_node_layout, resolve_node_paint, resolve_node_radius,
-    resolve_node_typography, text_body_value_issues, validate_strict,
+    ComponentDiagnosticCode, Document, Geometry, Id, Node, NodeKind, Paint, ResolvedInstance,
+    ValidationError, effective_artwork_theme, from_json, resolve_instance, resolve_node_layout,
+    resolve_node_paint, resolve_node_radius, resolve_node_typography, text_body_value_issues,
+    validate_strict,
 };
 use lh_layout::{LayoutEngine, run_layout};
 use lh_render::{DisplayItem, Transform, hit_test, intersect_geometry, rasterize, to_png};
@@ -50,6 +51,7 @@ const NODE_KEYS_SHAPES: &[&str] = &[
     "semantic_role",
     "text",
     "token_bindings",
+    "variant",
 ];
 
 const MAX_SURFACE: f32 = 4096.0;
@@ -184,10 +186,21 @@ impl ProjectionSession {
         }
 
         let artwork_theme = effective_artwork_theme(&document);
+        let mut instance_expansions: BTreeMap<String, InstanceExpansion> = BTreeMap::new();
         let mut engine = LayoutEngine::new(width, height);
         for page in &document.manifest.pages {
             for node in &page.nodes {
-                if profile == ProjectionProfile::Shapes {
+                if profile == ProjectionProfile::Shapes && node.kind == NodeKind::Instance {
+                    let resolved = resolve_instance(&document, node, artwork_theme);
+                    if let Some(expansion) = prepare_instance_expansion(&document, node, resolved) {
+                        for (synth_node, parent_override) in &expansion.layout_nodes {
+                            engine.add_node(synth_node, parent_override.clone());
+                        }
+                        instance_expansions.insert(node.id.as_str().to_string(), expansion);
+                    } else {
+                        engine.add_node(node, node.parent_id.clone());
+                    }
+                } else if profile == ProjectionProfile::Shapes {
                     let mut node_for_layout = node.clone();
                     node_for_layout.layout = resolve_node_layout(&document, node, artwork_theme);
                     engine.add_node(&node_for_layout, node.parent_id.clone());
@@ -216,7 +229,7 @@ impl ProjectionSession {
                 message: "token resolution is unsupported in the rectangle subset; literal paints were used".to_string(),
             });
         }
-        if !document.components.is_empty() {
+        if profile == ProjectionProfile::Rectangles && !document.components.is_empty() {
             diagnostics.push(Diagnostic {
                 code: "UNSUPPORTED_COMPONENTS".to_string(),
                 node_id: None,
@@ -228,6 +241,7 @@ impl ProjectionSession {
         let block_paint = !scan.document_extra.is_empty();
         let mut ink: BTreeMap<String, Vec<Vec<(f32, f32)>>> = BTreeMap::new();
         let mut resolved_paints: BTreeMap<String, Paint> = BTreeMap::new();
+        let mut instance_items: BTreeMap<String, Vec<DisplayItem>> = BTreeMap::new();
         let mut painted = BTreeSet::new();
         let mut nodes = Vec::new();
         for page in &document.manifest.pages {
@@ -238,6 +252,84 @@ impl ProjectionSession {
                     .ok_or_else(|| AdapterError::Document(format!("layout missed {}", node.id)))?;
                 let mut paint_node = !block_paint;
                 push_node_diagnostics(node, &scan, profile, &mut diagnostics, &mut paint_node);
+
+                if profile == ProjectionProfile::Shapes && node.kind == NodeKind::Instance {
+                    if let Some(expansion) = instance_expansions.get(node.id.as_str()) {
+                        for diag in &expansion.resolved.diagnostics {
+                            diagnostics.push(Diagnostic {
+                                code: match diag.code {
+                                    ComponentDiagnosticCode::MissingSource => "MISSING_SOURCE",
+                                    ComponentDiagnosticCode::InvalidVariant => "INVALID_VARIANT",
+                                    ComponentDiagnosticCode::InvalidOverride => "INVALID_OVERRIDE",
+                                    ComponentDiagnosticCode::DuplicateVariantCombination => {
+                                        "DUPLICATE_VARIANT_COMBINATION"
+                                    }
+                                    ComponentDiagnosticCode::MissingVariantCombination => {
+                                        "MISSING_VARIANT_COMBINATION"
+                                    }
+                                }
+                                .to_string(),
+                                node_id: Some(node.id.as_str().to_string()),
+                                message: diag.message.clone(),
+                            });
+                        }
+                        let mut built_items = Vec::new();
+                        if paint_node && !expansion.resolved.resolved_nodes.is_empty() {
+                            build_instance_display_items(
+                                node,
+                                expansion,
+                                &layout.nodes,
+                                &mut diagnostics,
+                                &mut built_items,
+                            );
+                        }
+                        let any_painted = !built_items.is_empty();
+                        if any_painted {
+                            painted.insert(node.id.as_str().to_string());
+                            instance_items.insert(node.id.as_str().to_string(), built_items);
+                        }
+                        nodes.push(SceneNode {
+                            id: node.id.as_str().to_string(),
+                            kind: kind_name(node.kind).to_string(),
+                            x: resolved.box_.x,
+                            y: resolved.box_.y,
+                            width: resolved.box_.width,
+                            height: resolved.box_.height,
+                            painted: any_painted,
+                        });
+                    } else {
+                        let resolved_missing = resolve_instance(&document, node, artwork_theme);
+                        for diag in &resolved_missing.diagnostics {
+                            diagnostics.push(Diagnostic {
+                                code: match diag.code {
+                                    ComponentDiagnosticCode::MissingSource => "MISSING_SOURCE",
+                                    ComponentDiagnosticCode::InvalidVariant => "INVALID_VARIANT",
+                                    ComponentDiagnosticCode::InvalidOverride => "INVALID_OVERRIDE",
+                                    ComponentDiagnosticCode::DuplicateVariantCombination => {
+                                        "DUPLICATE_VARIANT_COMBINATION"
+                                    }
+                                    ComponentDiagnosticCode::MissingVariantCombination => {
+                                        "MISSING_VARIANT_COMBINATION"
+                                    }
+                                }
+                                .to_string(),
+                                node_id: Some(node.id.as_str().to_string()),
+                                message: diag.message.clone(),
+                            });
+                        }
+                        nodes.push(SceneNode {
+                            id: node.id.as_str().to_string(),
+                            kind: kind_name(node.kind).to_string(),
+                            x: resolved.box_.x,
+                            y: resolved.box_.y,
+                            width: resolved.box_.width,
+                            height: resolved.box_.height,
+                            painted: false,
+                        });
+                    }
+                    continue;
+                }
+
                 let effective_paint = if profile == ProjectionProfile::Shapes {
                     resolve_node_paint(&document, node, artwork_theme)
                 } else {
@@ -303,6 +395,7 @@ impl ProjectionSession {
                     &by_id,
                     &scene_by_id,
                     &resolved_paints,
+                    &instance_items,
                     &painted,
                     &ink,
                     root.as_str(),
@@ -467,7 +560,12 @@ fn supported_kind(kind: NodeKind, profile: ProjectionProfile) -> bool {
         }
         ProjectionProfile::Shapes => matches!(
             kind,
-            NodeKind::Frame | NodeKind::Rect | NodeKind::Group | NodeKind::Ellipse | NodeKind::Text
+            NodeKind::Frame
+                | NodeKind::Rect
+                | NodeKind::Group
+                | NodeKind::Ellipse
+                | NodeKind::Text
+                | NodeKind::Instance
         ),
     }
 }
@@ -525,7 +623,9 @@ fn push_node_diagnostics(
             message: format!("node {id} asset_ref is unsupported in the rectangle subset"),
         });
     }
-    if node.component_ref.is_some() {
+    if node.component_ref.is_some()
+        && !(profile == ProjectionProfile::Shapes && node.kind == NodeKind::Instance)
+    {
         *paint_node = false;
         diagnostics.push(Diagnostic {
             code: "UNSUPPORTED_COMPONENT_REF".to_string(),
@@ -533,7 +633,9 @@ fn push_node_diagnostics(
             message: format!("node {id} component_ref is unsupported in the rectangle subset"),
         });
     }
-    if !node.overrides.is_empty() {
+    if !node.overrides.is_empty()
+        && !(profile == ProjectionProfile::Shapes && node.kind == NodeKind::Instance)
+    {
         let only_token_overrides = profile == ProjectionProfile::Shapes
             && node.overrides.keys().all(|k| {
                 matches!(
@@ -580,6 +682,7 @@ fn push_paint(
     by_id: &BTreeMap<&str, &Node>,
     scene_by_id: &BTreeMap<&str, &SceneNode>,
     resolved_paints: &BTreeMap<String, Paint>,
+    instance_items: &BTreeMap<String, Vec<DisplayItem>>,
     painted: &BTreeSet<String>,
     ink: &BTreeMap<String, Vec<Vec<(f32, f32)>>>,
     id: &str,
@@ -596,38 +699,44 @@ fn push_paint(
         height: placed.height,
         rotation: 0.0,
     });
-    let effective_paint = resolved_paints
-        .get(id)
-        .cloned()
-        .unwrap_or_else(|| node.paint.clone());
-    if painted.contains(id)
-        && let (Some(rect), Paint::Solid { r, g, b, a }) = (node_rect, effective_paint)
-    {
-        // Identity transform: the rect already holds the laid-out box.
-        let paint = Paint::Solid { r, g, b, a };
-        match node.kind {
-            NodeKind::Ellipse => items.push(DisplayItem::Ellipse {
-                id: node.id.clone(),
-                rect,
-                paint,
-                transform: Transform::identity(),
-                clip: inherited_clip,
-            }),
-            NodeKind::Text => items.push(DisplayItem::GlyphInk {
-                id: node.id.clone(),
-                rect,
-                paint,
-                contours: ink.get(id).cloned().unwrap_or_default(),
-                transform: Transform::identity(),
-                clip: intersect_optional_clip(inherited_clip, Some(rect)),
-            }),
-            _ => items.push(DisplayItem::Rect {
-                id: node.id.clone(),
-                rect,
-                paint,
-                transform: Transform::identity(),
-                clip: inherited_clip,
-            }),
+    if let Some(expanded) = instance_items.get(id) {
+        for item in expanded {
+            items.push(with_inherited_clip(item, inherited_clip));
+        }
+    } else {
+        let effective_paint = resolved_paints
+            .get(id)
+            .cloned()
+            .unwrap_or_else(|| node.paint.clone());
+        if painted.contains(id)
+            && let (Some(rect), Paint::Solid { r, g, b, a }) = (node_rect, effective_paint)
+        {
+            // Identity transform: the rect already holds the laid-out box.
+            let paint = Paint::Solid { r, g, b, a };
+            match node.kind {
+                NodeKind::Ellipse => items.push(DisplayItem::Ellipse {
+                    id: node.id.clone(),
+                    rect,
+                    paint,
+                    transform: Transform::identity(),
+                    clip: inherited_clip,
+                }),
+                NodeKind::Text => items.push(DisplayItem::GlyphInk {
+                    id: node.id.clone(),
+                    rect,
+                    paint,
+                    contours: ink.get(id).cloned().unwrap_or_default(),
+                    transform: Transform::identity(),
+                    clip: intersect_optional_clip(inherited_clip, Some(rect)),
+                }),
+                _ => items.push(DisplayItem::Rect {
+                    id: node.id.clone(),
+                    rect,
+                    paint,
+                    transform: Transform::identity(),
+                    clip: inherited_clip,
+                }),
+            }
         }
     }
     let child_clip = if node.kind == NodeKind::Frame {
@@ -640,6 +749,7 @@ fn push_paint(
             by_id,
             scene_by_id,
             resolved_paints,
+            instance_items,
             painted,
             ink,
             child.as_str(),
@@ -647,6 +757,282 @@ fn push_paint(
             items,
         );
     }
+}
+
+struct InstanceExpansion {
+    resolved: ResolvedInstance,
+    root_tpl_id: Id,
+    synth_id_by_tpl: BTreeMap<String, Id>,
+    layout_nodes: Vec<(Node, Option<Id>)>,
+}
+
+fn make_synth_id(inst_id: &Id, tpl_id: &Id, used: &mut BTreeSet<String>) -> Option<Id> {
+    let base = format!("{}__{}", inst_id, tpl_id);
+    let mut candidate: String = base.chars().take(128).collect();
+    let mut suffix = 1usize;
+    while used.contains(&candidate) {
+        let tag = format!("_{suffix}");
+        let max_len = 128usize.saturating_sub(tag.len());
+        let prefix: String = base.chars().take(max_len).collect();
+        candidate = format!("{prefix}{tag}");
+        suffix += 1;
+    }
+    used.insert(candidate.clone());
+    Id::parse(&candidate).ok()
+}
+
+fn prepare_instance_expansion(
+    document: &Document,
+    inst_node: &Node,
+    resolved: ResolvedInstance,
+) -> Option<InstanceExpansion> {
+    let comp_id = resolved.component_id.as_ref()?;
+    let comp = document.components.iter().find(|c| &c.id == comp_id)?;
+    if resolved.resolved_nodes.is_empty() {
+        return None;
+    }
+    let root_tpl_id = comp.root_node_id.clone();
+    let mut used = BTreeSet::new();
+    used.insert(inst_node.id.as_str().to_string());
+    let mut synth_id_by_tpl = BTreeMap::new();
+    synth_id_by_tpl.insert(root_tpl_id.as_str().to_string(), inst_node.id.clone());
+
+    for item in &resolved.resolved_nodes {
+        if item.template_node_id == root_tpl_id {
+            continue;
+        }
+        let synth = make_synth_id(&inst_node.id, &item.template_node_id, &mut used)?;
+        synth_id_by_tpl.insert(item.template_node_id.as_str().to_string(), synth);
+    }
+
+    let mut layout_nodes = Vec::with_capacity(resolved.resolved_nodes.len());
+    for item in &resolved.resolved_nodes {
+        let mut lnode = item.node.clone();
+        lnode.layout = item.effective_layout.clone();
+        let synth_id = synth_id_by_tpl.get(item.template_node_id.as_str())?.clone();
+        lnode.id = synth_id;
+        lnode.children = item
+            .node
+            .children
+            .iter()
+            .filter_map(|cid| synth_id_by_tpl.get(cid.as_str()).cloned())
+            .collect();
+        if item.template_node_id == root_tpl_id {
+            // Preserve any page-level children placed inside an instance too.
+            for page_child in &inst_node.children {
+                if !lnode.children.contains(page_child) {
+                    lnode.children.push(page_child.clone());
+                }
+            }
+            lnode.parent_id = inst_node.parent_id.clone();
+            lnode.visible = inst_node.visible;
+            lnode.geometry.x = inst_node.geometry.x;
+            lnode.geometry.y = inst_node.geometry.y;
+            if inst_node.geometry.width > 0.0 {
+                lnode.geometry.width = inst_node.geometry.width;
+            }
+            if inst_node.geometry.height > 0.0 {
+                lnode.geometry.height = inst_node.geometry.height;
+            }
+            lnode.geometry.rotation = inst_node.geometry.rotation;
+            layout_nodes.push((lnode, inst_node.parent_id.clone()));
+        } else {
+            let mapped_parent = item
+                .node
+                .parent_id
+                .as_ref()
+                .and_then(|pid| synth_id_by_tpl.get(pid.as_str()).cloned());
+            lnode.parent_id = mapped_parent.clone();
+            layout_nodes.push((lnode, mapped_parent));
+        }
+    }
+
+    Some(InstanceExpansion {
+        resolved,
+        root_tpl_id,
+        synth_id_by_tpl,
+        layout_nodes,
+    })
+}
+
+fn with_inherited_clip(item: &DisplayItem, inherited_clip: Option<Geometry>) -> DisplayItem {
+    match item {
+        DisplayItem::Rect {
+            id,
+            rect,
+            paint,
+            transform,
+            clip,
+        } => DisplayItem::Rect {
+            id: id.clone(),
+            rect: *rect,
+            paint: paint.clone(),
+            transform: *transform,
+            clip: intersect_optional_clip(inherited_clip, *clip),
+        },
+        DisplayItem::Ellipse {
+            id,
+            rect,
+            paint,
+            transform,
+            clip,
+        } => DisplayItem::Ellipse {
+            id: id.clone(),
+            rect: *rect,
+            paint: paint.clone(),
+            transform: *transform,
+            clip: intersect_optional_clip(inherited_clip, *clip),
+        },
+        DisplayItem::GlyphInk {
+            id,
+            rect,
+            paint,
+            contours,
+            transform,
+            clip,
+        } => DisplayItem::GlyphInk {
+            id: id.clone(),
+            rect: *rect,
+            paint: paint.clone(),
+            contours: contours.clone(),
+            transform: *transform,
+            clip: intersect_optional_clip(inherited_clip, *clip),
+        },
+        other => other.clone(),
+    }
+}
+
+fn build_instance_display_items(
+    inst_node: &Node,
+    expansion: &InstanceExpansion,
+    layout_nodes: &BTreeMap<Id, lh_layout::ResolvedNode>,
+    diagnostics: &mut Vec<Diagnostic>,
+    out: &mut Vec<DisplayItem>,
+) {
+    let by_tpl: BTreeMap<&str, &lh_core::ResolvedInstanceNode> = expansion
+        .resolved
+        .resolved_nodes
+        .iter()
+        .map(|rn| (rn.template_node_id.as_str(), rn))
+        .collect();
+
+    #[allow(clippy::too_many_arguments)]
+    fn walk_tpl(
+        inst_node: &Node,
+        expansion: &InstanceExpansion,
+        by_tpl: &BTreeMap<&str, &lh_core::ResolvedInstanceNode>,
+        layout_nodes: &BTreeMap<Id, lh_layout::ResolvedNode>,
+        tpl_id: &str,
+        inherited_clip: Option<Geometry>,
+        diagnostics: &mut Vec<Diagnostic>,
+        out: &mut Vec<DisplayItem>,
+    ) {
+        let Some(item) = by_tpl.get(tpl_id) else {
+            return;
+        };
+        if !item.node.visible {
+            return;
+        }
+        let Some(synth_id) = expansion.synth_id_by_tpl.get(tpl_id) else {
+            return;
+        };
+        let Some(placed) = layout_nodes.get(synth_id) else {
+            return;
+        };
+        let rect = Geometry {
+            x: placed.box_.x,
+            y: placed.box_.y,
+            width: placed.box_.width,
+            height: placed.box_.height,
+            rotation: 0.0,
+        };
+        if let Some(radius) = item.effective_radius
+            && radius > 0.0
+        {
+            diagnostics.push(Diagnostic {
+                code: "UNSUPPORTED_CORNER_RADIUS".to_string(),
+                node_id: Some(inst_node.id.as_str().to_string()),
+                message: format!(
+                    "instance {} slot {} radius token ({radius}px) is not rasterized in CPU shape subset; rendered with square corners",
+                    inst_node.id, tpl_id
+                ),
+            });
+        }
+        if let Paint::Solid { r, g, b, a } = item.effective_paint
+            && a > 0
+        {
+            let paint = Paint::Solid { r, g, b, a };
+            match item.node.kind {
+                NodeKind::Ellipse => out.push(DisplayItem::Ellipse {
+                    id: inst_node.id.clone(),
+                    rect,
+                    paint,
+                    transform: Transform::identity(),
+                    clip: inherited_clip,
+                }),
+                NodeKind::Text => {
+                    let mut paint_text = true;
+                    let mut local_ink = BTreeMap::new();
+                    attach_text(
+                        &item.node,
+                        item.effective_typography.as_ref(),
+                        (rect.x, rect.y, rect.width),
+                        diagnostics,
+                        &mut paint_text,
+                        &mut local_ink,
+                    );
+                    if paint_text {
+                        out.push(DisplayItem::GlyphInk {
+                            id: inst_node.id.clone(),
+                            rect,
+                            paint,
+                            contours: local_ink
+                                .get(item.node.id.as_str())
+                                .cloned()
+                                .unwrap_or_default(),
+                            transform: Transform::identity(),
+                            clip: intersect_optional_clip(inherited_clip, Some(rect)),
+                        });
+                    }
+                }
+                _ => out.push(DisplayItem::Rect {
+                    id: inst_node.id.clone(),
+                    rect,
+                    paint,
+                    transform: Transform::identity(),
+                    clip: inherited_clip,
+                }),
+            }
+        }
+        let next_clip = if item.node.kind == NodeKind::Frame {
+            intersect_optional_clip(inherited_clip, Some(rect))
+        } else {
+            inherited_clip
+        };
+        for child in &item.node.children {
+            walk_tpl(
+                inst_node,
+                expansion,
+                by_tpl,
+                layout_nodes,
+                child.as_str(),
+                next_clip,
+                diagnostics,
+                out,
+            );
+        }
+    }
+
+    walk_tpl(
+        inst_node,
+        expansion,
+        &by_tpl,
+        layout_nodes,
+        expansion.root_tpl_id.as_str(),
+        None,
+        diagnostics,
+        out,
+    );
 }
 
 fn map_typography_font_id<'a>(font_family: &'a str, fallback_font_id: &'a str) -> &'a str {
@@ -841,9 +1227,24 @@ fn scan_component(
     let Some(obj) = component.as_object() else {
         return;
     };
+    let allowed: &[&str] = match profile {
+        ProjectionProfile::Rectangles => {
+            &["id", "name", "root_node_id", "nodes", "overrides_whitelist"]
+        }
+        ProjectionProfile::Shapes => &[
+            "id",
+            "name",
+            "root_node_id",
+            "nodes",
+            "overrides_whitelist",
+            "group",
+            "variant_axes",
+            "variants",
+        ],
+    };
     extra_keys(
         obj,
-        &["id", "name", "root_node_id", "nodes", "overrides_whitelist"],
+        allowed,
         &format!("components[{index}]"),
         &mut scan.document_extra,
     );
@@ -1857,5 +2258,191 @@ mod tests {
         .unwrap();
         let dark_rgba = dark_session.rgba().unwrap();
         assert_eq!(&dark_rgba[idx..idx + 4], &[24, 27, 37, 255]);
+    }
+
+    #[test]
+    fn shape_profile_projects_component_instances_variants_overrides_and_hit_testing() {
+        let mut doc = serde_json::json!({
+            "manifest": {
+                "format_version": 1,
+                "document_id": "doc-inst-render",
+                "project_id": "proj-inst-render",
+                "title": "Instance Render",
+                "created_at": "0",
+                "updated_at": "0",
+                "artwork_theme": "light",
+                "pages": [{
+                    "id": "page-1",
+                    "name": "Page 1",
+                    "nodes": [
+                        {
+                            "id": "inst-primary",
+                            "kind": "instance",
+                            "name": "Primary Button",
+                            "parent_id": null,
+                            "children": [],
+                            "visible": true,
+                            "locked": false,
+                            "geometry": { "x": 10.0, "y": 10.0, "width": 100.0, "height": 40.0, "rotation": 0.0 },
+                            "layout": "none",
+                            "size_mode": ["fixed", "fixed"],
+                            "min": [0.0, 0.0],
+                            "max": [10000.0, 10000.0],
+                            "paint": "none",
+                            "asset_ref": null,
+                            "component_ref": "comp-btn",
+                            "overrides": {},
+                            "semantic_role": null,
+                            "variant": { "tone": "primary" }
+                        },
+                        {
+                            "id": "inst-override",
+                            "kind": "instance",
+                            "name": "Overridden Button",
+                            "parent_id": null,
+                            "children": [],
+                            "visible": true,
+                            "locked": false,
+                            "geometry": { "x": 10.0, "y": 60.0, "width": 100.0, "height": 40.0, "rotation": 0.0 },
+                            "layout": "none",
+                            "size_mode": ["fixed", "fixed"],
+                            "min": [0.0, 0.0],
+                            "max": [10000.0, 10000.0],
+                            "paint": "none",
+                            "asset_ref": null,
+                            "component_ref": "comp-btn",
+                            "overrides": {
+                                "paint": { "solid": { "r": 220, "g": 38, "b": 38, "a": 255 } }
+                            },
+                            "semantic_role": null,
+                            "variant": { "tone": "secondary" }
+                        }
+                    ],
+                    "ordered_root_ids": ["inst-primary", "inst-override"]
+                }],
+                "active_branch": null,
+                "revision": 1
+            },
+            "tokens": [
+                {
+                    "id": "tok-btn",
+                    "name": "btn.bg",
+                    "kind": "color",
+                    "value": { "r": 88, "g": 73, "b": 213, "a": 255 },
+                    "alias": null,
+                    "modes": {
+                        "light": { "r": 88, "g": 73, "b": 213, "a": 255 },
+                        "dark": { "r": 30, "g": 41, "b": 59, "a": 255 }
+                    }
+                }
+            ],
+            "components": [
+                {
+                    "id": "comp-btn",
+                    "name": "Button",
+                    "group": "Actions",
+                    "root_node_id": "btn-root",
+                    "nodes": [
+                        {
+                            "id": "btn-root",
+                            "kind": "frame",
+                            "name": "Button Root",
+                            "parent_id": null,
+                            "children": ["btn-dot"],
+                            "visible": true,
+                            "locked": false,
+                            "geometry": { "x": 0.0, "y": 0.0, "width": 100.0, "height": 40.0, "rotation": 0.0 },
+                            "layout": "none",
+                            "size_mode": ["fixed", "fixed"],
+                            "min": [0.0, 0.0],
+                            "max": [10000.0, 10000.0],
+                            "paint": { "solid": { "r": 88, "g": 73, "b": 213, "a": 255 } },
+                            "asset_ref": null,
+                            "component_ref": null,
+                            "overrides": {},
+                            "semantic_role": null,
+                            "token_bindings": { "fill": "tok-btn" }
+                        },
+                        {
+                            "id": "btn-dot",
+                            "kind": "rect",
+                            "name": "Dot",
+                            "parent_id": "btn-root",
+                            "children": [],
+                            "visible": true,
+                            "locked": false,
+                            "geometry": { "x": 4.0, "y": 4.0, "width": 8.0, "height": 8.0, "rotation": 0.0 },
+                            "layout": "none",
+                            "size_mode": ["fixed", "fixed"],
+                            "min": [0.0, 0.0],
+                            "max": [10000.0, 10000.0],
+                            "paint": { "solid": { "r": 255, "g": 255, "b": 255, "a": 255 } },
+                            "asset_ref": null,
+                            "component_ref": null,
+                            "overrides": {},
+                            "semantic_role": null
+                        }
+                    ],
+                    "overrides_whitelist": ["paint"],
+                    "variant_axes": [
+                        { "name": "tone", "values": ["primary", "secondary"], "default_value": "primary" }
+                    ],
+                    "variants": [
+                        { "combination": { "tone": "primary" }, "properties": {} },
+                        {
+                            "combination": { "tone": "secondary" },
+                            "properties": { "paint": { "solid": { "r": 100, "g": 116, "b": 139, "a": 255 } } }
+                        }
+                    ]
+                }
+            ]
+        });
+
+        let session = ProjectionSession::open_profile(
+            &doc.to_string(),
+            160.0,
+            120.0,
+            ProjectionProfile::Shapes,
+        )
+        .unwrap();
+        let scene = session.scene().unwrap();
+        assert!(scene.diagnostics.is_empty(), "{:?}", scene.diagnostics);
+        assert_eq!(
+            session
+                .hit_test(50.0, 25.0)
+                .unwrap()
+                .as_ref()
+                .map(Id::as_str),
+            Some("inst-primary")
+        );
+        assert_eq!(
+            session
+                .hit_test(50.0, 75.0)
+                .unwrap()
+                .as_ref()
+                .map(Id::as_str),
+            Some("inst-override")
+        );
+
+        let rgba = session.rgba().unwrap();
+        // Pixel (50, 25) inside inst-primary gets light token (88, 73, 213, 255)
+        let p_idx = (25 * 160 + 50) * 4;
+        assert_eq!(&rgba[p_idx..p_idx + 4], &[88, 73, 213, 255]);
+        // Pixel (50, 75) inside inst-override keeps overridden paint (220, 38, 38, 255)
+        let o_idx = (75 * 160 + 50) * 4;
+        assert_eq!(&rgba[o_idx..o_idx + 4], &[220, 38, 38, 255]);
+
+        // Switching to dark artwork theme updates inst-primary while inst-override stays red
+        doc["manifest"]["artwork_theme"] = serde_json::json!("dark");
+        let dark_session = ProjectionSession::open_profile(
+            &doc.to_string(),
+            160.0,
+            120.0,
+            ProjectionProfile::Shapes,
+        )
+        .unwrap();
+        let dark_rgba = dark_session.rgba().unwrap();
+        assert_eq!(&dark_rgba[p_idx..p_idx + 4], &[30, 41, 59, 255]);
+        assert_eq!(&dark_rgba[o_idx..o_idx + 4], &[220, 38, 38, 255]);
     }
 }
