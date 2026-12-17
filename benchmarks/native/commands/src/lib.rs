@@ -6,9 +6,7 @@
 //! stale-revision conflict detection, idempotency replay, undo/redo stacks,
 //! and atomic disk persistence. EXPERIMENTAL, NOT FOR PRODUCTION.
 
-use lh_core::{
-    validate, Geometry, Id, Layout, Node, NodeKind, Paint, SizeMode, ValidationError,
-};
+use lh_core::{Geometry, Id, Layout, Node, NodeKind, Paint, SizeMode, ValidationError, validate};
 use serde::{Deserialize, Serialize};
 use std::collections::HashMap;
 use std::fs;
@@ -28,12 +26,29 @@ pub type IdempotencyKey = String;
 /// A discriminated union of document mutations.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 pub enum Operation {
-    CreateNode { node: Node },
-    UpdateNode { id: Id, patch: NodePatch },
-    MoveNode { id: Id, parent_id: Option<Id>, index: Option<usize> },
-    DeleteNode { id: Id },
-    SetLayout { id: Id, layout: Layout },
-    SetStyle { id: Id, paint: Paint },
+    CreateNode {
+        node: Node,
+    },
+    UpdateNode {
+        id: Id,
+        patch: NodePatch,
+    },
+    MoveNode {
+        id: Id,
+        parent_id: Option<Id>,
+        index: Option<usize>,
+    },
+    DeleteNode {
+        id: Id,
+    },
+    SetLayout {
+        id: Id,
+        layout: Layout,
+    },
+    SetStyle {
+        id: Id,
+        paint: Paint,
+    },
 }
 
 /// Partial node fields updatable via UpdateNode.
@@ -73,7 +88,10 @@ pub struct ApplyResult {
 #[derive(Debug, Error, PartialEq, Eq)]
 pub enum CommandError {
     #[error("revision conflict: expected {expected}, current {current}")]
-    RevisionConflict { expected: Revision, current: Revision },
+    RevisionConflict {
+        expected: Revision,
+        current: Revision,
+    },
     #[error("validation: {0}")]
     Validation(#[from] ValidationError),
     #[error("io: {0}")]
@@ -164,7 +182,8 @@ impl DocumentStore {
             undo_ref: Some(self.revision - 1),
         };
         if let Some(key) = &batch.idempotency_key {
-            self.idempotent.insert(key.clone(), (batch.expected_revision, result.clone()));
+            self.idempotent
+                .insert(key.clone(), (batch.expected_revision, result.clone()));
         }
         Ok(result)
     }
@@ -223,7 +242,8 @@ impl DocumentStore {
                 Ok(())
             }
             Operation::UpdateNode { id, patch } => {
-                let node = find_node_mut(doc, id).ok_or_else(|| CommandError::NodeNotFound(id.clone()))?;
+                let node =
+                    find_node_mut(doc, id).ok_or_else(|| CommandError::NodeNotFound(id.clone()))?;
                 if let Some(name) = &patch.name {
                     node.name = name.clone();
                 }
@@ -263,8 +283,13 @@ impl DocumentStore {
                 changed_ids.push(id.clone());
                 Ok(())
             }
-            Operation::MoveNode { id, parent_id, index } => {
-                let node = find_node_mut(doc, id).ok_or_else(|| CommandError::NodeNotFound(id.clone()))?;
+            Operation::MoveNode {
+                id,
+                parent_id,
+                index,
+            } => {
+                let node =
+                    find_node_mut(doc, id).ok_or_else(|| CommandError::NodeNotFound(id.clone()))?;
                 node.parent_id = parent_id.clone();
                 if let Some(i) = index {
                     let _ = i;
@@ -278,13 +303,15 @@ impl DocumentStore {
                 Ok(())
             }
             Operation::SetLayout { id, layout } => {
-                let node = find_node_mut(doc, id).ok_or_else(|| CommandError::NodeNotFound(id.clone()))?;
+                let node =
+                    find_node_mut(doc, id).ok_or_else(|| CommandError::NodeNotFound(id.clone()))?;
                 node.layout = layout.clone();
                 changed_ids.push(id.clone());
                 Ok(())
             }
             Operation::SetStyle { id, paint } => {
-                let node = find_node_mut(doc, id).ok_or_else(|| CommandError::NodeNotFound(id.clone()))?;
+                let node =
+                    find_node_mut(doc, id).ok_or_else(|| CommandError::NodeNotFound(id.clone()))?;
                 node.paint = paint.clone();
                 changed_ids.push(id.clone());
                 Ok(())
@@ -294,14 +321,20 @@ impl DocumentStore {
 }
 
 /// Serialize document to disk atomically (write temp, then rename).
-pub fn write_document_atomic<P: AsRef<Path>>(path: P, document: &lh_core::Document) -> CommandResult<()> {
-    let json = serde_json::to_string_pretty(document).map_err(|e| CommandError::Io(e.to_string()))?;
+pub fn write_document_atomic<P: AsRef<Path>>(
+    path: P,
+    document: &lh_core::Document,
+) -> CommandResult<()> {
+    let json =
+        serde_json::to_string_pretty(document).map_err(|e| CommandError::Io(e.to_string()))?;
     let path = path.as_ref();
     let temp = path.with_extension("lh.tmp");
     {
         let mut file = fs::File::create(&temp).map_err(|e| CommandError::Io(e.to_string()))?;
-        file.write_all(json.as_bytes()).map_err(|e| CommandError::Io(e.to_string()))?;
-        file.sync_all().map_err(|e| CommandError::Io(e.to_string()))?;
+        file.write_all(json.as_bytes())
+            .map_err(|e| CommandError::Io(e.to_string()))?;
+        file.sync_all()
+            .map_err(|e| CommandError::Io(e.to_string()))?;
     }
     fs::rename(&temp, path).map_err(|e| CommandError::Io(e.to_string()))?;
     Ok(())
@@ -418,7 +451,12 @@ mod tests {
                 idempotency_key: None,
                 operations: vec![Operation::SetStyle {
                     id: root_id,
-                    paint: Paint::Solid { r: 1, g: 2, b: 3, a: 4 },
+                    paint: Paint::Solid {
+                        r: 1,
+                        g: 2,
+                        b: 3,
+                        a: 4,
+                    },
                 }],
             })
             .unwrap();
@@ -437,7 +475,12 @@ mod tests {
                 idempotency_key: None,
                 operations: vec![Operation::SetStyle {
                     id: root_id.clone(),
-                    paint: Paint::Solid { r: 1, g: 2, b: 3, a: 4 },
+                    paint: Paint::Solid {
+                        r: 1,
+                        g: 2,
+                        b: 3,
+                        a: 4,
+                    },
                 }],
             })
             .unwrap();
@@ -447,7 +490,12 @@ mod tests {
                 idempotency_key: None,
                 operations: vec![Operation::SetStyle {
                     id: root_id,
-                    paint: Paint::Solid { r: 9, g: 9, b: 9, a: 9 },
+                    paint: Paint::Solid {
+                        r: 9,
+                        g: 9,
+                        b: 9,
+                        a: 9,
+                    },
                 }],
             })
             .unwrap_err();
@@ -466,7 +514,12 @@ mod tests {
                 idempotency_key: Some(key.clone()),
                 operations: vec![Operation::SetStyle {
                     id: root_id.clone(),
-                    paint: Paint::Solid { r: 1, g: 2, b: 3, a: 4 },
+                    paint: Paint::Solid {
+                        r: 1,
+                        g: 2,
+                        b: 3,
+                        a: 4,
+                    },
                 }],
             })
             .unwrap();
@@ -476,7 +529,12 @@ mod tests {
                 idempotency_key: Some(key.clone()),
                 operations: vec![Operation::SetStyle {
                     id: root_id.clone(),
-                    paint: Paint::Solid { r: 1, g: 2, b: 3, a: 4 },
+                    paint: Paint::Solid {
+                        r: 1,
+                        g: 2,
+                        b: 3,
+                        a: 4,
+                    },
                 }],
             })
             .unwrap();
@@ -489,7 +547,12 @@ mod tests {
                 idempotency_key: Some(key),
                 operations: vec![Operation::SetStyle {
                     id: root_id,
-                    paint: Paint::Solid { r: 9, g: 9, b: 9, a: 9 },
+                    paint: Paint::Solid {
+                        r: 9,
+                        g: 9,
+                        b: 9,
+                        a: 9,
+                    },
                 }],
             })
             .unwrap_err();
@@ -507,7 +570,12 @@ mod tests {
                 idempotency_key: None,
                 operations: vec![Operation::SetStyle {
                     id: root_id,
-                    paint: Paint::Solid { r: 1, g: 2, b: 3, a: 4 },
+                    paint: Paint::Solid {
+                        r: 1,
+                        g: 2,
+                        b: 3,
+                        a: 4,
+                    },
                 }],
             })
             .unwrap();
@@ -533,7 +601,12 @@ mod tests {
                 idempotency_key: None,
                 operations: vec![Operation::SetStyle {
                     id: root_id,
-                    paint: Paint::Solid { r: 1, g: 2, b: 3, a: 4 },
+                    paint: Paint::Solid {
+                        r: 1,
+                        g: 2,
+                        b: 3,
+                        a: 4,
+                    },
                 }],
             })
             .unwrap();
@@ -643,8 +716,14 @@ mod tests {
             semantic_role: None,
         };
         // Add child to root's children
-        store.current.manifest.pages[0].nodes.push(child_node.clone());
-        if let Some(n) = store.current.manifest.pages[0].nodes.iter_mut().find(|n| n.id == root_id) {
+        store.current.manifest.pages[0]
+            .nodes
+            .push(child_node.clone());
+        if let Some(n) = store.current.manifest.pages[0]
+            .nodes
+            .iter_mut()
+            .find(|n| n.id == root_id)
+        {
             n.children.push(child_id.clone());
         }
 

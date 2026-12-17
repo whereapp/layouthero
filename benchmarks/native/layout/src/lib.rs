@@ -209,12 +209,7 @@ impl LayoutEngine {
     }
 
     /// Resolve constraints top-down and compute boxes.
-    fn resolve(
-        &mut self,
-        id: &Id,
-        constraint: Constraint,
-        dirty: &mut HashSet<Id>,
-    ) -> Box2d {
+    fn resolve(&mut self, id: &Id, constraint: Constraint, dirty: &mut HashSet<Id>) -> Box2d {
         dirty.insert(id.clone());
         let node = self.nodes.get(id).cloned().unwrap();
 
@@ -276,7 +271,14 @@ impl LayoutEngine {
                         height: clamp_f32(ch, child.min.1, child.max.1.max(child.min.1)),
                     };
                     cursor_x += child_box.width + gap;
-                    self.resolve(child_id, Constraint { width: AxisConstraint::Exact(child_box.width), height: AxisConstraint::Exact(child_box.height) }, dirty);
+                    self.resolve(
+                        child_id,
+                        Constraint {
+                            width: AxisConstraint::Exact(child_box.width),
+                            height: AxisConstraint::Exact(child_box.height),
+                        },
+                        dirty,
+                    );
                     self.set_resolved(child_id, child_box);
                 }
             }
@@ -300,7 +302,14 @@ impl LayoutEngine {
                         height: clamp_f32(ch, child.min.1, child.max.1.max(child.min.1)),
                     };
                     cursor_y += child_box.height + gap;
-                    self.resolve(child_id, Constraint { width: AxisConstraint::Exact(child_box.width), height: AxisConstraint::Exact(child_box.height) }, dirty);
+                    self.resolve(
+                        child_id,
+                        Constraint {
+                            width: AxisConstraint::Exact(child_box.width),
+                            height: AxisConstraint::Exact(child_box.height),
+                        },
+                        dirty,
+                    );
                     self.set_resolved(child_id, child_box);
                 }
             }
@@ -313,7 +322,14 @@ impl LayoutEngine {
                         width: child.geometry.width,
                         height: child.geometry.height,
                     };
-                    self.resolve(child_id, Constraint { width: AxisConstraint::Exact(child_box.width), height: AxisConstraint::Exact(child_box.height) }, dirty);
+                    self.resolve(
+                        child_id,
+                        Constraint {
+                            width: AxisConstraint::Exact(child_box.width),
+                            height: AxisConstraint::Exact(child_box.height),
+                        },
+                        dirty,
+                    );
                     self.set_resolved(child_id, child_box);
                 }
             }
@@ -333,14 +349,19 @@ impl LayoutEngine {
         for (_, pid) in &self.parent_of {
             has_parent.insert(pid.clone());
         }
-        self.nodes.keys().filter(|id| !has_parent.contains(*id)).cloned().collect()
+        self.nodes
+            .keys()
+            .filter(|id| !has_parent.contains(*id))
+            .cloned()
+            .collect()
     }
 }
 
 fn padding_of(layout: &Layout) -> (f32, f32, f32, f32) {
     match layout {
-        Layout::Row { padding, .. }
-        | Layout::Column { padding, .. } => (padding.top, padding.right, padding.bottom, padding.left),
+        Layout::Row { padding, .. } | Layout::Column { padding, .. } => {
+            (padding.top, padding.right, padding.bottom, padding.left)
+        }
         Layout::None => (0.0, 0.0, 0.0, 0.0),
     }
 }
@@ -353,7 +374,11 @@ fn clamp_f32(v: f32, lo: f32, hi: f32) -> f32 {
 }
 
 /// Run layout over roots. Returns resolved boxes + affected count.
-pub fn run_layout(engine: &mut LayoutEngine, roots: &[Id], dirty: Option<&HashSet<Id>>) -> LayoutResult {
+pub fn run_layout(
+    engine: &mut LayoutEngine,
+    roots: &[Id],
+    dirty: Option<&HashSet<Id>>,
+) -> LayoutResult {
     let start_dirty: HashSet<Id> = dirty.cloned().unwrap_or_default();
     let mut affected = start_dirty;
 
@@ -382,7 +407,11 @@ pub fn run_layout(engine: &mut LayoutEngine, roots: &[Id], dirty: Option<&HashSe
                 let overflow = compute_overflow(n, b);
                 (
                     id.clone(),
-                    ResolvedNode { id: id.clone(), box_: b, overflow },
+                    ResolvedNode {
+                        id: id.clone(),
+                        box_: b,
+                        overflow,
+                    },
                 )
             })
         })
@@ -418,14 +447,10 @@ fn hash_nodes(nodes: &BTreeMap<Id, ResolvedNode>) -> u64 {
             ^ id.as_str().bytes().fold(0u64, |acc, byte| {
                 acc.wrapping_mul(0x100000001b3) ^ byte as u64
             });
-        h = h
-            .wrapping_mul(0x100000001b3)
-            ^ (f32::to_bits(r.box_.x) as u64)
-            .wrapping_mul(0x100000001b3)
-            ^ (f32::to_bits(r.box_.y) as u64)
-            .wrapping_mul(0x100000001b3)
-            ^ (f32::to_bits(r.box_.width) as u64)
-            .wrapping_mul(0x100000001b3)
+        h = h.wrapping_mul(0x100000001b3)
+            ^ (f32::to_bits(r.box_.x) as u64).wrapping_mul(0x100000001b3)
+            ^ (f32::to_bits(r.box_.y) as u64).wrapping_mul(0x100000001b3)
+            ^ (f32::to_bits(r.box_.width) as u64).wrapping_mul(0x100000001b3)
             ^ (f32::to_bits(r.box_.height) as u64);
     }
     h
@@ -445,7 +470,13 @@ mod tests {
             children: vec![],
             visible: true,
             locked: false,
-            geometry: Geometry { x, y, width: w, height: h, rotation: 0.0 },
+            geometry: Geometry {
+                x,
+                y,
+                width: w,
+                height: h,
+                rotation: 0.0,
+            },
             layout: Layout::None,
             size_mode: (SizeMode::Fixed, SizeMode::Fixed),
             min: (0.0, 0.0),
@@ -467,8 +498,18 @@ mod tests {
             children: vec![],
             visible: true,
             locked: false,
-            geometry: Geometry { x, y, width: w, height: h, rotation: 0.0 },
-            layout: Layout::Row { gap, padding: Padding::default(), align: lh_core::Alignment::Start },
+            geometry: Geometry {
+                x,
+                y,
+                width: w,
+                height: h,
+                rotation: 0.0,
+            },
+            layout: Layout::Row {
+                gap,
+                padding: Padding::default(),
+                align: lh_core::Alignment::Start,
+            },
             size_mode: (SizeMode::Fill, SizeMode::Hug),
             min: (0.0, 0.0),
             max: (10000.0, 10000.0),

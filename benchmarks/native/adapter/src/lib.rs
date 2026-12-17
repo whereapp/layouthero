@@ -6,8 +6,8 @@
 //! No window, no GPU, no surface — pure headless rendering.
 
 use lh_core::{Document, Id};
-use lh_layout::{run_layout, LayoutEngine};
-use lh_render::{build_display_list, hit_test, rasterize, Rasterizer, DisplayItem, to_png};
+use lh_layout::{LayoutEngine, run_layout};
+use lh_render::{DisplayItem, Rasterizer, build_display_list, hit_test, rasterize, to_png};
 use thiserror::Error;
 
 /// Errors from the adapter layer.
@@ -29,7 +29,11 @@ pub struct RenderResult {
 }
 
 /// Render a document to a headless RGBA buffer.
-pub fn render_document(doc: &Document, width: f32, height: f32) -> Result<RenderResult, AdapterError> {
+pub fn render_document(
+    doc: &Document,
+    width: f32,
+    height: f32,
+) -> Result<RenderResult, AdapterError> {
     let roots: Vec<Id> = doc
         .manifest
         .pages
@@ -59,13 +63,23 @@ pub fn render_document(doc: &Document, width: f32, height: f32) -> Result<Render
 }
 
 /// Render a document to PNG bytes.
-pub fn render_document_to_png(doc: &Document, width: f32, height: f32) -> Result<Vec<u8>, AdapterError> {
+pub fn render_document_to_png(
+    doc: &Document,
+    width: f32,
+    height: f32,
+) -> Result<Vec<u8>, AdapterError> {
     let result = render_document(doc, width, height)?;
     Ok(to_png(result.rasterizer))
 }
 
 /// Hit test a rendered document: return topmost item id at (px, py).
-pub fn hit_test_document(doc: &Document, width: f32, height: f32, px: f32, py: f32) -> Result<Option<Id>, AdapterError> {
+pub fn hit_test_document(
+    doc: &Document,
+    width: f32,
+    height: f32,
+    px: f32,
+    py: f32,
+) -> Result<Option<Id>, AdapterError> {
     let result = render_document(doc, width, height)?;
     Ok(hit_test(&result.items, px, py))
 }
@@ -98,15 +112,19 @@ pub fn render_first_page(doc: &Document, width: f32) -> Result<RenderResult, Ada
 #[cfg(test)]
 mod tests {
     use super::*;
-    use lh_core::{Manifest, Page};
     use lh_core::fixtures;
+    use lh_core::{Manifest, Page};
 
     #[test]
     fn render_minimal_fixture() {
         let doc = fixtures::minimal();
         let result = render_document(&doc, 800.0, 600.0).unwrap();
         assert_eq!(result.layout.nodes.len(), 1);
-        let root = result.layout.nodes.get(&Id::parse("root").unwrap()).unwrap();
+        let root = result
+            .layout
+            .nodes
+            .get(&Id::parse("root").unwrap())
+            .unwrap();
         assert!((root.box_.width - 800.0).abs() < 0.01);
         assert!((root.box_.height - 600.0).abs() < 0.01);
     }
@@ -118,7 +136,11 @@ mod tests {
         assert_eq!(result.layout.nodes.len(), 6);
         // Root is column with padding 8 on all sides, size_mode fill/fill:
         // width = 390 - 16 = 374, height = 800 - 16 = 784
-        let root = result.layout.nodes.get(&Id::parse("root").unwrap()).unwrap();
+        let root = result
+            .layout
+            .nodes
+            .get(&Id::parse("root").unwrap())
+            .unwrap();
         assert!((root.box_.width - 374.0).abs() < 0.01);
         assert!((root.box_.height - 784.0).abs() < 0.01);
     }

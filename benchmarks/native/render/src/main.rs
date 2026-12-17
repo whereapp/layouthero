@@ -1,8 +1,8 @@
 //! Thin CLI for the N0-08 render spike. EXPERIMENTAL, NOT FOR PRODUCTION.
 
-use lh_render::{build_display_list, rasterize, to_png};
 use lh_core::{Geometry, Id, Layout, Node, NodeKind, Padding, Paint, SizeMode};
-use lh_layout::{run_layout, LayoutEngine};
+use lh_layout::{LayoutEngine, run_layout};
+use lh_render::{build_display_list, rasterize, to_png};
 use std::env;
 use std::fs;
 use std::process;
@@ -28,25 +28,57 @@ fn main() {
         children: Vec::new(),
         visible: true,
         locked: false,
-        geometry: Geometry { x: 0.0, y: 0.0, width, height: 0.0, rotation: 0.0 },
-        layout: Layout::Column { gap: 8.0, padding: Padding { top: 8.0, right: 8.0, bottom: 8.0, left: 8.0 }, align: lh_core::Alignment::Start },
+        geometry: Geometry {
+            x: 0.0,
+            y: 0.0,
+            width,
+            height: 0.0,
+            rotation: 0.0,
+        },
+        layout: Layout::Column {
+            gap: 8.0,
+            padding: Padding {
+                top: 8.0,
+                right: 8.0,
+                bottom: 8.0,
+                left: 8.0,
+            },
+            align: lh_core::Alignment::Start,
+        },
         size_mode: (SizeMode::Fill, SizeMode::Fill),
-        min: (0.0, 0.0), max: (100000.0, 100000.0),
-        paint: Paint::None, asset_ref: None, component_ref: None,
-        overrides: Default::default(), semantic_role: None,
+        min: (0.0, 0.0),
+        max: (100000.0, 100000.0),
+        paint: Paint::None,
+        asset_ref: None,
+        component_ref: None,
+        overrides: Default::default(),
+        semantic_role: None,
     };
 
     let mut doc = lh_core::Document {
         manifest: lh_core::Manifest {
-            format_version: lh_core::FORMAT_VERSION, document_id: Id::new(), project_id: Id::new(),
-            title: "bench".into(), created_at: "0".into(), updated_at: "0".into(),
-            pages: vec![lh_core::Page { id: Id::new(), name: "p1".into(), nodes: vec![root], ordered_root_ids: vec![root_id.clone()] }],
-            active_branch: None, revision: 1,
+            format_version: lh_core::FORMAT_VERSION,
+            document_id: Id::new(),
+            project_id: Id::new(),
+            title: "bench".into(),
+            created_at: "0".into(),
+            updated_at: "0".into(),
+            pages: vec![lh_core::Page {
+                id: Id::new(),
+                name: "p1".into(),
+                nodes: vec![root],
+                ordered_root_ids: vec![root_id.clone()],
+            }],
+            active_branch: None,
+            revision: 1,
         },
-        tokens: vec![], components: vec![],
+        tokens: vec![],
+        components: vec![],
     };
 
-    let root_children: Vec<Id> = (0..10).map(|i| Id::parse(&format!("frame-{i}")).unwrap()).collect();
+    let root_children: Vec<Id> = (0..10)
+        .map(|i| Id::parse(&format!("frame-{i}")).unwrap())
+        .collect();
     let mut all_leaves: Vec<Node> = Vec::new();
     let mut all_frames: Vec<Node> = Vec::new();
 
@@ -55,29 +87,80 @@ fn main() {
         let mut leaves = Vec::new();
         for j in 0..5 {
             let lid = Id::parse(&format!("leaf-{i}-{j}")).unwrap();
-            let mode = match j % 3 { 0 => SizeMode::Fixed, 1 => SizeMode::Fill, _ => SizeMode::Hug };
+            let mode = match j % 3 {
+                0 => SizeMode::Fixed,
+                1 => SizeMode::Fill,
+                _ => SizeMode::Hug,
+            };
             leaves.push(Node {
-                id: lid.clone(), kind: NodeKind::Rect, name: format!("leaf-{i}-{j}"),
-                parent_id: Some(fid.clone()), children: vec![], visible: true, locked: false,
-                geometry: Geometry { x: 0.0, y: 0.0, width: 40.0, height: 20.0, rotation: 0.0 },
-                layout: Layout::None, size_mode: (mode, SizeMode::Fixed),
-                min: (0.0, 0.0), max: (100000.0, 100000.0),
-                paint: lh_core::Paint::Solid { r: 100, g: 150, b: 200, a: 255 },
-                asset_ref: None, component_ref: None,
-                overrides: Default::default(), semantic_role: None,
+                id: lid.clone(),
+                kind: NodeKind::Rect,
+                name: format!("leaf-{i}-{j}"),
+                parent_id: Some(fid.clone()),
+                children: vec![],
+                visible: true,
+                locked: false,
+                geometry: Geometry {
+                    x: 0.0,
+                    y: 0.0,
+                    width: 40.0,
+                    height: 20.0,
+                    rotation: 0.0,
+                },
+                layout: Layout::None,
+                size_mode: (mode, SizeMode::Fixed),
+                min: (0.0, 0.0),
+                max: (100000.0, 100000.0),
+                paint: lh_core::Paint::Solid {
+                    r: 100,
+                    g: 150,
+                    b: 200,
+                    a: 255,
+                },
+                asset_ref: None,
+                component_ref: None,
+                overrides: Default::default(),
+                semantic_role: None,
             });
         }
         let frame_node = Node {
-            id: fid.clone(), kind: NodeKind::Frame, name: format!("frame-{i}"),
-            parent_id: Some(root_id.clone()), children: leaves.iter().map(|l| l.id.clone()).collect(),
-            visible: true, locked: false,
-            geometry: Geometry { x: 0.0, y: 0.0, width: width - 16.0, height: 0.0, rotation: 0.0 },
-            layout: Layout::Row { gap: 6.0, padding: Padding { top: 4.0, right: 4.0, bottom: 4.0, left: 4.0 }, align: lh_core::Alignment::Start },
+            id: fid.clone(),
+            kind: NodeKind::Frame,
+            name: format!("frame-{i}"),
+            parent_id: Some(root_id.clone()),
+            children: leaves.iter().map(|l| l.id.clone()).collect(),
+            visible: true,
+            locked: false,
+            geometry: Geometry {
+                x: 0.0,
+                y: 0.0,
+                width: width - 16.0,
+                height: 0.0,
+                rotation: 0.0,
+            },
+            layout: Layout::Row {
+                gap: 6.0,
+                padding: Padding {
+                    top: 4.0,
+                    right: 4.0,
+                    bottom: 4.0,
+                    left: 4.0,
+                },
+                align: lh_core::Alignment::Start,
+            },
             size_mode: (SizeMode::Fill, SizeMode::Hug),
-            min: (0.0, 0.0), max: (100000.0, 100000.0),
-            paint: Paint::Solid { r: 200, g: 200, b: 200, a: 255 },
-            asset_ref: None, component_ref: None,
-            overrides: Default::default(), semantic_role: None,
+            min: (0.0, 0.0),
+            max: (100000.0, 100000.0),
+            paint: Paint::Solid {
+                r: 200,
+                g: 200,
+                b: 200,
+                a: 255,
+            },
+            asset_ref: None,
+            component_ref: None,
+            overrides: Default::default(),
+            semantic_role: None,
         };
         all_leaves.extend(leaves);
         all_frames.push(frame_node);
@@ -99,5 +182,10 @@ fn main() {
     let png = to_png(raster);
 
     fs::write(out_path, &png).expect("write png");
-    println!("wrote {} bytes to {} (nodes={})", png.len(), out_path, doc.manifest.pages[0].nodes.len());
+    println!(
+        "wrote {} bytes to {} (nodes={})",
+        png.len(),
+        out_path,
+        doc.manifest.pages[0].nodes.len()
+    );
 }

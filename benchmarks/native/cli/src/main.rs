@@ -1,6 +1,6 @@
 //! Thin CLI entry for the N0-04 native command/storage spike. EXPERIMENTAL, NOT FOR PRODUCTION.
 
-use lh_cli::{read_document, write_document_atomic, ApplyResult, Batch, DocumentStore, Operation};
+use lh_cli::{ApplyResult, Batch, DocumentStore, Operation, read_document, write_document_atomic};
 use lh_core::{Geometry, Id, Layout, Node, NodeKind, Paint, SizeMode};
 use std::env;
 use std::fs;
@@ -13,7 +13,10 @@ fn main() {
         std::process::exit(2);
     }
     let cmd = &args[1];
-    let path: PathBuf = args.get(2).map(PathBuf::from).unwrap_or_else(|| PathBuf::from("doc.json"));
+    let path: PathBuf = args
+        .get(2)
+        .map(PathBuf::from)
+        .unwrap_or_else(|| PathBuf::from("doc.json"));
 
     match cmd.as_str() {
         "init" => {
@@ -22,22 +25,34 @@ fn main() {
                 eprintln!("init failed: {e}");
                 std::process::exit(1);
             }
-            println!("initialized {} (revision {})", path.display(), doc.manifest.revision);
+            println!(
+                "initialized {} (revision {})",
+                path.display(),
+                doc.manifest.revision
+            );
         }
-        "inspect" => {
-            match read_document(&path) {
-                Ok(doc) => {
-                    println!("revision={} title={} pages={}", doc.manifest.revision, doc.manifest.title, doc.manifest.pages.len());
-                    for page in &doc.manifest.pages {
-                        println!("  page {}: {} nodes, {} roots", page.id, page.nodes.len(), page.ordered_root_ids.len());
-                    }
-                }
-                Err(e) => {
-                    eprintln!("inspect failed: {e}");
-                    std::process::exit(1);
+        "inspect" => match read_document(&path) {
+            Ok(doc) => {
+                println!(
+                    "revision={} title={} pages={}",
+                    doc.manifest.revision,
+                    doc.manifest.title,
+                    doc.manifest.pages.len()
+                );
+                for page in &doc.manifest.pages {
+                    println!(
+                        "  page {}: {} nodes, {} roots",
+                        page.id,
+                        page.nodes.len(),
+                        page.ordered_root_ids.len()
+                    );
                 }
             }
-        }
+            Err(e) => {
+                eprintln!("inspect failed: {e}");
+                std::process::exit(1);
+            }
+        },
         "apply" => {
             let expected: u64 = args.get(3).and_then(|s| s.parse().ok()).unwrap_or(0);
             let mut doc = match read_document(&path) {
@@ -67,7 +82,12 @@ fn main() {
                 idempotency_key: Some("cli-apply".to_string()),
                 operations: vec![Operation::SetStyle {
                     id: root_id,
-                    paint: Paint::Solid { r: 10, g: 20, b: 30, a: 255 },
+                    paint: Paint::Solid {
+                        r: 10,
+                        g: 20,
+                        b: 30,
+                        a: 255,
+                    },
                 }],
             });
             match result {
@@ -76,7 +96,12 @@ fn main() {
                         eprintln!("write failed: {e}");
                         std::process::exit(1);
                     }
-                    println!("applied revision={} changed={} undo_ref={:?}", r.revision, r.changed_ids.len(), r.undo_ref);
+                    println!(
+                        "applied revision={} changed={} undo_ref={:?}",
+                        r.revision,
+                        r.changed_ids.len(),
+                        r.undo_ref
+                    );
                 }
                 Err(e) => {
                     eprintln!("apply failed: {e}");

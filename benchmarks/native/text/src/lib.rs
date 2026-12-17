@@ -13,9 +13,7 @@
 
 use lh_core::Id;
 use serde::{Deserialize, Serialize};
-use sigilbuzz::{
-    shape, Buffer, BufferFlags, ClusterLevel, Direction, Face, Font, ShapedRun,
-};
+use sigilbuzz::{Buffer, BufferFlags, ClusterLevel, Direction, Face, Font, ShapedRun, shape};
 use thiserror::Error;
 
 /// Licensed font face identity (digest + axes recorded at registration time; bytes passed per call).
@@ -23,9 +21,9 @@ use thiserror::Error;
 pub struct FontFace {
     pub id: Id,
     pub name: String,
-    pub data_hash: String,   // SHA-256 of font bytes (license/provenance record)
+    pub data_hash: String, // SHA-256 of font bytes (license/provenance record)
     pub variation_axes: Vec<(String, f32)>,
-    pub license: String,     // SPDX + notice path
+    pub license: String, // SPDX + notice path
 }
 
 /// Shaped glyph run with positions (design units, approximate for spike).
@@ -41,7 +39,7 @@ pub struct GlyphRun {
 #[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct GlyphInfo {
     pub glyph_id: u32,
-    pub cluster: u32,   // source text cluster index (byte offset)
+    pub cluster: u32, // source text cluster index (byte offset)
     pub x_advance: f32,
     pub y_advance: f32,
     pub x_offset: f32,
@@ -61,7 +59,7 @@ pub struct BidiRunOut {
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
 pub enum BreakOpportunity {
     Allowed,
-    Required,   // explicit newline
+    Required, // explicit newline
     Forbidden,
 }
 
@@ -144,7 +142,8 @@ pub fn measure_text(
         buf.set_direction(direction_from_str(&br.direction));
         buf.guess_segment_properties();
 
-        let run = shape(&font, &buf, &[]).map_err(|e| TextError::Shape(face.id.clone(), e.to_string()))?;
+        let run = shape(&font, &buf, &[])
+            .map_err(|e| TextError::Shape(face.id.clone(), e.to_string()))?;
 
         let mut run_x_advance = 0.0;
         let mut glyphs: Vec<GlyphInfo> = Vec::new();
@@ -248,8 +247,12 @@ mod tests {
     #[test]
     fn bidi_runs_cover_text() {
         let text = "Hello שלום world";
-let bidi = sigilbuzz::BidiParagraph::new(text, None);
-        let runs: Vec<(usize, usize)> = bidi.runs().iter().map(|r| (r.range.start, r.range.end)).collect();
+        let bidi = sigilbuzz::BidiParagraph::new(text, None);
+        let runs: Vec<(usize, usize)> = bidi
+            .runs()
+            .iter()
+            .map(|r| (r.range.start, r.range.end))
+            .collect();
         assert!(!runs.is_empty());
         let total: usize = runs.iter().map(|(s, e)| e - s).sum();
         assert_eq!(total, text.len());

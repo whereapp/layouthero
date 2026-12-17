@@ -20,7 +20,12 @@ This is a pre-alpha specification repository. Do not claim that an editor, provi
 
 ## Validation
 
-At present there is no app build or test command. Check the actual package manifests and CI configuration before running commands; do not invent commands. When scaffolding the runtime, include reproducible install, lint, typecheck, unit test and build instructions. Add regression tests for changed behavior, especially serialization, undo, permissions and MCP validation.
+Reproducible commands:
+
+TypeScript workspace (repository root, Node.js 22 and pnpm 9.15.0): `pnpm install --frozen-lockfile && pnpm run typecheck && pnpm test && pnpm run build`
+Native engine (repository root): `cargo check --locked --workspace && cargo clippy --locked --workspace --all-targets && cargo test --locked --workspace --all-targets && cargo build --locked --workspace --release`
+
+CI runs both workspaces on every push and PR to `main` (`.github/workflows/ci.yml`). Add regression tests for changed behavior, especially serialization, undo, permissions and MCP validation.
 
 ## Handoff
 
