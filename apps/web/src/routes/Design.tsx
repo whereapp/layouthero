@@ -4,10 +4,18 @@ import {
   type ApplyResult,
   type CommandResult,
   type Document,
+  type Node,
   type PreviewResult,
+  createId,
+  MAX_COORDINATE,
+  sanitizeSvg,
+  sha256Hex,
+  validateImage,
 } from "@layouthero/core";
 import { Button } from "../components/Button";
 import { Drawer } from "../components/Drawer";
+import { ImportWizard, type ImportDiagnostic, type ImportFileKind } from "../components/ImportWizard";
+import { AssetPanel, type Asset } from "../components/AssetPanel";
 import { CanvasViewport, type CanvasActions } from "../canvas/CanvasViewport.tsx";
 import { LayerTree } from "../canvas/LayerTree.tsx";
 import { LibraryPanel } from "../canvas/LibraryPanel.tsx";
@@ -48,6 +56,116 @@ export const Design: React.FC<DesignProps> = ({
   const [leftTab, setLeftTab] = React.useState<LeftTab>("layers");
   const [tool, setTool] = React.useState<CanvasTool>("select");
   const [selection, setSelection] = React.useState<string[]>([]);
+  const [importOpen, setImportOpen] = React.useState(false);
+  const [assetPanelOpen, setAssetPanelOpen] = React.useState(false);
+  const [assets, setAssets] = React.useState<Asset[]>([]);
+  const [assetBytes, setAssetBytes] = React.useState<Record<string, Uint8Array>>({});
+
+  const dataUrlFor = (kind: ImportFileKind, data: Uint8Array): string => {
+    let base64 = "";
+    for (let i = 0; i < data.length; i++) {
+      base64 += String.fromCharCode(data[i]!);
+    }
+    const encoded = btoa(base64);
+    switch (kind) {
+      case "svg":
+        return `data:image/svg+xml;base64,${encoded}`;
+      case "png":
+        return `data:image/png;base64,${encoded}`;
+      case "jpeg":
+        return `data:image/jpeg;base64,${encoded}`;
+      default:
+        return `data:application/octet-stream;base64,${encoded}`;
+    }
+  };
+
+  const placeAsset = (asset: Asset): void => {
+    if (!document || !pageId || !onCommand) return;
+    const node: Node = {
+      id: createId(),
+      kind: "image",
+      name: asset.id,
+      parent_id: null,
+      children: [],
+      visible: true,
+      locked: false,
+      geometry: {
+        x: 20,
+        y: 20,
+        width: asset.width ?? 120,
+        height: asset.height ?? 120,
+        rotation: 0,
+      },
+      layout: { kind: "none" },
+      size_mode: ["fixed", "fixed"],
+      min: [0, 0],
+      max: [MAX_COORDINATE, MAX_COORDINATE],
+      paint: { kind: "none" },
+      asset_ref: asset.sha256,
+      component_ref: null,
+      overrides: {},
+      semantic_role: null,
+    };
+    const batch: CanvasBatch = {
+      expected_revision: document.manifest.revision,
+      operations: [{ kind: "CreateNode", node }],
+    };
+    const result = onCommand(batch);
+    if (!result.ok) {
+      editor?.notify?.(`Failed to place asset: ${result.error.message}`);
+    }
+  };
+
+  const handleImport = async (
+    kind: ImportFileKind,
+    rawData: Uint8Array,
+    diagnostics: ImportDiagnostic[],
+  ): Promise<void> => {
+    if (diagnostics.some((d) => d.kind === "error")) return;
+    let data = rawData;
+    if (kind === "svg") {
+      const sanitized = sanitizeSvg(new TextDecoder().decode(rawData));
+      if (!sanitized.svg) return;
+      data = new TextEncoder().encode(sanitized.svg);
+    }
+    const sha256 = await sha256Hex(data);
+    if (assetBytes[sha256]) {
+      placeAsset(assets.find((a) => a.sha256 === sha256)!);
+      return;
+    }
+    let mime_type: string;
+    let width: number | undefined;
+    let height: number | undefined;
+    if (kind === "svg") {
+      mime_type = "image/svg+xml";
+    } else if (kind === "png") {
+      mime_type = "image/png";
+    } else if (kind === "jpeg") {
+      mime_type = "image/jpeg";
+      const result = validateImage(data);
+      if (result.ok) {
+        width = result.info?.width;
+        height = result.info?.height;
+      }
+    } else {
+      editor?.notify?.(".lhproj archive import verified; document replacement is not wired in this alpha.");
+      return;
+    }
+    const entry: Asset = {
+      id: `asset-${sha256.slice(0, 8)}`,
+      sha256,
+      mime_type,
+      byte_size: data.length,
+      width,
+      height,
+      url: dataUrlFor(kind, data),
+    };
+    setAssetBytes((prev) => ({ ...prev, [sha256]: data }));
+    setAssets((prev) =>
+      prev.some((a) => a.sha256 === sha256) ? prev : [...prev, entry],
+    );
+    placeAsset(entry);
+  };
   const layersTrigger = React.useRef<HTMLButtonElement>(null);
   const libraryTrigger = React.useRef<HTMLButtonElement>(null);
   const inspectorTrigger = React.useRef<HTMLButtonElement>(null);
@@ -188,6 +306,16 @@ export const Design: React.FC<DesignProps> = ({
           >
             Artwork: {artworkTheme === "dark" ? "Dark" : "Light"}
           </Button>
+        ) : null}
+        {canEdit && document ? (
+          <>
+            <Button variant="ghost" size="compact" onClick={() => setImportOpen(true)}>
+              Import
+            </Button>
+            <Button variant="ghost" size="compact" onClick={() => setAssetPanelOpen(true)}>
+              Assets
+            </Button>
+          </>
         ) : null}
       </div>
       <div className="lh-design-panel-controls">
@@ -356,6 +484,26 @@ export const Design: React.FC<DesignProps> = ({
           )}
         </Drawer>
       )}
+      <ImportWizard
+        isOpen={importOpen}
+        onClose={() => setImportOpen(false)}
+        onImport={handleImport}
+      />
+      <AssetPanel
+        isOpen={assetPanelOpen}
+        onClose={() => setAssetPanelOpen(false)}
+        assets={assets}
+        onPlace={placeAsset}
+        onImport={() => setImportOpen(true)}
+        onRemove={(sha256) => {
+          setAssetBytes((prev) => {
+            const next = { ...prev };
+            delete next[sha256];
+            return next;
+          });
+          setAssets((prev) => prev.filter((a) => a.sha256 !== sha256));
+        }}
+      />
     </div>
   );
 };

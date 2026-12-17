@@ -2236,3 +2236,33 @@ export function repairLegacyDocumentWithBackup(
 export * from "./commands";
 export * from "./tokens";
 export * from "./dtcg";
+
+// M2-02: Assets and safe import/export archive.
+export type {
+  AssetDimensions,
+  AssetEntry,
+  AssetManifest,
+  SanitizeDiagnostic,
+  SanitizedSvg,
+  ImportArchive,
+  ExportArchiveOptions,
+} from "./types";
+
+export {
+  MAX_ASSET_BYTES,
+  MAX_ARCHIVE_BYTES,
+  MAX_ARCHIVE_DEPTH,
+  MAX_ARCHIVE_ENTRIES,
+  isUnsafeUri,
+  isEventHandlerAttribute,
+} from "./types";
+
+export { sanitizeSvg } from "./svg";
+
+export type { ImageInfo, ImageValidationResult } from "./image";
+export { validateImage, validateSvgXml, MAX_IMAGE_BYTES } from "./image";
+
+export type { ArchiveEntry, ArchiveResult } from "./archive";
+export { packArchive, unpackArchive, hashBytes } from "./archive";
+
+export { sha256Hex } from "./hash";
