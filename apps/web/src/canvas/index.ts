@@ -19,6 +19,7 @@ export {
 } from "./frameCommand.ts";
 export {
   updateNodeCommand,
+  setLayoutCommand,
   setStyleCommand,
   moveNodeOrderCommand,
   deleteNodeCommand,

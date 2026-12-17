@@ -348,6 +348,18 @@
   gap: var(--space-2, 8px);
 }
 
+.lh-inspector-diagnostics {
+  list-style: none;
+  margin: 0;
+  padding: var(--space-2, 8px);
+  border-radius: var(--radius-control, 8px);
+  border: 1px solid var(--danger, #b33e47);
+  background: color-mix(in srgb, var(--danger, #b33e47) 8%, transparent);
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-1, 4px);
+}
+
 .lh-inspector-textarea {
   width: 100%;
   box-sizing: border-box;
