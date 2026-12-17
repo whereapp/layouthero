@@ -500,6 +500,7 @@ mod tests {
             overrides: Default::default(),
             semantic_role: None,
             text: None,
+            token_bindings: None,
         }
     }
 
@@ -533,6 +534,7 @@ mod tests {
             overrides: Default::default(),
             semantic_role: None,
             text: None,
+            token_bindings: None,
         }
     }
 

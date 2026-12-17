@@ -1,6 +1,13 @@
 // LayoutHero document v1 schema — TypeScript canonical model.
 // Framework-independent: no DOM, React, SDK, or network imports.
 
+import {
+  validateTokensAndBindings,
+  type ArtworkTheme,
+  type TokenBindings,
+  type TokenModes,
+} from "./tokens";
+
 export type FormatVersion = 1;
 
 export const FORMAT_VERSION: FormatVersion = 1;
@@ -129,6 +136,7 @@ export interface Node {
   semantic_role: string | null;
   /** Absent on documents written before the unpublished text body. */
   text?: TextBody | null;
+  token_bindings?: TokenBindings | null;
 }
 
 export interface TokenKindColor {
@@ -151,6 +159,7 @@ export interface Token {
   kind: TokenKind;
   value: unknown;
   alias: Id | null;
+  modes?: TokenModes | null;
 }
 
 export interface Component {
@@ -178,6 +187,7 @@ export interface Manifest {
   pages: Page[];
   active_branch: string | null;
   revision: number;
+  artwork_theme?: ArtworkTheme | null;
 }
 
 export interface Document {
@@ -429,6 +439,29 @@ function validateNodeStructure(raw: unknown, context: string): ValidationError |
     const textErr = validateTextBody(raw.text, context);
     if (textErr) return textErr;
   }
+  if (raw.token_bindings != null) {
+    if (!isPlainObject(raw.token_bindings)) {
+      return fail("INVALID_TYPE", `Expected object at ${context}.token_bindings`, { context });
+    }
+    for (const key of Object.keys(raw.token_bindings)) {
+      if (
+        key !== "fill" &&
+        key !== "typography" &&
+        key !== "gap" &&
+        key !== "padding" &&
+        key !== "radius"
+      ) {
+        return fail("INVALID_TYPE", `Unexpected key '${key}' at ${context}.token_bindings`, {
+          context,
+        });
+      }
+      const val = raw.token_bindings[key];
+      if (val != null) {
+        const idErr = checkIdShape(val, `${context}.token_bindings.${key}`);
+        if (idErr) return idErr;
+      }
+    }
+  }
   return null;
 }
 
@@ -485,6 +518,14 @@ function validateDocumentStructure(raw: unknown): ValidationError | null {
   if (m.active_branch !== null && typeof m.active_branch !== "string") {
     return fail("INVALID_TYPE", "manifest.active_branch must be string or null");
   }
+  if (
+    m.artwork_theme !== undefined &&
+    m.artwork_theme !== null &&
+    m.artwork_theme !== "light" &&
+    m.artwork_theme !== "dark"
+  ) {
+    return fail("INVALID_TYPE", "manifest.artwork_theme must be 'light', 'dark', or null");
+  }
   if (typeof m.revision !== "number" || !Number.isSafeInteger(m.revision) || m.revision < 0) {
     return fail("INVALID_TYPE", "manifest.revision must be a non-negative safe integer");
   }
@@ -539,6 +580,16 @@ function validateDocumentStructure(raw: unknown): ValidationError | null {
     if (t.alias !== null) {
       const aliasErr = checkIdShape(t.alias, `tokens[${ti}].alias`);
       if (aliasErr) return aliasErr;
+    }
+    if (t.modes !== undefined && t.modes !== null) {
+      if (!isPlainObject(t.modes)) {
+        return fail("INVALID_TYPE", `tokens[${ti}].modes must be an object`);
+      }
+      for (const k of Object.keys(t.modes)) {
+        if (k !== "light" && k !== "dark") {
+          return fail("INVALID_TYPE", `tokens[${ti}].modes has invalid key '${k}'`);
+        }
+      }
     }
   }
 
@@ -991,53 +1042,12 @@ export function validate(document: Document): ValidationResult<Document> {
     if (compGraphErr) return { ok: false, error: compGraphErr };
   }
 
-  const tokenMap = new Map<string, Token>();
-  for (const token of document.tokens) {
-    tokenMap.set(token.id.value, token);
-  }
-
-  for (const token of document.tokens) {
-    const path = new Set<string>();
-    let current: Token | undefined = token;
-    while (current?.alias) {
-      if (!path.add(current.id.value)) {
-        return {
-          ok: false,
-          error: fail("ALIAS_CYCLE", `Token alias cycle involving ${current.id.value}`, {
-            id: current.id.value,
-          }),
-        };
-      }
-      const next = tokenMap.get(current.alias.value);
-      if (!next) {
-        return {
-          ok: false,
-          error: fail("UNKNOWN_ALIAS", `Unknown token alias ${current.alias.value}`, {
-            id: current.alias.value,
-          }),
-        };
-      }
-      if (next.kind.kind !== current.kind.kind) {
-        return {
-          ok: false,
-          error: fail(
-            "ALIAS_TYPE_MISMATCH",
-            `Token alias ${current.id.value} (${current.kind.kind}) mismatches ${next.id.value} (${next.kind.kind})`,
-            { id: current.id.value, targetId: next.id.value }
-          ),
-        };
-      }
-      if (path.has(next.id.value)) {
-        return {
-          ok: false,
-          error: fail("ALIAS_CYCLE", `Token alias cycle involving ${next.id.value}`, {
-            id: next.id.value,
-          }),
-        };
-      }
-      current = next;
-    }
-  }
+  const tokErr = validateTokensAndBindings(
+    document.tokens,
+    manifest.pages,
+    document.components
+  );
+  if (tokErr) return { ok: false, error: tokErr };
 
   return { ok: true, value: document };
 }
@@ -1091,32 +1101,61 @@ function documentToRustWire(document: Document): Record<string, unknown> {
     if (node.text != null) {
       wire.text = node.text;
     }
+    if (node.token_bindings != null) {
+      const tb: Record<string, string> = {};
+      for (const prop of ["fill", "typography", "gap", "padding", "radius"] as const) {
+        const ref = node.token_bindings[prop];
+        if (ref != null) tb[prop] = ref.value;
+      }
+      if (Object.keys(tb).length > 0) {
+        wire.token_bindings = tb;
+      }
+    }
     return wire;
   };
-  return {
-    manifest: {
-      format_version: document.manifest.format_version,
-      document_id: document.manifest.document_id.value,
-      project_id: document.manifest.project_id.value,
-      title: document.manifest.title,
-      created_at: document.manifest.created_at,
-      updated_at: document.manifest.updated_at,
-      pages: document.manifest.pages.map((page) => ({
-        id: page.id.value,
-        name: page.name,
-        nodes: page.nodes.map(wireNode),
-        ordered_root_ids: page.ordered_root_ids.map((id) => id.value),
-      })),
-      active_branch: document.manifest.active_branch,
-      revision: document.manifest.revision,
-    },
-    tokens: document.tokens.map((token) => ({
-      id: token.id.value,
-      name: token.name,
-      kind: token.kind.kind,
-      value: token.value,
-      alias: token.alias ? token.alias.value : null,
+  const manifestWire: Record<string, unknown> = {
+    format_version: document.manifest.format_version,
+    document_id: document.manifest.document_id.value,
+    project_id: document.manifest.project_id.value,
+    title: document.manifest.title,
+    created_at: document.manifest.created_at,
+    updated_at: document.manifest.updated_at,
+    pages: document.manifest.pages.map((page) => ({
+      id: page.id.value,
+      name: page.name,
+      nodes: page.nodes.map(wireNode),
+      ordered_root_ids: page.ordered_root_ids.map((id) => id.value),
     })),
+    active_branch: document.manifest.active_branch,
+    revision: document.manifest.revision,
+  };
+  if (document.manifest.artwork_theme != null) {
+    manifestWire.artwork_theme = document.manifest.artwork_theme;
+  }
+  return {
+    manifest: manifestWire,
+    tokens: document.tokens.map((token) => {
+      const tw: Record<string, unknown> = {
+        id: token.id.value,
+        name: token.name,
+        kind: token.kind.kind,
+        value: token.value,
+        alias: token.alias ? token.alias.value : null,
+      };
+      if (token.modes != null) {
+        const mw: Record<string, unknown> = {};
+        if (token.modes.light !== undefined && token.modes.light !== null) {
+          mw.light = token.modes.light;
+        }
+        if (token.modes.dark !== undefined && token.modes.dark !== null) {
+          mw.dark = token.modes.dark;
+        }
+        if (Object.keys(mw).length > 0) {
+          tw.modes = mw;
+        }
+      }
+      return tw;
+    }),
     components: document.components.map((component) => ({
       id: component.id.value,
       name: component.name,
@@ -1247,6 +1286,8 @@ function readRustNode(raw: unknown, context: string): ValidationResult<Node> {
   }
   const text = readOptionalTextBody(raw.text, context);
   if (!text.ok) return text;
+  const tokenBindings = readOptionalRustTokenBindings(raw.token_bindings, context);
+  if (!tokenBindings.ok) return tokenBindings;
   return ok({
     id: id.value,
     kind: raw.kind as Node["kind"],
@@ -1266,7 +1307,39 @@ function readRustNode(raw: unknown, context: string): ValidationResult<Node> {
     overrides: raw.overrides as Record<string, unknown>,
     semantic_role: raw.semantic_role as string | null,
     text: text.value,
+    ...(tokenBindings.value !== undefined ? { token_bindings: tokenBindings.value } : {}),
   });
+}
+
+function readOptionalRustTokenBindings(
+  raw: unknown,
+  context: string
+): ValidationResult<TokenBindings | undefined> {
+  if (raw === undefined || raw === null) return ok(undefined);
+  if (!isPlainObject(raw)) {
+    return err(fail("INVALID_TYPE", `Expected object at ${context}.token_bindings`, { context }));
+  }
+  const out: TokenBindings = {};
+  for (const key of Object.keys(raw)) {
+    if (
+      key !== "fill" &&
+      key !== "typography" &&
+      key !== "gap" &&
+      key !== "padding" &&
+      key !== "radius"
+    ) {
+      return err(
+        fail("INVALID_TYPE", `Unexpected key '${key}' at ${context}.token_bindings`, { context })
+      );
+    }
+    const v = raw[key];
+    if (v !== undefined && v !== null) {
+      const id = readRustId(v, `${context}.token_bindings.${key}`);
+      if (!id.ok) return id;
+      out[key] = id.value;
+    }
+  }
+  return ok(out);
 }
 
 function readOptionalTextBody(raw: unknown, context: string): ValidationResult<TextBody | null> {
@@ -1288,12 +1361,26 @@ function readRustToken(raw: unknown, index: number): ValidationResult<Token> {
   }
   const alias = readRustIdOrNull(raw.alias, `${context}.alias`);
   if (!alias.ok) return alias;
+  let modes: TokenModes | undefined;
+  if (raw.modes !== undefined && raw.modes !== null) {
+    if (!isPlainObject(raw.modes)) {
+      return err(fail("INVALID_TYPE", `${context}.modes must be an object`));
+    }
+    modes = {};
+    if (raw.modes.light !== undefined && raw.modes.light !== null) {
+      modes.light = raw.modes.light;
+    }
+    if (raw.modes.dark !== undefined && raw.modes.dark !== null) {
+      modes.dark = raw.modes.dark;
+    }
+  }
   return ok({
     id: id.value,
     name: raw.name as string,
     kind: { kind: raw.kind as TokenKind["kind"] },
     value: raw.value,
     alias: alias.value,
+    ...(modes !== undefined ? { modes } : {}),
   });
 }
 
@@ -1404,6 +1491,9 @@ function rustWireToDocument(raw: Record<string, unknown>): ValidationResult<Docu
       pages,
       active_branch: manifestRaw.active_branch as string | null,
       revision: manifestRaw.revision as number,
+      ...(manifestRaw.artwork_theme !== undefined && manifestRaw.artwork_theme !== null
+        ? { artwork_theme: manifestRaw.artwork_theme as ArtworkTheme }
+        : {}),
     },
     tokens,
     components,
@@ -2144,3 +2234,5 @@ export function repairLegacyDocumentWithBackup(
 }
 
 export * from "./commands";
+export * from "./tokens";
+export * from "./dtcg";

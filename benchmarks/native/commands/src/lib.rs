@@ -9,8 +9,8 @@
 //! monotonic revisions, and atomic disk persistence. EXPERIMENTAL, NOT FOR PRODUCTION.
 
 use lh_core::{
-    Geometry, Id, Layout, MAX_DOCUMENT_BYTES, Node, Paint, SizeMode, TextBody, ValidationError,
-    from_json, validate_strict,
+    ArtworkTheme, Geometry, Id, Layout, MAX_DOCUMENT_BYTES, Node, Paint, SizeMode, TextBody, Token,
+    TokenBindingProperty, TokenBindings, TokenModes, ValidationError, from_json, validate_strict,
 };
 use serde::{Deserialize, Serialize};
 use std::collections::{BTreeMap, HashMap, HashSet};
@@ -244,6 +244,42 @@ pub enum Operation {
         id: Id,
         paint: Paint,
     },
+    CreateToken {
+        token: Token,
+    },
+    UpdateToken {
+        id: Id,
+        patch: TokenPatch,
+    },
+    DeleteToken {
+        id: Id,
+    },
+    SetArtworkTheme {
+        theme: ArtworkTheme,
+    },
+    BindToken {
+        node_id: Id,
+        property: TokenBindingProperty,
+        token_id: Option<Id>,
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        override_key: Option<String>,
+    },
+}
+
+/// Partial token fields updatable via `UpdateToken`.
+#[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
+#[serde(default)]
+pub struct TokenPatch {
+    pub name: Option<String>,
+    pub value: Option<serde_json::Value>,
+    #[serde(default, deserialize_with = "deserialize_double_option")]
+    pub alias: Option<Option<Id>>,
+    #[serde(
+        default,
+        skip_serializing_if = "Option::is_none",
+        deserialize_with = "deserialize_double_option"
+    )]
+    pub modes: Option<Option<TokenModes>>,
 }
 
 fn deserialize_double_option<'de, D, T>(
@@ -281,6 +317,14 @@ pub struct NodePatch {
         deserialize_with = "deserialize_double_option"
     )]
     pub text: Option<Option<TextBody>>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub overrides: Option<BTreeMap<String, serde_json::Value>>,
+    #[serde(
+        default,
+        skip_serializing_if = "Option::is_none",
+        deserialize_with = "deserialize_double_option"
+    )]
+    pub token_bindings: Option<Option<TokenBindings>>,
 }
 
 impl NodePatch {
@@ -298,6 +342,8 @@ impl NodePatch {
             && self.component_ref.is_none()
             && self.semantic_role.is_none()
             && self.text.is_none()
+            && self.overrides.is_none()
+            && self.token_bindings.is_none()
     }
 }
 
@@ -353,6 +399,8 @@ pub enum CommandError {
     NothingToRedo,
     #[error("node not found: {0}")]
     NodeNotFound(Id),
+    #[error("token not found: {0}")]
+    TokenNotFound(Id),
     #[error("idempotency key mismatch: batch operations differ from cached apply")]
     IdempotencyMismatch,
     #[error("forbidden: {0}")]
@@ -925,6 +973,12 @@ impl DocumentStore {
                 if let Some(t) = &patch.text {
                     node.text = t.clone();
                 }
+                if let Some(o) = &patch.overrides {
+                    node.overrides = o.clone();
+                }
+                if let Some(tb) = &patch.token_bindings {
+                    node.token_bindings = tb.clone();
+                }
                 changed_ids.push(id.clone());
                 Ok(())
             }
@@ -1100,6 +1154,97 @@ impl DocumentStore {
                 changed_ids.push(id.clone());
                 Ok(())
             }
+            Operation::CreateToken { token } => {
+                if id_exists_in_document(doc, &token.id) {
+                    return Err(CommandError::Validation(ValidationError::DuplicateId(
+                        token.id.clone(),
+                    )));
+                }
+                doc.tokens.push(token.clone());
+                changed_ids.push(token.id.clone());
+                Ok(())
+            }
+            Operation::UpdateToken { id, patch } => {
+                let token = doc
+                    .tokens
+                    .iter_mut()
+                    .find(|t| &t.id == id)
+                    .ok_or_else(|| CommandError::TokenNotFound(id.clone()))?;
+                if let Some(name) = &patch.name {
+                    token.name = name.clone();
+                }
+                if let Some(val) = &patch.value {
+                    token.value = val.clone();
+                }
+                if let Some(alias) = &patch.alias {
+                    token.alias = alias.clone();
+                }
+                if let Some(modes_opt) = &patch.modes {
+                    token.modes = modes_opt.clone().filter(|m| !m.is_empty());
+                }
+                changed_ids.push(id.clone());
+                Ok(())
+            }
+            Operation::DeleteToken { id } => {
+                let pos = doc
+                    .tokens
+                    .iter()
+                    .position(|t| &t.id == id)
+                    .ok_or_else(|| CommandError::TokenNotFound(id.clone()))?;
+                doc.tokens.remove(pos);
+                changed_ids.push(id.clone());
+                Ok(())
+            }
+            Operation::SetArtworkTheme { theme } => {
+                doc.manifest.artwork_theme = Some(*theme);
+                changed_ids.push(doc.manifest.document_id.clone());
+                Ok(())
+            }
+            Operation::BindToken {
+                node_id,
+                property,
+                token_id,
+                override_key,
+            } => {
+                let container = find_node_container(doc, node_id)
+                    .ok_or_else(|| CommandError::NodeNotFound(node_id.clone()))?;
+                ensure_unlocked(doc, container, node_id)?;
+                if let Some(tid) = token_id {
+                    let target = doc
+                        .tokens
+                        .iter()
+                        .find(|t| &t.id == tid)
+                        .ok_or_else(|| CommandError::TokenNotFound(tid.clone()))?;
+                    if target.kind != property.expected_kind() {
+                        return Err(CommandError::Validation(
+                            ValidationError::AliasTypeMismatch(tid.clone()),
+                        ));
+                    }
+                }
+                let node = find_node_in_container_mut(doc, container, node_id)
+                    .ok_or_else(|| CommandError::NodeNotFound(node_id.clone()))?;
+                if let Some(key) = override_key
+                    && !key.trim().is_empty()
+                {
+                    let trimmed = key.trim().to_string();
+                    if let Some(tid) = token_id {
+                        node.overrides
+                            .insert(trimmed, serde_json::json!({ "token_id": tid.as_str() }));
+                    } else {
+                        node.overrides.remove(&trimmed);
+                    }
+                } else {
+                    let mut bindings = node.token_bindings.clone().unwrap_or_default();
+                    bindings.set(*property, token_id.clone());
+                    node.token_bindings = if bindings.is_empty() {
+                        None
+                    } else {
+                        Some(bindings)
+                    };
+                }
+                changed_ids.push(node_id.clone());
+                Ok(())
+            }
         }
     }
 }
@@ -1261,13 +1406,18 @@ pub fn read_document<P: AsRef<Path>>(path: P) -> CommandResult<lh_core::Document
 fn collect_target_ids(operations: &[Operation]) -> Vec<Id> {
     operations
         .iter()
-        .map(|op| match op {
-            Operation::CreateNode { node } => node.id.clone(),
+        .filter_map(|op| match op {
+            Operation::CreateNode { node } => Some(node.id.clone()),
+            Operation::CreateToken { token } => Some(token.id.clone()),
+            Operation::BindToken { node_id, .. } => Some(node_id.clone()),
+            Operation::SetArtworkTheme { .. } => Id::parse("artwork-theme").ok(),
             Operation::UpdateNode { id, .. }
             | Operation::MoveNode { id, .. }
             | Operation::DeleteNode { id }
             | Operation::SetLayout { id, .. }
-            | Operation::SetStyle { id, .. } => id.clone(),
+            | Operation::SetStyle { id, .. }
+            | Operation::UpdateToken { id, .. }
+            | Operation::DeleteToken { id } => Some(id.clone()),
         })
         .collect()
 }
@@ -1320,6 +1470,23 @@ fn compute_preview_diff(prev: &lh_core::Document, next: &lh_core::Document) -> P
         if !next_map.contains_key(id) {
             removed_ids.push(id.clone());
         }
+    }
+    let prev_tokens: BTreeMap<&Id, &Token> = prev.tokens.iter().map(|t| (&t.id, t)).collect();
+    let next_tokens: BTreeMap<&Id, &Token> = next.tokens.iter().map(|t| (&t.id, t)).collect();
+    for (id, next_tok) in &next_tokens {
+        match prev_tokens.get(id) {
+            None => added_ids.push((*id).clone()),
+            Some(prev_tok) if prev_tok != next_tok => modified_ids.push((*id).clone()),
+            Some(_) => {}
+        }
+    }
+    for id in prev_tokens.keys() {
+        if !next_tokens.contains_key(id) {
+            removed_ids.push((*id).clone());
+        }
+    }
+    if prev.manifest.artwork_theme != next.manifest.artwork_theme {
+        modified_ids.push(next.manifest.document_id.clone());
     }
 
     PreviewDiff {
@@ -1534,6 +1701,7 @@ mod tests {
             overrides: Default::default(),
             semantic_role: None,
             text: None,
+            token_bindings: None,
         }
     }
 
@@ -1557,6 +1725,7 @@ mod tests {
                 }],
                 active_branch: None,
                 revision: 1,
+                artwork_theme: None,
             },
             tokens: vec![],
             components: vec![],
@@ -2247,6 +2416,8 @@ mod tests {
                         component_ref: None,
                         semantic_role: None,
                         text: None,
+                        overrides: None,
+                        token_bindings: None,
                     },
                 }],
             })
@@ -2285,6 +2456,8 @@ mod tests {
                         component_ref: None,
                         semantic_role: None,
                         text: None,
+                        overrides: None,
+                        token_bindings: None,
                     },
                 }],
             })
@@ -2304,6 +2477,7 @@ mod tests {
                 kind: TokenKind::Color,
                 value: serde_json::json!({"r": 0, "g": 0, "b": 0, "a": 255}),
                 alias: Some(b.clone()),
+                modes: None,
             },
             lh_core::Token {
                 id: b,
@@ -2311,6 +2485,7 @@ mod tests {
                 kind: TokenKind::Color,
                 value: serde_json::json!({"r": 0, "g": 0, "b": 0, "a": 255}),
                 alias: Some(a),
+                modes: None,
             },
         ];
         let err = DocumentStore::new(doc).unwrap_err();
@@ -2483,6 +2658,8 @@ mod tests {
                                     component_ref: None,
                                     semantic_role: None,
                                     text: None,
+                                    overrides: None,
+                                    token_bindings: None,
                                 },
                             });
                         }
@@ -2651,6 +2828,8 @@ mod tests {
                                 component_ref: None,
                                 semantic_role: None,
                                 text: None,
+                                overrides: None,
+                                token_bindings: None,
                             },
                         },
                         Operation::CreateNode {
@@ -2676,6 +2855,8 @@ mod tests {
                                 component_ref: None,
                                 semantic_role: None,
                                 text: None,
+                                overrides: None,
+                                token_bindings: None,
                             },
                         },
                     ],
@@ -2842,6 +3023,8 @@ mod tests {
                 component_ref: None,
                 semantic_role: None,
                 text: None,
+                overrides: None,
+                token_bindings: None,
             },
         }];
         let owner_batch = Batch {
@@ -3472,5 +3655,137 @@ mod tests {
             }])
             .unwrap(),
         );
+    }
+
+    #[test]
+    fn token_commands_theme_bindings_and_undo_redo() {
+        let mut store = make_store();
+        let root_id = store.current.manifest.pages[0].ordered_root_ids[0].clone();
+        let tok_base = Id::parse("tok-base").unwrap();
+        let tok_sem = Id::parse("tok-sem").unwrap();
+
+        let applied = store
+            .apply_batch(&Batch {
+                expected_revision: store.revision(),
+                idempotency_key: None,
+                operations: vec![
+                    Operation::CreateToken {
+                        token: Token {
+                            id: tok_base.clone(),
+                            name: "palette.brand".to_string(),
+                            kind: lh_core::TokenKind::Color,
+                            value: serde_json::json!({"r": 88, "g": 73, "b": 213, "a": 255}),
+                            alias: None,
+                            modes: Some(TokenModes {
+                                light: Some(
+                                    serde_json::json!({"r": 88, "g": 73, "b": 213, "a": 255}),
+                                ),
+                                dark: Some(
+                                    serde_json::json!({"r": 178, "g": 169, "b": 255, "a": 255}),
+                                ),
+                            }),
+                        },
+                    },
+                    Operation::CreateToken {
+                        token: Token {
+                            id: tok_sem.clone(),
+                            name: "semantic.accent".to_string(),
+                            kind: lh_core::TokenKind::Color,
+                            value: serde_json::json!({}),
+                            alias: Some(tok_base.clone()),
+                            modes: None,
+                        },
+                    },
+                    Operation::BindToken {
+                        node_id: root_id.clone(),
+                        property: TokenBindingProperty::Fill,
+                        token_id: Some(tok_sem.clone()),
+                        override_key: None,
+                    },
+                    Operation::SetArtworkTheme {
+                        theme: ArtworkTheme::Dark,
+                    },
+                ],
+            })
+            .unwrap();
+        assert_eq!(applied.revision, 2);
+        assert_eq!(
+            lh_core::effective_artwork_theme(&store.current),
+            ArtworkTheme::Dark
+        );
+
+        // Creating a cycle via UpdateToken fails atomically without changing revision
+        let cycle_err = store
+            .apply_batch(&Batch {
+                expected_revision: store.revision(),
+                idempotency_key: None,
+                operations: vec![Operation::UpdateToken {
+                    id: tok_base.clone(),
+                    patch: TokenPatch {
+                        alias: Some(Some(tok_sem.clone())),
+                        ..TokenPatch::default()
+                    },
+                }],
+            })
+            .unwrap_err();
+        assert!(matches!(cycle_err, CommandError::Validation(_)));
+        assert_eq!(store.revision(), 2);
+
+        // Bind override token on node, then undo restores previous state
+        store
+            .apply_batch(&Batch {
+                expected_revision: store.revision(),
+                idempotency_key: None,
+                operations: vec![Operation::BindToken {
+                    node_id: root_id.clone(),
+                    property: TokenBindingProperty::Fill,
+                    token_id: Some(tok_base.clone()),
+                    override_key: Some("token_bindings.fill".to_string()),
+                }],
+            })
+            .unwrap();
+        assert!(
+            store.current.manifest.pages[0].nodes[0]
+                .overrides
+                .contains_key("token_bindings.fill")
+        );
+        store.undo().unwrap();
+        assert!(
+            !store.current.manifest.pages[0].nodes[0]
+                .overrides
+                .contains_key("token_bindings.fill")
+        );
+
+        // DeleteToken fails while bound, succeeds atomically with unbind + unalias
+        assert!(matches!(
+            store.apply_batch(&Batch {
+                expected_revision: store.revision(),
+                idempotency_key: None,
+                operations: vec![Operation::DeleteToken {
+                    id: tok_base.clone(),
+                }],
+            }),
+            Err(CommandError::Validation(_))
+        ));
+
+        store
+            .apply_batch(&Batch {
+                expected_revision: store.revision(),
+                idempotency_key: None,
+                operations: vec![
+                    Operation::BindToken {
+                        node_id: root_id,
+                        property: TokenBindingProperty::Fill,
+                        token_id: None,
+                        override_key: None,
+                    },
+                    Operation::DeleteToken { id: tok_sem },
+                    Operation::DeleteToken { id: tok_base },
+                ],
+            })
+            .unwrap();
+        assert!(store.current.tokens.is_empty());
+        store.undo().unwrap();
+        assert_eq!(store.current.tokens.len(), 2);
     }
 }

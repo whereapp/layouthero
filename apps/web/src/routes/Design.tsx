@@ -1,10 +1,18 @@
 import * as React from "react";
-import type { ApplyResult, CommandResult, Document, PreviewResult } from "@layouthero/core";
+import {
+  effectiveArtworkTheme,
+  type ApplyResult,
+  type CommandResult,
+  type Document,
+  type PreviewResult,
+} from "@layouthero/core";
 import { Button } from "../components/Button";
 import { Drawer } from "../components/Drawer";
 import { CanvasViewport, type CanvasActions } from "../canvas/CanvasViewport.tsx";
 import { LayerTree } from "../canvas/LayerTree.tsx";
+import { LibraryPanel } from "../canvas/LibraryPanel.tsx";
 import { InspectorPanel } from "../canvas/InspectorPanel.tsx";
+import { setArtworkThemeCommand } from "../canvas/tokenCommand.ts";
 import type { CanvasBatch, CanvasTool } from "../canvas/types.ts";
 import type { RustRenderer } from "@layouthero/renderer";
 import { EditorChrome } from "../editor/EditorChrome.tsx";
@@ -12,10 +20,12 @@ import type { EditorSession } from "../editor/useEditorSession.ts";
 
 const PANELS = {
   layers: { title: "Layers", description: "No layers on this page." },
+  library: { title: "Library", description: "Tokens & design library." },
   inspector: { title: "Inspector", description: "No selection." },
 } as const;
 
 type Panel = keyof typeof PANELS;
+type LeftTab = "layers" | "library";
 
 export interface DesignProps {
   document?: Document;
@@ -35,9 +45,11 @@ export const Design: React.FC<DesignProps> = ({
   editor,
 }) => {
   const [activePanel, setActivePanel] = React.useState<Panel | null>(null);
+  const [leftTab, setLeftTab] = React.useState<LeftTab>("layers");
   const [tool, setTool] = React.useState<CanvasTool>("select");
   const [selection, setSelection] = React.useState<string[]>([]);
   const layersTrigger = React.useRef<HTMLButtonElement>(null);
+  const libraryTrigger = React.useRef<HTMLButtonElement>(null);
   const inspectorTrigger = React.useRef<HTMLButtonElement>(null);
   const canvasActions = React.useRef<CanvasActions | null>(null);
   const [canvasReady, setCanvasReady] = React.useState(false);
@@ -53,6 +65,7 @@ export const Design: React.FC<DesignProps> = ({
     : null;
   const hasPage = Boolean(document && pageId && page);
   const canEdit = Boolean(hasPage && onCommand);
+  const artworkTheme = document ? effectiveArtworkTheme(document) : "light";
 
   React.useEffect(() => {
     const desktop = window.matchMedia?.("(min-width: 1025px)");
@@ -161,6 +174,21 @@ export const Design: React.FC<DesignProps> = ({
             canvasActions={canvasActions}
           />
         ) : null}
+        {canEdit && document ? (
+          <Button
+            variant="ghost"
+            size="compact"
+            aria-label="Toggle artwork theme"
+            aria-pressed={artworkTheme === "dark"}
+            onClick={() => {
+              const nextTheme = artworkTheme === "light" ? "dark" : "light";
+              const built = setArtworkThemeCommand({ document, theme: nextTheme });
+              if (built.ok) onCommand?.(built.batch);
+            }}
+          >
+            Artwork: {artworkTheme === "dark" ? "Dark" : "Light"}
+          </Button>
+        ) : null}
       </div>
       <div className="lh-design-panel-controls">
         <Button
@@ -173,6 +201,17 @@ export const Design: React.FC<DesignProps> = ({
           onClick={() => setActivePanel("layers")}
         >
           Layers
+        </Button>
+        <Button
+          ref={libraryTrigger}
+          variant="ghost"
+          size="compact"
+          aria-haspopup="dialog"
+          aria-expanded={activePanel === "library"}
+          aria-controls={activePanel === "library" ? drawerId : undefined}
+          onClick={() => setActivePanel("library")}
+        >
+          Library
         </Button>
         <Button
           ref={inspectorTrigger}
@@ -188,8 +227,47 @@ export const Design: React.FC<DesignProps> = ({
       </div>
       <div className="lh-design-workspace">
         <aside className="lh-design-panel" aria-label="Layers" tabIndex={-1}>
-          <h2>{PANELS.layers.title}</h2>
-          {tree ?? <p>{PANELS.layers.description}</p>}
+          <div className="lh-design-panel-tabs" role="tablist" aria-label="Panel lewy">
+            <button
+              type="button"
+              role="tab"
+              aria-selected={leftTab === "layers"}
+              className={`lh-design-panel-tab ${leftTab === "layers" ? "lh-design-panel-tab--active" : ""}`}
+              onClick={() => setLeftTab("layers")}
+            >
+              Layers
+            </button>
+            <button
+              type="button"
+              role="tab"
+              aria-selected={leftTab === "library"}
+              className={`lh-design-panel-tab ${leftTab === "library" ? "lh-design-panel-tab--active" : ""}`}
+              onClick={() => setLeftTab("library")}
+            >
+              Library
+            </button>
+          </div>
+          {leftTab === "layers" ? (
+            <>
+              <h2>{PANELS.layers.title}</h2>
+              {tree ?? <p>{PANELS.layers.description}</p>}
+            </>
+          ) : (
+            <>
+              <h2>{PANELS.library.title}</h2>
+              {hasPage && onCommand ? (
+                <LibraryPanel
+                  document={document!}
+                  pageId={pageId!}
+                  selection={selection}
+                  onCommand={onCommand}
+                  onPreview={onPreview}
+                />
+              ) : (
+                <p>{PANELS.library.description}</p>
+              )}
+            </>
+          )}
         </aside>
         <section className="lh-design-canvas" aria-label="Canvas">
           {!document ? (
@@ -241,7 +319,13 @@ export const Design: React.FC<DesignProps> = ({
           title={panel.title}
           drawerId={drawerId}
           onClose={closePanel}
-          triggerRef={activePanel === "layers" ? layersTrigger : inspectorTrigger}
+          triggerRef={
+            activePanel === "layers"
+              ? layersTrigger
+              : activePanel === "library"
+                ? libraryTrigger
+                : inspectorTrigger
+          }
         >
           {activePanel === "layers" && hasPage ? (
             <LayerTree
@@ -249,6 +333,14 @@ export const Design: React.FC<DesignProps> = ({
               pageId={pageId!}
               selection={selection}
               onSelectionChange={setSelection}
+            />
+          ) : activePanel === "library" && hasPage && onCommand ? (
+            <LibraryPanel
+              document={document!}
+              pageId={pageId!}
+              selection={selection}
+              onCommand={onCommand}
+              onPreview={onPreview}
             />
           ) : activePanel === "inspector" && hasPage && onCommand ? (
             <InspectorPanel

@@ -1,6 +1,6 @@
 import * as React from "react";
 import type { ApplyResult, CommandResult, Document, PreviewResult } from "@layouthero/core";
-import { toJson } from "@layouthero/core";
+import { effectiveArtworkTheme, toJson } from "@layouthero/core";
 import type { RendererScene, RustRenderer } from "@layouthero/renderer";
 import { fitBounds, normalizeRect, panBy, screenToWorld, worldToScreen, zoomAtPoint } from "./camera.ts";
 import "./canvas.css";
@@ -1052,6 +1052,7 @@ export const CanvasViewport: React.FC<CanvasViewportProps> = ({
         data-camera={`${camera.x.toFixed(1)},${camera.y.toFixed(1)},${camera.zoom.toFixed(3)}`}
         data-view-size={`${Math.round(viewSize.width)}x${Math.round(viewSize.height)}`}
         data-scene-revision={activeScene ? String(activeScene.revision) : "none"}
+        data-artwork-theme={effectiveArtworkTheme(document)}
         onPointerDown={onPointerDown}
         onPointerMove={onPointerMove}
         onPointerUp={onPointerUp}

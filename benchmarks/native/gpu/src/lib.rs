@@ -115,6 +115,7 @@ fn cpu_benchmark(width: f32, height: f32, samples: usize) -> f64 {
         overrides: Default::default(),
         semantic_role: None,
         text: None,
+        token_bindings: None,
     };
     let mut doc = lh_core::Document {
         manifest: lh_core::Manifest {
@@ -132,6 +133,7 @@ fn cpu_benchmark(width: f32, height: f32, samples: usize) -> f64 {
             }],
             active_branch: None,
             revision: 1,
+            artwork_theme: None,
         },
         tokens: vec![],
         components: vec![],
@@ -172,6 +174,7 @@ fn cpu_benchmark(width: f32, height: f32, samples: usize) -> f64 {
                 overrides: Default::default(),
                 semantic_role: None,
                 text: None,
+                token_bindings: None,
             });
         }
         let frame_node = Node {
@@ -213,6 +216,7 @@ fn cpu_benchmark(width: f32, height: f32, samples: usize) -> f64 {
             overrides: Default::default(),
             semantic_role: None,
             text: None,
+            token_bindings: None,
         };
         leaves
             .iter()

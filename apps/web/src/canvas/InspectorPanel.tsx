@@ -1,6 +1,12 @@
 import * as React from "react";
 import {
   PINNED_FONT_ID,
+  effectiveArtworkTheme,
+  resolveNodeLayout,
+  resolveNodePaint,
+  resolveNodeRadius,
+  resolveNodeTypography,
+  resolveToken,
   type ApplyResult,
   type CommandResult,
   type Document,
@@ -8,6 +14,7 @@ import {
   type Paint,
   type PreviewResult,
   type TextBody,
+  type TokenBindingProperty,
 } from "@layouthero/core";
 import type { CanvasBatch } from "./types.ts";
 import { DEFAULT_TEXT_FONT_SIZE } from "./frameCommand.ts";
@@ -18,6 +25,7 @@ import {
   updateNodeCommand,
   type NodeCommandResult,
 } from "./nodeCommand.ts";
+import { bindNodeTokenCommand } from "./tokenCommand.ts";
 import { selectionBlock } from "./selection.ts";
 
 export interface InspectorPanelProps {
@@ -281,9 +289,41 @@ export const InspectorPanel: React.FC<InspectorPanelProps> = ({
     (event: React.ChangeEvent<HTMLInputElement>) => {
       const paint = fromHex(event.currentTarget.value);
       if (!paint) return;
+      if (node?.token_bindings?.fill) {
+        const detachBatch: CanvasBatch = {
+          expected_revision: document.manifest.revision,
+          operations: [
+            { kind: "BindToken", node_id: { value: nodeId! }, property: "fill", token_id: null },
+            { kind: "SetStyle", id: { value: nodeId! }, paint },
+          ],
+        };
+        apply({ ok: true, batch: detachBatch });
+        reportInfo("Odpięto token koloru i zastosowano lokalną wartość.");
+        return;
+      }
       apply(setStyleCommand({ document, id: nodeId!, paint }));
     },
-    [apply, document, nodeId],
+    [apply, document, node, nodeId, reportInfo],
+  );
+
+  const bindPropertyToken = React.useCallback(
+    (property: TokenBindingProperty, tokenId: string | null, overrideKey?: string | null) => {
+      if (!nodeId) return;
+      const built = bindNodeTokenCommand({
+        document,
+        pageId,
+        nodeId,
+        property,
+        tokenId: tokenId && tokenId.length > 0 ? tokenId : null,
+        overrideKey,
+      });
+      if (!built.ok) {
+        reportError(built.message);
+        return;
+      }
+      apply({ ok: true, batch: built.batch });
+    },
+    [apply, document, nodeId, pageId, reportError],
   );
 
   const setBoolean = React.useCallback(
@@ -320,9 +360,23 @@ export const InspectorPanel: React.FC<InspectorPanelProps> = ({
   if (selection.length > 1) return <p>{selection.length} warstw zaznaczonych.</p>;
   if (!node || !nodeId) return <p>Zaznaczona warstwa nie istnieje na tej stronie.</p>;
 
-  const hex = toHex(node.paint);
+  const artworkTheme = effectiveArtworkTheme(document);
+  const resolvedPaint = node ? resolveNodePaint(document, node, artworkTheme) : { kind: "none" as const };
+  const resolvedTypo = node ? resolveNodeTypography(document, node, artworkTheme) : null;
+  const resolvedLayout = node ? resolveNodeLayout(document, node, artworkTheme) : null;
+  const resolvedRadius = node ? resolveNodeRadius(document, node, artworkTheme) : null;
+  const hex = toHex(resolvedPaint);
   const disabled = !editable;
   const textDirty = draftText !== lastCommittedTextRef.current;
+
+  const colorTokens = document.tokens.filter((t) => t.kind.kind === "color");
+  const typoTokens = document.tokens.filter((t) => t.kind.kind === "typography");
+  const spacingTokens = document.tokens.filter((t) => t.kind.kind === "spacing");
+  const radiusTokens = document.tokens.filter((t) => t.kind.kind === "radius");
+  const fillBindingId = node.token_bindings?.fill?.value ?? "";
+  const fillTokenResolution = fillBindingId
+    ? resolveToken(document.tokens, { value: fillBindingId }, artworkTheme)
+    : null;
 
   return (
     <div className="lh-inspector">
@@ -583,6 +637,161 @@ export const InspectorPanel: React.FC<InspectorPanelProps> = ({
               aria-disabled={disabled || undefined}
             />
             {hex === null && <p className="lh-inspector-hint">Nieobsługiwane wypełnienie.</p>}
+            {colorTokens.length > 0 && (
+              <div className="lh-inspector-field">
+                <label htmlFor={`${idPrefix}-fill-token`}>Token koloru ({artworkTheme})</label>
+                <div className="lh-inspector-token-row">
+                  <select
+                    id={`${idPrefix}-fill-token`}
+                    className="lh-inspector-input"
+                    value={fillBindingId}
+                    disabled={disabled}
+                    onChange={(e) => bindPropertyToken("fill", e.currentTarget.value || null)}
+                  >
+                    <option value="">Wartość lokalna (brak tokenu)</option>
+                    {colorTokens.map((t) => (
+                      <option key={t.id.value} value={t.id.value}>
+                        {t.name}
+                      </option>
+                    ))}
+                  </select>
+                  {fillBindingId && (
+                    <button
+                      type="button"
+                      className="lh-inspector-button"
+                      disabled={disabled}
+                      onClick={() => bindPropertyToken("fill", null)}
+                    >
+                      Odepnij
+                    </button>
+                  )}
+                </div>
+                {fillTokenResolution?.ok && (
+                  <p className="lh-inspector-hint">
+                    Rozwiązano ({artworkTheme}): {hex}
+                    {fillTokenResolution.value.alias_trail.length > 1
+                      ? ` · alias: ${fillTokenResolution.value.alias_trail.map((a) => a.value).join(" → ")}`
+                      : ""}
+                  </p>
+                )}
+              </div>
+            )}
+            {isText && typoTokens.length > 0 && (
+              <div className="lh-inspector-field">
+                <label htmlFor={`${idPrefix}-typo-token`}>Token typografii</label>
+                <select
+                  id={`${idPrefix}-typo-token`}
+                  className="lh-inspector-input"
+                  value={node.token_bindings?.typography?.value ?? ""}
+                  disabled={disabled}
+                  onChange={(e) => bindPropertyToken("typography", e.currentTarget.value || null)}
+                >
+                  <option value="">Własny styl tekstu</option>
+                  {typoTokens.map((t) => (
+                    <option key={t.id.value} value={t.id.value}>
+                      {t.name}
+                    </option>
+                  ))}
+                </select>
+                {resolvedTypo && (
+                  <p className="lh-inspector-hint">
+                    Styl z tokenu: {resolvedTypo.font_family} {resolvedTypo.font_size}/
+                    {resolvedTypo.line_height} · waga {resolvedTypo.font_weight}
+                  </p>
+                )}
+              </div>
+            )}
+            {(spacingTokens.length > 0 || radiusTokens.length > 0) && (
+              <div className="lh-inspector-field">
+                {node.layout.kind !== "none" && spacingTokens.length > 0 && (
+                  <>
+                    <label htmlFor={`${idPrefix}-gap-token`}>Token odstępu (gap)</label>
+                    <select
+                      id={`${idPrefix}-gap-token`}
+                      className="lh-inspector-input"
+                      value={node.token_bindings?.gap?.value ?? ""}
+                      disabled={disabled}
+                      onChange={(e) => bindPropertyToken("gap", e.currentTarget.value || null)}
+                    >
+                      <option value="">Lokalny gap ({node.layout.gap}px)</option>
+                      {spacingTokens.map((t) => (
+                        <option key={t.id.value} value={t.id.value}>
+                          {t.name}
+                        </option>
+                      ))}
+                    </select>
+                    <label htmlFor={`${idPrefix}-pad-token`}>Token paddingu</label>
+                    <select
+                      id={`${idPrefix}-pad-token`}
+                      className="lh-inspector-input"
+                      value={node.token_bindings?.padding?.value ?? ""}
+                      disabled={disabled}
+                      onChange={(e) => bindPropertyToken("padding", e.currentTarget.value || null)}
+                    >
+                      <option value="">Lokalny padding</option>
+                      {spacingTokens.map((t) => (
+                        <option key={t.id.value} value={t.id.value}>
+                          {t.name}
+                        </option>
+                      ))}
+                    </select>
+                    {resolvedLayout && resolvedLayout.kind !== "none" && (
+                      <p className="lh-inspector-hint">
+                        Efektywny layout: gap {resolvedLayout.gap}px · padding {resolvedLayout.padding.top}px
+                      </p>
+                    )}
+                  </>
+                )}
+                {(node.kind === "frame" || node.kind === "rect") && radiusTokens.length > 0 && (
+                  <>
+                    <label htmlFor={`${idPrefix}-radius-token`}>Token zaokrąglenia (radius)</label>
+                    <select
+                      id={`${idPrefix}-radius-token`}
+                      className="lh-inspector-input"
+                      value={node.token_bindings?.radius?.value ?? ""}
+                      disabled={disabled}
+                      onChange={(e) => bindPropertyToken("radius", e.currentTarget.value || null)}
+                    >
+                      <option value="">Brak zaokrąglenia (0px)</option>
+                      {radiusTokens.map((t) => (
+                        <option key={t.id.value} value={t.id.value}>
+                          {t.name}
+                        </option>
+                      ))}
+                    </select>
+                    {resolvedRadius !== null && (
+                      <p className="lh-inspector-hint">Efektywny radius: {resolvedRadius}px</p>
+                    )}
+                  </>
+                )}
+              </div>
+            )}
+            {node.kind === "instance" && colorTokens.length > 0 && (
+              <div className="lh-inspector-field">
+                <label htmlFor={`${idPrefix}-override-fill-token`}>Nadpisanie instancji (fill override)</label>
+                <select
+                  id={`${idPrefix}-override-fill-token`}
+                  className="lh-inspector-input"
+                  value={
+                    typeof (node.overrides["token_bindings.fill"] as { token_id?: unknown } | undefined)
+                      ?.token_id === "string"
+                      ? ((node.overrides["token_bindings.fill"] as { token_id: string }).token_id)
+                      : ""
+                  }
+                  disabled={disabled}
+                  onChange={(e) =>
+                    bindPropertyToken("fill", e.currentTarget.value || null, "token_bindings.fill")
+                  }
+                >
+                  <option value="">Dziedziczony z definicji</option>
+                  {colorTokens.map((t) => (
+                    <option key={t.id.value} value={t.id.value}>
+                      {t.name}
+                    </option>
+                  ))}
+                </select>
+              </div>
+            )}
           </div>
         </>
       ) : (

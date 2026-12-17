@@ -12,8 +12,16 @@ import type {
   Geometry,
   Id,
   TextBody,
+  Token,
 } from "./index";
 import { canonicalJson, validateStrict } from "./index";
+import {
+  expectedKindForBindingProperty,
+  type ArtworkTheme,
+  type TokenBindingProperty,
+  type TokenBindings,
+  type TokenModes,
+} from "./tokens";
 
 export type Revision = number;
 export type UndoRef = number | null;
@@ -135,6 +143,44 @@ export interface NodePatch {
   component_ref?: Id | null;
   semantic_role?: string | null;
   text?: TextBody | null;
+  overrides?: Record<string, unknown>;
+  token_bindings?: TokenBindings | null;
+}
+
+export interface TokenPatch {
+  name?: string;
+  value?: unknown;
+  alias?: Id | null;
+  modes?: TokenModes | null;
+}
+
+export interface OperationCreateToken {
+  kind: "CreateToken";
+  token: Token;
+}
+
+export interface OperationUpdateToken {
+  kind: "UpdateToken";
+  id: Id;
+  patch: TokenPatch;
+}
+
+export interface OperationDeleteToken {
+  kind: "DeleteToken";
+  id: Id;
+}
+
+export interface OperationSetArtworkTheme {
+  kind: "SetArtworkTheme";
+  theme: ArtworkTheme;
+}
+
+export interface OperationBindToken {
+  kind: "BindToken";
+  node_id: Id;
+  property: TokenBindingProperty;
+  token_id: Id | null;
+  override_key?: string | null;
 }
 
 export interface OperationCreateNode {
@@ -178,7 +224,12 @@ export type Operation =
   | OperationMoveNode
   | OperationDeleteNode
   | OperationSetLayout
-  | OperationSetStyle;
+  | OperationSetStyle
+  | OperationCreateToken
+  | OperationUpdateToken
+  | OperationDeleteToken
+  | OperationSetArtworkTheme
+  | OperationBindToken;
 
 export interface Batch {
   expected_revision: Revision;
@@ -213,6 +264,7 @@ export class CommandError extends Error {
     | "REVISION_CONFLICT"
     | "VALIDATION"
     | "NODE_NOT_FOUND"
+    | "TOKEN_NOT_FOUND"
     | "IDEMPOTENCY_MISMATCH"
     | "NOTHING_TO_UNDO"
     | "NOTHING_TO_REDO"
@@ -281,7 +333,9 @@ function isUnlockOnlyPatch(patch: NodePatch): boolean {
     patch.asset_ref === undefined &&
     patch.component_ref === undefined &&
     patch.semantic_role === undefined &&
-    patch.text === undefined
+    patch.text === undefined &&
+    patch.overrides === undefined &&
+    patch.token_bindings === undefined
   );
 }
 
@@ -490,11 +544,42 @@ function computePreviewDiff(prev: Document, next: Document): PreviewDiff {
       removed_ids.push(prevNode.id);
     }
   }
+  const prevTokens = new Map(prev.tokens.map((t) => [t.id.value, t]));
+  const nextTokens = new Map(next.tokens.map((t) => [t.id.value, t]));
+  for (const [idStr, nextTok] of nextTokens.entries()) {
+    const prevTok = prevTokens.get(idStr);
+    if (!prevTok) {
+      added_ids.push(nextTok.id);
+    } else if (canonicalJson(prevTok) !== canonicalJson(nextTok)) {
+      modified_ids.push(nextTok.id);
+    }
+  }
+  for (const [idStr, prevTok] of prevTokens.entries()) {
+    if (!nextTokens.has(idStr)) {
+      removed_ids.push(prevTok.id);
+    }
+  }
+  if ((prev.manifest.artwork_theme ?? "light") !== (next.manifest.artwork_theme ?? "light")) {
+    modified_ids.push(next.manifest.document_id);
+  }
   return { added_ids, removed_ids, modified_ids };
 }
 
 function collectTargetIds(operations: Operation[]): Id[] {
-  return operations.map((op) => (op.kind === "CreateNode" ? op.node.id : op.id));
+  return operations.map((op) => {
+    switch (op.kind) {
+      case "CreateNode":
+        return op.node.id;
+      case "CreateToken":
+        return op.token.id;
+      case "BindToken":
+        return op.node_id;
+      case "SetArtworkTheme":
+        return { value: "artwork-theme" };
+      default:
+        return op.id;
+    }
+  });
 }
 
 export interface DocumentStoreOptions {
@@ -1219,6 +1304,10 @@ export class DocumentStore {
         if (patch.component_ref !== undefined) node.component_ref = patch.component_ref;
         if (patch.semantic_role !== undefined) node.semantic_role = patch.semantic_role;
         if (patch.text !== undefined) node.text = patch.text;
+        if (patch.overrides !== undefined) node.overrides = patch.overrides;
+        if (patch.token_bindings !== undefined) {
+          node.token_bindings = patch.token_bindings === null ? undefined : patch.token_bindings;
+        }
         changedIds.push(deepClone(op.id));
         return null;
       }
@@ -1399,6 +1488,112 @@ export class DocumentStore {
         changedIds.push(deepClone(op.id));
         return null;
       }
+      case "CreateToken": {
+        if (idExistsInDocument(doc, op.token.id)) {
+          return commandError("VALIDATION", `Duplicate token id ${op.token.id.value}`, {
+            id: op.token.id.value,
+          });
+        }
+        const nextToken = deepClone(op.token);
+        doc.tokens.push(nextToken);
+        changedIds.push(deepClone(nextToken.id));
+        return null;
+      }
+      case "UpdateToken": {
+        const token = doc.tokens.find((t) => t.id.value === op.id.value);
+        if (!token) {
+          return commandError("TOKEN_NOT_FOUND", `Token ${op.id.value} not found`, {
+            id: op.id.value,
+          });
+        }
+        const patch = deepClone(op.patch);
+        if (patch.name !== undefined) token.name = patch.name;
+        if (patch.value !== undefined) token.value = patch.value;
+        if (patch.alias !== undefined) token.alias = patch.alias;
+        if (patch.modes !== undefined) {
+          if (
+            patch.modes === null ||
+            (patch.modes.light === undefined && patch.modes.dark === undefined)
+          ) {
+            delete token.modes;
+          } else {
+            token.modes = patch.modes;
+          }
+        }
+        changedIds.push(deepClone(op.id));
+        return null;
+      }
+      case "DeleteToken": {
+        const index = doc.tokens.findIndex((t) => t.id.value === op.id.value);
+        if (index < 0) {
+          return commandError("TOKEN_NOT_FOUND", `Token ${op.id.value} not found`, {
+            id: op.id.value,
+          });
+        }
+        doc.tokens.splice(index, 1);
+        changedIds.push(deepClone(op.id));
+        return null;
+      }
+      case "SetArtworkTheme": {
+        doc.manifest.artwork_theme = op.theme;
+        changedIds.push(deepClone(doc.manifest.document_id));
+        return null;
+      }
+      case "BindToken": {
+        const loc = findNodeContainer(doc, op.node_id);
+        if (!loc) {
+          return commandError("NODE_NOT_FOUND", `Node ${op.node_id.value} not found`, {
+            id: op.node_id.value,
+          });
+        }
+        const lockErr = ensureUnlocked(doc, loc, op.node_id);
+        if (lockErr) return lockErr;
+        const node = findNodeInContainer(doc, loc, op.node_id)!;
+        if (op.token_id !== null) {
+          const targetToken = doc.tokens.find((t) => t.id.value === op.token_id!.value);
+          if (!targetToken) {
+            return commandError("TOKEN_NOT_FOUND", `Token ${op.token_id.value} not found`, {
+              id: op.token_id.value,
+            });
+          }
+          const expectedKind = expectedKindForBindingProperty(op.property);
+          if (targetToken.kind.kind !== expectedKind) {
+            return commandError(
+              "VALIDATION",
+              `Property '${op.property}' requires ${expectedKind} token, got ${targetToken.kind.kind}`,
+              { tokenId: op.token_id.value, property: op.property }
+            );
+          }
+        }
+        if (op.override_key && op.override_key.trim().length > 0) {
+          const key = op.override_key.trim();
+          if (op.token_id === null) {
+            delete node.overrides[key];
+          } else {
+            node.overrides[key] = { token_id: op.token_id.value };
+          }
+        } else {
+          const bindings: TokenBindings = { ...(node.token_bindings ?? {}) };
+          if (op.token_id === null) {
+            delete bindings[op.property];
+          } else {
+            bindings[op.property] = deepClone(op.token_id);
+          }
+          if (
+            !bindings.fill &&
+            !bindings.typography &&
+            !bindings.gap &&
+            !bindings.padding &&
+            !bindings.radius
+          ) {
+            delete node.token_bindings;
+          } else {
+            node.token_bindings = bindings;
+          }
+        }
+        changedIds.push(deepClone(op.node_id));
+        return null;
+      }
     }
   }
 }
@@ -1407,6 +1602,7 @@ export interface CommandErrorCodes {
   REVISION_CONFLICT: "REVISION_CONFLICT";
   VALIDATION: "VALIDATION";
   NODE_NOT_FOUND: "NODE_NOT_FOUND";
+  TOKEN_NOT_FOUND: "TOKEN_NOT_FOUND";
   IDEMPOTENCY_MISMATCH: "IDEMPOTENCY_MISMATCH";
   NOTHING_TO_UNDO: "NOTHING_TO_UNDO";
   NOTHING_TO_REDO: "NOTHING_TO_REDO";
@@ -1418,6 +1614,7 @@ export const ERROR_CODES: CommandErrorCodes = {
   REVISION_CONFLICT: "REVISION_CONFLICT",
   VALIDATION: "VALIDATION",
   NODE_NOT_FOUND: "NODE_NOT_FOUND",
+  TOKEN_NOT_FOUND: "TOKEN_NOT_FOUND",
   IDEMPOTENCY_MISMATCH: "IDEMPOTENCY_MISMATCH",
   NOTHING_TO_UNDO: "NOTHING_TO_UNDO",
   NOTHING_TO_REDO: "NOTHING_TO_REDO",

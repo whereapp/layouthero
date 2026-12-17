@@ -347,6 +347,7 @@ fn limit_exceeded_is_uniform_across_inspect_apply_and_render() {
             overrides: Default::default(),
             semantic_role: None,
             text: None,
+            token_bindings: None,
         });
         prev_id = Some(id);
     }
@@ -366,6 +367,7 @@ fn limit_exceeded_is_uniform_across_inspect_apply_and_render() {
             }],
             active_branch: None,
             revision: 1,
+            artwork_theme: None,
         },
         tokens: vec![],
         components: vec![],

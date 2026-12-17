@@ -211,6 +211,7 @@ mod tests {
                 }],
                 active_branch: None,
                 revision: 1,
+                artwork_theme: None,
             },
             tokens: vec![],
             components: vec![],

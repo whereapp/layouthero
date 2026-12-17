@@ -1,0 +1,267 @@
+{
+  "fixture": "docs/production-plan/evidence/M2-03/token-fixtures.json",
+  "validated": true,
+  "tokenCount": 9,
+  "artworkThemes": {
+    "light": {
+      "cardResolvedPaint": {
+        "kind": "solid",
+        "r": 255,
+        "g": 255,
+        "b": 255,
+        "a": 255
+      },
+      "overrideBadgeResolvedPaint": {
+        "kind": "solid",
+        "r": 179,
+        "g": 62,
+        "b": 71,
+        "a": 255
+      },
+      "dtcgWarnings": [
+        {
+          "code": "THEME_MODES_SUBSET",
+          "token_id": "tok-palette-indigo",
+          "path": "palette.indigo",
+          "message": "token 'palette.indigo' defines multiple artwork theme modes; standard DTCG $value exported light mode only"
+        },
+        {
+          "code": "THEME_MODES_SUBSET",
+          "token_id": "tok-surface-card",
+          "path": "surface.card",
+          "message": "token 'surface.card' defines multiple artwork theme modes; standard DTCG $value exported light mode only"
+        },
+        {
+          "code": "PER_MODE_ALIAS_FLATTENED",
+          "token_id": "tok-surface-card",
+          "path": "surface.card",
+          "message": "token 'surface.card' uses a per-mode alias in light; flattened to DTCG alias reference"
+        },
+        {
+          "code": "THEME_MODES_SUBSET",
+          "token_id": "tok-text-primary",
+          "path": "text.primary",
+          "message": "token 'text.primary' defines multiple artwork theme modes; standard DTCG $value exported light mode only"
+        },
+        {
+          "code": "NODE_BINDINGS_OMITTED",
+          "message": "3 node(s) have token bindings; DTCG token JSON carries token definitions only"
+        }
+      ]
+    },
+    "dark": {
+      "cardResolvedPaint": {
+        "kind": "solid",
+        "r": 32,
+        "g": 36,
+        "b": 49,
+        "a": 255
+      },
+      "overrideBadgeResolvedPaint": {
+        "kind": "solid",
+        "r": 179,
+        "g": 62,
+        "b": 71,
+        "a": 255
+      },
+      "dtcgWarnings": [
+        {
+          "code": "THEME_MODES_SUBSET",
+          "token_id": "tok-palette-indigo",
+          "path": "palette.indigo",
+          "message": "token 'palette.indigo' defines multiple artwork theme modes; standard DTCG $value exported dark mode only"
+        },
+        {
+          "code": "THEME_MODES_SUBSET",
+          "token_id": "tok-surface-card",
+          "path": "surface.card",
+          "message": "token 'surface.card' defines multiple artwork theme modes; standard DTCG $value exported dark mode only"
+        },
+        {
+          "code": "PER_MODE_ALIAS_FLATTENED",
+          "token_id": "tok-surface-card",
+          "path": "surface.card",
+          "message": "token 'surface.card' uses a per-mode alias in dark; flattened to DTCG alias reference"
+        },
+        {
+          "code": "THEME_MODES_SUBSET",
+          "token_id": "tok-text-primary",
+          "path": "text.primary",
+          "message": "token 'text.primary' defines multiple artwork theme modes; standard DTCG $value exported dark mode only"
+        },
+        {
+          "code": "NODE_BINDINGS_OMITTED",
+          "message": "3 node(s) have token bindings; DTCG token JSON carries token definitions only"
+        }
+      ],
+      "dtcgExport": {
+        "palette": {
+          "indigo": {
+            "$type": "color",
+            "$value": "#b2a9ff",
+            "$extensions": {
+              "com.layouthero": {
+                "id": "tok-palette-indigo",
+                "kind": "color",
+                "modes": {
+                  "light": {
+                    "r": 88,
+                    "g": 73,
+                    "b": 213,
+                    "a": 255
+                  },
+                  "dark": {
+                    "r": 178,
+                    "g": 169,
+                    "b": 255,
+                    "a": 255
+                  }
+                }
+              }
+            }
+          },
+          "snow": {
+            "$type": "color",
+            "$value": "#ffffff",
+            "$extensions": {
+              "com.layouthero": {
+                "id": "tok-palette-snow",
+                "kind": "color"
+              }
+            }
+          },
+          "slate": {
+            "$type": "color",
+            "$value": "#202431",
+            "$extensions": {
+              "com.layouthero": {
+                "id": "tok-palette-slate",
+                "kind": "color"
+              }
+            }
+          }
+        },
+        "surface": {
+          "card": {
+            "$type": "color",
+            "$value": "{palette.slate}",
+            "$extensions": {
+              "com.layouthero": {
+                "id": "tok-surface-card",
+                "kind": "color",
+                "modes": {
+                  "light": {
+                    "alias": "tok-palette-snow"
+                  },
+                  "dark": {
+                    "alias": "tok-palette-slate"
+                  }
+                }
+              }
+            }
+          }
+        },
+        "text": {
+          "primary": {
+            "$type": "color",
+            "$value": "#f4f5fb",
+            "$extensions": {
+              "com.layouthero": {
+                "id": "tok-text-primary",
+                "kind": "color",
+                "modes": {
+                  "light": {
+                    "r": 32,
+                    "g": 36,
+                    "b": 59,
+                    "a": 255
+                  },
+                  "dark": {
+                    "r": 244,
+                    "g": 245,
+                    "b": 251,
+                    "a": 255
+                  }
+                }
+              }
+            }
+          }
+        },
+        "semantic": {
+          "accent": {
+            "$type": "color",
+            "$value": "{palette.indigo}",
+            "$extensions": {
+              "com.layouthero": {
+                "id": "tok-semantic-accent",
+                "kind": "color"
+              }
+            }
+          }
+        },
+        "type": {
+          "title": {
+            "$type": "typography",
+            "$value": {
+              "fontFamily": "Inter",
+              "fontSize": "20px",
+              "fontWeight": 600,
+              "lineHeight": "28px"
+            },
+            "$extensions": {
+              "com.layouthero": {
+                "id": "tok-type-title",
+                "kind": "typography"
+              }
+            }
+          }
+        },
+        "space": {
+          "md": {
+            "$type": "dimension",
+            "$value": "16px",
+            "$extensions": {
+              "com.layouthero": {
+                "id": "tok-space-md",
+                "kind": "spacing"
+              }
+            }
+          }
+        },
+        "radius": {
+          "card": {
+            "$type": "dimension",
+            "$value": "12px",
+            "$extensions": {
+              "com.layouthero": {
+                "id": "tok-radius-card",
+                "kind": "radius"
+              }
+            }
+          }
+        }
+      }
+    }
+  },
+  "dtcgRoundtripImport": {
+    "tokenCount": 9,
+    "warnings": [],
+    "errors": []
+  },
+  "dtcgUnsupportedAndCycleProbe": {
+    "warnings": [
+      {
+        "code": "UNSUPPORTED_DTCG_TYPE",
+        "token_id": "tok-fx-elevation",
+        "path": "fx.elevation",
+        "message": "unsupported DTCG $type 'shadow'; token skipped"
+      }
+    ],
+    "errors": [
+      {
+        "code": "ALIAS_CYCLE",
+        "message": "Token alias cycle involving tok-a"
+      }
+    ]
+  }
+}

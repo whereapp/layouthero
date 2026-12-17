@@ -4,8 +4,9 @@
 
 use crate::AdapterError;
 use lh_core::{
-    Document, Geometry, Id, Node, NodeKind, Paint, ValidationError, from_json,
-    text_body_value_issues, validate_strict,
+    Document, Geometry, Id, Node, NodeKind, Paint, ValidationError, effective_artwork_theme,
+    from_json, resolve_node_layout, resolve_node_paint, resolve_node_radius,
+    resolve_node_typography, text_body_value_issues, validate_strict,
 };
 use lh_layout::{LayoutEngine, run_layout};
 use lh_render::{DisplayItem, Transform, hit_test, intersect_geometry, rasterize, to_png};
@@ -48,6 +49,7 @@ const NODE_KEYS_SHAPES: &[&str] = &[
     "overrides",
     "semantic_role",
     "text",
+    "token_bindings",
 ];
 
 const MAX_SURFACE: f32 = 4096.0;
@@ -181,10 +183,17 @@ impl ProjectionSession {
             return Err(AdapterError::NoRootNodes);
         }
 
+        let artwork_theme = effective_artwork_theme(&document);
         let mut engine = LayoutEngine::new(width, height);
         for page in &document.manifest.pages {
             for node in &page.nodes {
-                engine.add_node(node, node.parent_id.clone());
+                if profile == ProjectionProfile::Shapes {
+                    let mut node_for_layout = node.clone();
+                    node_for_layout.layout = resolve_node_layout(&document, node, artwork_theme);
+                    engine.add_node(&node_for_layout, node.parent_id.clone());
+                } else {
+                    engine.add_node(node, node.parent_id.clone());
+                }
             }
         }
         let layout = run_layout(&mut engine, &roots, None);
@@ -200,7 +209,7 @@ impl ProjectionSession {
                 ),
             });
         }
-        if !document.tokens.is_empty() {
+        if profile == ProjectionProfile::Rectangles && !document.tokens.is_empty() {
             diagnostics.push(Diagnostic {
                 code: "UNSUPPORTED_TOKENS".to_string(),
                 node_id: None,
@@ -218,6 +227,7 @@ impl ProjectionSession {
 
         let block_paint = !scan.document_extra.is_empty();
         let mut ink: BTreeMap<String, Vec<Vec<(f32, f32)>>> = BTreeMap::new();
+        let mut resolved_paints: BTreeMap<String, Paint> = BTreeMap::new();
         let mut painted = BTreeSet::new();
         let mut nodes = Vec::new();
         for page in &document.manifest.pages {
@@ -228,20 +238,42 @@ impl ProjectionSession {
                     .ok_or_else(|| AdapterError::Document(format!("layout missed {}", node.id)))?;
                 let mut paint_node = !block_paint;
                 push_node_diagnostics(node, &scan, profile, &mut diagnostics, &mut paint_node);
-                if !matches!(node.paint, Paint::Solid { a, .. } if a > 0) {
+                let effective_paint = if profile == ProjectionProfile::Shapes {
+                    resolve_node_paint(&document, node, artwork_theme)
+                } else {
+                    node.paint.clone()
+                };
+                if !matches!(effective_paint, Paint::Solid { a, .. } if a > 0) {
                     paint_node = false;
                 }
-                if profile == ProjectionProfile::Shapes && node.kind == NodeKind::Text {
-                    attach_text(
-                        node,
-                        (resolved.box_.x, resolved.box_.y, resolved.box_.width),
-                        &mut diagnostics,
-                        &mut paint_node,
-                        &mut ink,
-                    );
+                if profile == ProjectionProfile::Shapes {
+                    if let Some(radius) = resolve_node_radius(&document, node, artwork_theme)
+                        && radius > 0.0
+                    {
+                        diagnostics.push(Diagnostic {
+                            code: "UNSUPPORTED_CORNER_RADIUS".to_string(),
+                            node_id: Some(node.id.as_str().to_string()),
+                            message: format!(
+                                "node {} radius token ({radius}px) is not rasterized in CPU shape subset; rendered with square corners",
+                                node.id
+                            ),
+                        });
+                    }
+                    if node.kind == NodeKind::Text {
+                        let resolved_typo = resolve_node_typography(&document, node, artwork_theme);
+                        attach_text(
+                            node,
+                            resolved_typo.as_ref(),
+                            (resolved.box_.x, resolved.box_.y, resolved.box_.width),
+                            &mut diagnostics,
+                            &mut paint_node,
+                            &mut ink,
+                        );
+                    }
                 }
                 if paint_node {
                     painted.insert(node.id.as_str().to_string());
+                    resolved_paints.insert(node.id.as_str().to_string(), effective_paint);
                 }
                 nodes.push(SceneNode {
                     id: node.id.as_str().to_string(),
@@ -270,6 +302,7 @@ impl ProjectionSession {
                 push_paint(
                     &by_id,
                     &scene_by_id,
+                    &resolved_paints,
                     &painted,
                     &ink,
                     root.as_str(),
@@ -501,12 +534,28 @@ fn push_node_diagnostics(
         });
     }
     if !node.overrides.is_empty() {
-        *paint_node = false;
-        diagnostics.push(Diagnostic {
-            code: "UNSUPPORTED_OVERRIDES".to_string(),
-            node_id: Some(id.to_string()),
-            message: format!("node {id} overrides are unsupported in the rectangle subset"),
-        });
+        let only_token_overrides = profile == ProjectionProfile::Shapes
+            && node.overrides.keys().all(|k| {
+                matches!(
+                    k.as_str(),
+                    "paint"
+                        | "typography"
+                        | "radius"
+                        | "token_bindings.fill"
+                        | "token_bindings.typography"
+                        | "token_bindings.gap"
+                        | "token_bindings.padding"
+                        | "token_bindings.radius"
+                )
+            });
+        if !only_token_overrides {
+            *paint_node = false;
+            diagnostics.push(Diagnostic {
+                code: "UNSUPPORTED_OVERRIDES".to_string(),
+                node_id: Some(id.to_string()),
+                message: format!("node {id} overrides are unsupported in the rectangle subset"),
+            });
+        }
     }
     if let Some(fields) = scan.node_extra.get(id) {
         *paint_node = false;
@@ -526,9 +575,11 @@ fn intersect_optional_clip(a: Option<Geometry>, b: Option<Geometry>) -> Option<G
     }
 }
 
+#[allow(clippy::too_many_arguments)]
 fn push_paint(
     by_id: &BTreeMap<&str, &Node>,
     scene_by_id: &BTreeMap<&str, &SceneNode>,
+    resolved_paints: &BTreeMap<String, Paint>,
     painted: &BTreeSet<String>,
     ink: &BTreeMap<String, Vec<Vec<(f32, f32)>>>,
     id: &str,
@@ -545,8 +596,12 @@ fn push_paint(
         height: placed.height,
         rotation: 0.0,
     });
+    let effective_paint = resolved_paints
+        .get(id)
+        .cloned()
+        .unwrap_or_else(|| node.paint.clone());
     if painted.contains(id)
-        && let (Some(rect), Paint::Solid { r, g, b, a }) = (node_rect, node.paint.clone())
+        && let (Some(rect), Paint::Solid { r, g, b, a }) = (node_rect, effective_paint)
     {
         // Identity transform: the rect already holds the laid-out box.
         let paint = Paint::Solid { r, g, b, a };
@@ -584,6 +639,7 @@ fn push_paint(
         push_paint(
             by_id,
             scene_by_id,
+            resolved_paints,
             painted,
             ink,
             child.as_str(),
@@ -593,8 +649,20 @@ fn push_paint(
     }
 }
 
+fn map_typography_font_id<'a>(font_family: &'a str, fallback_font_id: &'a str) -> &'a str {
+    let lower = font_family.trim().to_ascii_lowercase();
+    if lower == "inter" || lower == lh_text::PINNED_FONT_ID {
+        lh_text::PINNED_FONT_ID
+    } else if !font_family.trim().is_empty() || lh_text::pinned_font_chain(font_family).is_some() {
+        font_family
+    } else {
+        fallback_font_id
+    }
+}
+
 fn attach_text(
     node: &Node,
+    resolved_typography: Option<&lh_core::TypographyValue>,
     origin: (f32, f32, f32),
     diagnostics: &mut Vec<Diagnostic>,
     paint_node: &mut bool,
@@ -611,14 +679,18 @@ fn attach_text(
         });
         return;
     };
-    if lh_text::pinned_font_chain(&body.font_id).is_none() {
+    let effective_font_size = resolved_typography.map_or(body.font_size, |t| t.font_size);
+    let effective_font_id = resolved_typography.map_or(body.font_id.as_str(), |t| {
+        map_typography_font_id(&t.font_family, &body.font_id)
+    });
+    if lh_text::pinned_font_chain(effective_font_id).is_none() {
         *paint_node = false;
         diagnostics.push(Diagnostic {
             code: "UNSUPPORTED_FONT".to_string(),
             node_id: Some(id.to_string()),
             message: format!(
                 "node {id} font {} is not a registered pinned face ({})",
-                body.font_id,
+                effective_font_id,
                 lh_text::PINNED_FONT_ID
             ),
         });
@@ -627,7 +699,14 @@ fn attach_text(
     if !*paint_node {
         return;
     }
-    match lh_text::shape_pinned_ink(&body.font_id, &body.characters, body.font_size, width, x, y) {
+    match lh_text::shape_pinned_ink(
+        effective_font_id,
+        &body.characters,
+        effective_font_size,
+        width,
+        x,
+        y,
+    ) {
         Ok(report) => {
             for fb in report.fallbacks {
                 diagnostics.push(Diagnostic {
@@ -696,6 +775,7 @@ fn scan_fields(value: &Value, profile: ProjectionProfile) -> FieldScan {
                 "pages",
                 "active_branch",
                 "revision",
+                "artwork_theme",
             ],
             "manifest",
             &mut scan.document_extra,
@@ -711,10 +791,18 @@ fn scan_fields(value: &Value, profile: ProjectionProfile) -> FieldScan {
             if let Some(obj) = token.as_object() {
                 extra_keys(
                     obj,
-                    &["id", "name", "kind", "value", "alias"],
+                    &["id", "name", "kind", "value", "alias", "modes"],
                     &format!("tokens[{index}]"),
                     &mut scan.document_extra,
                 );
+                if let Some(modes) = obj.get("modes").and_then(Value::as_object) {
+                    extra_keys(
+                        modes,
+                        &["light", "dark"],
+                        &format!("tokens[{index}].modes"),
+                        &mut scan.document_extra,
+                    );
+                }
             }
         }
     }
@@ -775,6 +863,14 @@ fn scan_node(node: &Value, profile: ProjectionProfile, scan: &mut FieldScan) {
     extra_keys(obj, node_keys(profile), id, &mut fields);
     if profile == ProjectionProfile::Shapes {
         scan_text_record(obj, id, &mut fields);
+        if let Some(tb) = obj.get("token_bindings").and_then(Value::as_object) {
+            extra_keys(
+                tb,
+                &["fill", "typography", "gap", "padding", "radius"],
+                &format!("{id}.token_bindings"),
+                &mut fields,
+            );
+        }
     }
     if let Some(geometry) = obj.get("geometry").and_then(Value::as_object) {
         extra_keys(
@@ -1096,7 +1192,7 @@ mod tests {
             "id": "tok-ink",
             "name": "ink",
             "kind": "color",
-            "value": {"r": 1},
+            "value": {"r": 1, "g": 2, "b": 3, "a": 255},
             "alias": null
         }]);
         let session = ProjectionSession::open_wire(&value.to_string(), 160.0, 120.0).unwrap();
@@ -1623,5 +1719,143 @@ mod tests {
                 .iter()
                 .any(|d| d.code == "MISSING_GLYPH" && d.node_id.as_deref() != Some("missing"))
         );
+    }
+
+    #[test]
+    fn shape_profile_resolves_bound_tokens_for_active_artwork_theme() {
+        let mut doc = serde_json::json!({
+            "manifest": {
+                "format_version": 1,
+                "document_id": "doc-tok",
+                "project_id": "proj-tok",
+                "title": "Token Render",
+                "created_at": "0",
+                "updated_at": "0",
+                "artwork_theme": "light",
+                "pages": [{
+                    "id": "page-1",
+                    "name": "Page 1",
+                    "nodes": [
+                        {
+                            "id": "card",
+                            "kind": "frame",
+                            "name": "Card",
+                            "parent_id": null,
+                            "children": ["label"],
+                            "visible": true,
+                            "locked": false,
+                            "geometry": { "x": 0.0, "y": 0.0, "width": 120.0, "height": 80.0, "rotation": 0.0 },
+                            "layout": { "column": { "gap": 4.0, "padding": { "top": 4.0, "right": 4.0, "bottom": 4.0, "left": 4.0 }, "align": "start" } },
+                            "size_mode": ["fixed", "fixed"],
+                            "min": [0.0, 0.0],
+                            "max": [10000.0, 10000.0],
+                            "paint": { "solid": { "r": 250, "g": 250, "b": 250, "a": 255 } },
+                            "asset_ref": null,
+                            "component_ref": null,
+                            "overrides": {},
+                            "semantic_role": null,
+                            "token_bindings": {
+                                "fill": "tok-surface",
+                                "gap": "tok-gap",
+                                "radius": "tok-rad"
+                            }
+                        },
+                        {
+                            "id": "label",
+                            "kind": "text",
+                            "name": "Label",
+                            "parent_id": "card",
+                            "children": [],
+                            "visible": true,
+                            "locked": false,
+                            "geometry": { "x": 4.0, "y": 4.0, "width": 100.0, "height": 30.0, "rotation": 0.0 },
+                            "layout": "none",
+                            "size_mode": ["fixed", "fixed"],
+                            "min": [0.0, 0.0],
+                            "max": [10000.0, 10000.0],
+                            "paint": { "solid": { "r": 10, "g": 10, "b": 10, "a": 255 } },
+                            "asset_ref": null,
+                            "component_ref": null,
+                            "overrides": {},
+                            "semantic_role": null,
+                            "text": { "characters": "Hi", "font_size": 12.0, "font_id": "inter-regular-4.0" },
+                            "token_bindings": {
+                                "typography": "tok-type"
+                            }
+                        }
+                    ],
+                    "ordered_root_ids": ["card"]
+                }],
+                "active_branch": null,
+                "revision": 1
+            },
+            "tokens": [
+                {
+                    "id": "tok-surface",
+                    "name": "surface.bg",
+                    "kind": "color",
+                    "value": { "r": 240, "g": 240, "b": 245, "a": 255 },
+                    "alias": null,
+                    "modes": {
+                        "light": { "r": 240, "g": 240, "b": 245, "a": 255 },
+                        "dark": { "r": 24, "g": 27, "b": 37, "a": 255 }
+                    }
+                },
+                {
+                    "id": "tok-gap",
+                    "name": "space.gap",
+                    "kind": "spacing",
+                    "value": 16,
+                    "alias": null
+                },
+                {
+                    "id": "tok-rad",
+                    "name": "radius.card",
+                    "kind": "radius",
+                    "value": 8,
+                    "alias": null
+                },
+                {
+                    "id": "tok-type",
+                    "name": "type.title",
+                    "kind": "typography",
+                    "value": { "font_family": "Inter", "font_size": 20, "line_height": 28, "font_weight": 600 },
+                    "alias": null
+                }
+            ],
+            "components": []
+        });
+
+        let light_session = ProjectionSession::open_profile(
+            &doc.to_string(),
+            120.0,
+            80.0,
+            ProjectionProfile::Shapes,
+        )
+        .unwrap();
+        let light_rgba = light_session.rgba().unwrap();
+        // Corner pixel (1, 1) gets light surface color (240, 240, 245, 255)
+        let idx = (120 + 1) * 4;
+        assert_eq!(&light_rgba[idx..idx + 4], &[240, 240, 245, 255]);
+        assert!(
+            light_session
+                .scene()
+                .unwrap()
+                .diagnostics
+                .iter()
+                .any(|d| d.code == "UNSUPPORTED_CORNER_RADIUS"
+                    && d.node_id.as_deref() == Some("card"))
+        );
+
+        doc["manifest"]["artwork_theme"] = serde_json::json!("dark");
+        let dark_session = ProjectionSession::open_profile(
+            &doc.to_string(),
+            120.0,
+            80.0,
+            ProjectionProfile::Shapes,
+        )
+        .unwrap();
+        let dark_rgba = dark_session.rgba().unwrap();
+        assert_eq!(&dark_rgba[idx..idx + 4], &[24, 27, 37, 255]);
     }
 }

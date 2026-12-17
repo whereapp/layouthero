@@ -51,6 +51,7 @@ fn main() {
         overrides: Default::default(),
         semantic_role: None,
         text: None,
+        token_bindings: None,
     };
     engine.add_node(&root, None);
 
@@ -91,6 +92,7 @@ fn main() {
             overrides: Default::default(),
             semantic_role: None,
             text: None,
+            token_bindings: None,
         };
         engine.add_node(&frame, Some(root_id.clone()));
         // add to root children
@@ -133,6 +135,7 @@ fn main() {
                 overrides: Default::default(),
                 semantic_role: None,
                 text: None,
+                token_bindings: None,
             };
             engine.add_node(&leaf, Some(frame_id.clone()));
             if let Some(n) = engine.nodes.get_mut(&frame_id) {
