@@ -1,0 +1,3 @@
+//! This directory is part of the root Cargo workspace defined at Cargo.toml.
+//! Individual crates (core, cli, layout, text, bench, render, gpu) are
+//! members of the root workspace. This file is intentionally empty.

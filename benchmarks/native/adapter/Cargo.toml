@@ -1,0 +1,15 @@
+[package]
+name = "lh-adapter"
+version = "0.1.0"
+edition = "2024"
+
+[dependencies]
+lh-core = { path = "../core" }
+lh-layout = { path = "../layout" }
+lh-render = { path = "../render" }
+serde = { workspace = true }
+thiserror = { workspace = true }
+
+[[bin]]
+name = "lh-adapter"
+path = "src/main.rs"

@@ -1,0 +1,15 @@
+[package]
+name = "lh-render"
+version = "0.1.0"
+edition = "2024"
+
+[dependencies]
+lh-core = { path = "../core" }
+lh-layout = { path = "../layout" }
+lh-text = { path = "../text" }
+image = { workspace = true }
+thiserror = { workspace = true }
+
+[[bin]]
+name = "lh-render"
+path = "src/main.rs"

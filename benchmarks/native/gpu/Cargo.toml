@@ -1,0 +1,17 @@
+[package]
+name = "lh-gpu"
+version = "0.1.0"
+edition = "2024"
+
+[dependencies]
+lh-core = { path = "../core" }
+lh-layout = { path = "../layout" }
+lh-render = { path = "../render" }
+wgpu = { workspace = true }
+vello = { workspace = true }
+thiserror = { workspace = true }
+pollster = { workspace = true }
+
+[[bin]]
+name = "lh-gpu"
+path = "src/main.rs"

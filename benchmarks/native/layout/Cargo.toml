@@ -1,0 +1,13 @@
+[package]
+name = "lh-layout"
+version = "0.1.0"
+edition = "2024"
+
+[dependencies]
+lh-core = { path = "../core" }
+serde = { workspace = true }
+serde_json = { workspace = true }
+
+[[bin]]
+name = "lh-layout"
+path = "src/main.rs"
