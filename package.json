@@ -1,0 +1,17 @@
+{
+  "name": "layouthero",
+  "private": true,
+  "version": "0.0.0",
+  "description": "LayoutHero monorepo - web-first design tool with native engine",
+  "scripts": {
+    "lint": "pnpm -r run lint",
+    "typecheck": "pnpm run lint",
+    "test": "pnpm -r run test",
+    "build": "pnpm --filter web run build"
+  },
+  "engines": {
+    "node": "22.x",
+    "pnpm": "9.x"
+  },
+  "packageManager": "pnpm@9.15.0"
+}

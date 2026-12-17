@@ -11,9 +11,15 @@ fn main() {
             Some(ms) => {
                 println!("GPU p95: {:.3} ms | CPU p95: {:.3} ms", ms, result.cpu_ms);
             }
-            None => println!("GPU available but render timed out; CPU p95: {:.3} ms", result.cpu_ms),
+            None => println!(
+                "GPU available but render timed out; CPU p95: {:.3} ms",
+                result.cpu_ms
+            ),
         }
     } else {
-        println!("GPU unavailable: {:?}; CPU p95: {:.3} ms", result.status, result.cpu_ms);
+        println!(
+            "GPU unavailable: {:?}; CPU p95: {:.3} ms",
+            result.status, result.cpu_ms
+        );
     }
 }

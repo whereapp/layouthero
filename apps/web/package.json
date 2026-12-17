@@ -6,11 +6,13 @@
   "scripts": {
     "dev": "vite",
     "build": "tsc -b && vite build",
-    "lint": "tsc --noEmit",
+    "lint": "tsc --noEmit -p tsconfig.app.json",
     "preview": "vite preview",
     "test": "vitest run"
   },
   "dependencies": {
+    "@layouthero/core": "workspace:*",
+    "@layouthero/renderer": "workspace:*",
     "clsx": "^2.1.1",
     "lucide-react": "^1.94.0",
     "react": "^19.3.1",

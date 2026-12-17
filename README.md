@@ -67,6 +67,44 @@ cd layouthero
 
 Use [GitHub Issues](https://github.com/whereapp/layouthero/issues) to propose improvements or discuss architecture before large changes. See the [Code of Conduct](CODE_OF_CONDUCT.md).
 
+## Development
+
+Two workspaces are maintained in this repository:
+
+| Workspace | Location | Language | Package manager |
+|---|---|---|---|
+| TypeScript workspace | `apps/web/`, `packages/core/`, `packages/renderer/` | TypeScript / React / Vite | pnpm |
+| Native engine | `benchmarks/native/` | Rust / Cargo | cargo |
+
+### TypeScript workspace
+
+Use Node.js 22 and pnpm 9.15.0. Run these commands from the repository root:
+
+```sh
+pnpm install --frozen-lockfile
+pnpm run typecheck
+pnpm test
+pnpm run build
+pnpm --filter web run dev
+```
+
+The workspace typecheck and unit tests cover the web app, core and renderer. The production build creates the web app bundle.
+
+### Native engine (`benchmarks/native/`)
+
+The Rust toolchain is pinned in `rust-toolchain.toml`. Run these commands from the repository root.
+
+```sh
+cargo check --locked --workspace     # typecheck
+cargo clippy --locked --workspace --all-targets  # lints
+cargo test --locked --workspace --all-targets    # unit tests
+cargo build --locked --workspace --release       # release build
+rustup target add wasm32-unknown-unknown
+cargo build --locked --target wasm32-unknown-unknown -p lh-core -p lh-layout -p lh-text -p lh-render --release  # WASM
+```
+
+CI runs the workspace installation, typecheck, unit tests and web production build on pushes and PRs to `main`, alongside Rust formatting, Clippy, tests, WASM build and audit.
+
 ## License
 
 MIT — see [LICENSE](LICENSE). Third-party integrations and dependencies retain their respective licenses; compatibility and attribution must be reviewed before adoption. LayoutHero is an independent project and is not affiliated with Figma, Penpot or OpenAI.

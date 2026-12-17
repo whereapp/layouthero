@@ -9,8 +9,8 @@
 
 use image::{Rgba, RgbaImage};
 use lh_core::{Geometry, Id, Layout, Node, NodeKind, Padding, Paint, SizeMode};
-use lh_layout::{run_layout, LayoutEngine};
-use lh_text::{measure_text, FontFace};
+use lh_layout::{LayoutEngine, run_layout};
+use lh_text::{FontFace, measure_text};
 use std::collections::HashMap;
 use thiserror::Error;
 
@@ -24,10 +24,7 @@ impl Transform {
     pub fn identity() -> Self {
         Self {
             m: [
-                1.0, 0.0, 0.0, 0.0,
-                0.0, 1.0, 0.0, 0.0,
-                0.0, 0.0, 1.0, 0.0,
-                0.0, 0.0, 0.0, 1.0,
+                1.0, 0.0, 0.0, 0.0, 0.0, 1.0, 0.0, 0.0, 0.0, 0.0, 1.0, 0.0, 0.0, 0.0, 0.0, 1.0,
             ],
         }
     }
@@ -149,7 +146,14 @@ impl Rasterizer {
     }
 
     /// Render text as placeholder glyph quads (one rect per glyph).
-    fn fill_text(&mut self, x: f32, y: f32, runs: &[lh_text::GlyphRun], font_size: f32, paint: &Paint) {
+    fn fill_text(
+        &mut self,
+        x: f32,
+        y: f32,
+        runs: &[lh_text::GlyphRun],
+        font_size: f32,
+        paint: &Paint,
+    ) {
         let (r, g, b, a) = paint_rgba(paint);
         if a == 0 {
             return;
@@ -211,7 +215,10 @@ fn paint_rgba(p: &Paint) -> (u8, u8, u8, u8) {
 }
 
 /// Build a display list from a laid-out document: one Rect per node + Text for Text-kind nodes.
-pub fn build_display_list(doc: &lh_core::Document, result: &lh_layout::LayoutResult) -> Vec<DisplayItem> {
+pub fn build_display_list(
+    doc: &lh_core::Document,
+    result: &lh_layout::LayoutResult,
+) -> Vec<DisplayItem> {
     let mut items: Vec<DisplayItem> = Vec::new();
     for page in &doc.manifest.pages {
         for node in &page.nodes {
@@ -245,7 +252,13 @@ pub fn build_display_list(doc: &lh_core::Document, result: &lh_layout::LayoutRes
                     };
                     items.push(DisplayItem::Text {
                         id: node.id.clone(),
-                        rect: Geometry { x: b.x, y: b.y, width: b.width, height: b.height, rotation: 0.0 },
+                        rect: Geometry {
+                            x: b.x,
+                            y: b.y,
+                            width: b.width,
+                            height: b.height,
+                            rotation: 0.0,
+                        },
                         runs,
                         font_size: b.height.max(12.0),
                         transform: t,
@@ -255,7 +268,13 @@ pub fn build_display_list(doc: &lh_core::Document, result: &lh_layout::LayoutRes
                 _ => {
                     items.push(DisplayItem::Rect {
                         id: node.id.clone(),
-                        rect: Geometry { x: b.x, y: b.y, width: b.width, height: b.height, rotation: 0.0 },
+                        rect: Geometry {
+                            x: b.x,
+                            y: b.y,
+                            width: b.width,
+                            height: b.height,
+                            rotation: 0.0,
+                        },
                         paint: node.paint.clone(),
                         transform: t,
                         clip: None,
@@ -272,7 +291,13 @@ pub fn rasterize(items: &[DisplayItem], width: u32, height: u32) -> Rasterizer {
     let mut r = Rasterizer::new(width, height);
     for item in items {
         match item {
-            DisplayItem::Rect { rect, paint, transform, clip, .. } => {
+            DisplayItem::Rect {
+                rect,
+                paint,
+                transform,
+                clip,
+                ..
+            } => {
                 if let Some(c) = clip {
                     r.push_clip(c.clone());
                 }
@@ -282,9 +307,21 @@ pub fn rasterize(items: &[DisplayItem], width: u32, height: u32) -> Rasterizer {
                     r.pop_clip();
                 }
             }
-            DisplayItem::Text { rect, runs, font_size, transform, clip, .. } => {
+            DisplayItem::Text {
+                rect,
+                runs,
+                font_size,
+                transform,
+                clip,
+                ..
+            } => {
                 // paint not on Text variant; use solid black placeholder
-                let placeholder = Paint::Solid { r: 0, g: 0, b: 0, a: 255 };
+                let placeholder = Paint::Solid {
+                    r: 0,
+                    g: 0,
+                    b: 0,
+                    a: 255,
+                };
                 let _ = rect;
                 if let Some(c) = clip {
                     r.push_clip(c.clone());
@@ -310,13 +347,23 @@ pub fn rasterize(items: &[DisplayItem], width: u32, height: u32) -> Rasterizer {
 pub fn hit_test(items: &[DisplayItem], px: f32, py: f32) -> Option<Id> {
     for item in items.iter().rev() {
         match item {
-            DisplayItem::Rect { rect, transform, id, .. } => {
+            DisplayItem::Rect {
+                rect,
+                transform,
+                id,
+                ..
+            } => {
                 let (tx, ty, tw, th) = transform.rect_bbox(rect.x, rect.y, rect.width, rect.height);
                 if px >= tx && px <= tx + tw && py >= ty && py <= ty + th {
                     return Some(id.clone());
                 }
             }
-            DisplayItem::Text { rect, transform, id, .. } => {
+            DisplayItem::Text {
+                rect,
+                transform,
+                id,
+                ..
+            } => {
                 let (tx, ty, tw, th) = transform.rect_bbox(rect.x, rect.y, rect.width, rect.height);
                 if px >= tx && px <= tx + tw && py >= ty && py <= ty + th {
                     return Some(id.clone());
@@ -344,9 +391,37 @@ mod tests {
     #[test]
     fn rect_fill_respects_clip() {
         let mut r = Rasterizer::new(100, 100);
-        r.fill_rect(10.0, 10.0, 80.0, 80.0, &Paint::Solid { r: 255, g: 0, b: 0, a: 255 });
-        r.push_clip(Geometry { x: 30.0, y: 30.0, width: 40.0, height: 40.0, rotation: 0.0 });
-        r.fill_rect(10.0, 10.0, 80.0, 80.0, &Paint::Solid { r: 0, g: 255, b: 0, a: 255 });
+        r.fill_rect(
+            10.0,
+            10.0,
+            80.0,
+            80.0,
+            &Paint::Solid {
+                r: 255,
+                g: 0,
+                b: 0,
+                a: 255,
+            },
+        );
+        r.push_clip(Geometry {
+            x: 30.0,
+            y: 30.0,
+            width: 40.0,
+            height: 40.0,
+            rotation: 0.0,
+        });
+        r.fill_rect(
+            10.0,
+            10.0,
+            80.0,
+            80.0,
+            &Paint::Solid {
+                r: 0,
+                g: 255,
+                b: 0,
+                a: 255,
+            },
+        );
         r.pop_clip();
         // outside clip should still be red
         let idx = ((20 * 100 + 20) * 4) as usize;
@@ -361,14 +436,26 @@ mod tests {
         let items = vec![
             DisplayItem::Rect {
                 id: Id::parse("a").unwrap(),
-                rect: Geometry { x: 0.0, y: 0.0, width: 100.0, height: 100.0, rotation: 0.0 },
+                rect: Geometry {
+                    x: 0.0,
+                    y: 0.0,
+                    width: 100.0,
+                    height: 100.0,
+                    rotation: 0.0,
+                },
                 paint: Paint::None,
                 transform: Transform::identity(),
                 clip: None,
             },
             DisplayItem::Rect {
                 id: Id::parse("b").unwrap(),
-                rect: Geometry { x: 50.0, y: 50.0, width: 100.0, height: 100.0, rotation: 0.0 },
+                rect: Geometry {
+                    x: 50.0,
+                    y: 50.0,
+                    width: 100.0,
+                    height: 100.0,
+                    rotation: 0.0,
+                },
                 paint: Paint::None,
                 transform: Transform::identity(),
                 clip: None,
@@ -382,7 +469,18 @@ mod tests {
     #[test]
     fn png_export_roundtrip() {
         let mut r = Rasterizer::new(10, 10);
-        r.fill_rect(0.0, 0.0, 10.0, 10.0, &Paint::Solid { r: 12, g: 34, b: 56, a: 255 });
+        r.fill_rect(
+            0.0,
+            0.0,
+            10.0,
+            10.0,
+            &Paint::Solid {
+                r: 12,
+                g: 34,
+                b: 56,
+                a: 255,
+            },
+        );
         let bytes = to_png(r);
         assert!(bytes.len() > 8);
         assert_eq!(&bytes[0..8], &[137, 80, 78, 71, 13, 10, 26, 10]); // PNG signature

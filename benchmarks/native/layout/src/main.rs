@@ -1,7 +1,7 @@
 //! Thin CLI for the N0-05 layout spike. EXPERIMENTAL, NOT FOR PRODUCTION.
 
-use lh_layout::{run_layout, LayoutEngine};
 use lh_core::{Geometry, Id, Layout, Node, NodeKind, Padding, SizeMode};
+use lh_layout::{LayoutEngine, run_layout};
 use std::env;
 use std::process;
 
@@ -25,10 +25,21 @@ fn main() {
         children: Vec::new(),
         visible: true,
         locked: false,
-        geometry: Geometry { x: 0.0, y: 0.0, width: width, height: 100.0, rotation: 0.0 },
+        geometry: Geometry {
+            x: 0.0,
+            y: 0.0,
+            width: width,
+            height: 100.0,
+            rotation: 0.0,
+        },
         layout: Layout::Column {
             gap: 8.0,
-            padding: Padding { top: 8.0, right: 8.0, bottom: 8.0, left: 8.0 },
+            padding: Padding {
+                top: 8.0,
+                right: 8.0,
+                bottom: 8.0,
+                left: 8.0,
+            },
             align: lh_core::Alignment::Start,
         },
         size_mode: (SizeMode::Fill, SizeMode::Fill),
@@ -53,10 +64,21 @@ fn main() {
             children: Vec::new(),
             visible: true,
             locked: false,
-            geometry: Geometry { x: 0.0, y: 0.0, width: width - 16.0, height: 0.0, rotation: 0.0 },
+            geometry: Geometry {
+                x: 0.0,
+                y: 0.0,
+                width: width - 16.0,
+                height: 0.0,
+                rotation: 0.0,
+            },
             layout: Layout::Row {
                 gap: 6.0,
-                padding: Padding { top: 4.0, right: 4.0, bottom: 4.0, left: 4.0 },
+                padding: Padding {
+                    top: 4.0,
+                    right: 4.0,
+                    bottom: 4.0,
+                    left: 4.0,
+                },
                 align: lh_core::Alignment::Start,
             },
             size_mode: (SizeMode::Fill, SizeMode::Hug),
@@ -77,7 +99,13 @@ fn main() {
         // 25 leaves per frame (500 total)
         for j in 0..25 {
             let leaf_id = Id::parse(&format!("leaf-{i}-{j}")).unwrap();
-            let mode = if j % 3 == 0 { SizeMode::Fixed } else if j % 3 == 1 { SizeMode::Fill } else { SizeMode::Hug };
+            let mode = if j % 3 == 0 {
+                SizeMode::Fixed
+            } else if j % 3 == 1 {
+                SizeMode::Fill
+            } else {
+                SizeMode::Hug
+            };
             let leaf = Node {
                 id: leaf_id.clone(),
                 kind: NodeKind::Rect,
@@ -86,7 +114,13 @@ fn main() {
                 children: Vec::new(),
                 visible: true,
                 locked: false,
-                geometry: Geometry { x: 0.0, y: 0.0, width: 40.0, height: 20.0, rotation: 0.0 },
+                geometry: Geometry {
+                    x: 0.0,
+                    y: 0.0,
+                    width: 40.0,
+                    height: 20.0,
+                    rotation: 0.0,
+                },
                 layout: Layout::None,
                 size_mode: (mode, SizeMode::Fixed),
                 min: (0.0, 0.0),
@@ -106,9 +140,18 @@ fn main() {
     }
 
     let result = run_layout(&mut engine, &[root_id.clone()], None);
-    println!("width={} nodes={} affected={} hash={:x}", width, result.nodes.len(), result.affected_count, result.content_hash);
+    println!(
+        "width={} nodes={} affected={} hash={:x}",
+        width,
+        result.nodes.len(),
+        result.affected_count,
+        result.content_hash
+    );
     // print root box
     if let Some(r) = result.nodes.get(&root_id) {
-        println!("root box: x={:.2} y={:.2} w={:.2} h={:.2} overflow={:?}", r.box_.x, r.box_.y, r.box_.width, r.box_.height, r.overflow);
+        println!(
+            "root box: x={:.2} y={:.2} w={:.2} h={:.2} overflow={:?}",
+            r.box_.x, r.box_.y, r.box_.width, r.box_.height, r.overflow
+        );
     }
 }

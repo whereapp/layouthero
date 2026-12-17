@@ -11,7 +11,7 @@ LayoutHero is in the planning stage. The first priority is a small working edito
 1. Fork the repository and create a focused branch from main.
 2. Describe the problem, proposed solution and acceptance criteria.
 3. Make the smallest coherent change and update relevant documentation.
-4. Run the checks available in the repository; report the commands and actual outcomes. There is no runtime test suite yet.
+4. Run the checks available in the repository; report the commands and actual outcomes. Run `pnpm test` and `cargo test --locked --workspace --all-targets` from the repository root. See [README.md](README.md#development) for setup and build commands.
 5. Open a pull request, link any relevant issue and describe limitations.
 
 For UI changes, include screenshots or a short recording when a runnable UI exists. For document changes, include migration and round-trip tests. For MCP/provider changes, test error handling and permissions with mocks; real API keys must never be required by CI.

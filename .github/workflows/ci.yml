@@ -8,16 +8,30 @@ on:
 
 env:
   CARGO_TERM_COLOR: always
+  NODE_VERSION: "22"
 
 jobs:
+  typescript:
+    name: TypeScript workspace
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: pnpm/action-setup@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: ${{ env.NODE_VERSION }}
+          cache: pnpm
+      - run: pnpm install --frozen-lockfile
+      - run: pnpm run typecheck
+      - run: pnpm test
+      - run: pnpm run build
+
   fmt:
     name: rustfmt check
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
-      - uses: dtolnay/rust-toolchain@stable
-        with:
-          components: rustfmt
+      - run: rustup show
       - run: cargo fmt --check --all
 
   clippy:
@@ -25,34 +39,31 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
-      - uses: dtolnay/rust-toolchain@stable
-        with:
-          components: clippy
-      - run: cargo clippy --workspace --all-targets
+      - run: rustup show
+      - run: cargo clippy --locked --workspace --all-targets
 
   test:
     name: run tests
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
-      - uses: dtolnay/rust-toolchain@stable
-      - run: cargo test --workspace --all-targets
+      - run: rustup show
+      - run: cargo test --locked --workspace --all-targets
 
   build-wasm:
     name: build wasm32-unknown-unknown
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
-      - uses: dtolnay/rust-toolchain@stable
+      - run: rustup show
       - run: rustup target add wasm32-unknown-unknown
-      - run: cargo build --target wasm32-unknown-unknown -p lh-core -p lh-layout -p lh-text -p lh-render --release
+      - run: cargo build --locked --target wasm32-unknown-unknown -p lh-core -p lh-layout -p lh-text -p lh-render --release
 
   audit:
     name: cargo audit
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
-      - uses: dtolnay/rust-toolchain@stable
-      - uses: actions-rust-lang/action-rust-toolchain@master
-      - run: cargo install cargo-audit --version 0.23.0
+      - run: rustup show
+      - run: cargo install cargo-audit --version 0.23.0 --locked
       - run: cargo audit

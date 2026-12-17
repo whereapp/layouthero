@@ -1,7 +1,7 @@
 //! Thin CLI for the N0-06 text spike. EXPERIMENTAL, NOT FOR PRODUCTION.
 
-use lh_text::{measure_text, FontFace};
 use lh_core::Id;
+use lh_text::{FontFace, measure_text};
 use std::env;
 use std::fs;
 use std::process;
@@ -36,17 +36,29 @@ fn main() {
         Ok(m) => {
             println!(
                 "text={:?} width={:.2} height={:.2} lines={} asc={:.2} desc={:.2}",
-                text, m.width, m.height, m.lines.len(), m.ascender, m.descender
+                text,
+                m.width,
+                m.height,
+                m.lines.len(),
+                m.ascender,
+                m.descender
             );
             for (i, line) in m.lines.iter().enumerate() {
                 println!(
                     "  line {}: w={:.2} h={:.2} baseline={:.2} runs={} break={:?}",
-                    i, line.width, line.height, line.baseline_y, line.runs.len(), line.break_after
+                    i,
+                    line.width,
+                    line.height,
+                    line.baseline_y,
+                    line.runs.len(),
+                    line.break_after
                 );
                 for run in &line.runs {
                     println!(
                         "    run: dir={:?} advance={:.2} glyphs={}",
-                        run.direction, run.advance, run.glyphs.len()
+                        run.direction,
+                        run.advance,
+                        run.glyphs.len()
                     );
                 }
             }

@@ -286,11 +286,8 @@ pub fn validate(document: &Document) -> Result<()> {
     }
 
     // Token alias acyclicity.
-    let token_map: BTreeMap<&str, &Token> = document
-        .tokens
-        .iter()
-        .map(|t| (t.id.as_str(), t))
-        .collect();
+    let token_map: BTreeMap<&str, &Token> =
+        document.tokens.iter().map(|t| (t.id.as_str(), t)).collect();
     for token in &document.tokens {
         check_alias_acyclic(token, &token_map)?;
     }
@@ -398,25 +395,25 @@ fn check_geometry(node: &Node) -> Result<()> {
             return Err(ValidationError::NonFiniteGeometry(node.id.clone()));
         }
         if v < 0.0 {
-            return Err(ValidationError::InvalidDimension(node.id.clone(), label.to_string()));
+            return Err(ValidationError::InvalidDimension(
+                node.id.clone(),
+                label.to_string(),
+            ));
         }
     }
     Ok(())
 }
 
-fn check_alias_acyclic(
-    token: &Token,
-    map: &BTreeMap<&str, &Token>,
-) -> Result<()> {
+fn check_alias_acyclic(token: &Token, map: &BTreeMap<&str, &Token>) -> Result<()> {
     let mut current = token;
     let mut path: HashSet<String> = HashSet::new();
     while let Some(alias_id) = &current.alias {
         if !path.insert(current.id.as_str().to_string()) {
             return Err(ValidationError::AliasCycle(current.id.clone()));
         }
-        let next = map.get(alias_id.as_str()).ok_or_else(|| {
-            ValidationError::UnknownAlias(alias_id.clone())
-        })?;
+        let next = map
+            .get(alias_id.as_str())
+            .ok_or_else(|| ValidationError::UnknownAlias(alias_id.clone()))?;
         if path.contains(next.id.as_str()) {
             return Err(ValidationError::AliasCycle(next.id.clone()));
         }
