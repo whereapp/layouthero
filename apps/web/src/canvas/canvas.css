@@ -8,6 +8,8 @@
 
 .lh-canvas-root {
   width: 100%;
+  min-width: 0;
+  max-width: 100%;
   min-height: 360px;
   display: flex;
   flex-direction: column;
@@ -18,6 +20,8 @@
 .lh-canvas-view {
   position: relative;
   flex: 1 1 auto;
+  width: 100%;
+  min-width: 0;
   min-height: 280px;
   overflow: hidden;
   background: var(--canvas, #edf0f6);
@@ -70,7 +74,8 @@
 }
 
 .lh-canvas-selection,
-.lh-canvas-draft {
+.lh-canvas-draft,
+.lh-canvas-marquee {
   position: absolute;
   box-sizing: border-box;
 }
@@ -79,13 +84,28 @@
   border: 2px solid var(--accent, #5849d5);
 }
 
-.lh-canvas-draft {
+.lh-canvas-draft,
+.lh-canvas-marquee {
   border: 1px dashed var(--accent, #5849d5);
   background: color-mix(in srgb, var(--accent, #5849d5) 16%, transparent);
 }
 
 .lh-canvas-draft--ellipse {
   border-radius: 9999px;
+}
+
+.lh-canvas-guide {
+  position: absolute;
+  background: var(--danger, #b33e47);
+  pointer-events: none;
+}
+
+.lh-canvas-guide--x {
+  width: 1px;
+}
+
+.lh-canvas-guide--y {
+  height: 1px;
 }
 
 .lh-canvas-handle {
@@ -97,19 +117,24 @@
   box-sizing: border-box;
 }
 
-.lh-canvas-handle--nw { top: -4px; left: -4px; }
-.lh-canvas-handle--n { top: -4px; left: calc(50% - 4px); }
-.lh-canvas-handle--ne { top: -4px; right: -4px; }
-.lh-canvas-handle--e { top: calc(50% - 4px); right: -4px; }
-.lh-canvas-handle--se { bottom: -4px; right: -4px; }
-.lh-canvas-handle--s { bottom: -4px; left: calc(50% - 4px); }
-.lh-canvas-handle--sw { bottom: -4px; left: -4px; }
-.lh-canvas-handle--w { top: calc(50% - 4px); left: -4px; }
+.lh-canvas-selection--interactive .lh-canvas-handle {
+  pointer-events: auto;
+}
+
+.lh-canvas-handle--nw { top: -4px; left: -4px; cursor: nwse-resize; }
+.lh-canvas-handle--n { top: -4px; left: calc(50% - 4px); cursor: ns-resize; }
+.lh-canvas-handle--ne { top: -4px; right: -4px; cursor: nesw-resize; }
+.lh-canvas-handle--e { top: calc(50% - 4px); right: -4px; cursor: ew-resize; }
+.lh-canvas-handle--se { bottom: -4px; right: -4px; cursor: nwse-resize; }
+.lh-canvas-handle--s { bottom: -4px; left: calc(50% - 4px); cursor: ns-resize; }
+.lh-canvas-handle--sw { bottom: -4px; left: -4px; cursor: nesw-resize; }
+.lh-canvas-handle--w { top: calc(50% - 4px); left: -4px; cursor: ew-resize; }
 
 .lh-canvas-toolbar {
   display: flex;
   flex-wrap: wrap;
   align-items: center;
+  min-width: 0;
   gap: var(--space-2, 8px);
 }
 
@@ -194,10 +219,12 @@
 .lh-inspector-field {
   display: flex;
   flex-direction: column;
+  min-width: 0;
   gap: var(--space-1, 4px);
 }
 
-.lh-inspector-field label {
+.lh-inspector-field label,
+.lh-inspector-group-label {
   font-size: var(--type-label-size, 12px);
   font-weight: 600;
   color: var(--muted, #58637b);
@@ -251,8 +278,16 @@
 .lh-inspector-toggle label {
   display: flex;
   align-items: center;
+  min-height: 28px;
   gap: var(--space-2, 8px);
   font-size: var(--type-body-size, 14px);
+  cursor: pointer;
+}
+
+.lh-inspector-toggle input[type="checkbox"] {
+  width: 18px;
+  height: 18px;
+  margin: 0;
   cursor: pointer;
 }
 

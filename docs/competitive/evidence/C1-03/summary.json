@@ -1,0 +1,170 @@
+{
+  "hashMethod": {
+    "canonical": "UTF-16 key sort, semantic array order, no insignificant whitespace; integer fields stay integers and float fields keep their float spelling",
+    "semanticExclusions": [
+      "manifest.created_at",
+      "manifest.updated_at"
+    ],
+    "digest": "SHA-256 over UTF-8 semantic snapshot JSON",
+    "source": "docs/native-engine/DOCUMENT-COMMANDS.md"
+  },
+  "surfaces": {
+    "cli": "/home/daniel/.t3/scratch/2026-12-16-utworz-layouthero-i-pobierz-repo-a91e4477/layouthero/target/debug/lh-cli",
+    "browserDist": "/tmp/lh-c1-03-browser",
+    "uiOrigin": "http://127.0.0.1:42319"
+  },
+  "parity": {
+    "beforeSha256": "0b80b0b898a71c435d6bc11e245dd98fc07f7a186bf4879daaa90d16d8409fc8",
+    "cliSha256": "c5b3a5765cd0667aa6706a33171d13a453d0800d3fcd747571ef0d300c1d4b4e",
+    "uiSha256": "c5b3a5765cd0667aa6706a33171d13a453d0800d3fcd747571ef0d300c1d4b4e",
+    "match": true,
+    "tsRustFixtureMatch": true
+  },
+  "malformed": {
+    "cliExitCode": 1,
+    "cliSignal": null,
+    "invalidExitCode": 1,
+    "fileUnchanged": true,
+    "browserCode": "NODE_NOT_FOUND",
+    "browserSnapshotUnchanged": true
+  },
+  "staleRevision": {
+    "firstExitCode": 0,
+    "secondExitCode": 1,
+    "secondSignal": null,
+    "stderrHasRevisionConflict": true,
+    "snapshotUnchanged": true,
+    "browserCode": "REVISION_CONFLICT",
+    "browserSnapshotUnchanged": true
+  },
+  "undoRedo": {
+    "cliCrossProcess": {
+      "exitCode": 1,
+      "signal": null,
+      "stderr": "{\"ok\":false,\"error\":{\"code\":\"INVALID_INPUT\",\"message\":\"undo: nothing to undo\"}}",
+      "snapshotUnchanged": true,
+      "note": "lh-cli undo starts a new process. History is in memory, so this exit is a normal process result, not a crash."
+    },
+    "ui": {
+      "undoneName": "Root",
+      "undoSha256": "4e2157beda0e2ca14103174ea9feca615d6cb4646f629d42712a4be0782ec26b",
+      "undoRestoredInitialContent": true,
+      "redoSha256": "78b0686f4d266b8e00105a144b22dc029c02cbdac4307fe942bc1f801da61b57",
+      "redoRestoredRename": true
+    },
+    "browserCommandService": {
+      "undoneRevision": 3,
+      "redoneRevision": 4,
+      "undoSha256": "e2bb548a10359692a40720af153364f318c9ae7e25830222863787705ae190e6",
+      "redoSha256": "29c9dc348981a41938f1e3fa7f6e4f8a7d1f5d5750cfa21e5bc2df7864b2c0ad"
+    }
+  },
+  "twoWrites": {
+    "cli": {
+      "winners": 1,
+      "conflicts": 1,
+      "resultSha256": "c5b3a5765cd0667aa6706a33171d13a453d0800d3fcd747571ef0d300c1d4b4e",
+      "matchesSingleApply": true
+    },
+    "ui": {
+      "alert": "Konflikt kart: inna karta zapisała ten projekt. Lokalne zmiany są nadal otwarte.",
+      "storedSha256": "b5817445b4858e4cf7055c7004766a0de275b024ca658080e8a87d2c5bd2256b",
+      "storedNamesWriterA": true
+    }
+  },
+  "crashRecovery": {
+    "realProcessTermination": {
+      "rounds": 100,
+      "signal": "SIGKILL",
+      "allPreviousSnapshotRestored": true,
+      "byPhase": {
+        "after_create": 25,
+        "after_write": 25,
+        "after_sync": 25,
+        "before_rename": 25
+      }
+    },
+    "injectedAbort": {
+      "rounds": 4,
+      "allLiveProcessFailures": true,
+      "phases": [
+        {
+          "phase": "after_create",
+          "termination": {
+            "kind": "exit",
+            "signal": null,
+            "exitCode": 1,
+            "injectedAbort": true
+          },
+          "recoveredMatchesPrevious": true
+        },
+        {
+          "phase": "after_write",
+          "termination": {
+            "kind": "exit",
+            "signal": null,
+            "exitCode": 1,
+            "injectedAbort": true
+          },
+          "recoveredMatchesPrevious": true
+        },
+        {
+          "phase": "after_sync",
+          "termination": {
+            "kind": "exit",
+            "signal": null,
+            "exitCode": 1,
+            "injectedAbort": true
+          },
+          "recoveredMatchesPrevious": true
+        },
+        {
+          "phase": "before_rename",
+          "termination": {
+            "kind": "exit",
+            "signal": null,
+            "exitCode": 1,
+            "injectedAbort": true
+          },
+          "recoveredMatchesPrevious": true
+        }
+      ]
+    },
+    "browser": {
+      "injectedAbort": {
+        "ok": true,
+        "processAlive": true,
+        "termination": "injected_abort",
+        "saveOk": false,
+        "saveCode": "TRANSACTION_ABORTED",
+        "beforeRevision": 1,
+        "afterRevision": 1,
+        "title": "Injected"
+      },
+      "realProcessKill": {
+        "pids": [
+          3565391,
+          3565398,
+          3565399,
+          3565426,
+          3565428,
+          3565432,
+          3565467,
+          3565476,
+          3565480,
+          3565503
+        ],
+        "signal": "SIGKILL",
+        "inFlightResult": {
+          "closedBySignal": true,
+          "message": "Error: page.evaluate: Target page, context or browser has been closed"
+        },
+        "afterReopen": {
+          "ok": true,
+          "title": "Durable",
+          "revision": 1
+        }
+      }
+    }
+  }
+}

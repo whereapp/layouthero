@@ -260,6 +260,12 @@ a:hover { text-decoration: underline; }
   white-space: nowrap;
 }
 
+.lh-brand {
+  display: inline-flex;
+  align-items: center;
+  min-height: 24px;
+}
+
 .lh-header-project {
   font-size: var(--type-label-size);
   color: var(--muted);

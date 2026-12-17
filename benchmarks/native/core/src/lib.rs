@@ -857,12 +857,108 @@ fn check_alias_acyclic(token: &Token, map: &BTreeMap<&str, &Token>) -> Result<()
     Ok(())
 }
 
-/// Serialize document to canonical JSON (sorted keys, stable ordering).
+/// Serialize document to canonical JSON.
+///
+/// The byte contract sorts object keys by UTF-16 code units and keeps array order.
+/// There is no insignificant whitespace. Integer fields stay integers. Float fields
+/// keep serde's float spelling, including a fraction on whole values, so a later
+/// parse does not change the JSON number type. String escapes match JSON.
+/// This is the document half of the snapshot hash described in
+/// `docs/native-engine/DOCUMENT-COMMANDS.md` (sorted map keys, semantic array order).
 ///
 /// # Errors
 /// Returns [`ValidationError::InvalidFormat`] if serialization fails.
 pub fn to_json(document: &Document) -> Result<String> {
-    serde_json::to_string(document).map_err(|e| ValidationError::InvalidFormat(e.to_string()))
+    let value = serde_json::to_value(document)
+        .map_err(|e| ValidationError::InvalidFormat(e.to_string()))?;
+    Ok(canonical_json_value(&value))
+}
+
+/// Canonical JSON of the semantic snapshot.
+///
+/// Same bytes as [`to_json`], except `manifest.created_at` and `manifest.updated_at`
+/// are omitted. Those fields are host metadata and are not part of the semantic
+/// content hash (`docs/native-engine/DOCUMENT-COMMANDS.md`).
+///
+/// # Errors
+/// Returns [`ValidationError::InvalidFormat`] if serialization fails.
+pub fn semantic_snapshot_json(document: &Document) -> Result<String> {
+    let mut value = serde_json::to_value(document)
+        .map_err(|e| ValidationError::InvalidFormat(e.to_string()))?;
+    if let Some(manifest) = value
+        .get_mut("manifest")
+        .and_then(|item| item.as_object_mut())
+    {
+        manifest.remove("created_at");
+        manifest.remove("updated_at");
+    }
+    Ok(canonical_json_value(&value))
+}
+
+fn canonical_json_value(value: &serde_json::Value) -> String {
+    match value {
+        serde_json::Value::Null => "null".to_string(),
+        serde_json::Value::Bool(flag) => {
+            if *flag {
+                "true".to_string()
+            } else {
+                "false".to_string()
+            }
+        }
+        serde_json::Value::Number(number) => canonical_json_number(number),
+        serde_json::Value::String(text) => {
+            serde_json::to_string(text).unwrap_or_else(|_| "\"\"".to_string())
+        }
+        serde_json::Value::Array(items) => {
+            let mut out = String::from("[");
+            for (index, item) in items.iter().enumerate() {
+                if index > 0 {
+                    out.push(',');
+                }
+                out.push_str(&canonical_json_value(item));
+            }
+            out.push(']');
+            out
+        }
+        serde_json::Value::Object(map) => {
+            let mut keys: Vec<&String> = map.keys().collect();
+            keys.sort_by(|left, right| utf16_code_units(left).cmp(&utf16_code_units(right)));
+            let mut out = String::from("{");
+            for (index, key) in keys.iter().enumerate() {
+                if index > 0 {
+                    out.push(',');
+                }
+                out.push_str(&serde_json::to_string(key).unwrap_or_else(|_| "\"\"".to_string()));
+                out.push(':');
+                out.push_str(&canonical_json_value(&map[*key]));
+            }
+            out.push('}');
+            out
+        }
+    }
+}
+
+fn utf16_code_units(text: &str) -> Vec<u16> {
+    text.encode_utf16().collect()
+}
+
+fn canonical_json_number(number: &serde_json::Number) -> String {
+    // Floats stay floats. `16.0` must not become `16`, or token JSON values change
+    // type on the next parse and a document roundtrip is no longer equal.
+    if number.is_f64() {
+        let finite = number.as_f64().is_some_and(f64::is_finite);
+        if !finite {
+            return "null".to_string();
+        }
+        return number.to_string();
+    }
+    if let Some(value) = number.as_i64() {
+        return value.to_string();
+    }
+    if let Some(value) = number.as_u64() {
+        return value.to_string();
+    }
+    number.to_string()
 }
 
 /// Deserialize document from canonical JSON, enforcing [`MAX_DOCUMENT_BYTES`] before allocation.
@@ -1589,6 +1685,28 @@ pub mod fixtures {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn canonical_json_uses_integer_numbers_sorted_keys_and_ignores_timestamps_in_semantic_hash() {
+        let raw = include_str!("../fixtures/minimal.json");
+        let doc = parse_and_validate_json(raw).unwrap();
+        let json = to_json(&doc).unwrap();
+        assert!(json.contains("\"x\":0.0"), "{json}");
+        assert!(json.contains("\"format_version\":1"), "{json}");
+        assert!(!json.contains("\"format_version\":1.0"), "{json}");
+        assert!(json.find("\"active_branch\"").unwrap() < json.find("\"created_at\"").unwrap());
+        let again = to_json(&from_json(&json).unwrap()).unwrap();
+        assert_eq!(json, again);
+
+        let mut shifted = doc.clone();
+        shifted.manifest.created_at = "2099-01-01T00:00:00Z".to_string();
+        shifted.manifest.updated_at = "2099-01-02T00:00:00Z".to_string();
+        assert_eq!(
+            semantic_snapshot_json(&doc).unwrap(),
+            semantic_snapshot_json(&shifted).unwrap()
+        );
+        assert_ne!(to_json(&doc).unwrap(), to_json(&shifted).unwrap());
+    }
 
     fn rect_node(id: Id) -> Node {
         Node {

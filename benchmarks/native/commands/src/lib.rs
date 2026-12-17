@@ -1104,14 +1104,86 @@ impl DocumentStore {
     }
 }
 
+#[derive(Debug, Clone, PartialEq, Eq)]
+enum WriteProbe {
+    Off,
+    /// Return an error at `phase` without publishing the destination. The process stays alive.
+    Abort {
+        phase: String,
+    },
+    /// Block at `phase` so an external signal can end the process before rename.
+    Hold {
+        phase: String,
+        marker: Option<String>,
+    },
+}
+
+fn probe_from_env() -> WriteProbe {
+    let Ok(spec) = std::env::var("LH_DURABILITY_PROBE") else {
+        return WriteProbe::Off;
+    };
+    let Some((mode, phase)) = spec.split_once(':') else {
+        return WriteProbe::Off;
+    };
+    if phase.is_empty() {
+        return WriteProbe::Off;
+    }
+    match mode {
+        "abort" => WriteProbe::Abort {
+            phase: phase.to_string(),
+        },
+        "hold" => WriteProbe::Hold {
+            phase: phase.to_string(),
+            marker: std::env::var("LH_DURABILITY_HOLD_MARKER").ok(),
+        },
+        _ => WriteProbe::Off,
+    }
+}
+
+fn durability_probe_io(probe: &WriteProbe, phase: &str) -> std::io::Result<()> {
+    match probe {
+        WriteProbe::Abort { phase: at } if at == phase => Err(std::io::Error::new(
+            std::io::ErrorKind::Other,
+            format!("injected abort at {phase}"),
+        )),
+        WriteProbe::Hold { phase: at, marker } if at == phase => {
+            if let Some(path) = marker {
+                let _ = fs::write(path, phase);
+            }
+            let started = std::time::Instant::now();
+            while started.elapsed() < std::time::Duration::from_secs(10) {
+                std::thread::sleep(std::time::Duration::from_millis(50));
+            }
+            Err(std::io::Error::new(
+                std::io::ErrorKind::Other,
+                format!("durability hold expired at {phase}"),
+            ))
+        }
+        _ => Ok(()),
+    }
+}
+
 /// Serialize document to disk atomically (unique temp file, sync, then rename) after strict validation.
+///
+/// The published bytes are [`lh_core::to_json`] (canonical compact JSON), not a pretty-printed
+/// encoding. `LH_DURABILITY_PROBE=abort:<phase>` returns before rename and leaves the previous
+/// file in place (injected abort: the process continues). `LH_DURABILITY_PROBE=hold:<phase>`
+/// blocks before rename so another process can deliver a real signal. Phases are
+/// `after_create`, `after_write`, `after_sync`, and `before_rename`.
 pub fn write_document_atomic<P: AsRef<Path>>(
     path: P,
     document: &lh_core::Document,
 ) -> CommandResult<()> {
+    write_document_atomic_probed(path, document, probe_from_env())
+}
+
+fn write_document_atomic_probed<P: AsRef<Path>>(
+    path: P,
+    document: &lh_core::Document,
+    probe: WriteProbe,
+) -> CommandResult<()> {
     validate_strict(document).map_err(CommandError::Validation)?;
-    let json =
-        serde_json::to_string_pretty(document).map_err(|e| CommandError::Io(e.to_string()))?;
+    let json = lh_core::to_json(document).map_err(|e| CommandError::Io(e.to_string()))?;
     let path = path.as_ref();
     if path.file_name().is_none() {
         return Err(CommandError::Io(format!(
@@ -1130,10 +1202,18 @@ pub fn write_document_atomic<P: AsRef<Path>>(
         .open(&temp)
         .map_err(|e| CommandError::Io(e.to_string()))?;
     let write_res = (|| -> std::io::Result<()> {
+        durability_probe_io(&probe, "after_create")?;
         file.write_all(json.as_bytes())?;
+        durability_probe_io(&probe, "after_write")?;
         file.sync_all()?;
+        durability_probe_io(&probe, "after_sync")?;
         drop(file);
-        fs::rename(&temp, path)
+        durability_probe_io(&probe, "before_rename")?;
+        fs::rename(&temp, path)?;
+        if let Ok(dir) = fs::File::open(parent) {
+            dir.sync_all()?;
+        }
+        Ok(())
     })();
     if let Err(err) = write_res {
         let _ = fs::remove_file(&temp);
@@ -1791,6 +1871,40 @@ mod tests {
         let path = std::env::temp_dir().join("unwritable-dir").join("doc.json");
         let err = write_document_atomic(&path, &store.current).unwrap_err();
         assert!(matches!(err, CommandError::Io(_)));
+    }
+
+    #[test]
+    fn injected_abort_before_rename_keeps_the_previous_snapshot_and_removes_the_temp() {
+        let store = make_store();
+        let dir = std::env::temp_dir().join(format!("lh-cmd-abort-{}", uuid::Uuid::new_v4()));
+        fs::create_dir_all(&dir).unwrap();
+        let path = dir.join("doc.json");
+        write_document_atomic(&path, &store.current).unwrap();
+        let before = fs::read(&path).unwrap();
+
+        let mut next = store.current.clone();
+        next.manifest.revision = store.current.manifest.revision + 1;
+        next.manifest.title = "should-not-publish".to_string();
+        let err = write_document_atomic_probed(
+            &path,
+            &next,
+            WriteProbe::Abort {
+                phase: "before_rename".to_string(),
+            },
+        )
+        .unwrap_err();
+        assert!(
+            matches!(err, CommandError::Io(ref message) if message.contains("injected abort")),
+            "{err:?}"
+        );
+        assert_eq!(fs::read(&path).unwrap(), before);
+        let temps: Vec<_> = fs::read_dir(&dir)
+            .unwrap()
+            .map(|entry| entry.unwrap().file_name().to_string_lossy().into_owned())
+            .filter(|name| name.contains(".tmp"))
+            .collect();
+        fs::remove_dir_all(&dir).unwrap();
+        assert!(temps.is_empty(), "{temps:?}");
     }
 
     #[test]

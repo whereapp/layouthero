@@ -74,6 +74,7 @@ export const InspectorPanel: React.FC<InspectorPanelProps> = ({
   onStatus,
 }) => {
   const page = document.manifest.pages.find((item) => item.id.value === pageId) ?? null;
+  const idPrefix = React.useId();
   const [nodeId, setNodeId] = React.useState<string | null>(null);
 
   React.useEffect(() => {
@@ -327,9 +328,9 @@ export const InspectorPanel: React.FC<InspectorPanelProps> = ({
     <div className="lh-inspector">
       <p className="lh-inspector-selection">Selected {node.name} ({node.kind}).</p>
       <div className="lh-inspector-field">
-        <label htmlFor="lh-inspector-name">Nazwa</label>
+        <label htmlFor={`${idPrefix}-name`}>Nazwa</label>
         <input
-          id="lh-inspector-name"
+          id={`${idPrefix}-name`}
           className="lh-inspector-input"
           value={draftName}
           onCompositionStart={() => {
@@ -379,9 +380,9 @@ export const InspectorPanel: React.FC<InspectorPanelProps> = ({
       {isText ? (
         <div className="lh-inspector-text-section">
           <div className="lh-inspector-field">
-            <label htmlFor="lh-inspector-text-content">Treść tekstu</label>
+            <label htmlFor={`${idPrefix}-text-content`}>Treść tekstu</label>
             <textarea
-              id="lh-inspector-text-content"
+              id={`${idPrefix}-text-content`}
               className="lh-inspector-textarea"
               rows={3}
               value={draftText}
@@ -453,9 +454,9 @@ export const InspectorPanel: React.FC<InspectorPanelProps> = ({
             </div>
           </div>
           <div className="lh-inspector-field">
-            <label htmlFor="lh-inspector-text-size">Rozmiar tekstu</label>
+            <label htmlFor={`${idPrefix}-text-size`}>Rozmiar tekstu</label>
             <input
-              id="lh-inspector-text-size"
+              id={`${idPrefix}-text-size`}
               className="lh-inspector-input"
               type="number"
               min={1}
@@ -522,12 +523,12 @@ export const InspectorPanel: React.FC<InspectorPanelProps> = ({
       {isShapely ? (
         <>
           <div className="lh-inspector-field">
-            <label>Współrzędne i rozmiar</label>
+            <span className="lh-inspector-group-label">Współrzędne i rozmiar</span>
             <div className="lh-inspector-grid">
               <div className="lh-inspector-field">
-                <label htmlFor="lh-inspector-x">X</label>
+                <label htmlFor={`${idPrefix}-x`}>X</label>
                 <input
-                  id="lh-inspector-x"
+                  id={`${idPrefix}-x`}
                   className="lh-inspector-input"
                   type="number"
                   value={node.geometry.x}
@@ -536,9 +537,9 @@ export const InspectorPanel: React.FC<InspectorPanelProps> = ({
                 />
               </div>
               <div className="lh-inspector-field">
-                <label htmlFor="lh-inspector-y">Y</label>
+                <label htmlFor={`${idPrefix}-y`}>Y</label>
                 <input
-                  id="lh-inspector-y"
+                  id={`${idPrefix}-y`}
                   className="lh-inspector-input"
                   type="number"
                   value={node.geometry.y}
@@ -547,9 +548,9 @@ export const InspectorPanel: React.FC<InspectorPanelProps> = ({
                 />
               </div>
               <div className="lh-inspector-field">
-                <label htmlFor="lh-inspector-width">Szerokość</label>
+                <label htmlFor={`${idPrefix}-width`}>Szerokość</label>
                 <input
-                  id="lh-inspector-width"
+                  id={`${idPrefix}-width`}
                   className="lh-inspector-input"
                   type="number"
                   value={node.geometry.width}
@@ -558,9 +559,9 @@ export const InspectorPanel: React.FC<InspectorPanelProps> = ({
                 />
               </div>
               <div className="lh-inspector-field">
-                <label htmlFor="lh-inspector-height">Wysokość</label>
+                <label htmlFor={`${idPrefix}-height`}>Wysokość</label>
                 <input
-                  id="lh-inspector-height"
+                  id={`${idPrefix}-height`}
                   className="lh-inspector-input"
                   type="number"
                   value={node.geometry.height}
@@ -571,9 +572,9 @@ export const InspectorPanel: React.FC<InspectorPanelProps> = ({
             </div>
           </div>
           <div className="lh-inspector-field">
-            <label htmlFor="lh-inspector-color">Wypełnienie</label>
+            <label htmlFor={`${idPrefix}-color`}>Wypełnienie</label>
             <input
-              id="lh-inspector-color"
+              id={`${idPrefix}-color`}
               className="lh-inspector-color"
               type="color"
               value={hex ?? "#000000"}

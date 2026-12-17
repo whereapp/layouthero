@@ -1,0 +1,318 @@
+{
+  "task": "C1-06",
+  "parentTask": "M1-12",
+  "overall": "pass_with_documented_gaps",
+  "verdictSummary": {
+    "technicalAcceptancePassed": true,
+    "k07NativeLayoutPassed": true,
+    "k08LocalIntegrityPassed": true,
+    "k10AccessibilityAndFidelityPassedWithCustomAudit": true,
+    "k11AutomatedWalkthroughPassed": true,
+    "k11HumanStudyCompleted": false
+  },
+  "workspaceTests": {
+    "typescript": {
+      "totalPassed": 198,
+      "totalFailed": 0,
+      "suites": {
+        "packages/core": {
+          "files": 2,
+          "passed": 50,
+          "failed": 0
+        },
+        "packages/renderer": {
+          "files": 2,
+          "passed": 20,
+          "failed": 0,
+          "includesParityTests": 6
+        },
+        "apps/web": {
+          "files": 7,
+          "passed": 127,
+          "failed": 0
+        },
+        "apps/web (vitest.headless.mts)": {
+          "files": 1,
+          "passed": 1,
+          "failed": 0,
+          "source": "docs/production-plan/evidence/M1-12/recovery-export.json"
+        }
+      }
+    },
+    "rust": {
+      "totalPassed": 125,
+      "totalFailed": 0,
+      "crates": {
+        "lh-adapter": 16,
+        "lh-cli": 32,
+        "lh-commands": 22,
+        "lh-core": 32,
+        "lh-gpu": 1,
+        "lh-layout": 6,
+        "lh-render": 8,
+        "lh-text": 8
+      }
+    }
+  },
+  "walkthrough": {
+    "script": "docs/competitive/evidence/C1-06/walkthrough.mjs",
+    "report": "docs/competitive/evidence/C1-06/walkthrough-report.json",
+    "screenshot": "docs/competitive/evidence/C1-06/walkthrough-design.png",
+    "recoveryExport": "docs/competitive/evidence/C1-06/recovery-export.json",
+    "ok": true,
+    "account": "none",
+    "mockDataUsed": false,
+    "chromium": "160.0.8195.19",
+    "wasmBytes": 6078681,
+    "timingsMs": {
+      "createProjectMs": 85,
+      "coldDesignReadyMs": 63,
+      "reopenDesignMs": 264,
+      "exportRecoveryMs": 66,
+      "totalWalkthroughMs": 3636
+    },
+    "stepsPassed": 14,
+    "stepsTotal": 14,
+    "finalRevision": 11,
+    "nodesCreated": 4,
+    "nodeTypesVerified": [
+      "frame",
+      "rect",
+      "ellipse",
+      "text"
+    ],
+    "polishTextVerified": "Zażółć gęślą jaźń",
+    "undoDisabledAfterReload": true,
+    "tabsToCanvas": 20,
+    "canvasFocusVisible": true,
+    "commandPaletteFocusRestored": true,
+    "consoleErrors": 0,
+    "pageErrors": 0,
+    "failedUrls": 0,
+    "serverMisses": 0,
+    "renderParity": {
+      "viewport": [
+        1280,
+        720
+      ],
+      "rectanglesProfile": {
+        "cliPng": "docs/competitive/evidence/C1-06/cli-render.png",
+        "wasmPng": "docs/competitive/evidence/C1-06/wasm-render.png",
+        "bytes": 19570,
+        "sha256": "8ebf9e807c610bfd789c413236d99a771d7b647f1d2190ed0d91e37e05f351cd",
+        "byteIdentical": true,
+        "layoutContentHash": "15121217407345550398"
+      },
+      "shapesProfile": {
+        "nativeAdapterPng": "docs/competitive/evidence/C1-06/native-shapes.png",
+        "wasmPng": "docs/competitive/evidence/C1-06/wasm-shapes.png",
+        "bytes": 20945,
+        "sha256": "5e95cdea96d9be4849a58988e8c9b51f4ce7ed5dc9318ab20701f9695864a87e",
+        "byteIdentical": true,
+        "layoutContentHash": "15121217407345550398",
+        "paintedNodeCount": 4,
+        "diagnosticsCount": 0
+      }
+    }
+  },
+  "metrics": {
+    "K07": {
+      "nativeLayoutQuietCpu": {
+        "source": "docs/competitive/evidence/C1-06/native-perf.json",
+        "width": 390,
+        "nodes500": {
+          "samples": 100,
+          "fullWarmP95Ms": 0.910202,
+          "incrementalP95Ms": 0.427262,
+          "affectedCount": 481,
+          "hashMatch": true,
+          "thresholdFullP95Ms": 2.5,
+          "pass": true
+        },
+        "nodes5000": {
+          "samples": 100,
+          "fullWarmP95Ms": 4.850606,
+          "incrementalP95Ms": 4.996365,
+          "affectedCount": 4981,
+          "hashMatch": true,
+          "thresholdFullP95Ms": 30.0,
+          "thresholdIncrementalP95Ms": 8.0,
+          "pass": true
+        },
+        "nodes50000": {
+          "samples": 50,
+          "fullWarmP95Ms": 71.199911,
+          "incrementalP95Ms": 72.189316,
+          "affectedCount": 49981,
+          "hashMatch": true,
+          "note": "50k stress benchmark"
+        }
+      },
+      "browser500NodesFromC102": {
+        "source": "docs/competitive/evidence/C1-02/k07-measurements.json",
+        "projectShapesMedianMs": 50.45,
+        "projectShapesP95Ms": 53.9,
+        "canvasDrawP95Ms": 1.3,
+        "wasmHitTestP95Ms": 0.1,
+        "ownedHitTestP95Ms": 0.3,
+        "snap500TargetsP95Ms": 0.5,
+        "viewportColdReadyMs": {
+          "320": 724.82,
+          "390": 687.2,
+          "768": 677.62,
+          "1440": 697.39
+        },
+        "rafP95Ms": {
+          "320": 16.7,
+          "390": 16.8,
+          "768": 16.8,
+          "1440": 16.8
+        }
+      }
+    },
+    "K08": {
+      "c101LocalStorageRate": "3/3",
+      "c103CanonicalHashMatchCliVsUi": true,
+      "c103CliSigkillCrashRoundsPassed": 100,
+      "c103BrowserSigkillRecoveryPassed": true,
+      "c103TwoWritesConflictHandled": true,
+      "c105HeadlessCliRevision": 3,
+      "c105ErrorsChecked": [
+        "INVALID_INPUT",
+        "IO_FAILURE",
+        "LIMIT_EXCEEDED",
+        "NOT_FOUND",
+        "REVISION_CONFLICT"
+      ],
+      "c106WalkthroughReloadAndReopenRevision": 11,
+      "c106CliWasmRenderByteIdentical": true
+    },
+    "K10": {
+      "c102CustomDomAndFocusAudit": {
+        "ruleSet": "WCAG 2.2 AA structural DOM + keyboard/focus verification (axe-core not installed)",
+        "duplicateIds": 0,
+        "missingNames": 0,
+        "horizontalOverflowPxAtAll4Widths": 0,
+        "drawerFocusAndEscapeRestore": true,
+        "smallTargetsOutsideCanvas": [
+          {
+            "name": "LayoutHero home",
+            "width": 91.5,
+            "height": 21
+          }
+        ]
+      },
+      "c104TextAndShapeFidelity": {
+        "maxAbsGeometryDeltaCssPx": 0,
+        "maxAbsChannelDelta": 0,
+        "pngByteIdenticalNativeNodeWasmBrowser": true,
+        "clipTextBoundary1pxBleedPixels": 0,
+        "polishNfcNfdByteIdentical": true,
+        "pinnedOflFallbacks": [
+          "inter-regular-4.0",
+          "noto-sans-hebrew-3.001",
+          "amiri-regular-1.001"
+        ]
+      },
+      "c106KeyboardWalkthrough": {
+        "tabsToCanvas": 20,
+        "matchesFocusVisible": true,
+        "commandPaletteEscapeRestoresFocus": true,
+        "polishTextRenderedAndByteIdentical": true
+      }
+    },
+    "K11": {
+      "c101KeyboardProjectFastPathRate": "4/4",
+      "c101TotalMs": 4021,
+      "c106FullNoAccountWalkthroughPassed": true,
+      "c106TotalMs": 3636,
+      "humanCohortStudy12Participants": {
+        "executed": false,
+        "status": "not_run_yet",
+        "note": "K11 human usability study (12 participants, >=10/12 completion) has not been conducted yet."
+      }
+    }
+  },
+  "m1AndC1Coverage": {
+    "M1-01": {
+      "status": "verified_ci_workflow",
+      "evidence": ".github/workflows/ci.yml"
+    },
+    "M1-02": {
+      "status": "pass",
+      "evidence": "packages/core/src/index.test.ts (30 tests), lh-core (32 tests)"
+    },
+    "M1-03": {
+      "status": "pass",
+      "evidence": "packages/core/src/commands.test.ts (20 tests), lh-commands (22 tests)"
+    },
+    "M1-04": {
+      "status": "pass",
+      "evidence": "docs/production-plan/evidence/M1-04/README.md"
+    },
+    "M1-05": {
+      "status": "pass",
+      "evidence": "docs/production-plan/evidence/M1-05/README.md"
+    },
+    "M1-06": {
+      "status": "pass",
+      "evidence": "docs/production-plan/evidence/M1-06/README.md"
+    },
+    "M1-07": {
+      "status": "pass",
+      "evidence": "docs/production-plan/evidence/M1-07/README.md"
+    },
+    "M1-08": {
+      "status": "pass",
+      "evidence": "docs/production-plan/evidence/M1-08/README.md"
+    },
+    "M1-09": {
+      "status": "pass",
+      "evidence": "docs/production-plan/evidence/M1-09/README.md"
+    },
+    "M1-10": {
+      "status": "pass",
+      "evidence": "docs/production-plan/evidence/M1-10/README.md"
+    },
+    "M1-11": {
+      "status": "pass",
+      "evidence": "docs/production-plan/evidence/M1-11/README.md"
+    },
+    "M1-12": {
+      "status": "pass",
+      "evidence": "docs/production-plan/evidence/M1-12/README.md"
+    },
+    "C1-01": {
+      "status": "pass",
+      "evidence": "docs/competitive/evidence/C1-01/report.md"
+    },
+    "C1-02": {
+      "status": "pass",
+      "evidence": "docs/competitive/evidence/C1-02/README.md"
+    },
+    "C1-03": {
+      "status": "pass",
+      "evidence": "docs/competitive/evidence/C1-03/README.md"
+    },
+    "C1-04": {
+      "status": "pass",
+      "evidence": "docs/competitive/evidence/C1-04/README.md"
+    },
+    "C1-05": {
+      "status": "pass",
+      "evidence": "docs/competitive/evidence/C1-05/README.md"
+    },
+    "C1-06": {
+      "status": "pass_with_documented_gaps",
+      "evidence": "docs/competitive/evidence/C1-06/README.md"
+    }
+  },
+  "knownGaps": [
+    "K11 12-person human usability study has not been executed yet; only automated no-account E2E walkthroughs (C1-01, C1-06) were run.",
+    "Trackpad/wheel events in headless Chromium (C1-02) are synthetic (synthetic-wheel); physical macOS Safari trackpad gestures (gesturestart/gesturechange) are unverified.",
+    "Undo/redo history is session-local in DocumentStore memory and does not persist across browser reload or across separate lh-cli invocations.",
+    "K10 accessibility verification used a custom DOM structural audit plus keyboard/focus tests in Chromium without axe-core; Header.tsx brand link 'LayoutHero home' measured 21px in C1-02 audit and was subsequently raised to min-height 24px in apps/web/src/index.css.",
+    "500-node JS<->WASM projectShapes roundtrip (JSON serialization + RGBA rasterization + base64) takes 53.90ms p95 in browser (C1-02), whereas K07 <=2.5ms applies to native Rust layout only (0.91ms p95 for 500 nodes).",
+    "5k and 50k node stress tests were measured natively via lh-bench (4.85ms/5.00ms p95 for 5k; 71.20ms/72.19ms p95 for 50k), not inside the apps/web browser UI."
+  ]
+}

@@ -1469,6 +1469,22 @@ export function toJson(document: Document): string {
   return JSON.stringify(canonicalizeValue(documentToRustWire(document)));
 }
 
+/// Semantic snapshot used by the C1-03 hash.
+///
+/// Same canonical JSON as `toJson`, with `manifest.created_at` and
+/// `manifest.updated_at` removed. Those timestamps are host metadata and are
+/// outside the semantic content hash described in
+/// `docs/native-engine/DOCUMENT-COMMANDS.md`. The digest is SHA-256 of these
+/// UTF-8 bytes.
+export function semanticSnapshotJson(document: Document): string {
+  const wire = JSON.parse(toJson(document)) as { manifest?: Record<string, unknown> };
+  if (wire.manifest) {
+    delete wire.manifest.created_at;
+    delete wire.manifest.updated_at;
+  }
+  return canonicalJson(wire);
+}
+
 export function fromJson(text: string): Document {
   const decoded = decodeJsonText(text);
   if (!decoded.ok) throw decoded.error;

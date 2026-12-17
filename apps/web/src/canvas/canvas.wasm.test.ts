@@ -7,7 +7,7 @@ import path from "node:path";
 import { fileURLToPath } from "node:url";
 import { DocumentStore, fromJson, PINNED_FONT_ID } from "@layouthero/core";
 import { applyCanvasCommand } from "./connectCanvas.ts";
-import { createEllipseCommand, createTextCommand } from "./frameCommand.ts";
+import { createEllipseCommand, createRectCommand, createTextCommand } from "./frameCommand.ts";
 import { updateNodeCommand } from "./nodeCommand.ts";
 import { topmostSelectable } from "./selection.ts";
 import {
@@ -138,6 +138,67 @@ withWasm("real lh_adapter.wasm hit testing", () => {
       expect(topmostSelectable(latestPage, scene.nodes, 101, 61).id).not.toBe(ellipseBuilt.nodeId);
       expect(renderer.hitTest(120, 80)).toBe(ellipseBuilt.nodeId);
       expect(topmostSelectable(latestPage, scene.nodes, 120, 80).id).toBe(ellipseBuilt.nodeId);
+    } finally {
+      renderer.dispose();
+    }
+  }, 60_000);
+
+  it("matches all expected hit points on c1-04-text-shapes and m1-04-rects and updates bounds without stale geometry after drag/resize", async () => {
+    const c104Doc = fromJson(
+      fs.readFileSync(path.join(repoDir, "benchmarks/native/adapter/fixtures/c1-04-text-shapes.json"), "utf8"),
+    );
+    const c104Expected = JSON.parse(
+      fs.readFileSync(path.join(repoDir, "benchmarks/native/adapter/fixtures/c1-04-text-shapes.expected.json"), "utf8"),
+    ) as { hit: Array<{ x: number; y: number; id: string | null }> };
+
+    const renderer = await openCanvasRenderer(new Uint8Array(fs.readFileSync(wasmPath)));
+    try {
+      const c104Scene = renderer.projectShapes(c104Doc, 360, 240);
+      const c104Page = c104Doc.manifest.pages[0]!;
+      for (const probe of c104Expected.hit) {
+        expect(renderer.hitTest(probe.x, probe.y)).toBe(probe.id);
+        expect(topmostSelectable(c104Page, c104Scene.nodes, probe.x, probe.y).id).toBe(probe.id);
+      }
+
+      // Move and resize a newly created rect, then re-project: old bounds must miss, new bounds must hit (no stale bounds)
+      const baseDoc = fromJson(fs.readFileSync(fixturePath, "utf8"));
+      const store = new DocumentStore({ document: baseDoc });
+      const pageId = store.getDocument().manifest.pages[0]!.id.value;
+      const created = createRectCommand({
+        document: store.getDocument(),
+        pageId,
+        name: "Movable",
+        geometry: { x: 180, y: 10, width: 40, height: 30 },
+      });
+      expect(created.ok).toBe(true);
+      if (!created.ok) return;
+      expect(applyCanvasCommand(store, created.batch).ok).toBe(true);
+
+      const s1 = renderer.projectShapes(store.getDocument(), 320, 200);
+      expect(renderer.hitTest(200, 25)).toBe(created.nodeId);
+      expect(topmostSelectable(store.getDocument().manifest.pages[0]!, s1.nodes, 200, 25).id).toBe(created.nodeId);
+
+      const moved = updateNodeCommand({
+        document: store.getDocument(),
+        pageId,
+        id: created.nodeId,
+        patch: { geometry: { x: 240, y: 70, width: 60, height: 50, rotation: 0 } },
+      });
+      expect(moved.ok).toBe(true);
+      if (!moved.ok) return;
+      expect(applyCanvasCommand(store, moved.batch).ok).toBe(true);
+
+      const s2 = renderer.projectShapes(store.getDocument(), 320, 200);
+      expect(s2.revision).toBe(s1.revision + 1);
+      expect(s2.nodes.find((n) => n.id === created.nodeId)).toMatchObject({ x: 240, y: 70, width: 60, height: 50 });
+      // Old center (200, 25) must now miss
+      expect(renderer.hitTest(200, 25)).toBeNull();
+      expect(topmostSelectable(store.getDocument().manifest.pages[0]!, s2.nodes, 200, 25).id).toBeNull();
+      // New center (270, 95) and resized corner (299, 119) must hit; half-open (300, 119) must miss
+      expect(renderer.hitTest(270, 95)).toBe(created.nodeId);
+      expect(topmostSelectable(store.getDocument().manifest.pages[0]!, s2.nodes, 270, 95).id).toBe(created.nodeId);
+      expect(topmostSelectable(store.getDocument().manifest.pages[0]!, s2.nodes, 299, 119).id).toBe(created.nodeId);
+      expect(topmostSelectable(store.getDocument().manifest.pages[0]!, s2.nodes, 300, 119).id).toBeNull();
     } finally {
       renderer.dispose();
     }

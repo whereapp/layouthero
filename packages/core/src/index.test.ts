@@ -6,6 +6,7 @@ import {
   validateTextBody,
   PINNED_FONT_ID,
   toJson,
+  semanticSnapshotJson,
   fromJson,
   parseDocumentJson,
   migrate,
@@ -282,6 +283,24 @@ describe("Document v1 schema", () => {
     const migrated = migrate(doc);
     expect(migrated.manifest.format_version).toBe(FORMAT_VERSION);
     expect(migrated.manifest.revision).toBe(2);
+  });
+
+  it("omits created_at and updated_at from the semantic snapshot and keeps integer numbers", () => {
+    const root = makeRect("root");
+    const page = makePage("page-1", [root], ["root"]);
+    const doc = makeDocument([page]);
+    const shifted = {
+      ...doc,
+      manifest: {
+        ...doc.manifest,
+        created_at: "2099-01-01T00:00:00.000Z",
+        updated_at: "2099-01-02T00:00:00.000Z",
+      },
+    };
+    expect(semanticSnapshotJson(doc)).toBe(semanticSnapshotJson(shifted));
+    expect(semanticSnapshotJson(doc)).not.toContain("created_at");
+    expect(toJson(doc)).toContain('"x":0');
+    expect(toJson(doc)).not.toContain("0.0");
   });
 
   it("produces deterministic canonical JSON regardless of overrides key order", () => {

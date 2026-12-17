@@ -1,0 +1,27 @@
+{
+  "hashMethod": {
+    "canonical": "UTF-16 key sort, semantic array order, no insignificant whitespace; integer fields stay integers and float fields keep their float spelling",
+    "semanticExclusions": [
+      "manifest.created_at",
+      "manifest.updated_at"
+    ],
+    "digest": "SHA-256 over UTF-8 semantic snapshot JSON",
+    "source": "docs/native-engine/DOCUMENT-COMMANDS.md"
+  },
+  "parity": {
+    "beforeSha256": "0b80b0b898a71c435d6bc11e245dd98fc07f7a186bf4879daaa90d16d8409fc8",
+    "cliSha256": "c5b3a5765cd0667aa6706a33171d13a453d0800d3fcd747571ef0d300c1d4b4e",
+    "uiSha256": "c5b3a5765cd0667aa6706a33171d13a453d0800d3fcd747571ef0d300c1d4b4e",
+    "match": true,
+    "tsRustFixtureMatch": true
+  },
+  "uiUndoSha256": "4e2157beda0e2ca14103174ea9feca615d6cb4646f629d42712a4be0782ec26b",
+  "uiRedoSha256": "78b0686f4d266b8e00105a144b22dc029c02cbdac4307fe942bc1f801da61b57",
+  "cliUndoProcess": {
+    "exitCode": 1,
+    "signal": null,
+    "stderr": "{\"ok\":false,\"error\":{\"code\":\"INVALID_INPUT\",\"message\":\"undo: nothing to undo\"}}",
+    "snapshotUnchanged": true,
+    "note": "lh-cli undo starts a new process. History is in memory, so this exit is a normal process result, not a crash."
+  }
+}

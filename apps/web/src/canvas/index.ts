@@ -28,13 +28,28 @@ export {
   boundsForIds,
   boundsForPage,
   describeSelectionBlock,
+  marqueeSelectable,
+  rectsIntersect,
   selectionBlock,
   toggleSelection,
   topmostSelectable,
+  worldToLocalRect,
   type SelectBlock,
   type SelectBlockReason,
   type SelectHit,
 } from "./selection.ts";
+export {
+  collectSnapTargets,
+  snapMoveRect,
+  snapPoint,
+  snapResizeRect,
+  DEFAULT_SNAP_THRESHOLD_PX,
+  type SnapBox,
+  type SnapGuide,
+  type SnapHandle,
+  type SnapOptions,
+  type SnapResult,
+} from "./snap.ts";
 export {
   clampZoom,
   fitBounds,

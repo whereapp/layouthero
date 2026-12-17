@@ -1,0 +1,278 @@
+[
+  {
+    "ts": "2026-12-17T20:17:02.511Z",
+    "viewport": "320",
+    "action": "init-and-viewSize",
+    "inputType": "render",
+    "coldReadyMs": 724.82,
+    "canvasRect": {
+      "left": 21,
+      "top": 310,
+      "width": 278,
+      "height": 280
+    },
+    "viewSizeAttr": "278x280",
+    "camera": {
+      "x": -16.7,
+      "y": -37.4,
+      "zoom": 1.438
+    }
+  },
+  {
+    "ts": "2026-12-17T20:17:02.577Z",
+    "viewport": "320",
+    "action": "hit-test-m104",
+    "inputType": "pointer",
+    "card": true,
+    "lockedBadgeFallthroughToCanvas": true,
+    "ellipseCornerMisses": true,
+    "ellipseCenterHits": true
+  },
+  {
+    "ts": "2026-12-17T20:17:02.690Z",
+    "viewport": "320",
+    "action": "synthetic-trackpad-wheel",
+    "inputType": "synthetic-wheel",
+    "panDelta": {
+      "dx": 30,
+      "dy": 18,
+      "observedCamDx": 20.9,
+      "observedCamDy": 12.5
+    },
+    "zeroDeltaZoomNoOp": true,
+    "pinchCtrlWheelZoomBefore": 1.438,
+    "pinchCtrlWheelZoomAfter": 1.756,
+    "cursorAnchorDriftWorldPx": 0.069
+  },
+  {
+    "ts": "2026-12-17T20:17:03.033Z",
+    "viewport": "320",
+    "action": "hand-drag-pan",
+    "inputType": "pointer",
+    "beforeX": -108.9,
+    "afterX": -0.2,
+    "zoom": 0.736
+  },
+  {
+    "ts": "2026-12-17T20:17:03.925Z",
+    "viewport": "320",
+    "action": "drag-snap-resize-nudge-no-stale",
+    "inputType": "pointer+keyboard",
+    "escapeCancelled": true,
+    "snappedMoveBounds": "200,10,49.999985,40.000004",
+    "oldBoundsMissAfterMove": true,
+    "newBoundsHitAfterMove": true,
+    "resizedBounds": "200,10,82.609,61.739",
+    "nudgeBounds": "201,20,82.609,61.739",
+    "dragCommitMs": 194.97,
+    "rafP95Ms": 16.7,
+    "rafMedianMs": 16.699999999999818
+  },
+  {
+    "ts": "2026-12-17T20:17:04.705Z",
+    "viewport": "390",
+    "action": "init-and-viewSize",
+    "inputType": "render",
+    "coldReadyMs": 687.2,
+    "canvasRect": {
+      "left": 21,
+      "top": 249,
+      "width": 348,
+      "height": 280
+    },
+    "viewSizeAttr": "348x280",
+    "camera": {
+      "x": -12.8,
+      "y": -14.7,
+      "zoom": 1.875
+    }
+  },
+  {
+    "ts": "2026-12-17T20:17:04.785Z",
+    "viewport": "390",
+    "action": "hit-test-m104",
+    "inputType": "pointer",
+    "card": true,
+    "lockedBadgeFallthroughToCanvas": true,
+    "ellipseCornerMisses": true,
+    "ellipseCenterHits": true
+  },
+  {
+    "ts": "2026-12-17T20:17:04.886Z",
+    "viewport": "390",
+    "action": "synthetic-trackpad-wheel",
+    "inputType": "synthetic-wheel",
+    "panDelta": {
+      "dx": 30,
+      "dy": 18,
+      "observedCamDx": 16,
+      "observedCamDy": 9.6
+    },
+    "zeroDeltaZoomNoOp": true,
+    "pinchCtrlWheelZoomBefore": 1.875,
+    "pinchCtrlWheelZoomAfter": 2.29,
+    "cursorAnchorDriftWorldPx": 0.071
+  },
+  {
+    "ts": "2026-12-17T20:17:05.192Z",
+    "viewport": "390",
+    "action": "hand-drag-pan",
+    "inputType": "pointer",
+    "beforeX": -101.2,
+    "afterX": -17.9,
+    "zoom": 0.96
+  },
+  {
+    "ts": "2026-12-17T20:17:06.083Z",
+    "viewport": "390",
+    "action": "drag-snap-resize-nudge-no-stale",
+    "inputType": "pointer+keyboard",
+    "escapeCancelled": true,
+    "snappedMoveBounds": "200,10,50,39.999992",
+    "oldBoundsMissAfterMove": true,
+    "newBoundsHitAfterMove": true,
+    "resizedBounds": "200,10,75,56.667",
+    "nudgeBounds": "201,20,75,56.667",
+    "dragCommitMs": 180.36,
+    "rafP95Ms": 16.8,
+    "rafMedianMs": 16.700000000000045
+  },
+  {
+    "ts": "2026-12-17T20:17:06.850Z",
+    "viewport": "768",
+    "action": "init-and-viewSize",
+    "inputType": "render",
+    "coldReadyMs": 677.62,
+    "canvasRect": {
+      "left": 25,
+      "top": 213,
+      "width": 718,
+      "height": 280
+    },
+    "viewSizeAttr": "718x280",
+    "camera": {
+      "x": -105.7,
+      "y": -12.4,
+      "zoom": 1.933
+    }
+  },
+  {
+    "ts": "2026-12-17T20:17:06.900Z",
+    "viewport": "768",
+    "action": "hit-test-m104",
+    "inputType": "pointer",
+    "card": true,
+    "lockedBadgeFallthroughToCanvas": true,
+    "ellipseCornerMisses": true,
+    "ellipseCenterHits": true
+  },
+  {
+    "ts": "2026-12-17T20:17:07.015Z",
+    "viewport": "768",
+    "action": "synthetic-trackpad-wheel",
+    "inputType": "synthetic-wheel",
+    "panDelta": {
+      "dx": 30,
+      "dy": 18,
+      "observedCamDx": 15.5,
+      "observedCamDy": 9.3
+    },
+    "zeroDeltaZoomNoOp": true,
+    "pinchCtrlWheelZoomBefore": 1.933,
+    "pinchCtrlWheelZoomAfter": 2.361,
+    "cursorAnchorDriftWorldPx": 0.044
+  },
+  {
+    "ts": "2026-12-17T20:17:07.381Z",
+    "viewport": "768",
+    "action": "hand-drag-pan",
+    "inputType": "pointer",
+    "beforeX": -282.7,
+    "afterX": -201.9,
+    "zoom": 0.99
+  },
+  {
+    "ts": "2026-12-17T20:17:08.322Z",
+    "viewport": "768",
+    "action": "drag-snap-resize-nudge-no-stale",
+    "inputType": "pointer+keyboard",
+    "escapeCancelled": true,
+    "snappedMoveBounds": "200,10,50.000015,40.00003",
+    "oldBoundsMissAfterMove": true,
+    "newBoundsHitAfterMove": true,
+    "resizedBounds": "200,10,74.246,56.164",
+    "nudgeBounds": "201,20,74.246,56.164",
+    "dragCommitMs": 178.92,
+    "rafP95Ms": 16.8,
+    "rafMedianMs": 16.634000000000015
+  },
+  {
+    "ts": "2026-12-17T20:17:09.114Z",
+    "viewport": "1440",
+    "action": "init-and-viewSize",
+    "inputType": "render",
+    "coldReadyMs": 697.39,
+    "canvasRect": {
+      "left": 219,
+      "top": 181,
+      "width": 982,
+      "height": 280
+    },
+    "viewSizeAttr": "982x280",
+    "camera": {
+      "x": -174,
+      "y": -12.4,
+      "zoom": 1.933
+    }
+  },
+  {
+    "ts": "2026-12-17T20:17:09.197Z",
+    "viewport": "1440",
+    "action": "hit-test-m104",
+    "inputType": "pointer",
+    "card": true,
+    "lockedBadgeFallthroughToCanvas": true,
+    "ellipseCornerMisses": true,
+    "ellipseCenterHits": true
+  },
+  {
+    "ts": "2026-12-17T20:17:09.308Z",
+    "viewport": "1440",
+    "action": "synthetic-trackpad-wheel",
+    "inputType": "synthetic-wheel",
+    "panDelta": {
+      "dx": 30,
+      "dy": 18,
+      "observedCamDx": 15.599999999999994,
+      "observedCamDy": 9.3
+    },
+    "zeroDeltaZoomNoOp": true,
+    "pinchCtrlWheelZoomBefore": 1.933,
+    "pinchCtrlWheelZoomAfter": 2.361,
+    "cursorAnchorDriftWorldPx": 0.055
+  },
+  {
+    "ts": "2026-12-17T20:17:09.698Z",
+    "viewport": "1440",
+    "action": "hand-drag-pan",
+    "inputType": "pointer",
+    "beforeX": -416,
+    "afterX": -335.2,
+    "zoom": 0.99
+  },
+  {
+    "ts": "2026-12-17T20:17:10.672Z",
+    "viewport": "1440",
+    "action": "drag-snap-resize-nudge-no-stale",
+    "inputType": "pointer+keyboard",
+    "escapeCancelled": true,
+    "snappedMoveBounds": "200,10,50.000015,40.00003",
+    "oldBoundsMissAfterMove": true,
+    "newBoundsHitAfterMove": true,
+    "resizedBounds": "200,10,74.246,56.164",
+    "nudgeBounds": "201,20,74.246,56.164",
+    "dragCommitMs": 167.75,
+    "rafP95Ms": 16.8,
+    "rafMedianMs": 16.649999999999977
+  }
+]

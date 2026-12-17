@@ -32,11 +32,14 @@ import {
 } from "./nodeCommand.ts";
 import {
   describeSelectionBlock,
+  marqueeSelectable,
   selectionBlock,
   toggleSelection,
   topmostSelectable,
   topmostIds,
 } from "./selection.ts";
+import { collectSnapTargets, snapMoveRect, snapResizeRect } from "./snap.ts";
+import type { EditorSession } from "../editor/useEditorSession.ts";
 import type { CanvasTool, SceneBox } from "./types.ts";
 
 const fixturePath = path.resolve(
@@ -1041,5 +1044,339 @@ describe("M1-09 ellipse and text commands, projection, IME and keyboard isolatio
     expect(screen.getByLabelText(/Treść tekstu/)).toBeDisabled();
     expect(screen.getByLabelText(/Rozmiar tekstu/)).toBeDisabled();
     expect(screen.getByRole("button", { name: "Zastosuj tekst" })).toBeDisabled();
+  });
+});
+
+describe("C1-02 snap, drag, resize, marquee, synthetic trackpad wheel, stale bounds and focus", () => {
+  function makeShapeRenderer(projectCounter?: { count: number }): RustRenderer {
+    return {
+      project: () => {
+        throw new Error("use projectShapes");
+      },
+      projectWire: () => {
+        throw new Error("use projectShapes");
+      },
+      projectShapes: (doc, width, height) => {
+        if (projectCounter) projectCounter.count += 1;
+        const page = doc.manifest.pages[0]!;
+        const byId = new Map(page.nodes.map((n) => [n.id.value, n]));
+        const nodes = page.nodes.map((n) => {
+          let x = n.geometry.x;
+          let y = n.geometry.y;
+          if (n.parent_id) {
+            const p = byId.get(n.parent_id.value);
+            if (p && p.layout.kind === "none") {
+              x += p.geometry.x;
+              y += p.geometry.y;
+            } else if (p && p.id.value === "canvas" && n.id.value === "card") {
+              x = p.geometry.x + 10;
+              y = p.geometry.y + 10;
+            }
+          }
+          return {
+            id: n.id.value,
+            kind: n.kind,
+            x,
+            y,
+            width: n.geometry.width,
+            height: n.geometry.height,
+            painted: n.visible && n.geometry.rotation === 0,
+          };
+        });
+        return {
+          revision: doc.manifest.revision,
+          width,
+          height,
+          layoutContentHash: `h-${doc.manifest.revision}-${JSON.stringify(nodes)}`,
+          nodes,
+          diagnostics: [],
+          png: new Uint8Array(),
+          rgba: new Uint8Array(width * height * 4),
+        };
+      },
+      projectShapesWire: () => {
+        throw new Error("unused");
+      },
+      hitTest: () => null,
+      dispose: () => {},
+    };
+  }
+
+  function mockViewRect(view: HTMLElement, width: number, height: number) {
+    view.getBoundingClientRect = () =>
+      ({
+        x: 0,
+        y: 0,
+        left: 0,
+        top: 0,
+        right: width,
+        bottom: height,
+        width,
+        height,
+        toJSON() {
+          return {};
+        },
+      }) as DOMRect;
+  }
+
+  it("snaps move and resize deterministically by screen-space threshold and honors Alt override", () => {
+    const targets = [
+      { id: "t1", x: 100, y: 50, width: 80, height: 40 },
+    ];
+    // At zoom=1, 6px threshold catches x=104 -> 100
+    const snapped = snapMoveRect({ x: 104, y: 47, width: 40, height: 20 }, targets, 1);
+    expect(snapped.rect).toEqual({ x: 100, y: 50, width: 40, height: 20 });
+    expect(snapped.guides).toHaveLength(2);
+
+    // At zoom=2, 6px screen threshold = 3 world px, so x=104 does NOT snap while x=102 DOES snap
+    expect(snapMoveRect({ x: 104, y: 80, width: 40, height: 20 }, targets, 2).rect.x).toBe(104);
+    expect(snapMoveRect({ x: 102, y: 80, width: 40, height: 20 }, targets, 2).rect.x).toBe(100);
+
+    // Alt / disabled bypasses snapping
+    expect(snapMoveRect({ x: 104, y: 47, width: 40, height: 20 }, targets, 1, { disabled: true })).toEqual({
+      rect: { x: 104, y: 47, width: 40, height: 20 },
+      guides: [],
+    });
+
+    // Resize east edge snaps right edge (140+38=178 -> 180)
+    const resized = snapResizeRect({ x: 140, y: 50, width: 38, height: 20 }, "e", targets, 1);
+    expect(resized.rect).toEqual({ x: 140, y: 50, width: 40, height: 20 });
+
+    // collectSnapTargets excludes subtree and hidden nodes
+    const { document } = loadFixture();
+    const page = document.manifest.pages[0]!;
+    const collected = collectSnapTargets(page, null, ["canvas"]);
+    expect(collected).toEqual([]);
+  });
+
+  it("supports drag-to-move with snap guides, single-transaction commit, handle resize, and Escape cancel", async () => {
+    const { document } = loadFixture();
+    const store = new DocumentStore({ document });
+    const pageId = store.getDocument().manifest.pages[0]!.id.value;
+
+    const r1 = createRectCommand({
+      document: store.getDocument(),
+      pageId,
+      name: "Box A",
+      geometry: { x: 200, y: 20, width: 60, height: 40 },
+    });
+    expect(r1.ok).toBe(true);
+    if (!r1.ok) return;
+    applyCanvasCommand(store, r1.batch);
+
+    const r2 = createRectCommand({
+      document: store.getDocument(),
+      pageId,
+      name: "Box B",
+      geometry: { x: 300, y: 80, width: 50, height: 40 },
+    });
+    expect(r2.ok).toBe(true);
+    if (!r2.ok) return;
+    applyCanvasCommand(store, r2.batch);
+
+    const commands = vi.fn((batch: CanvasBatch) => applyCanvasCommand(store, batch));
+    const renderer = makeShapeRenderer();
+    const loadTestRenderer = async () => renderer;
+
+    function Harness() {
+      const [doc, setDoc] = React.useState(() => store.getDocument());
+      const [tool, setTool] = React.useState<CanvasTool>("select");
+      const [selection, setSelection] = React.useState<string[]>([]);
+      return (
+        <CanvasViewport
+          document={doc}
+          pageId={pageId}
+          tool={tool}
+          onToolChange={setTool}
+          selection={selection}
+          onSelectionChange={setSelection}
+          initialCamera={{ x: 0, y: 0, zoom: 1 }}
+          loadRenderer={loadTestRenderer}
+          onCommand={(batch) => {
+            const res = commands(batch);
+            if (res.ok) setDoc(store.getDocument());
+            return res;
+          }}
+        />
+      );
+    }
+
+    render(<Harness />);
+    await waitFor(() => expect(screen.getByText("Renderer ready.")).toBeInTheDocument());
+    const view = screen.getByRole("application", { name: "Design canvas" });
+    mockViewRect(view, 800, 500);
+
+    // Click Box B center (325, 100) and drag by (-98, -57) toward Box A (200, 20): candidate (202, 23) snaps left-to-left to (200, 20)
+    fireEvent.pointerDown(view, { button: 0, clientX: 325, clientY: 100, pointerId: 10 });
+    fireEvent.pointerMove(view, { clientX: 227, clientY: 43, pointerId: 10 });
+    // No command committed during move preview, and snap guides + live bounds update
+    expect(commands).not.toHaveBeenCalled();
+    expect(view.querySelectorAll('[data-snap-axis="x"]').length).toBeGreaterThan(0);
+    expect(view.querySelector('[data-selection-id]')?.getAttribute("data-selection-bounds")).toBe("200,20,50,40");
+
+    // Escape cancels mid-drag without committing
+    fireEvent.keyDown(view, { key: "Escape" });
+    fireEvent.pointerUp(view, { clientX: 227, clientY: 43, pointerId: 10 });
+    expect(commands).not.toHaveBeenCalled();
+
+    // Drag again and commit on pointerUp (1 transaction)
+    fireEvent.pointerDown(view, { button: 0, clientX: 325, clientY: 100, pointerId: 11 });
+    fireEvent.pointerMove(view, { clientX: 227, clientY: 43, pointerId: 11 });
+    fireEvent.pointerUp(view, { clientX: 227, clientY: 43, pointerId: 11 });
+    expect(commands).toHaveBeenCalledTimes(1);
+    const movedBoxB = store.getDocument().manifest.pages[0]!.nodes.find((n) => n.id.value === r2.nodeId)!;
+    expect(movedBoxB.geometry).toMatchObject({ x: 200, y: 20, width: 50, height: 40 });
+    // Immediately check selection bounds reflect updated document without stale bounds
+    expect(view.querySelector('[data-selection-id]')?.getAttribute("data-selection-bounds")).toBe("200,20,50,40");
+
+    // Resize via SE handle at (250, 60) -> drag +30,+20 with Shift (aspect 50:40 = 1.25)
+    fireEvent.pointerDown(view, { button: 0, clientX: 250, clientY: 60, pointerId: 12 });
+    fireEvent.pointerMove(view, { clientX: 280, clientY: 80, pointerId: 12, shiftKey: true, altKey: true });
+    expect(commands).toHaveBeenCalledTimes(1);
+    fireEvent.pointerUp(view, { clientX: 280, clientY: 80, pointerId: 12, shiftKey: true, altKey: true });
+    expect(commands).toHaveBeenCalledTimes(2);
+    const resizedBoxB = store.getDocument().manifest.pages[0]!.nodes.find((n) => n.id.value === r2.nodeId)!;
+    expect(resizedBoxB.geometry.width / resizedBoxB.geometry.height).toBeCloseTo(50 / 40, 2);
+    expect(resizedBoxB.geometry.width).toBeGreaterThan(50);
+
+    // Marquee selection across Box A (200..260, 20..60) from empty space (350, 10) -> (190, 200)
+    fireEvent.pointerDown(view, { button: 0, clientX: 350, clientY: 10, pointerId: 13 });
+    fireEvent.pointerMove(view, { clientX: 190, clientY: 200, pointerId: 13 });
+    fireEvent.pointerUp(view, { clientX: 190, clientY: 200, pointerId: 13 });
+    expect(view.querySelectorAll("[data-selection-id]").length).toBeGreaterThanOrEqual(2);
+  });
+
+  it("handles synthetic trackpad wheel pan, cursor-anchored zoom, zero-delta no-op, and avoids stale viewport bounds", async () => {
+    const { document } = loadFixture();
+    const renderer = makeShapeRenderer();
+    const store = new DocumentStore({ document });
+    const pageId = store.getDocument().manifest.pages[0]!.id.value;
+
+    render(
+      <CanvasViewport
+        document={store.getDocument()}
+        pageId={pageId}
+        tool="select"
+        onToolChange={() => {}}
+        selection={[]}
+        onSelectionChange={() => {}}
+        initialCamera={{ x: 0, y: 0, zoom: 1 }}
+        loadRenderer={async () => renderer}
+        onCommand={(batch) => applyCanvasCommand(store, batch)}
+      />,
+    );
+    await waitFor(() => expect(screen.getByText("Renderer ready.")).toBeInTheDocument());
+    const view = screen.getByRole("application", { name: "Design canvas" });
+    mockViewRect(view, 320, 400);
+    fireEvent(window, new Event("resize"));
+    expect(view.getAttribute("data-view-size")).toBe("320x400");
+
+    // Zero-delta Ctrl+wheel must NOT zoom
+    fireEvent.wheel(view, { ctrlKey: true, deltaY: 0, clientX: 160, clientY: 200 });
+    expect(view.getAttribute("data-camera")).toBe("0.0,0.0,1.000");
+
+    // Synthetic trackpad 2D diagonal pan
+    fireEvent.wheel(view, { deltaX: 30, deltaY: 15 });
+    expect(view.getAttribute("data-camera")).toBe("30.0,15.0,1.000");
+
+    // Synthetic trackpad pinch zoom keeps world point under (160, 200) fixed
+    const camBefore = view.getAttribute("data-camera")!.split(",").map(Number);
+    const worldBefore = screenToWorld({ x: camBefore[0]!, y: camBefore[1]!, zoom: camBefore[2]! }, 160, 200);
+    fireEvent.wheel(view, { ctrlKey: true, deltaY: -80, clientX: 160, clientY: 200 });
+    const camAfter = view.getAttribute("data-camera")!.split(",").map(Number);
+    expect(camAfter[2]!).toBeGreaterThan(1);
+    const worldAfter = screenToWorld({ x: camAfter[0]!, y: camAfter[1]!, zoom: camAfter[2]! }, 160, 200);
+    expect(Math.abs(worldAfter.x - worldBefore.x)).toBeLessThan(0.15);
+    expect(Math.abs(worldAfter.y - worldBefore.y)).toBeLessThan(0.15);
+
+    // Line-mode wheel (deltaMode: 1 -> 16px per unit)
+    const beforeLine = view.getAttribute("data-camera")!.split(",").map(Number);
+    fireEvent.wheel(view, { deltaMode: 1, deltaX: 0, deltaY: 1 });
+    const afterLine = view.getAttribute("data-camera")!.split(",").map(Number);
+    expect(afterLine[1]! - beforeLine[1]!).toBeCloseTo(16 / afterLine[2]!, 1);
+  });
+
+  it("does not double-execute +/-/Delete shortcuts with EditorChrome and emits zero duplicate DOM IDs in Inspector Drawer", async () => {
+    const { document } = loadFixture();
+    const store = new DocumentStore({ document });
+    const commands = vi.fn((batch: CanvasBatch) => applyCanvasCommand(store, batch));
+    const mockEditor: EditorSession = {
+      apply: (batch) => commands(batch),
+      undo: () => ({ ok: true as const, value: { revision: store.getRevision(), document: store.getDocument(), undone: null } } as never),
+      redo: () => ({ ok: true as const, value: { revision: store.getRevision(), document: store.getDocument(), redone: null } } as never),
+      save: async () => ({ ok: true as const } as never),
+      restore: async () => ({ ok: true as const } as never),
+      notify: () => {},
+      canUndo: false,
+      canRedo: false,
+      undoCount: 0,
+      redoCount: 0,
+      history: [],
+      storage: null,
+      conflict: null,
+      notice: null,
+    };
+
+    function Harness() {
+      const [doc, setDoc] = React.useState(() => store.getDocument());
+      return (
+        <Design
+          document={doc}
+          pageId={doc.manifest.pages[0]!.id.value}
+          loadRenderer={missingWasm}
+          editor={mockEditor}
+          onPreview={(batch) => previewCanvasCommand(store, batch)}
+          onCommand={(batch) => {
+            const res = commands(batch);
+            if (res.ok) setDoc(store.getDocument());
+            return res;
+          }}
+        />
+      );
+    }
+
+    const { container } = render(<Harness />);
+    const canvas = screen.getByRole("application", { name: "Design canvas" });
+    canvas.focus();
+
+    // Press "+" once: zoom should increase by 1.25x ONCE (not 1.25 * 1.25 = 1.5625x)
+    const beforeZoom = Number(canvas.getAttribute("data-camera")!.split(",")[2]);
+    fireEvent.keyDown(canvas, { key: "+" });
+    const afterZoom = Number(canvas.getAttribute("data-camera")!.split(",")[2]);
+    expect(afterZoom / beforeZoom).toBeCloseTo(1.25, 2);
+
+    // Select a node via LayerTree and open Inspector Drawer -> zero duplicate element IDs
+    const tree = screen.getByRole("tree", { name: "Layers" });
+    tree.focus();
+    fireEvent.keyDown(tree, { key: "ArrowDown" });
+    fireEvent.keyDown(tree, { key: "Enter" });
+    fireEvent.click(screen.getByRole("button", { name: "Inspector" }));
+    await screen.findByRole("dialog", { name: "Inspector" });
+
+    const ids = Array.from(container.querySelectorAll("[id]")).map((el) => el.id);
+    expect(new Set(ids).size).toBe(ids.length);
+
+    // Close drawer and delete selected node via canvas Delete key -> single command call
+    fireEvent.keyDown(window.document, { key: "Escape" });
+    canvas.focus();
+    fireEvent.keyDown(canvas, { key: "Delete" });
+    expect(commands).toHaveBeenCalledTimes(1);
+  });
+
+  it("marqueeSelectable matches painted unlocked non-clipped bounds", () => {
+    const { document } = loadFixture();
+    const page = document.manifest.pages[0]!;
+    const scene: SceneBox[] = [
+      { id: "canvas", kind: "frame", x: 0, y: 0, width: 160, height: 120, painted: true },
+      { id: "card", kind: "rect", x: 10, y: 10, width: 80, height: 40, painted: true },
+      { id: "badge", kind: "rect", x: 10, y: 58, width: 24, height: 16, painted: true },
+      { id: "orbit", kind: "ellipse", x: 10, y: 82, width: 20, height: 20, painted: true },
+      { id: "turned", kind: "rect", x: 10, y: 110, width: 30, height: 10, painted: false },
+      { id: "ghost", kind: "rect", x: 140, y: 4, width: 8, height: 8, painted: false },
+    ];
+    // Covers card & badge (locked, skipped) & canvas, misses orbit/turned/ghost
+    const hits = marqueeSelectable(page, scene, { x: 15, y: 15, width: 40, height: 50 });
+    expect(hits).toEqual(["canvas", "card"]);
+    expect(hits).not.toContain("badge");
   });
 });

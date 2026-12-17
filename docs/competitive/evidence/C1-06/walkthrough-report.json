@@ -1,0 +1,163 @@
+{
+  "ok": true,
+  "startedAt": "2026-12-17T20:50:26.555Z",
+  "finishedAt": "2026-12-17T20:50:30.716Z",
+  "chromium": "160.0.8195.19",
+  "wasmBytes": 6078681,
+  "account": "none",
+  "mockDataUsed": false,
+  "steps": [
+    {
+      "name": "landing-empty-no-account",
+      "ok": true,
+      "pathname": "/projects",
+      "initialProjectCount": 0
+    },
+    {
+      "name": "create-blank-project-keyboard",
+      "ok": true,
+      "projectId": "3f052b7f-597c-41c0-8816-8fa857344a02",
+      "planUrl": "/p/3f052b7f-597c-41c0-8816-8fa857344a02/plan",
+      "tabsToCreate": 1,
+      "tabsToName": 1,
+      "tabsToSubmit": 2,
+      "createProjectMs": 85
+    },
+    {
+      "name": "open-design-route",
+      "ok": true,
+      "pathname": "/p/3f052b7f-597c-41c0-8816-8fa857344a02/design/overview",
+      "coldDesignReadyMs": 63,
+      "horizontalOverflowPx": 0
+    },
+    {
+      "name": "create-frame",
+      "ok": true,
+      "revision": 2
+    },
+    {
+      "name": "create-rect",
+      "ok": true,
+      "revision": 3
+    },
+    {
+      "name": "create-ellipse",
+      "ok": true,
+      "revision": 4
+    },
+    {
+      "name": "create-text",
+      "ok": true,
+      "revision": 5
+    },
+    {
+      "name": "edit-in-inspector",
+      "ok": true,
+      "rectWidth": "175",
+      "textName": "Nagłówek Polski",
+      "textCharacters": "Zażółć gęślą jaźń",
+      "textSize": "28",
+      "revision": 9,
+      "canvasInkPixels": 42459
+    },
+    {
+      "name": "undo-redo-active-session",
+      "ok": true,
+      "undoRevision": 10,
+      "redoRevision": 11
+    },
+    {
+      "name": "reload-persists-and-resets-undo",
+      "ok": true,
+      "revision": 11,
+      "undoDisabledAfterReload": true
+    },
+    {
+      "name": "keyboard-tab-and-command-palette",
+      "ok": true,
+      "tabsToCanvas": 20,
+      "matchesFocusVisible": true,
+      "restoredFocusTo": "Design canvas"
+    },
+    {
+      "name": "reopen-from-projects",
+      "ok": true,
+      "revision": 11,
+      "reopenDesignMs": 264
+    },
+    {
+      "name": "export-recovery-json",
+      "ok": true,
+      "path": "docs/competitive/evidence/C1-06/recovery-export.json",
+      "revision": 11,
+      "nodes": 4,
+      "exportRecoveryMs": 66
+    },
+    {
+      "name": "headless-cli-and-wasm-render-parity",
+      "ok": true,
+      "rectByteIdentical": true,
+      "shapesByteIdentical": true,
+      "cliPngBytes": 19570,
+      "shapesPngBytes": 20945
+    }
+  ],
+  "timingsMs": {
+    "createProjectMs": 85,
+    "coldDesignReadyMs": 63,
+    "reopenDesignMs": 264,
+    "exportRecoveryMs": 66,
+    "totalWalkthroughMs": 3636
+  },
+  "keyboardAudit": {
+    "tabsToCanvas": 20,
+    "focusInfo": {
+      "tag": "DIV",
+      "label": "Design canvas",
+      "matchesFocusVisible": true,
+      "boxShadow": "rgb(88, 73, 213) 0px 0px 0px 2px inset"
+    },
+    "commandPaletteOpenedAndRestoredFocus": true
+  },
+  "renderParity": {
+    "viewport": [
+      1280,
+      720
+    ],
+    "revision": 11,
+    "nodes": 4,
+    "rectanglesProfile": {
+      "cliPngBytes": 19570,
+      "wasmPngBytes": 19570,
+      "cliSha256": "8ebf9e807c610bfd789c413236d99a771d7b647f1d2190ed0d91e37e05f351cd",
+      "wasmSha256": "8ebf9e807c610bfd789c413236d99a771d7b647f1d2190ed0d91e37e05f351cd",
+      "byteIdentical": true,
+      "layoutContentHash": "15121217407345550398",
+      "diagnostics": [
+        "UNSUPPORTED_NODE_KIND",
+        "UNSUPPORTED_NODE_KIND",
+        "UNSUPPORTED_FIELD"
+      ]
+    },
+    "shapesProfile": {
+      "nativeAdapterPngBytes": 20945,
+      "wasmPngBytes": 20945,
+      "nativeAdapterSha256": "5e95cdea96d9be4849a58988e8c9b51f4ce7ed5dc9318ab20701f9695864a87e",
+      "wasmSha256": "5e95cdea96d9be4849a58988e8c9b51f4ce7ed5dc9318ab20701f9695864a87e",
+      "byteIdentical": true,
+      "layoutContentHash": "15121217407345550398",
+      "paintedNodes": [
+        "a2125290-855f-4f71-8733-3be8b3ee5df3",
+        "cdf20c89-b961-43c6-8318-20cbb858ffcc",
+        "8502f300-24ce-4783-88d7-8ff90077966f",
+        "f441e401-68cc-49f6-8a67-6c2c33f187b0"
+      ],
+      "diagnostics": []
+    }
+  },
+  "consoleErrors": [],
+  "pageErrors": [],
+  "failedUrls": [],
+  "serverMisses": [],
+  "error": null
+}

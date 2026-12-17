@@ -84,6 +84,14 @@ export const LayerTree: React.FC<LayerTreeProps> = ({
     setActiveIndex((index) => Math.min(index, Math.max(0, rows.length - 1)));
   }, [rows.length]);
 
+  React.useEffect(() => {
+    if (selection.length !== 1) return;
+    const selectedIndex = rows.findIndex((row) => row.id === selection[0]);
+    if (selectedIndex >= 0) {
+      setActiveIndex(selectedIndex);
+    }
+  }, [selection, rows]);
+
   const report = React.useCallback(
     (message: string) => {
       setStatus(message);
