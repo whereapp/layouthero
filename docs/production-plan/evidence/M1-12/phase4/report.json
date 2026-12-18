@@ -1,0 +1,205 @@
+{
+  "schema": "layouthero-m1-12-phase4-walkthrough-v1",
+  "ok": true,
+  "startedAt": "2026-12-18T17:53:22.792Z",
+  "finishedAt": "2026-12-18T17:53:28.439Z",
+  "branch": "fix/recovery-ci",
+  "commit": "9fcd7ef06e2a9a733f105d0194b4936abee33e2c",
+  "route": "/projects -> /projects/new -> /p/:projectId/plan -> /p/:projectId/design/overview -> /p/:projectId/design/:pageId -> reload -> overview deep link",
+  "chromium": "160.0.8195.19",
+  "profile": {
+    "mode": "fresh temporary persistent Chromium user-data-dir",
+    "removedAfterRun": true
+  },
+  "account": "none",
+  "network": {
+    "externalRequests": [],
+    "consoleErrors": [],
+    "pageErrors": [],
+    "failedUrls": []
+  },
+  "checks": [
+    {
+      "id": "overview-default",
+      "name": "Overview route opens page 1 with the page bar",
+      "status": "passed",
+      "actual": {
+        "path": "/p/7c3a87f5-faf1-496e-8b4c-ccd4909f53bf/design/overview",
+        "activePage": "Page 1",
+        "revision": 1,
+        "pageBarButtons": [
+          {
+            "name": "Strona Page 1",
+            "current": "page"
+          },
+          {
+            "name": "Zmień nazwę",
+            "current": null
+          },
+          {
+            "name": "Nowa strona",
+            "current": null
+          }
+        ]
+      },
+      "evidence": [
+        "phase4/screenshots/01-overview-page-bar.png"
+      ],
+      "placeholders": []
+    },
+    {
+      "id": "create-page",
+      "name": "Create a new page and navigate to it",
+      "status": "passed",
+      "actual": {
+        "overviewPath": "/p/7c3a87f5-faf1-496e-8b4c-ccd4909f53bf/design/overview",
+        "page2Id": "c2c5ab29-c34e-4024-8485-edb485a20e4d",
+        "path": "/p/7c3a87f5-faf1-496e-8b4c-ccd4909f53bf/design/c2c5ab29-c34e-4024-8485-edb485a20e4d",
+        "activePage": "Page 2",
+        "revision": 2
+      },
+      "evidence": [
+        "phase4/screenshots/02-page-created.png"
+      ],
+      "placeholders": []
+    },
+    {
+      "id": "rename-page",
+      "name": "Validate and rename the active page",
+      "status": "passed",
+      "actual": {
+        "invalidNameAlert": "Nazwa strony nie może być pusta.",
+        "invalidNameRevisionUnchanged": 2,
+        "renamedTo": "Landing",
+        "activePage": "Landing",
+        "pageId": "c2c5ab29-c34e-4024-8485-edb485a20e4d",
+        "revision": 3
+      },
+      "evidence": [
+        "phase4/screenshots/03-page-renamed.png"
+      ],
+      "placeholders": []
+    },
+    {
+      "id": "draw-second-page",
+      "name": "Draw on the second page and target that page",
+      "status": "passed",
+      "actual": {
+        "action": "Toolbar Frame (F) + canvas Enter on Landing",
+        "activePage": "Landing",
+        "path": "/p/7c3a87f5-faf1-496e-8b4c-ccd4909f53bf/design/c2c5ab29-c34e-4024-8485-edb485a20e4d",
+        "layerVisibleOnSecondPage": "Frame 1",
+        "revision": 4
+      },
+      "evidence": [
+        "phase4/screenshots/04-second-page-frame.png"
+      ],
+      "placeholders": []
+    },
+    {
+      "id": "switch-pages",
+      "name": "Switch among pages and keep layers per page",
+      "status": "passed",
+      "actual": {
+        "page1": {
+          "id": "98a889c1-07dd-4693-8b71-b5c9ec905082",
+          "active": "Page 1",
+          "frameVisible": false
+        },
+        "page2": {
+          "id": "c2c5ab29-c34e-4024-8485-edb485a20e4d",
+          "active": "Landing",
+          "frameVisible": true
+        },
+        "routes": [
+          "/p/7c3a87f5-faf1-496e-8b4c-ccd4909f53bf/design/98a889c1-07dd-4693-8b71-b5c9ec905082",
+          "/p/7c3a87f5-faf1-496e-8b4c-ccd4909f53bf/design/c2c5ab29-c34e-4024-8485-edb485a20e4d"
+        ]
+      },
+      "evidence": [
+        "phase4/screenshots/05-page-1-switched.png",
+        "phase4/screenshots/06-landing-switched-back.png"
+      ],
+      "placeholders": []
+    },
+    {
+      "id": "save-reopen",
+      "name": "Save locally, reload, and open the overview deep link",
+      "status": "passed",
+      "actual": {
+        "savedRevision": 4,
+        "savedStatus": "Zapisano lokalnie",
+        "reloadedPath": "/p/7c3a87f5-faf1-496e-8b4c-ccd4909f53bf/design/c2c5ab29-c34e-4024-8485-edb485a20e4d",
+        "reloadedActivePage": "Landing",
+        "reloadedFrameVisible": true,
+        "overviewPath": "/p/7c3a87f5-faf1-496e-8b4c-ccd4909f53bf/design/overview",
+        "overviewActivePage": "Page 1",
+        "overviewFrameVisible": false,
+        "reopenedPages": [
+          "Page 1",
+          "Landing"
+        ]
+      },
+      "evidence": [
+        "phase4/screenshots/07-reopened-overview.png",
+        "phase4/screenshots/08-reopened-landing.png"
+      ],
+      "placeholders": []
+    },
+    {
+      "id": "undo-redo",
+      "name": "Undo and redo page rename and frame creation",
+      "status": "passed",
+      "actual": {
+        "afterUndoFrame": {
+          "revision": 5,
+          "frameVisible": false,
+          "activePage": "Landing"
+        },
+        "afterUndoRename": {
+          "revision": 6,
+          "activePage": "Page 2"
+        },
+        "afterRedoRename": {
+          "revision": 7,
+          "activePage": "Landing"
+        },
+        "afterRedoFrame": {
+          "revision": 8,
+          "frameVisible": true,
+          "activePage": "Landing"
+        }
+      },
+      "evidence": [
+        "phase4/screenshots/09-undo-rename.png",
+        "phase4/screenshots/10-redo-rename.png",
+        "phase4/screenshots/11-redo-frame.png"
+      ],
+      "placeholders": []
+    },
+    {
+      "id": "undo-create-page-redirect",
+      "name": "Undo page creation removes the active page and redirects safely",
+      "status": "passed",
+      "actual": {
+        "afterUndoCreatePage": {
+          "path": "/p/7c3a87f5-faf1-496e-8b4c-ccd4909f53bf/design/overview",
+          "activePage": "Page 1",
+          "page2Removed": true,
+          "revision": 11
+        },
+        "afterRedoCreatePage": {
+          "path": "/p/7c3a87f5-faf1-496e-8b4c-ccd4909f53bf/design/overview",
+          "activePage": "Page 1",
+          "page2Restored": true
+        }
+      },
+      "evidence": [
+        "phase4/screenshots/12-undo-create-page-redirect.png"
+      ],
+      "placeholders": []
+    }
+  ],
+  "serverMisses": [],
+  "error": null
+}

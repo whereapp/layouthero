@@ -3,6 +3,7 @@ import { useNavigate, useParams } from "react-router-dom";
 import { previewCanvasCommand } from "../canvas/connectCanvas";
 import { LocalProjectContext, type LocalProject } from "../components/LocalProjectContext";
 import { Button } from "../components/Button";
+import { PageBar } from "../editor/PageBar.tsx";
 import { storageStatusText } from "../editor/messages";
 import { useEditorSession } from "../editor/useEditorSession";
 import type { ConflictNodeDifference } from "../storage/index.ts";
@@ -48,9 +49,16 @@ function ProjectCanvas({ project }: { project: LocalProject }) {
     remove: (sha256) => session.deleteAsset(sha256),
   }), [session]);
 
+  const pages = document.manifest.pages;
   const page = routePage === "overview"
-    ? document.manifest.pages[0]
-    : document.manifest.pages.find((entry) => entry.id.value === routePage);
+    ? pages[0]
+    : pages.find((entry) => entry.id.value === routePage);
+  const missingPage = !page && pages.length > 0;
+
+  React.useEffect(() => {
+    if (!missingPage) return;
+    navigate(`/p/${project.opened.projectId}/design/overview`, { replace: true });
+  }, [missingPage, navigate, project.opened.projectId]);
 
   if (!page) return <p role="alert">Nie znaleziono strony projektu.</p>;
 
@@ -118,6 +126,14 @@ function ProjectCanvas({ project }: { project: LocalProject }) {
           Nie udało się pobrać kopii odzyskiwania. Niezapisane zmiany pozostają w edytorze.
         </p>
       )}
+      <PageBar
+        document={document}
+        activePageId={page.id.value}
+        canEdit={Boolean(page)}
+        onSelectPage={(nextPageId) => navigate(`/p/${project.opened.projectId}/design/${nextPageId}`)}
+        onApply={editor.apply}
+        onNotify={editor.notify}
+      />
       <Design
         key={page.id.value}
         document={document}

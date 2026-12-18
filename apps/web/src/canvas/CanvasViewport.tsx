@@ -235,6 +235,15 @@ export const CanvasViewport: React.FC<CanvasViewportProps> = ({
 
   const wire = React.useMemo(() => toJson(document), [document]);
   const surface = React.useMemo(() => (page ? surfaceForPage(page) : null), [page]);
+  // The canonical document stays intact. The renderer receives a derived view with only the
+  // active page because the Rust projection paints roots from every page it receives.
+  const renderDocument = React.useMemo(() => {
+    if (!page || document.manifest.pages.length <= 1) return document;
+    return {
+      ...document,
+      manifest: { ...document.manifest, pages: [page] },
+    };
+  }, [document, page]);
   // Guard against stale bounds: only expose scene when it matches the current document wire and page.
   const activeScene =
     sceneState && sceneState.wire === wire && sceneState.pageId === pageId ? sceneState.scene : null;
@@ -370,7 +379,7 @@ export const CanvasViewport: React.FC<CanvasViewportProps> = ({
       const renderSize = isResponsivePreviewWidth(effectivePreviewWidth)
         ? toPreviewSize(effectivePreviewWidth)
         : { width: surface.width, height: surface.height };
-      const projected = renderer.projectShapes(document, renderSize.width, renderSize.height);
+      const projected = renderer.projectShapes(renderDocument, renderSize.width, renderSize.height);
       if (toJson(document) !== wire) {
         setSceneState(null);
         setSceneError("The document changed while the renderer was reading it.");
@@ -392,7 +401,7 @@ export const CanvasViewport: React.FC<CanvasViewportProps> = ({
       setSceneState(null);
       setSceneError(error instanceof Error ? error.message : String(error));
     }
-  }, [renderer, document, page, pageId, surface, wire, effectivePreviewWidth]);
+  }, [renderer, document, page, pageId, surface, wire, effectivePreviewWidth, renderDocument]);
 
   React.useLayoutEffect(() => {
     const canvas = bitmapRef.current;

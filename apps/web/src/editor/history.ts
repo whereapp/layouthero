@@ -15,6 +15,8 @@ export interface SessionHistoryEntry {
 }
 
 const OPERATION_LABELS: Record<Operation["kind"], string> = {
+  CreatePage: "Nowa strona",
+  RenamePage: "Zmiana nazwy strony",
   CreateNode: "Nowa warstwa",
   UpdateNode: "Zmiana warstwy",
   MoveNode: "Zmiana kolejności",

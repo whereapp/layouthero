@@ -8,6 +8,7 @@ import {
   type PreviewResult,
   createId,
   MAX_COORDINATE,
+  parseId,
   sanitizeSvg,
   sha256Hex,
   validateImage,
@@ -159,7 +160,7 @@ export const Design: React.FC<DesignProps> = ({
     };
     const batch: CanvasBatch = {
       expected_revision: document.manifest.revision,
-      operations: [{ kind: "CreateNode", node }],
+      operations: [{ kind: "CreateNode", node, page_id: parseId(pageId) }],
     };
     const result = onCommand(batch);
     if (!result.ok) {

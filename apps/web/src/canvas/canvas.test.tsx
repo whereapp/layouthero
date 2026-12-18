@@ -224,17 +224,40 @@ describe("frame command on the M1-04 fixture", () => {
 
     const other = structuredClone(store.getDocument());
     other.manifest.pages.push({
-      ...other.manifest.pages[0]!,
       id: { value: "page-other" },
       name: "Other",
+      nodes: [],
+      ordered_root_ids: [],
     });
-    const refused = createFrameCommand({
-      document: other,
+    const otherStore = new DocumentStore({ document: other });
+    const builtOther = createFrameCommand({
+      document: otherStore.getDocument(),
       pageId: "page-other",
       name: "Frame",
       geometry: { x: 0, y: 0, width: 20, height: 20 },
     });
-    expect(refused.ok).toBe(false);
+    expect(builtOther.ok).toBe(true);
+    if (!builtOther.ok) return;
+    expect(builtOther.batch.operations[0]).toMatchObject({
+      kind: "CreateNode",
+      page_id: { value: "page-other" },
+    });
+    const appliedOther = applyCanvasCommand(otherStore, builtOther.batch);
+    expect(appliedOther.ok).toBe(true);
+    const nextOther = otherStore.getDocument();
+    expect(nextOther.manifest.pages[0]!.nodes.some((item) => item.id.value === builtOther.nodeId)).toBe(false);
+    expect(nextOther.manifest.pages[1]!.nodes.some((item) => item.id.value === builtOther.nodeId)).toBe(true);
+    expect(
+      nextOther.manifest.pages[1]!.ordered_root_ids.some((id) => id.value === builtOther.nodeId),
+    ).toBe(true);
+
+    const missing = createFrameCommand({
+      document: otherStore.getDocument(),
+      pageId: "page-missing",
+      name: "Frame",
+      geometry: { x: 0, y: 0, width: 20, height: 20 },
+    });
+    expect(missing.ok).toBe(false);
   });
 });
 
@@ -856,6 +879,83 @@ describe("M1-09 ellipse and text commands, projection, IME and keyboard isolatio
     expect(textNode.text).toEqual({ characters: "", font_size: 16, font_id: PINNED_FONT_ID });
     expect(screen.getByLabelText(/Treść tekstu/)).toHaveValue("");
     expect(screen.getByLabelText(/Nazwa/)).toHaveValue(textNode.name);
+  });
+
+  it("passes only the active page to renderer.projectShapes and keeps the canonical document intact", async () => {
+    const { document } = loadFixture();
+    const firstPageId = document.manifest.pages[0]!.id.value;
+    const secondPage = {
+      id: { value: "page-second" },
+      name: "Second",
+      nodes: [node("second-root", null, [], { name: "Second Root" })],
+      ordered_root_ids: [{ value: "second-root" }],
+    };
+    const twoPage = structuredClone(document);
+    twoPage.manifest.pages.push(secondPage);
+    const store = new DocumentStore({ document: twoPage });
+    const received: Document[] = [];
+    const project = vi.fn(() => {
+      throw new Error("CanvasViewport should call projectShapes, not project");
+    });
+    const fakeRenderer: RustRenderer = {
+      project,
+      projectWire: project,
+      projectShapes: (doc, width, height) => {
+        received.push(structuredClone(doc));
+        return {
+          revision: doc.manifest.revision,
+          width,
+          height,
+          layoutContentHash: "hash",
+          nodes: [],
+          diagnostics: [],
+          png: new Uint8Array(),
+          rgba: new Uint8Array(width * height * 4),
+        };
+      },
+      projectShapesWire: project,
+      hitTest: () => null,
+      dispose: () => {},
+    };
+
+    function Harness() {
+      const [activePageId, setActivePageId] = React.useState("page-second");
+      return (
+        <>
+          <button type="button" onClick={() => setActivePageId(firstPageId)}>
+            First page
+          </button>
+          <CanvasViewport
+            document={store.getDocument()}
+            pageId={activePageId}
+            tool="select"
+            onToolChange={() => undefined}
+            selection={[]}
+            onSelectionChange={() => undefined}
+            onCommand={() => {
+              throw new Error("no command expected");
+            }}
+            loadRenderer={async () => fakeRenderer}
+          />
+        </>
+      );
+    }
+
+    render(<Harness />);
+    await waitFor(() => expect(received.length).toBeGreaterThan(0));
+    expect(received.at(-1)!.manifest.pages.map((page) => page.id.value)).toEqual(["page-second"]);
+    expect(received.at(-1)!.manifest.pages[0]!.name).toBe("Second");
+    expect(store.getDocument().manifest.pages.map((page) => page.id.value)).toEqual([
+      firstPageId,
+      "page-second",
+    ]);
+
+    fireEvent.click(screen.getByRole("button", { name: "First page" }));
+    await waitFor(() => {
+      expect(received.at(-1)!.manifest.pages.map((page) => page.id.value)).toEqual([firstPageId]);
+    });
+    expect(store.getDocument().manifest.pages).toHaveLength(2);
+    expect(project).not.toHaveBeenCalled();
   });
 
   it("defers IME composition, prevents double commit on Enter/blur, supports rollback and retry on error", () => {

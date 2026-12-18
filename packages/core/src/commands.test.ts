@@ -1781,4 +1781,123 @@ describe("DocumentStore commands (M1-03)", () => {
       store.getDocument().manifest.pages[0]!.nodes.find((n) => n.id.value === "row-1")?.layout
     ).toEqual(wrapLayout);
   });
+
+  it("creates and renames pages through validated commands with preview, undo and redo", () => {
+    const root = makeRect("root");
+    const store = makeStore([makePage("page-1", [root], ["root"])]);
+    const pageId = parseId("page-2");
+
+    const preview = store.previewBatch({
+      expected_revision: store.getRevision(),
+      operations: [{ kind: "CreatePage", id: pageId, name: "  Landing  " }],
+    });
+    expect(preview.ok).toBe(true);
+    if (preview.ok) {
+      expect(preview.value.diff.added_ids.map((id) => id.value)).toContain("page-2");
+      expect(preview.value.changed_ids.map((id) => id.value)).toEqual(["page-2"]);
+    }
+    expect(store.getDocument().manifest.pages).toHaveLength(1);
+
+    const created = store.applyBatch({
+      expected_revision: store.getRevision(),
+      idempotency_key: "create-page-2",
+      operations: [{ kind: "CreatePage", id: pageId, name: "  Landing  " }],
+    });
+    expect(created.ok).toBe(true);
+    if (!created.ok) return;
+    expect(created.value.changed_ids.map((id) => id.value)).toEqual(["page-2"]);
+    expect(
+      store.getDocument().manifest.pages.map((page) => ({
+        id: page.id.value,
+        name: page.name,
+        nodes: page.nodes.length,
+        roots: page.ordered_root_ids.length,
+      }))
+    ).toEqual([
+      { id: "page-1", name: "page-page-1", nodes: 1, roots: 1 },
+      { id: "page-2", name: "Landing", nodes: 0, roots: 0 },
+    ]);
+    expect(validateStrict(store.getDocument()).ok).toBe(true);
+
+    const renamePreview = store.previewBatch({
+      expected_revision: store.getRevision(),
+      operations: [{ kind: "RenamePage", id: pageId, name: "  Home  " }],
+    });
+    expect(renamePreview.ok).toBe(true);
+    if (renamePreview.ok) {
+      expect(renamePreview.value.diff.modified_ids.map((id) => id.value)).toContain("page-2");
+    }
+
+    const renamed = store.applyBatch({
+      expected_revision: store.getRevision(),
+      operations: [{ kind: "RenamePage", id: pageId, name: "  Home  " }],
+    });
+    expect(renamed.ok).toBe(true);
+    expect(store.getDocument().manifest.pages[1]!.name).toBe("Home");
+
+    expect(store.undo().ok).toBe(true);
+    expect(store.getDocument().manifest.pages[1]!.name).toBe("Landing");
+    expect(store.undo().ok).toBe(true);
+    expect(store.getDocument().manifest.pages).toHaveLength(1);
+    expect(store.redo().ok).toBe(true);
+    expect(store.getDocument().manifest.pages).toHaveLength(2);
+    expect(store.redo().ok).toBe(true);
+    expect(store.getDocument().manifest.pages[1]!.name).toBe("Home");
+  });
+
+  it("rejects invalid page commands atomically", () => {
+    const store = makeStore([makePage("page-1", [], [])]);
+    const before = toJson(store.getDocument());
+    const rev = store.getRevision();
+    const cases: Operation[] = [
+      { kind: "CreatePage", id: parseId("page-1"), name: "Duplicate" },
+      { kind: "CreatePage", id: parseId("page-2"), name: "   " },
+      { kind: "CreatePage", id: parseId("page-2"), name: "x".repeat(81) },
+      { kind: "RenamePage", id: parseId("page-missing"), name: "Home" },
+      { kind: "RenamePage", id: parseId("page-1"), name: "" },
+    ];
+    for (const op of cases) {
+      const res = store.applyBatch({ expected_revision: rev, operations: [op] });
+      expect(res.ok).toBe(false);
+      expect(store.getRevision()).toBe(rev);
+      expect(toJson(store.getDocument())).toBe(before);
+    }
+  });
+
+  it("targets a requested page for root CreateNode and rejects a missing page", () => {
+    const store = makeStore([makePage("page-1", [], []), makePage("page-2", [], [])]);
+    const res = store.applyBatch({
+      expected_revision: store.getRevision(),
+      operations: [
+        { kind: "CreateNode", node: makeRect("second-root"), page_id: parseId("page-2") },
+      ],
+    });
+    expect(res.ok).toBe(true);
+    const doc = store.getDocument();
+    expect(doc.manifest.pages[0]!.nodes).toHaveLength(0);
+    expect(doc.manifest.pages[1]!.nodes.map((node) => node.id.value)).toEqual(["second-root"]);
+    expect(doc.manifest.pages[1]!.ordered_root_ids.map((id) => id.value)).toEqual(["second-root"]);
+
+    const defaultRes = store.applyBatch({
+      expected_revision: store.getRevision(),
+      operations: [{ kind: "CreateNode", node: makeRect("first-root") }],
+    });
+    expect(defaultRes.ok).toBe(true);
+    expect(store.getDocument().manifest.pages[0]!.nodes.map((node) => node.id.value)).toEqual([
+      "first-root",
+    ]);
+
+    const before = toJson(store.getDocument());
+    const rev = store.getRevision();
+    const missing = store.applyBatch({
+      expected_revision: rev,
+      operations: [
+        { kind: "CreateNode", node: makeRect("lost-root"), page_id: parseId("page-missing") },
+      ],
+    });
+    expect(missing.ok).toBe(false);
+    if (!missing.ok) expect(missing.error.code).toBe("NODE_NOT_FOUND");
+    expect(store.getRevision()).toBe(rev);
+    expect(toJson(store.getDocument())).toBe(before);
+  });
 });

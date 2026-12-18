@@ -2,6 +2,7 @@ import {
   createId,
   MAX_COORDINATE,
   PINNED_FONT_ID,
+  parseId,
   validateTextBody,
   type Document,
   type Node,
@@ -61,9 +62,8 @@ function defaultPaintForKind(kind: Node["kind"]): Paint {
 }
 
 /**
- * Build a CreateNode batch for a root node.
- * The command service places a parentless node on `pages[0]` only, so other pages are refused
- * instead of writing the node onto the wrong page.
+ * Build a CreateNode batch for a root node on the requested page.
+ * The command service uses `page_id` for parentless nodes; without it, it falls back to `pages[0]`.
  */
 export function createNodeCommand(input: {
   document: Document;
@@ -81,13 +81,6 @@ export function createNodeCommand(input: {
   const page = pages.find((item) => item.id.value === input.pageId);
   if (!page) {
     return { ok: false, message: `Page ${input.pageId} is not in this document.` };
-  }
-  if (pages[0]!.id.value !== input.pageId) {
-    return {
-      ok: false,
-      message:
-        "A root node can only be created on the first page. The command service places a parentless node on pages[0].",
-    };
   }
   const geometryError = validateGeometry(input.geometry);
   if (geometryError) return { ok: false, message: geometryError };
@@ -144,7 +137,7 @@ export function createNodeCommand(input: {
     nodeId: id.value,
     batch: {
       expected_revision: input.document.manifest.revision,
-      operations: [{ kind: "CreateNode", node }],
+      operations: [{ kind: "CreateNode", node, page_id: parseId(input.pageId) }],
     },
   };
 }
