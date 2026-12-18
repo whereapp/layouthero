@@ -21,6 +21,7 @@ export interface HeaderProps {
   mobileMenuRef?: React.RefObject<HTMLButtonElement | null>;
   drawerId?: string;
   isSidebarOpen?: boolean;
+  onOpenHelp?: () => void;
 }
 
 export const Header: React.FC<HeaderProps> = ({
@@ -32,6 +33,7 @@ export const Header: React.FC<HeaderProps> = ({
   mobileMenuRef,
   drawerId,
   isSidebarOpen = false,
+  onOpenHelp,
 }) => {
   const location = useLocation();
   const currentStage = STAGES.find((s) => location.pathname.includes(`/${s.route}`));
@@ -88,6 +90,17 @@ export const Header: React.FC<HeaderProps> = ({
         >
           <Menu size={18} />
         </button>
+        {onOpenHelp && (
+          <button
+            className="lh-icon-btn lh-help-button"
+            onClick={onOpenHelp}
+            aria-label="Otwórz pomoc i skróty"
+            aria-controls="help-drawer"
+          >
+            <span className="lh-sr-only">Pomoc</span>
+            <span aria-hidden="true">?</span>
+          </button>
+        )}
       </div>
     </header>
   );

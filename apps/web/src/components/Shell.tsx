@@ -9,6 +9,7 @@ interface ShellProps {
   theme: "light" | "dark";
   onThemeToggle: () => void;
   onProjectChange?: (projectId: string) => void;
+  onOpenHelp?: () => void;
   children?: React.ReactNode;
 }
 
@@ -17,6 +18,7 @@ export const Shell: React.FC<ShellProps> = ({
   theme,
   onThemeToggle,
   onProjectChange = () => {},
+  onOpenHelp,
   children,
 }) => {
   const location = useLocation();
@@ -40,6 +42,7 @@ export const Shell: React.FC<ShellProps> = ({
           mobileMenuRef={mobileMenuRef}
           drawerId={drawerId}
           isSidebarOpen={sidebarOpen}
+          onOpenHelp={onOpenHelp}
         />
       )}
       <div className="lh-body">

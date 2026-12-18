@@ -1,6 +1,8 @@
 import * as React from "react";
 import { BrowserRouter, Link, Routes, Route, Navigate, useMatch } from "react-router-dom";
 import { Shell } from "./components/Shell";
+import { OnboardingHints } from "./components/OnboardingHints";
+import { HelpDrawer } from "./components/HelpDrawer";
 import { Projects, NewProject } from "./routes/Projects";
 import { Plan } from "./routes/Plan";
 import { Explore } from "./routes/Explore";
@@ -11,6 +13,7 @@ import { SettingsConnections, SettingsPreferences } from "./routes/Review";
 import { DocumentStore } from "@layouthero/core";
 import { createCheckpointRepository, createProjectSession, type ProjectStorageSession } from "./storage/index";
 import { LocalProjectContext, type LocalProject } from "./components/LocalProjectContext";
+import { modifierLabel } from "./editor/commands";
 
 const DEFAULT_PROJECT = { name: "Project", branch: "main" };
 
@@ -18,9 +21,10 @@ type ProjectLoad =
   | { id: string; value: LocalProject }
   | { id: string; error: string };
 
-function Workspace({ theme, onThemeToggle }: {
+function Workspace({ theme, onThemeToggle, onOpenHelp }: {
   theme: "light" | "dark";
   onThemeToggle: () => void;
+  onOpenHelp?: () => void;
 }) {
   const id = useMatch("/p/:projectId/*")?.params.projectId;
   const [load, setLoad] = React.useState<ProjectLoad | null>(null);
@@ -82,7 +86,7 @@ function Workspace({ theme, onThemeToggle }: {
 
   return (
     <LocalProjectContext.Provider value={opened}>
-      <Shell project={header} theme={theme} onThemeToggle={onThemeToggle}>
+      <Shell project={header} theme={theme} onThemeToggle={onThemeToggle} onOpenHelp={onOpenHelp}>
         {id && !opened ? (
           current && "error" in current ? (
             <div className="lh-route">
@@ -107,12 +111,14 @@ function Workspace({ theme, onThemeToggle }: {
           </Routes>
         )}
       </Shell>
+      <OnboardingHints modifierLabel={modifierLabel()} onDismiss={() => {}} />
     </LocalProjectContext.Provider>
   );
 }
 
 export default function App() {
   const [theme, setTheme] = React.useState<"light" | "dark">("light");
+  const [helpDrawerOpen, setHelpDrawerOpen] = React.useState(false);
 
   React.useEffect(() => {
     document.documentElement.classList.toggle("dark", theme === "dark");
@@ -124,7 +130,12 @@ export default function App() {
       <Workspace
         theme={theme}
         onThemeToggle={() => setTheme((current) => current === "light" ? "dark" : "light")}
+        onOpenHelp={() => setHelpDrawerOpen(true)}
       />
+      {helpDrawerOpen && (
+        <HelpDrawer isOpen={helpDrawerOpen} onClose={() => setHelpDrawerOpen(false)} />
+      )}
+      <OnboardingHints modifierLabel={modifierLabel()} onDismiss={() => {}} />
     </BrowserRouter>
   );
 }

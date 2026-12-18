@@ -902,3 +902,176 @@ body.dark .lh-drawer-backdrop { background: rgba(24, 27, 37, 0.6); }
   color: var(--muted);
   font-size: var(--type-label-size);
 }
+
+/* Help drawer */
+.lh-help-section {
+  margin-bottom: var(--space-6);
+}
+
+.lh-help-section:last-child { margin-bottom: 0; }
+
+.lh-help-section-title {
+  font-size: var(--type-title-size);
+  font-weight: var(--type-heading-weight);
+  color: var(--text);
+  margin: 0 0 var(--space-3) 0;
+}
+
+.lh-help-hint {
+  font-size: var(--type-body-size);
+  color: var(--muted);
+  margin: 0 0 var(--space-4) 0;
+}
+
+.lh-help-dismissed {
+  font-size: var(--type-label-size);
+  color: var(--success);
+  margin-top: var(--space-4);
+}
+
+.lh-help-shortcuts-grid {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-4);
+}
+
+.lh-help-shortcut-group {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-2);
+}
+
+.lh-help-group-title {
+  font-size: var(--type-label-size);
+  font-weight: 600;
+  color: var(--muted);
+  text-transform: uppercase;
+  letter-spacing: 0.5px;
+}
+
+.lh-help-shortcut-list {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-2);
+}
+
+.lh-help-shortcut-item {
+  display: flex;
+  align-items: baseline;
+  gap: var(--space-3);
+  font-size: var(--type-body-size);
+  color: var(--text);
+}
+
+.lh-help-shortcut-label {
+  flex: 1;
+}
+
+.lh-kbd {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-width: 32px;
+  height: var(--control-height-compact);
+  padding: 0 var(--space-2);
+  border: 1px solid var(--line);
+  border-radius: var(--radius-control);
+  background: var(--panel);
+  color: var(--text);
+  font-size: var(--type-label-size);
+  font-weight: 600;
+  font-family: inherit;
+  white-space: nowrap;
+}
+
+/* Help button in header */
+.lh-help-button {
+  width: var(--control-height-comfortable);
+  height: var(--control-height-comfortable);
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  border: 1px solid var(--line);
+  border-radius: var(--radius-control);
+  background: var(--panel);
+  color: var(--text);
+  padding: 0;
+  font-size: 16px;
+  line-height: 1;
+}
+
+.lh-help-button:hover { background: var(--hover); }
+
+.lh-sr-only {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  padding: 0;
+  margin: -1px;
+  overflow: hidden;
+  clip: rect(0 0 0 0);
+  white-space: nowrap;
+  border: 0;
+}
+
+/* Onboarding hints */
+.lh-onboarding-hints {
+  position: fixed;
+  top: var(--space-6);
+  right: var(--space-6);
+  z-index: 500;
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-3);
+  width: min(360px, calc(100vw - 32px));
+}
+
+.lh-onboarding-hint {
+  background: var(--panel);
+  border: 1px solid var(--line);
+  border-radius: var(--radius-card);
+  box-shadow: 0 12px 35px rgba(0, 0, 0, 0.15);
+  padding: var(--space-5);
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-3);
+  animation: lh-onboarding-slide var(--motion-panel) ease forwards;
+}
+
+@keyframes lh-onboarding-slide {
+  from { opacity: 0; transform: translateY(-12px); }
+  to { opacity: 1; transform: translateY(0); }
+}
+
+.lh-onboarding-title {
+  font-size: var(--type-title-size);
+  font-weight: var(--type-heading-weight);
+  color: var(--text);
+  margin: 0;
+}
+
+.lh-onboarding-body {
+  font-size: var(--type-body-size);
+  color: var(--muted);
+  margin: 0;
+  line-height: var(--type-body-lh);
+}
+
+.lh-onboarding-actions {
+  display: flex;
+  gap: var(--space-2);
+  margin-top: var(--space-2);
+}
+
+/* Responsive adjustments for help drawer */
+@media (max-width: 768px) {
+  .lh-onboarding-hints {
+    top: var(--space-4);
+    right: var(--space-4);
+    left: var(--space-4);
+    width: auto;
+  }
+}
