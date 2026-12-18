@@ -423,6 +423,7 @@
 .lh-library {
   display: flex;
   flex-direction: column;
+  min-width: 0;
   gap: var(--space-3, 12px);
 }
 
@@ -451,6 +452,7 @@
 .lh-library-section {
   display: flex;
   flex-direction: column;
+  min-width: 0;
   gap: var(--space-2, 8px);
 }
 
@@ -479,6 +481,7 @@
   list-style: none;
   display: flex;
   flex-direction: column;
+  min-width: 0;
   gap: var(--space-1, 4px);
   margin: 0;
   padding: 0;
@@ -486,13 +489,22 @@
 
 .lh-library-token-item {
   display: flex;
+  flex-wrap: wrap;
   align-items: center;
+  min-width: 0;
   gap: var(--space-1, 4px);
 }
 
+.lh-library-token-item > .lh-inspector-button {
+  flex: 0 0 auto;
+  max-width: 100%;
+}
+
 .lh-library-row {
-  flex: 1 1 auto;
+  flex: 1 1 160px;
+  min-width: 0;
   display: flex;
+  flex-wrap: wrap;
   align-items: center;
   gap: var(--space-2, 8px);
   padding: 6px 8px;
@@ -501,6 +513,12 @@
   background: var(--panel, #fff);
   text-align: left;
   font-size: var(--type-label-size, 12px);
+  overflow-wrap: break-word;
+}
+
+.lh-library-row > * {
+  min-width: 0;
+  max-width: 100%;
 }
 
 .lh-library-row--active {
@@ -569,8 +587,13 @@
 
 .lh-component-filter-row {
   display: grid;
-  grid-template-columns: 1fr auto;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 150px), 1fr));
   gap: var(--space-1, 4px);
+}
+
+.lh-component-filter-row > * {
+  min-width: 0;
+  max-width: 100%;
 }
 
 .lh-component-group-badge {

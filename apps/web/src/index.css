@@ -679,11 +679,12 @@ a:hover { text-decoration: underline; }
 
 .lh-design-workspace {
   display: grid;
-  grid-template-columns: minmax(0, 170px) minmax(0, 1fr) minmax(0, 190px);
+  grid-template-columns: minmax(0, var(--desktop-layers)) minmax(0, 1fr) minmax(0, var(--desktop-inspector));
   gap: var(--space-3);
 }
 
 .lh-design-panel {
+  min-width: 0;
   background: var(--panel);
   border: 1px solid var(--line);
   border-radius: var(--radius-card);
