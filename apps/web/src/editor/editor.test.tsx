@@ -896,6 +896,136 @@ describe("project route history, shortcuts and conflicts", () => {
     }
   });
 
+  it("restores palette focus on Escape while unavailable commands stay inert", async () => {
+    const harness = await renderProject();
+    try {
+      const canvas = screen.getByRole("application", { name: "Design canvas" });
+      const commands = screen.getByRole("button", { name: "Polecenia" });
+      commands.focus();
+      fireEvent.click(commands);
+      const search = await screen.findByRole("searchbox", { name: "Szukaj polecenia" });
+      expect(search).toHaveFocus();
+      fireEvent.keyDown(search, { key: "Escape" });
+      expect(screen.queryByRole("dialog", { name: "Polecenia" })).not.toBeInTheDocument();
+      expect(commands).toHaveFocus();
+
+      canvas.focus();
+      fireEvent.keyDown(canvas, { key: "k", ctrlKey: true });
+      const searchFromCanvas = await screen.findByRole("searchbox", { name: "Szukaj polecenia" });
+      expect(searchFromCanvas).toHaveFocus();
+      fireEvent.change(searchFromCanvas, { target: { value: "pióro" } });
+      const pen = screen.getByRole("option", { name: /Pióro/ });
+      expect(pen).toHaveAttribute("aria-disabled", "true");
+      expect(screen.getByText("Pióro jest poza zakresem tego etapu.")).toBeInTheDocument();
+      fireEvent.click(pen);
+      fireEvent.keyDown(searchFromCanvas, { key: "Enter" });
+      expect(screen.getByRole("dialog", { name: "Polecenia" })).toBeInTheDocument();
+      expect(searchFromCanvas).toHaveFocus();
+      expect(screen.getByText("Revision 1")).toBeInTheDocument();
+      expect(screen.getByRole("button", { name: "Select (V)" })).toHaveAttribute("aria-pressed", "true");
+      expect(screen.getByRole("button", { name: "Text (T)" })).toHaveAttribute("aria-pressed", "false");
+
+      fireEvent.keyDown(searchFromCanvas, { key: "Escape" });
+      expect(screen.queryByRole("dialog", { name: "Polecenia" })).not.toBeInTheDocument();
+      expect(canvas).toHaveFocus();
+      fireEvent.keyDown(canvas, { key: "t" });
+      expect(screen.getByRole("button", { name: "Text (T)" })).toHaveAttribute("aria-pressed", "true");
+    } finally {
+      harness.unmount();
+      harness.session.dispose();
+      await harness.repository.close();
+      await harness.other.close();
+    }
+  });
+
+  it("keeps T and IME inside inline and inspector text fields, then restores canvas focus and selects Text with T", async () => {
+    const harness = await renderProject();
+    try {
+      await createWithTool("Text (T)");
+      const item = await screen.findByRole("treeitem", { name: /Tekst 1, text/i });
+      expect(screen.getByRole("button", { name: "Text (T)" })).toHaveAttribute("aria-pressed", "true");
+      expect(screen.getByText("Revision 2")).toBeInTheDocument();
+      const canvas = screen.getByRole("application", { name: "Design canvas" });
+      fireEvent.click(item);
+      canvas.focus();
+      fireEvent.keyDown(canvas, { key: "v" });
+      expect(screen.getByRole("button", { name: "Select (V)" })).toHaveAttribute("aria-pressed", "true");
+      fireEvent.keyDown(canvas, { key: "Enter" });
+      const inline = screen.getByLabelText(/Edytuj tekst: Tekst 1/);
+      expect(inline).toHaveFocus();
+
+      fireEvent.change(inline, { target: { value: "t" } });
+      fireEvent.keyDown(inline, { key: "t" });
+      fireEvent.keyDown(inline, { key: "k", ctrlKey: true });
+      expect(inline).toHaveValue("t");
+      expect(screen.getByRole("button", { name: "Select (V)" })).toHaveAttribute("aria-pressed", "true");
+      expect(screen.getByRole("button", { name: "Text (T)" })).toHaveAttribute("aria-pressed", "false");
+      expect(screen.queryByRole("dialog", { name: "Polecenia" })).not.toBeInTheDocument();
+      expect(screen.getByText("Revision 2")).toBeInTheDocument();
+
+      fireEvent.compositionStart(inline);
+      fireEvent.change(inline, { target: { value: "tにほん" } });
+      fireEvent.keyDown(inline, { key: "k", ctrlKey: true, isComposing: true });
+      expect(inline).toHaveValue("tにほん");
+      expect(screen.queryByRole("dialog", { name: "Polecenia" })).not.toBeInTheDocument();
+      expect(screen.getByRole("button", { name: "Select (V)" })).toHaveAttribute("aria-pressed", "true");
+      expect(screen.getByText("Revision 2")).toBeInTheDocument();
+      fireEvent.compositionEnd(inline, { target: { value: "t日本" } });
+      expect(inline).toHaveValue("t日本");
+
+      fireEvent.keyDown(inline, { key: "Escape" });
+      expect(screen.queryByLabelText(/Edytuj tekst: Tekst 1/)).not.toBeInTheDocument();
+      expect(canvas).toHaveFocus();
+      expect(screen.getByLabelText(/Treść tekstu/)).toHaveValue("");
+      expect(screen.getByRole("button", { name: "Select (V)" })).toHaveAttribute("aria-pressed", "true");
+      expect(screen.getByText("Revision 2")).toBeInTheDocument();
+      fireEvent.keyDown(canvas, { key: "t" });
+      expect(screen.getByRole("button", { name: "Text (T)" })).toHaveAttribute("aria-pressed", "true");
+      fireEvent.keyDown(canvas, { key: "v" });
+
+      const inspectorText = screen.getByLabelText(/Treść tekstu/);
+      inspectorText.focus();
+      expect(inspectorText).toHaveFocus();
+      fireEvent.change(inspectorText, { target: { value: "t" } });
+      fireEvent.keyDown(inspectorText, { key: "t" });
+      fireEvent.keyDown(inspectorText, { key: "k", ctrlKey: true });
+      expect(inspectorText).toHaveValue("t");
+      expect(screen.getByRole("button", { name: "Select (V)" })).toHaveAttribute("aria-pressed", "true");
+      expect(screen.getByRole("button", { name: "Text (T)" })).toHaveAttribute("aria-pressed", "false");
+      expect(screen.queryByRole("dialog", { name: "Polecenia" })).not.toBeInTheDocument();
+      expect(screen.getByText("Revision 2")).toBeInTheDocument();
+
+      fireEvent.compositionStart(inspectorText);
+      fireEvent.change(inspectorText, { target: { value: "tにほん" } });
+      fireEvent.keyDown(inspectorText, { key: "k", ctrlKey: true, isComposing: true });
+      expect(inspectorText).toHaveValue("tにほん");
+      expect(screen.queryByRole("dialog", { name: "Polecenia" })).not.toBeInTheDocument();
+      expect(screen.getByRole("button", { name: "Select (V)" })).toHaveAttribute("aria-pressed", "true");
+      expect(screen.getByRole("button", { name: "Text (T)" })).toHaveAttribute("aria-pressed", "false");
+      expect(screen.getByText("Revision 2")).toBeInTheDocument();
+      fireEvent.compositionEnd(inspectorText, { target: { value: "t日本" } });
+      expect(inspectorText).toHaveValue("t日本");
+      expect(screen.getByRole("button", { name: "Select (V)" })).toHaveAttribute("aria-pressed", "true");
+      expect(screen.getByText("Revision 2")).toBeInTheDocument();
+
+      fireEvent.keyDown(inspectorText, { key: "Escape" });
+      expect(inspectorText).toHaveValue("");
+      expect(inspectorText).toHaveFocus();
+      expect(screen.getByRole("button", { name: "Select (V)" })).toHaveAttribute("aria-pressed", "true");
+      expect(screen.getByRole("button", { name: "Text (T)" })).toHaveAttribute("aria-pressed", "false");
+      expect(screen.queryByRole("dialog", { name: "Polecenia" })).not.toBeInTheDocument();
+      expect(screen.getByText("Revision 2")).toBeInTheDocument();
+      canvas.focus();
+      fireEvent.keyDown(canvas, { key: "t" });
+      expect(screen.getByRole("button", { name: "Text (T)" })).toHaveAttribute("aria-pressed", "true");
+    } finally {
+      harness.unmount();
+      harness.session.dispose();
+      await harness.repository.close();
+      await harness.other.close();
+    }
+  });
+
   it("does not save immediately after an edit and flushes explicit manual save when autosave is disabled", async () => {
     const harness = await renderProject(undefined, null);
     try {
