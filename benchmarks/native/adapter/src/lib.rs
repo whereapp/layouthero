@@ -5,6 +5,15 @@
 //! document → layout → display list → RGBA buffer → PNG.
 //! No window, no GPU, no surface — pure headless rendering.
 
+mod projection;
+
+#[cfg(target_arch = "wasm32")]
+mod wasm_host;
+
+pub use projection::{
+    Diagnostic, GEOMETRY_TOLERANCE_CSS_PX, ProjectionProfile, ProjectionSession, Scene, SceneNode,
+};
+
 use lh_core::{Document, Id};
 use lh_layout::{LayoutEngine, run_layout};
 use lh_render::{DisplayItem, Rasterizer, build_display_list, hit_test, rasterize, to_png};
@@ -19,6 +28,12 @@ pub enum AdapterError {
     NoRootNodes,
     #[error("io: {0}")]
     Io(String),
+    #[error("session disposed")]
+    Disposed,
+    #[error("invalid viewport: {0}")]
+    InvalidViewport(String),
+    #[error("document: {0}")]
+    Document(String),
 }
 
 /// Result of rendering a document: layout result + rasterizer + display items.
@@ -90,7 +105,7 @@ pub fn render_first_page(doc: &Document, width: f32) -> Result<RenderResult, Ada
         .manifest
         .pages
         .first()
-        .ok_or_else(|| AdapterError::NoRootNodes)?;
+        .ok_or(AdapterError::NoRootNodes)?;
     if page.ordered_root_ids.is_empty() {
         return Err(AdapterError::NoRootNodes);
     }

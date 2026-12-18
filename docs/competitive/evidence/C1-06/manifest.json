@@ -1,0 +1,81 @@
+{
+  "task": "C1-06",
+  "parentTask": "M1-12",
+  "stage": "M1",
+  "title": "First workflow gate",
+  "measures": [
+    "K07",
+    "K08",
+    "K10",
+    "K11"
+  ],
+  "generatedAt": "2026-12-17T20:52:00.000Z",
+  "gitHead": "bca0b073c1f3bcfe77ca198705a10a69ee8e3394",
+  "workingTreeDirtyNote": "Existing uncommitted M1/C1 changes present in repository; C1-06 created/updated files only inside docs/competitive/evidence/C1-06/.",
+  "host": {
+    "hostname": "hermes",
+    "os": "Linux 7.0.0-48-generic #48-Ubuntu SMP PREEMPT_DYNAMIC x86_64",
+    "cpu": "Intel(R) Core(TM) i5-7400 CPU @ 3.00GHz",
+    "cores": 4,
+    "threads": 4,
+    "memoryGiB": 22
+  },
+  "toolchain": {
+    "rustc": "rustc 1.100.1 (20ddd0171 2026-11-25)",
+    "node": "v22.23.5",
+    "pnpm": "9.15.0",
+    "chromium": "160.0.8195.19"
+  },
+  "artifactsBuilt": {
+    "wasmPath": "apps/web/dist/lh_adapter.wasm",
+    "wasmTargetPath": "target/wasm32-unknown-unknown/release/lh_adapter.wasm",
+    "wasmBytes": 6078681,
+    "wasmSha256": "9faba9fb6340cc4a8608ad3474713cfe6f5226af7e4c832bef1075a5207d43e8",
+    "lhCliPath": "target/release/lh-cli",
+    "lhCliBytes": 9950168,
+    "lhAdapterPath": "target/release/lh-adapter",
+    "lhAdapterBytes": 9447880,
+    "lhBenchPath": "target/release/lh-bench",
+    "lhBenchBytes": 720256
+  },
+  "commandsRun": [
+    "./target/release/lh-bench 500 390 100",
+    "./target/release/lh-bench 5000 390 100",
+    "./target/release/lh-bench 50000 390 50",
+    "pnpm --filter web exec vitest run --config vitest.headless.mts",
+    "node docs/competitive/evidence/C1-06/walkthrough.mjs",
+    "pnpm test",
+    "cargo test --locked --workspace --offline"
+  ],
+  "deliverables": [
+    "docs/competitive/evidence/C1-06/README.md",
+    "docs/competitive/evidence/C1-06/manifest.json",
+    "docs/competitive/evidence/C1-06/results.json",
+    "docs/competitive/evidence/C1-06/walkthrough.mjs",
+    "docs/competitive/evidence/C1-06/walkthrough-report.json",
+    "docs/competitive/evidence/C1-06/walkthrough-design.png",
+    "docs/competitive/evidence/C1-06/recovery-export.json",
+    "docs/competitive/evidence/C1-06/cli-render.png",
+    "docs/competitive/evidence/C1-06/wasm-render.png",
+    "docs/competitive/evidence/C1-06/native-shapes.png",
+    "docs/competitive/evidence/C1-06/wasm-shapes.png",
+    "docs/competitive/evidence/C1-06/native-perf.json",
+    "docs/competitive/evidence/C1-06/native-layout.log"
+  ],
+  "referencedEvidence": {
+    "M1-04": "docs/production-plan/evidence/M1-04/README.md",
+    "M1-05": "docs/production-plan/evidence/M1-05/README.md",
+    "M1-06": "docs/production-plan/evidence/M1-06/README.md",
+    "M1-07": "docs/production-plan/evidence/M1-07/README.md",
+    "M1-08": "docs/production-plan/evidence/M1-08/README.md",
+    "M1-09": "docs/production-plan/evidence/M1-09/README.md",
+    "M1-10": "docs/production-plan/evidence/M1-10/README.md",
+    "M1-11": "docs/production-plan/evidence/M1-11/README.md",
+    "M1-12": "docs/production-plan/evidence/M1-12/README.md",
+    "C1-01": "docs/competitive/evidence/C1-01/report.md",
+    "C1-02": "docs/competitive/evidence/C1-02/README.md",
+    "C1-03": "docs/competitive/evidence/C1-03/README.md",
+    "C1-04": "docs/competitive/evidence/C1-04/README.md",
+    "C1-05": "docs/competitive/evidence/C1-05/report.json"
+  }
+}

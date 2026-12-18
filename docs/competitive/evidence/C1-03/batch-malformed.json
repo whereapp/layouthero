@@ -1,0 +1,6 @@
+{
+  "expected_revision": 1,
+  "operations": [
+    { "DeleteNode": { "id": "does-not-exist" } }
+  ]
+}

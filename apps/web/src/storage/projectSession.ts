@@ -1,0 +1,468 @@
+import type { Document } from "@layouthero/core";
+import type { IndexedDbCheckpointRepository } from "./indexedDbRepository.ts";
+import {
+  DEFAULT_AUTOSAVE_DEBOUNCE_MS,
+  StorageError,
+  type CommitResult,
+  type ConflictNotification,
+  type ExportBackupResult,
+  type LoadedProject,
+  type ProjectSessionLoadOptions,
+  type ProjectSessionState,
+  type StorageResult,
+} from "./types.ts";
+
+export type { ProjectSessionLoadOptions } from "./types.ts";
+
+interface ActiveSaveHandle {
+  editSeq: number;
+  promise: Promise<StorageResult<CommitResult>>;
+}
+
+export interface ProjectSessionOptions {
+  repository: IndexedDbCheckpointRepository;
+  projectId: string;
+  initialProject?: LoadedProject;
+  autosaveDebounceMs?: number | null;
+  onStateChange?: (state: ProjectSessionState) => void;
+  onPeerConflict?: (notification: ConflictNotification) => void;
+}
+
+export class ProjectStorageSession {
+  private readonly repository: IndexedDbCheckpointRepository;
+  private readonly projectId: string;
+  private readonly autosaveDebounceMs: number | null;
+  private readonly listeners = new Set<(state: ProjectSessionState) => void>();
+  private readonly peerConflictListeners = new Set<(n: ConflictNotification) => void>();
+
+  private state: ProjectSessionState | null = null;
+  private autosaveTimer: ReturnType<typeof setTimeout> | null = null;
+  private operationQueue: Promise<void> = Promise.resolve();
+  private activeSave: ActiveSaveHandle | null = null;
+  private pendingSave: Promise<StorageResult<CommitResult>> | null = null;
+  private queuedLoadCount = 0;
+  private unsubscribeBroadcast: (() => void) | null = null;
+  private localEditSeq = 0;
+  private disposed = false;
+
+  constructor(options: ProjectSessionOptions) {
+    this.repository = options.repository;
+    this.projectId = options.projectId;
+    this.autosaveDebounceMs =
+      options.autosaveDebounceMs === undefined
+        ? DEFAULT_AUTOSAVE_DEBOUNCE_MS
+        : options.autosaveDebounceMs;
+
+    if (options.onStateChange) {
+      this.listeners.add(options.onStateChange);
+    }
+    if (options.onPeerConflict) {
+      this.peerConflictListeners.add(options.onPeerConflict);
+    }
+
+    if (options.initialProject) {
+      this.state = {
+        projectId: options.initialProject.projectId,
+        document: structuredClone(options.initialProject.document),
+        revision: options.initialProject.revision,
+        documentRevision: options.initialProject.documentRevision,
+        status: "clean",
+        dirty: false,
+        lastSavedAt: options.initialProject.updatedAt,
+        lastError: null,
+      };
+    }
+
+    this.unsubscribeBroadcast = this.repository.subscribeConflicts((notification) => {
+      if (this.disposed || notification.projectId !== this.projectId) return;
+      if (this.state && this.state.revision !== notification.revision) {
+        this.state = {
+          ...this.state,
+          status: "conflict",
+        };
+        this.emitState();
+      }
+      for (const listener of [...this.peerConflictListeners]) {
+        if (this.disposed) return;
+        try {
+          listener(notification);
+        } catch {
+          // Isolate peer conflict callback errors so sync handling continues safely.
+        }
+      }
+    });
+  }
+
+  getState(): ProjectSessionState | null {
+    return this.state ? cloneSessionState(this.state) : null;
+  }
+
+  subscribe(listener: (state: ProjectSessionState) => void): () => void {
+    this.listeners.add(listener);
+    return () => {
+      this.listeners.delete(listener);
+    };
+  }
+
+  private emitState(): void {
+    if (!this.state || this.disposed) return;
+    const baseSnapshot = this.state;
+    for (const listener of [...this.listeners]) {
+      if (this.disposed) return;
+      try {
+        listener(cloneSessionState(baseSnapshot));
+      } catch {
+        // Isolate listener errors so callbacks never mask save results or alter transaction semantics.
+      }
+    }
+  }
+
+  private clearAutosaveTimer(): void {
+    if (this.autosaveTimer !== null) {
+      clearTimeout(this.autosaveTimer);
+      this.autosaveTimer = null;
+    }
+  }
+
+  private enqueueOperation<T>(fn: () => Promise<T>): Promise<T> {
+    const run = this.operationQueue.then(fn, fn);
+    this.operationQueue = run.then(
+      () => undefined,
+      () => undefined
+    );
+    return run;
+  }
+
+  open(options?: ProjectSessionLoadOptions): Promise<StorageResult<LoadedProject>> {
+    return this.enqueueLoad("open", options);
+  }
+
+  reopen(options?: ProjectSessionLoadOptions): Promise<StorageResult<LoadedProject>> {
+    return this.enqueueLoad("reopen", options);
+  }
+
+  private enqueueLoad(
+    mode: "open" | "reopen",
+    options?: ProjectSessionLoadOptions
+  ): Promise<StorageResult<LoadedProject>> {
+    if (this.disposed) {
+      return Promise.resolve({
+        ok: false,
+        error: new StorageError(
+          "VALIDATION",
+          `Session for "${this.projectId}" has been disposed`
+        ),
+      });
+    }
+
+    const editSeqAtCall = this.localEditSeq;
+    const discardUnsaved = options?.discardUnsaved === true;
+    this.queuedLoadCount += 1;
+    // Do not allow subsequent save() calls to coalesce ahead of this load.
+    this.pendingSave = null;
+
+    return this.enqueueOperation(async () => {
+      try {
+        return await this.executeLoad(mode, editSeqAtCall, discardUnsaved);
+      } finally {
+        this.queuedLoadCount -= 1;
+      }
+    });
+  }
+
+  private async executeLoad(
+    mode: "open" | "reopen",
+    editSeqAtCall: number,
+    discardUnsaved: boolean
+  ): Promise<StorageResult<LoadedProject>> {
+    if (this.disposed) {
+      return {
+        ok: false,
+        error: new StorageError(
+          "VALIDATION",
+          `Session for "${this.projectId}" has been disposed`
+        ),
+      };
+    }
+
+    if (this.localEditSeq !== editSeqAtCall) {
+      return {
+        ok: false,
+        error: new StorageError(
+          "UNSAVED_CHANGES",
+          `Cannot ${mode} "${this.projectId}": new unsaved edits arrived while ${mode} was queued`,
+          { projectId: this.projectId }
+        ),
+      };
+    }
+
+    if (this.state?.dirty && !discardUnsaved) {
+      return {
+        ok: false,
+        error: new StorageError(
+          "UNSAVED_CHANGES",
+          `Cannot ${mode} "${this.projectId}" with unsaved changes without explicit discardUnsaved`,
+          { projectId: this.projectId, revision: this.state.revision }
+        ),
+      };
+    }
+
+    if (discardUnsaved) {
+      this.clearAutosaveTimer();
+    }
+
+    const editSeqBeforeRepo = this.localEditSeq;
+    const res =
+      mode === "reopen"
+        ? await this.repository.reopen(this.projectId)
+        : await this.repository.open(this.projectId);
+
+    if (!res.ok) {
+      return res;
+    }
+
+    if (this.disposed) {
+      return {
+        ok: false,
+        error: new StorageError(
+          "VALIDATION",
+          `Session for "${this.projectId}" has been disposed`
+        ),
+      };
+    }
+
+    if (this.localEditSeq !== editSeqBeforeRepo) {
+      // Preserve edits entered while repository open/reopen was in flight.
+      if (this.state && this.state.revision === null) {
+        this.state = {
+          ...this.state,
+          revision: res.value.revision,
+          lastSavedAt: res.value.updatedAt,
+        };
+        this.emitState();
+      }
+      return {
+        ok: false,
+        error: new StorageError(
+          "UNSAVED_CHANGES",
+          `Cannot apply ${mode} for "${this.projectId}": new unsaved edits arrived in flight`,
+          { projectId: this.projectId, diskRevision: res.value.revision }
+        ),
+      };
+    }
+
+    this.clearAutosaveTimer();
+    this.state = {
+      projectId: res.value.projectId,
+      document: structuredClone(res.value.document),
+      revision: res.value.revision,
+      documentRevision: res.value.documentRevision,
+      status: "clean",
+      dirty: false,
+      lastSavedAt: res.value.updatedAt,
+      lastError: null,
+    };
+    this.emitState();
+    return res;
+  }
+
+  markDirty(nextDocument: Document): void {
+    if (this.disposed) return;
+    this.localEditSeq += 1;
+    const prevRevision = this.state?.revision ?? null;
+    const prevSavedAt = this.state?.lastSavedAt ?? null;
+    this.state = {
+      projectId: this.projectId,
+      document: structuredClone(nextDocument),
+      revision: prevRevision,
+      documentRevision: nextDocument.manifest.revision,
+      status: "dirty",
+      dirty: true,
+      lastSavedAt: prevSavedAt,
+      lastError: null,
+    };
+    this.emitState();
+
+    if (this.autosaveDebounceMs !== null && this.autosaveDebounceMs >= 0) {
+      this.clearAutosaveTimer();
+      this.autosaveTimer = setTimeout(() => {
+        this.autosaveTimer = null;
+        void this.save();
+      }, this.autosaveDebounceMs);
+    }
+  }
+
+  save(): Promise<StorageResult<CommitResult>> {
+    this.clearAutosaveTimer();
+    if (this.disposed) {
+      return Promise.resolve({
+        ok: false,
+        error: new StorageError(
+          "VALIDATION",
+          `Session for "${this.projectId}" has been disposed`
+        ),
+      });
+    }
+    if (!this.state && this.queuedLoadCount === 0) {
+      return Promise.resolve({
+        ok: false,
+        error: new StorageError(
+          "NOT_FOUND",
+          `Session for "${this.projectId}" has no loaded document`
+        ),
+      });
+    }
+
+    if (
+      this.activeSave &&
+      this.queuedLoadCount === 0 &&
+      !this.pendingSave &&
+      this.localEditSeq === this.activeSave.editSeq
+    ) {
+      return this.activeSave.promise;
+    }
+
+    if (this.pendingSave) {
+      return this.pendingSave;
+    }
+
+    const scheduledPromise: Promise<StorageResult<CommitResult>> = this.enqueueOperation(() => {
+      if (this.pendingSave === scheduledPromise) {
+        this.pendingSave = null;
+      }
+      return this.executeSave(scheduledPromise);
+    });
+    this.pendingSave = scheduledPromise;
+    return scheduledPromise;
+  }
+
+  private async executeSave(
+    scheduledPromise: Promise<StorageResult<CommitResult>>
+  ): Promise<StorageResult<CommitResult>> {
+    if (this.disposed) {
+      return {
+        ok: false,
+        error: new StorageError(
+          "VALIDATION",
+          `Session for "${this.projectId}" has been disposed`
+        ),
+      };
+    }
+    if (!this.state) {
+      return {
+        ok: false,
+        error: new StorageError(
+          "NOT_FOUND",
+          `Session for "${this.projectId}" has no loaded document`
+        ),
+      };
+    }
+
+    const docSnapshot = structuredClone(this.state.document);
+    const expectedRevision = this.state.revision;
+    const editSeqAtStart = this.localEditSeq;
+
+    this.activeSave = {
+      editSeq: editSeqAtStart,
+      promise: scheduledPromise,
+    };
+
+    this.state = {
+      ...this.state,
+      status: "saving",
+      lastError: null,
+    };
+    this.emitState();
+
+    if (this.disposed) {
+      if (this.activeSave?.promise === scheduledPromise) {
+        this.activeSave = null;
+      }
+      return {
+        ok: false,
+        error: new StorageError(
+          "VALIDATION",
+          `Session for "${this.projectId}" has been disposed`
+        ),
+      };
+    }
+
+    try {
+      const res = await this.repository.commit({
+        projectId: this.projectId,
+        expectedRevision,
+        document: docSnapshot,
+      });
+
+      if (!res.ok) {
+        this.applySaveFailure(res.error);
+        return res;
+      }
+
+      // Check whether markDirty happened again while the commit was in-flight.
+      const stillDirty = this.localEditSeq !== editSeqAtStart;
+
+      this.state = {
+        projectId: this.projectId,
+        document: stillDirty && this.state ? this.state.document : docSnapshot,
+        revision: res.value.revision,
+        documentRevision:
+          stillDirty && this.state
+            ? this.state.documentRevision
+            : res.value.documentRevision,
+        status: stillDirty ? "dirty" : "clean",
+        dirty: stillDirty,
+        lastSavedAt: res.value.updatedAt,
+        lastError: null,
+      };
+      this.emitState();
+      return res;
+    } finally {
+      if (this.activeSave?.promise === scheduledPromise) {
+        this.activeSave = null;
+      }
+    }
+  }
+
+  private applySaveFailure(error: StorageError): void {
+    if (!this.state) return;
+    const isConflict = error.code === "TAB_CONFLICT" || error.code === "REVISION_CONFLICT";
+    this.state = {
+      ...this.state,
+      status: isConflict ? "conflict" : "error",
+      dirty: true,
+      lastError: error,
+    };
+    this.emitState();
+  }
+
+  async exportRecovery(reason?: string): Promise<StorageResult<ExportBackupResult>> {
+    return this.repository.exportBackup({
+      projectId: this.projectId,
+      unsavedDocument: this.state ? structuredClone(this.state.document) : undefined,
+      baseRevision: this.state?.revision ?? null,
+      reason,
+    });
+  }
+
+  dispose(): void {
+    this.disposed = true;
+    this.clearAutosaveTimer();
+    this.unsubscribeBroadcast?.();
+    this.unsubscribeBroadcast = null;
+    this.listeners.clear();
+    this.peerConflictListeners.clear();
+  }
+}
+
+function cloneSessionState(state: ProjectSessionState): ProjectSessionState {
+  return {
+    ...state,
+    document: structuredClone(state.document),
+    lastError: state.lastError,
+  };
+}
+
+export function createProjectSession(options: ProjectSessionOptions): ProjectStorageSession {
+  return new ProjectStorageSession(options);
+}

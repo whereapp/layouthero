@@ -1,0 +1,121 @@
+{
+  "task": "C1-01",
+  "parent": "M1-07",
+  "chromium": "/home/daniel/.cache/ms-playwright/chromium-1259/chrome-linux64/chrome",
+  "userDataDir": "/tmp/c1-01-profile-mJDVbN",
+  "servedFrom": "http://localhost:5174",
+  "scenarios": [
+    {
+      "name": "empty-project-keyboard-only",
+      "steps": [
+        {
+          "step": "empty-state-no-samples",
+          "ok": true
+        },
+        {
+          "step": "keyboard-tab-to-create-link",
+          "ok": true
+        },
+        {
+          "step": "enter-opens-new-project",
+          "ok": true
+        },
+        {
+          "step": "keyboard-tab-to-name-input",
+          "ok": true
+        },
+        {
+          "step": "type-project-title-keyboard",
+          "ok": true,
+          "value": "C1-01 projekt testowy 1797538022043"
+        },
+        {
+          "step": "keyboard-tab-to-create-button",
+          "ok": true
+        },
+        {
+          "step": "submit-create-project-keyboard",
+          "ok": true,
+          "ms": 228
+        },
+        {
+          "step": "project-persists-same-session-reload",
+          "ok": true,
+          "path": "/p/3af457c0-6f6b-46ab-8e8e-5648197ebf68/plan"
+        },
+        {
+          "step": "created-project-listed",
+          "ok": true
+        },
+        {
+          "step": "export-recovery-json",
+          "ok": true,
+          "ms": 54
+        },
+        {
+          "step": "recovery-bundle-valid",
+          "ok": true,
+          "bundleType": "layouthero-recovery"
+        }
+      ],
+      "pass": true,
+      "error": null,
+      "ms": 2494,
+      "projectId": "3af457c0-6f6b-46ab-8e8e-5648197ebf68"
+    },
+    {
+      "name": "persist-across-browser-restart",
+      "steps": [
+        {
+          "step": "relaunch-same-profile",
+          "ok": true,
+          "ms": 943
+        },
+        {
+          "step": "project-listed-after-restart",
+          "ok": true,
+          "title": "C1-01 projekt testowy 1797538022043"
+        },
+        {
+          "step": "reopen-project-after-restart",
+          "ok": true,
+          "path": "/p/3af457c0-6f6b-46ab-8e8e-5648197ebf68/plan"
+        }
+      ],
+      "pass": true,
+      "error": null,
+      "ms": 1262
+    }
+  ],
+  "k08": {
+    "pass": [
+      "project-committed-to-indexeddb-and-survives-page-reload",
+      "recovery-json-export-valid-bundle",
+      "project-reopens-after-browser-restart"
+    ],
+    "fail": [],
+    "na": [],
+    "denominator": 3,
+    "rate": "3/3",
+    "note": "Crash injection (native) out of browser UI scope; reported as N/A boundary."
+  },
+  "k11": {
+    "completedSteps": [
+      "create-empty-project-keyboard",
+      "persist-across-page-reload",
+      "export-recovery-json",
+      "restart-browser-and-restore-project"
+    ],
+    "medianMs": {
+      "createProjectMs": 228,
+      "exportRecoveryMs": 54,
+      "restartReopenMs": 943
+    },
+    "blockers": [],
+    "denominator": 4,
+    "completed": 4,
+    "rate": "4/4"
+  },
+  "overall": "pass",
+  "overallMs": 4021
+}

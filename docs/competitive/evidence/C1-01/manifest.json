@@ -1,0 +1,20 @@
+{
+  "task": "C1-01",
+  "parentTask": "M1-07",
+  "title": "Local project fast path",
+  "acceptance": "Fresh install/browser profile without account/API key creates own sample or empty project and persists across restart; keyboard path and error recovery.",
+  "measure": "K08, K11",
+  "chromium": "/home/daniel/.cache/ms-playwright/chromium-1259/chrome-linux64/chrome",
+  "node": "v22.23.5",
+  "cwd": "/home/daniel/.t3/scratch/2026-12-16-utworz-layouthero-i-pobierz-repo-a91e4477/layouthero",
+  "servedFrom": "http://localhost:5174",
+  "userDataDir": "/tmp/c1-01-profile-mJDVbN",
+  "startedAt": "2026-12-17T20:07:01.174Z",
+  "finishedAt": "2026-12-17T20:07:05.195Z",
+  "durationMs": 4021,
+  "commands": [
+    "pnpm --filter web run build",
+    "node docs/competitive/evidence/C1-01/e2e-c1-01.mjs"
+  ],
+  "artifactsDir": "/home/daniel/.t3/scratch/2026-12-16-utworz-layouthero-i-pobierz-repo-a91e4477/layouthero/docs/competitive/evidence/C1-01/artifacts"
+}

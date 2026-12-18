@@ -1,0 +1,19 @@
+[2026-12-17T20:07:01.173Z] serving /home/daniel/.t3/scratch/2026-12-16-utworz-layouthero-i-pobierz-repo-a91e4477/layouthero/apps/web/dist on http://localhost:5174
+[2026-12-17T20:07:01.174Z] fresh Chromium profile: /tmp/c1-01-profile-mJDVbN
+[2026-12-17T20:07:01.717Z] screenshot: /home/daniel/.t3/scratch/2026-12-16-utworz-layouthero-i-pobierz-repo-a91e4477/layouthero/docs/competitive/evidence/C1-01/artifacts/s01-fresh-profile-landing.png
+[2026-12-17T20:07:01.793Z] screenshot: /home/daniel/.t3/scratch/2026-12-16-utworz-layouthero-i-pobierz-repo-a91e4477/layouthero/docs/competitive/evidence/C1-01/artifacts/s02-projects-empty.png
+[2026-12-17T20:07:01.797Z] landing: web
+[2026-12-17T20:07:01.802Z] empty state visible: true
+[2026-12-17T20:07:01.804Z] initial focus: <body>
+    <div id="root"><div class="lh-shell"><div class="lh-body"><main class="lh-main" id="main" tabindex="-1" data-
+[2026-12-17T20:07:01.811Z] tabbed to create-project link at tab index 0: {"tag":"A","role":null,"name":"Utwórz projekt","href":"/projects/new"}
+[2026-12-17T20:07:02.896Z] screenshot: /home/daniel/.t3/scratch/2026-12-16-utworz-layouthero-i-pobierz-repo-a91e4477/layouthero/docs/competitive/evidence/C1-01/artifacts/s03-plan-after-create.png
+[2026-12-17T20:07:02.897Z] created projectId=3af457c0-6f6b-46ab-8e8e-5648197ebf68 title="C1-01 projekt testowy 1797538022043" createMs=228
+[2026-12-17T20:07:03.766Z] projects list debug: {"cards":1,"titles":["C1-01 projekt testowy 1797538022043"],"bodyHasEmptyState":false}
+[2026-12-17T20:07:03.770Z] project listed check: cards via loop
+[2026-12-17T20:07:03.876Z] screenshot: /home/daniel/.t3/scratch/2026-12-16-utworz-layouthero-i-pobierz-repo-a91e4477/layouthero/docs/competitive/evidence/C1-01/artifacts/s03-projects-list-with-created.png
+[2026-12-17T20:07:03.932Z] download saved: layouthero-recovery-3af457c0-6f6b-46ab-8e8e-5648197ebf68.json
+[2026-12-17T20:07:03.933Z] recovery bundle: bundleType=layouthero-recovery projectId=3af457c0-6f6b-46ab-8e8e-5648197ebf68 source=undefined valid=true
+[2026-12-17T20:07:03.989Z] browser context closed (restart simulation)
+[2026-12-17T20:07:04.871Z] screenshot: /home/daniel/.t3/scratch/2026-12-16-utworz-layouthero-i-pobierz-repo-a91e4477/layouthero/docs/competitive/evidence/C1-01/artifacts/s04-projects-after-restart.png
+[2026-12-17T20:07:04.876Z] after restart project listed: true title=C1-01 projekt testowy 1797538022043 restartMs=943

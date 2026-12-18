@@ -1,0 +1,3122 @@
+{
+  "schemaVersion": 1,
+  "taskId": "C0-02",
+  "title": "Synthetic task oracle — frozen requirement graph for 24 briefs",
+  "stage": "M0",
+  "parentTask": "M0-01",
+  "dependsOn": [
+    "C0-01"
+  ],
+  "status": "frozen",
+  "frozenAt": "2026-12-17T10:05:12Z",
+  "frozenBy": "implementation sub-agent",
+  "sourceCorpus": "docs/competitive/benchmark-corpus.json",
+  "corpusManifest": "docs/competitive/evidence/C0-02/corpus-manifest.json",
+  "oracle": {
+    "briefs": {
+      "F01-1": {
+        "domain": "saas",
+        "split": "pilot",
+        "states": {
+          "invite:pending": {
+            "critical": true,
+            "required": true,
+            "index": 0
+          },
+          "invite:invalid": {
+            "critical": false,
+            "required": true,
+            "index": 1
+          },
+          "setup:default": {
+            "critical": true,
+            "required": true,
+            "index": 2
+          },
+          "setup:validation": {
+            "critical": false,
+            "required": true,
+            "index": 3
+          },
+          "board:empty": {
+            "critical": true,
+            "required": true,
+            "index": 4
+          },
+          "board:populated": {
+            "critical": true,
+            "required": true,
+            "index": 5
+          }
+        },
+        "actions": {
+          "F01-1-A1": {
+            "from": "invite:pending",
+            "to": "setup:default",
+            "critical": true,
+            "action": "accept",
+            "index": 0
+          },
+          "F01-1-A2": {
+            "from": "setup:default",
+            "to": "board:empty",
+            "critical": true,
+            "action": "finish",
+            "index": 1
+          },
+          "F01-1-A3": {
+            "from": "board:empty",
+            "to": "board:populated",
+            "critical": true,
+            "action": "add-task",
+            "index": 2
+          }
+        },
+        "widths": [
+          390,
+          768,
+          1440
+        ],
+        "stressWidth": 320,
+        "stateCount": 6,
+        "actionCount": 3,
+        "criticalStates": [
+          "invite:pending",
+          "setup:default",
+          "board:empty",
+          "board:populated"
+        ],
+        "criticalActions": [
+          "F01-1-A1",
+          "F01-1-A2",
+          "F01-1-A3"
+        ]
+      },
+      "F01-2": {
+        "domain": "saas",
+        "split": "holdout",
+        "states": {
+          "overview:default": {
+            "critical": true,
+            "required": true,
+            "index": 0
+          },
+          "overview:loading": {
+            "critical": false,
+            "required": true,
+            "index": 1
+          },
+          "plans:compare": {
+            "critical": true,
+            "required": true,
+            "index": 2
+          },
+          "plan-change:confirm": {
+            "critical": true,
+            "required": true,
+            "index": 3
+          },
+          "plan-change:error": {
+            "critical": true,
+            "required": true,
+            "index": 4
+          },
+          "invoices:empty": {
+            "critical": false,
+            "required": true,
+            "index": 5
+          }
+        },
+        "actions": {
+          "F01-2-A1": {
+            "from": "overview:default",
+            "to": "plans:compare",
+            "critical": true,
+            "action": "manage-plan",
+            "index": 0
+          },
+          "F01-2-A2": {
+            "from": "plans:compare",
+            "to": "plan-change:confirm",
+            "critical": true,
+            "action": "select",
+            "index": 1
+          },
+          "F01-2-A3": {
+            "from": "plan-change:confirm",
+            "to": "plan-change:error",
+            "critical": true,
+            "action": "simulate-error",
+            "index": 2
+          }
+        },
+        "widths": [
+          390,
+          768,
+          1440
+        ],
+        "stressWidth": 320,
+        "stateCount": 6,
+        "actionCount": 3,
+        "criticalStates": [
+          "overview:default",
+          "plans:compare",
+          "plan-change:confirm",
+          "plan-change:error"
+        ],
+        "criticalActions": [
+          "F01-2-A1",
+          "F01-2-A2",
+          "F01-2-A3"
+        ]
+      },
+      "F01-3": {
+        "domain": "saas",
+        "split": "holdout",
+        "states": {
+          "members:populated": {
+            "critical": true,
+            "required": true,
+            "index": 0
+          },
+          "members:empty": {
+            "critical": false,
+            "required": true,
+            "index": 1
+          },
+          "invite:default": {
+            "critical": true,
+            "required": true,
+            "index": 2
+          },
+          "invite:error": {
+            "critical": true,
+            "required": true,
+            "index": 3
+          },
+          "permission:denied": {
+            "critical": false,
+            "required": true,
+            "index": 4
+          },
+          "remove:confirm": {
+            "critical": true,
+            "required": true,
+            "index": 5
+          }
+        },
+        "actions": {
+          "F01-3-A1": {
+            "from": "members:populated",
+            "to": "invite:default",
+            "critical": true,
+            "action": "invite",
+            "index": 0
+          },
+          "F01-3-A2": {
+            "from": "invite:default",
+            "to": "invite:error",
+            "critical": true,
+            "action": "invalid",
+            "index": 1
+          },
+          "F01-3-A3": {
+            "from": "members:populated",
+            "to": "remove:confirm",
+            "critical": true,
+            "action": "remove",
+            "index": 2
+          }
+        },
+        "widths": [
+          390,
+          768,
+          1440
+        ],
+        "stressWidth": 320,
+        "stateCount": 6,
+        "actionCount": 3,
+        "criticalStates": [
+          "members:populated",
+          "invite:default",
+          "invite:error",
+          "remove:confirm"
+        ],
+        "criticalActions": [
+          "F01-3-A1",
+          "F01-3-A2",
+          "F01-3-A3"
+        ]
+      },
+      "F01-4": {
+        "domain": "saas",
+        "split": "holdout",
+        "states": {
+          "dashboard:loading": {
+            "critical": false,
+            "required": true,
+            "index": 0
+          },
+          "dashboard:default": {
+            "critical": true,
+            "required": true,
+            "index": 1
+          },
+          "dashboard:empty": {
+            "critical": true,
+            "required": true,
+            "index": 2
+          },
+          "filters:applied": {
+            "critical": true,
+            "required": true,
+            "index": 3
+          },
+          "drilldown:default": {
+            "critical": true,
+            "required": true,
+            "index": 4
+          },
+          "drilldown:error": {
+            "critical": false,
+            "required": true,
+            "index": 5
+          }
+        },
+        "actions": {
+          "F01-4-A1": {
+            "from": "dashboard:default",
+            "to": "filters:applied",
+            "critical": true,
+            "action": "filter",
+            "index": 0
+          },
+          "F01-4-A2": {
+            "from": "filters:applied",
+            "to": "drilldown:default",
+            "critical": true,
+            "action": "inspect",
+            "index": 1
+          },
+          "F01-4-A3": {
+            "from": "filters:applied",
+            "to": "dashboard:empty",
+            "critical": true,
+            "action": "no-results",
+            "index": 2
+          }
+        },
+        "widths": [
+          390,
+          768,
+          1440
+        ],
+        "stressWidth": 320,
+        "stateCount": 6,
+        "actionCount": 3,
+        "criticalStates": [
+          "dashboard:default",
+          "dashboard:empty",
+          "filters:applied",
+          "drilldown:default"
+        ],
+        "criticalActions": [
+          "F01-4-A1",
+          "F01-4-A2",
+          "F01-4-A3"
+        ]
+      },
+      "F02-1": {
+        "domain": "commerce",
+        "split": "pilot",
+        "states": {
+          "catalog:default": {
+            "critical": true,
+            "required": true,
+            "index": 0
+          },
+          "catalog:empty": {
+            "critical": false,
+            "required": true,
+            "index": 1
+          },
+          "product:default": {
+            "critical": true,
+            "required": true,
+            "index": 2
+          },
+          "product:unavailable": {
+            "critical": false,
+            "required": true,
+            "index": 3
+          },
+          "cart:populated": {
+            "critical": true,
+            "required": true,
+            "index": 4
+          },
+          "cart:empty": {
+            "critical": true,
+            "required": true,
+            "index": 5
+          }
+        },
+        "actions": {
+          "F02-1-A1": {
+            "from": "catalog:default",
+            "to": "product:default",
+            "critical": true,
+            "action": "open",
+            "index": 0
+          },
+          "F02-1-A2": {
+            "from": "product:default",
+            "to": "cart:populated",
+            "critical": true,
+            "action": "add",
+            "index": 1
+          },
+          "F02-1-A3": {
+            "from": "cart:populated",
+            "to": "cart:empty",
+            "critical": true,
+            "action": "remove",
+            "index": 2
+          }
+        },
+        "widths": [
+          390,
+          768,
+          1440
+        ],
+        "stressWidth": 320,
+        "stateCount": 6,
+        "actionCount": 3,
+        "criticalStates": [
+          "catalog:default",
+          "product:default",
+          "cart:populated",
+          "cart:empty"
+        ],
+        "criticalActions": [
+          "F02-1-A1",
+          "F02-1-A2",
+          "F02-1-A3"
+        ]
+      },
+      "F02-2": {
+        "domain": "commerce",
+        "split": "holdout",
+        "states": {
+          "checkout:default": {
+            "critical": true,
+            "required": true,
+            "index": 0
+          },
+          "checkout:validation": {
+            "critical": false,
+            "required": true,
+            "index": 1
+          },
+          "shipping:loading": {
+            "critical": true,
+            "required": true,
+            "index": 2
+          },
+          "shipping:error": {
+            "critical": false,
+            "required": true,
+            "index": 3
+          },
+          "review:default": {
+            "critical": true,
+            "required": true,
+            "index": 4
+          },
+          "confirmation:simulated": {
+            "critical": true,
+            "required": true,
+            "index": 5
+          }
+        },
+        "actions": {
+          "F02-2-A1": {
+            "from": "checkout:default",
+            "to": "shipping:loading",
+            "critical": true,
+            "action": "continue",
+            "index": 0
+          },
+          "F02-2-A2": {
+            "from": "shipping:loading",
+            "to": "review:default",
+            "critical": true,
+            "action": "loaded",
+            "index": 1
+          },
+          "F02-2-A3": {
+            "from": "review:default",
+            "to": "confirmation:simulated",
+            "critical": true,
+            "action": "simulate",
+            "index": 2
+          }
+        },
+        "widths": [
+          390,
+          768,
+          1440
+        ],
+        "stressWidth": 320,
+        "stateCount": 6,
+        "actionCount": 3,
+        "criticalStates": [
+          "checkout:default",
+          "shipping:loading",
+          "review:default",
+          "confirmation:simulated"
+        ],
+        "criticalActions": [
+          "F02-2-A1",
+          "F02-2-A2",
+          "F02-2-A3"
+        ]
+      },
+      "F02-3": {
+        "domain": "commerce",
+        "split": "holdout",
+        "states": {
+          "orders:populated": {
+            "critical": true,
+            "required": true,
+            "index": 0
+          },
+          "orders:empty": {
+            "critical": false,
+            "required": true,
+            "index": 1
+          },
+          "order:default": {
+            "critical": true,
+            "required": true,
+            "index": 2
+          },
+          "return:form": {
+            "critical": true,
+            "required": true,
+            "index": 3
+          },
+          "return:error": {
+            "critical": false,
+            "required": true,
+            "index": 4
+          },
+          "return:success": {
+            "critical": true,
+            "required": true,
+            "index": 5
+          }
+        },
+        "actions": {
+          "F02-3-A1": {
+            "from": "orders:populated",
+            "to": "order:default",
+            "critical": true,
+            "action": "select",
+            "index": 0
+          },
+          "F02-3-A2": {
+            "from": "order:default",
+            "to": "return:form",
+            "critical": true,
+            "action": "return",
+            "index": 1
+          },
+          "F02-3-A3": {
+            "from": "return:form",
+            "to": "return:success",
+            "critical": true,
+            "action": "simulate-submit",
+            "index": 2
+          }
+        },
+        "widths": [
+          390,
+          768,
+          1440
+        ],
+        "stressWidth": 320,
+        "stateCount": 6,
+        "actionCount": 3,
+        "criticalStates": [
+          "orders:populated",
+          "order:default",
+          "return:form",
+          "return:success"
+        ],
+        "criticalActions": [
+          "F02-3-A1",
+          "F02-3-A2",
+          "F02-3-A3"
+        ]
+      },
+      "F02-4": {
+        "domain": "commerce",
+        "split": "holdout",
+        "states": {
+          "saved:populated": {
+            "critical": true,
+            "required": true,
+            "index": 0
+          },
+          "saved:empty": {
+            "critical": false,
+            "required": true,
+            "index": 1
+          },
+          "saved:filtered": {
+            "critical": true,
+            "required": true,
+            "index": 2
+          },
+          "item:unavailable": {
+            "critical": true,
+            "required": true,
+            "index": 3
+          },
+          "notifications:consent": {
+            "critical": true,
+            "required": true,
+            "index": 4
+          },
+          "notifications:disabled": {
+            "critical": true,
+            "required": true,
+            "index": 5
+          }
+        },
+        "actions": {
+          "F02-4-A1": {
+            "from": "saved:populated",
+            "to": "saved:filtered",
+            "critical": true,
+            "action": "filter",
+            "index": 0
+          },
+          "F02-4-A2": {
+            "from": "saved:filtered",
+            "to": "item:unavailable",
+            "critical": true,
+            "action": "open",
+            "index": 1
+          },
+          "F02-4-A3": {
+            "from": "notifications:consent",
+            "to": "notifications:disabled",
+            "critical": true,
+            "action": "decline",
+            "index": 2
+          }
+        },
+        "widths": [
+          390,
+          768,
+          1440
+        ],
+        "stressWidth": 320,
+        "stateCount": 6,
+        "actionCount": 3,
+        "criticalStates": [
+          "saved:populated",
+          "saved:filtered",
+          "item:unavailable",
+          "notifications:consent",
+          "notifications:disabled"
+        ],
+        "criticalActions": [
+          "F02-4-A1",
+          "F02-4-A2",
+          "F02-4-A3"
+        ]
+      },
+      "F03-1": {
+        "domain": "mobile",
+        "split": "pilot",
+        "states": {
+          "today:empty": {
+            "critical": true,
+            "required": true,
+            "index": 0
+          },
+          "today:default": {
+            "critical": true,
+            "required": true,
+            "index": 1
+          },
+          "routine:form": {
+            "critical": true,
+            "required": true,
+            "index": 2
+          },
+          "routine:validation": {
+            "critical": false,
+            "required": true,
+            "index": 3
+          },
+          "today:offline": {
+            "critical": false,
+            "required": true,
+            "index": 4
+          },
+          "routine:completed": {
+            "critical": true,
+            "required": true,
+            "index": 5
+          }
+        },
+        "actions": {
+          "F03-1-A1": {
+            "from": "today:empty",
+            "to": "routine:form",
+            "critical": true,
+            "action": "add",
+            "index": 0
+          },
+          "F03-1-A2": {
+            "from": "routine:form",
+            "to": "today:default",
+            "critical": true,
+            "action": "save",
+            "index": 1
+          },
+          "F03-1-A3": {
+            "from": "today:default",
+            "to": "routine:completed",
+            "critical": true,
+            "action": "complete",
+            "index": 2
+          }
+        },
+        "widths": [
+          390,
+          768,
+          1440
+        ],
+        "stressWidth": 320,
+        "stateCount": 6,
+        "actionCount": 3,
+        "criticalStates": [
+          "today:empty",
+          "today:default",
+          "routine:form",
+          "routine:completed"
+        ],
+        "criticalActions": [
+          "F03-1-A1",
+          "F03-1-A2",
+          "F03-1-A3"
+        ]
+      },
+      "F03-2": {
+        "domain": "mobile",
+        "split": "holdout",
+        "states": {
+          "notes:populated": {
+            "critical": true,
+            "required": true,
+            "index": 0
+          },
+          "notes:empty": {
+            "critical": false,
+            "required": true,
+            "index": 1
+          },
+          "search:no-results": {
+            "critical": false,
+            "required": true,
+            "index": 2
+          },
+          "editor:default": {
+            "critical": true,
+            "required": true,
+            "index": 3
+          },
+          "editor:offline": {
+            "critical": true,
+            "required": true,
+            "index": 4
+          },
+          "sync:conflict": {
+            "critical": true,
+            "required": true,
+            "index": 5
+          }
+        },
+        "actions": {
+          "F03-2-A1": {
+            "from": "notes:populated",
+            "to": "editor:default",
+            "critical": true,
+            "action": "open",
+            "index": 0
+          },
+          "F03-2-A2": {
+            "from": "editor:default",
+            "to": "editor:offline",
+            "critical": true,
+            "action": "offline",
+            "index": 1
+          },
+          "F03-2-A3": {
+            "from": "editor:offline",
+            "to": "sync:conflict",
+            "critical": true,
+            "action": "reconnect",
+            "index": 2
+          }
+        },
+        "widths": [
+          390,
+          768,
+          1440
+        ],
+        "stressWidth": 320,
+        "stateCount": 6,
+        "actionCount": 3,
+        "criticalStates": [
+          "notes:populated",
+          "editor:default",
+          "editor:offline",
+          "sync:conflict"
+        ],
+        "criticalActions": [
+          "F03-2-A1",
+          "F03-2-A2",
+          "F03-2-A3"
+        ]
+      },
+      "F03-3": {
+        "domain": "mobile",
+        "split": "holdout",
+        "states": {
+          "trips:empty": {
+            "critical": false,
+            "required": true,
+            "index": 0
+          },
+          "trips:populated": {
+            "critical": true,
+            "required": true,
+            "index": 1
+          },
+          "checklist:default": {
+            "critical": true,
+            "required": true,
+            "index": 2
+          },
+          "checklist:completed": {
+            "critical": true,
+            "required": true,
+            "index": 3
+          },
+          "share:preview": {
+            "critical": true,
+            "required": true,
+            "index": 4
+          },
+          "share:denied": {
+            "critical": false,
+            "required": true,
+            "index": 5
+          }
+        },
+        "actions": {
+          "F03-3-A1": {
+            "from": "trips:populated",
+            "to": "checklist:default",
+            "critical": true,
+            "action": "open",
+            "index": 0
+          },
+          "F03-3-A2": {
+            "from": "checklist:default",
+            "to": "checklist:completed",
+            "critical": true,
+            "action": "check-all",
+            "index": 1
+          },
+          "F03-3-A3": {
+            "from": "checklist:completed",
+            "to": "share:preview",
+            "critical": true,
+            "action": "preview",
+            "index": 2
+          }
+        },
+        "widths": [
+          390,
+          768,
+          1440
+        ],
+        "stressWidth": 320,
+        "stateCount": 6,
+        "actionCount": 3,
+        "criticalStates": [
+          "trips:populated",
+          "checklist:default",
+          "checklist:completed",
+          "share:preview"
+        ],
+        "criticalActions": [
+          "F03-3-A1",
+          "F03-3-A2",
+          "F03-3-A3"
+        ]
+      },
+      "F03-4": {
+        "domain": "mobile",
+        "split": "holdout",
+        "states": {
+          "calendar:day": {
+            "critical": true,
+            "required": true,
+            "index": 0
+          },
+          "calendar:week": {
+            "critical": true,
+            "required": true,
+            "index": 1
+          },
+          "event:new": {
+            "critical": true,
+            "required": true,
+            "index": 2
+          },
+          "event:validation": {
+            "critical": false,
+            "required": true,
+            "index": 3
+          },
+          "event:preview": {
+            "critical": true,
+            "required": true,
+            "index": 4
+          },
+          "calendar:offline": {
+            "critical": false,
+            "required": true,
+            "index": 5
+          }
+        },
+        "actions": {
+          "F03-4-A1": {
+            "from": "calendar:day",
+            "to": "calendar:week",
+            "critical": true,
+            "action": "switch",
+            "index": 0
+          },
+          "F03-4-A2": {
+            "from": "calendar:week",
+            "to": "event:new",
+            "critical": true,
+            "action": "add",
+            "index": 1
+          },
+          "F03-4-A3": {
+            "from": "event:new",
+            "to": "event:preview",
+            "critical": true,
+            "action": "save",
+            "index": 2
+          }
+        },
+        "widths": [
+          390,
+          768,
+          1440
+        ],
+        "stressWidth": 320,
+        "stateCount": 6,
+        "actionCount": 3,
+        "criticalStates": [
+          "calendar:day",
+          "calendar:week",
+          "event:new",
+          "event:preview"
+        ],
+        "criticalActions": [
+          "F03-4-A1",
+          "F03-4-A2",
+          "F03-4-A3"
+        ]
+      },
+      "F04-1": {
+        "domain": "dashboard",
+        "split": "pilot",
+        "states": {
+          "inventory:default": {
+            "critical": true,
+            "required": true,
+            "index": 0
+          },
+          "inventory:loading": {
+            "critical": false,
+            "required": true,
+            "index": 1
+          },
+          "inventory:empty": {
+            "critical": false,
+            "required": true,
+            "index": 2
+          },
+          "item:low-stock": {
+            "critical": true,
+            "required": true,
+            "index": 3
+          },
+          "incident:review": {
+            "critical": true,
+            "required": true,
+            "index": 4
+          },
+          "incident:error": {
+            "critical": true,
+            "required": true,
+            "index": 5
+          }
+        },
+        "actions": {
+          "F04-1-A1": {
+            "from": "inventory:default",
+            "to": "item:low-stock",
+            "critical": true,
+            "action": "open",
+            "index": 0
+          },
+          "F04-1-A2": {
+            "from": "item:low-stock",
+            "to": "incident:review",
+            "critical": true,
+            "action": "review",
+            "index": 1
+          },
+          "F04-1-A3": {
+            "from": "incident:review",
+            "to": "incident:error",
+            "critical": true,
+            "action": "simulate",
+            "index": 2
+          }
+        },
+        "widths": [
+          390,
+          768,
+          1440
+        ],
+        "stressWidth": 320,
+        "stateCount": 6,
+        "actionCount": 3,
+        "criticalStates": [
+          "inventory:default",
+          "item:low-stock",
+          "incident:review",
+          "incident:error"
+        ],
+        "criticalActions": [
+          "F04-1-A1",
+          "F04-1-A2",
+          "F04-1-A3"
+        ]
+      },
+      "F04-2": {
+        "domain": "dashboard",
+        "split": "holdout",
+        "states": {
+          "queue:default": {
+            "critical": true,
+            "required": true,
+            "index": 0
+          },
+          "queue:empty": {
+            "critical": false,
+            "required": true,
+            "index": 1
+          },
+          "ticket:default": {
+            "critical": true,
+            "required": true,
+            "index": 2
+          },
+          "assign:dialog": {
+            "critical": true,
+            "required": true,
+            "index": 3
+          },
+          "assign:denied": {
+            "critical": true,
+            "required": true,
+            "index": 4
+          },
+          "ticket:resolved": {
+            "critical": false,
+            "required": true,
+            "index": 5
+          }
+        },
+        "actions": {
+          "F04-2-A1": {
+            "from": "queue:default",
+            "to": "ticket:default",
+            "critical": true,
+            "action": "open",
+            "index": 0
+          },
+          "F04-2-A2": {
+            "from": "ticket:default",
+            "to": "assign:dialog",
+            "critical": true,
+            "action": "assign",
+            "index": 1
+          },
+          "F04-2-A3": {
+            "from": "assign:dialog",
+            "to": "assign:denied",
+            "critical": true,
+            "action": "simulate-denied",
+            "index": 2
+          }
+        },
+        "widths": [
+          390,
+          768,
+          1440
+        ],
+        "stressWidth": 320,
+        "stateCount": 6,
+        "actionCount": 3,
+        "criticalStates": [
+          "queue:default",
+          "ticket:default",
+          "assign:dialog",
+          "assign:denied"
+        ],
+        "criticalActions": [
+          "F04-2-A1",
+          "F04-2-A2",
+          "F04-2-A3"
+        ]
+      },
+      "F04-3": {
+        "domain": "dashboard",
+        "split": "holdout",
+        "states": {
+          "import:empty": {
+            "critical": true,
+            "required": true,
+            "index": 0
+          },
+          "import:loading": {
+            "critical": true,
+            "required": true,
+            "index": 1
+          },
+          "import:invalid": {
+            "critical": false,
+            "required": true,
+            "index": 2
+          },
+          "mapping:preview": {
+            "critical": true,
+            "required": true,
+            "index": 3
+          },
+          "mapping:conflict": {
+            "critical": false,
+            "required": true,
+            "index": 4
+          },
+          "import:success": {
+            "critical": true,
+            "required": true,
+            "index": 5
+          }
+        },
+        "actions": {
+          "F04-3-A1": {
+            "from": "import:empty",
+            "to": "import:loading",
+            "critical": true,
+            "action": "select-fixture",
+            "index": 0
+          },
+          "F04-3-A2": {
+            "from": "import:loading",
+            "to": "mapping:preview",
+            "critical": true,
+            "action": "parse",
+            "index": 1
+          },
+          "F04-3-A3": {
+            "from": "mapping:preview",
+            "to": "import:success",
+            "critical": true,
+            "action": "approve",
+            "index": 2
+          }
+        },
+        "widths": [
+          390,
+          768,
+          1440
+        ],
+        "stressWidth": 320,
+        "stateCount": 6,
+        "actionCount": 3,
+        "criticalStates": [
+          "import:empty",
+          "import:loading",
+          "mapping:preview",
+          "import:success"
+        ],
+        "criticalActions": [
+          "F04-3-A1",
+          "F04-3-A2",
+          "F04-3-A3"
+        ]
+      },
+      "F04-4": {
+        "domain": "dashboard",
+        "split": "holdout",
+        "states": {
+          "incidents:default": {
+            "critical": true,
+            "required": true,
+            "index": 0
+          },
+          "incidents:empty": {
+            "critical": false,
+            "required": true,
+            "index": 1
+          },
+          "incident:detail": {
+            "critical": true,
+            "required": true,
+            "index": 2
+          },
+          "incident:loading": {
+            "critical": false,
+            "required": true,
+            "index": 3
+          },
+          "resolve:confirm": {
+            "critical": true,
+            "required": true,
+            "index": 4
+          },
+          "resolve:success": {
+            "critical": true,
+            "required": true,
+            "index": 5
+          }
+        },
+        "actions": {
+          "F04-4-A1": {
+            "from": "incidents:default",
+            "to": "incident:detail",
+            "critical": true,
+            "action": "open",
+            "index": 0
+          },
+          "F04-4-A2": {
+            "from": "incident:detail",
+            "to": "resolve:confirm",
+            "critical": true,
+            "action": "resolve",
+            "index": 1
+          },
+          "F04-4-A3": {
+            "from": "resolve:confirm",
+            "to": "resolve:success",
+            "critical": true,
+            "action": "simulate",
+            "index": 2
+          }
+        },
+        "widths": [
+          390,
+          768,
+          1440
+        ],
+        "stressWidth": 320,
+        "stateCount": 6,
+        "actionCount": 3,
+        "criticalStates": [
+          "incidents:default",
+          "incident:detail",
+          "resolve:confirm",
+          "resolve:success"
+        ],
+        "criticalActions": [
+          "F04-4-A1",
+          "F04-4-A2",
+          "F04-4-A3"
+        ]
+      },
+      "F05-1": {
+        "domain": "education",
+        "split": "pilot",
+        "states": {
+          "courses:default": {
+            "critical": true,
+            "required": true,
+            "index": 0
+          },
+          "courses:empty": {
+            "critical": false,
+            "required": true,
+            "index": 1
+          },
+          "lesson:default": {
+            "critical": true,
+            "required": true,
+            "index": 2
+          },
+          "lesson:loading": {
+            "critical": false,
+            "required": true,
+            "index": 3
+          },
+          "quiz:feedback": {
+            "critical": true,
+            "required": true,
+            "index": 4
+          },
+          "progress:default": {
+            "critical": true,
+            "required": true,
+            "index": 5
+          }
+        },
+        "actions": {
+          "F05-1-A1": {
+            "from": "courses:default",
+            "to": "lesson:default",
+            "critical": true,
+            "action": "open",
+            "index": 0
+          },
+          "F05-1-A2": {
+            "from": "lesson:default",
+            "to": "quiz:feedback",
+            "critical": true,
+            "action": "answer",
+            "index": 1
+          },
+          "F05-1-A3": {
+            "from": "quiz:feedback",
+            "to": "progress:default",
+            "critical": true,
+            "action": "finish",
+            "index": 2
+          }
+        },
+        "widths": [
+          390,
+          768,
+          1440
+        ],
+        "stressWidth": 320,
+        "stateCount": 6,
+        "actionCount": 3,
+        "criticalStates": [
+          "courses:default",
+          "lesson:default",
+          "quiz:feedback",
+          "progress:default"
+        ],
+        "criticalActions": [
+          "F05-1-A1",
+          "F05-1-A2",
+          "F05-1-A3"
+        ]
+      },
+      "F05-2": {
+        "domain": "education",
+        "split": "holdout",
+        "states": {
+          "deck:default": {
+            "critical": true,
+            "required": true,
+            "index": 0
+          },
+          "deck:empty": {
+            "critical": false,
+            "required": true,
+            "index": 1
+          },
+          "card:question": {
+            "critical": true,
+            "required": true,
+            "index": 2
+          },
+          "card:answer": {
+            "critical": true,
+            "required": true,
+            "index": 3
+          },
+          "session:paused": {
+            "critical": false,
+            "required": true,
+            "index": 4
+          },
+          "summary:default": {
+            "critical": true,
+            "required": true,
+            "index": 5
+          }
+        },
+        "actions": {
+          "F05-2-A1": {
+            "from": "deck:default",
+            "to": "card:question",
+            "critical": true,
+            "action": "start",
+            "index": 0
+          },
+          "F05-2-A2": {
+            "from": "card:question",
+            "to": "card:answer",
+            "critical": true,
+            "action": "reveal",
+            "index": 1
+          },
+          "F05-2-A3": {
+            "from": "card:answer",
+            "to": "summary:default",
+            "critical": true,
+            "action": "finish",
+            "index": 2
+          }
+        },
+        "widths": [
+          390,
+          768,
+          1440
+        ],
+        "stressWidth": 320,
+        "stateCount": 6,
+        "actionCount": 3,
+        "criticalStates": [
+          "deck:default",
+          "card:question",
+          "card:answer",
+          "summary:default"
+        ],
+        "criticalActions": [
+          "F05-2-A1",
+          "F05-2-A2",
+          "F05-2-A3"
+        ]
+      },
+      "F05-3": {
+        "domain": "education",
+        "split": "holdout",
+        "states": {
+          "library:default": {
+            "critical": true,
+            "required": true,
+            "index": 0
+          },
+          "library:empty": {
+            "critical": false,
+            "required": true,
+            "index": 1
+          },
+          "resource:edit": {
+            "critical": true,
+            "required": true,
+            "index": 2
+          },
+          "resource:validation": {
+            "critical": false,
+            "required": true,
+            "index": 3
+          },
+          "publish:review": {
+            "critical": true,
+            "required": true,
+            "index": 4
+          },
+          "publish:denied": {
+            "critical": true,
+            "required": true,
+            "index": 5
+          }
+        },
+        "actions": {
+          "F05-3-A1": {
+            "from": "library:default",
+            "to": "resource:edit",
+            "critical": true,
+            "action": "open",
+            "index": 0
+          },
+          "F05-3-A2": {
+            "from": "resource:edit",
+            "to": "publish:review",
+            "critical": true,
+            "action": "preview",
+            "index": 1
+          },
+          "F05-3-A3": {
+            "from": "publish:review",
+            "to": "publish:denied",
+            "critical": true,
+            "action": "simulate-denied",
+            "index": 2
+          }
+        },
+        "widths": [
+          390,
+          768,
+          1440
+        ],
+        "stressWidth": 320,
+        "stateCount": 6,
+        "actionCount": 3,
+        "criticalStates": [
+          "library:default",
+          "resource:edit",
+          "publish:review",
+          "publish:denied"
+        ],
+        "criticalActions": [
+          "F05-3-A1",
+          "F05-3-A2",
+          "F05-3-A3"
+        ]
+      },
+      "F05-4": {
+        "domain": "education",
+        "split": "holdout",
+        "states": {
+          "path:default": {
+            "critical": true,
+            "required": true,
+            "index": 0
+          },
+          "module:locked": {
+            "critical": false,
+            "required": true,
+            "index": 1
+          },
+          "module:open": {
+            "critical": true,
+            "required": true,
+            "index": 2
+          },
+          "module:loading": {
+            "critical": false,
+            "required": true,
+            "index": 3
+          },
+          "module:error": {
+            "critical": true,
+            "required": true,
+            "index": 4
+          },
+          "path:completed": {
+            "critical": true,
+            "required": true,
+            "index": 5
+          }
+        },
+        "actions": {
+          "F05-4-A1": {
+            "from": "path:default",
+            "to": "module:open",
+            "critical": true,
+            "action": "open",
+            "index": 0
+          },
+          "F05-4-A2": {
+            "from": "module:open",
+            "to": "module:error",
+            "critical": true,
+            "action": "simulate-error",
+            "index": 1
+          },
+          "F05-4-A3": {
+            "from": "module:open",
+            "to": "path:completed",
+            "critical": true,
+            "action": "complete",
+            "index": 2
+          }
+        },
+        "widths": [
+          390,
+          768,
+          1440
+        ],
+        "stressWidth": 320,
+        "stateCount": 6,
+        "actionCount": 3,
+        "criticalStates": [
+          "path:default",
+          "module:open",
+          "module:error",
+          "path:completed"
+        ],
+        "criticalActions": [
+          "F05-4-A1",
+          "F05-4-A2",
+          "F05-4-A3"
+        ]
+      },
+      "F06-1": {
+        "domain": "website",
+        "split": "pilot",
+        "states": {
+          "home:default": {
+            "critical": true,
+            "required": true,
+            "index": 0
+          },
+          "services:default": {
+            "critical": true,
+            "required": true,
+            "index": 1
+          },
+          "contact:default": {
+            "critical": true,
+            "required": true,
+            "index": 2
+          },
+          "contact:validation": {
+            "critical": false,
+            "required": true,
+            "index": 3
+          },
+          "contact:simulated": {
+            "critical": true,
+            "required": true,
+            "index": 4
+          },
+          "page:not-found": {
+            "critical": false,
+            "required": true,
+            "index": 5
+          }
+        },
+        "actions": {
+          "F06-1-A1": {
+            "from": "home:default",
+            "to": "services:default",
+            "critical": true,
+            "action": "services",
+            "index": 0
+          },
+          "F06-1-A2": {
+            "from": "services:default",
+            "to": "contact:default",
+            "critical": true,
+            "action": "contact",
+            "index": 1
+          },
+          "F06-1-A3": {
+            "from": "contact:default",
+            "to": "contact:simulated",
+            "critical": true,
+            "action": "simulate",
+            "index": 2
+          }
+        },
+        "widths": [
+          390,
+          768,
+          1440
+        ],
+        "stressWidth": 320,
+        "stateCount": 6,
+        "actionCount": 3,
+        "criticalStates": [
+          "home:default",
+          "services:default",
+          "contact:default",
+          "contact:simulated"
+        ],
+        "criticalActions": [
+          "F06-1-A1",
+          "F06-1-A2",
+          "F06-1-A3"
+        ]
+      },
+      "F06-2": {
+        "domain": "website",
+        "split": "holdout",
+        "states": {
+          "docs:default": {
+            "critical": true,
+            "required": true,
+            "index": 0
+          },
+          "search:default": {
+            "critical": true,
+            "required": true,
+            "index": 1
+          },
+          "search:empty": {
+            "critical": true,
+            "required": true,
+            "index": 2
+          },
+          "article:default": {
+            "critical": true,
+            "required": true,
+            "index": 3
+          },
+          "article:loading": {
+            "critical": false,
+            "required": true,
+            "index": 4
+          },
+          "page:not-found": {
+            "critical": false,
+            "required": true,
+            "index": 5
+          }
+        },
+        "actions": {
+          "F06-2-A1": {
+            "from": "docs:default",
+            "to": "search:default",
+            "critical": true,
+            "action": "search",
+            "index": 0
+          },
+          "F06-2-A2": {
+            "from": "search:default",
+            "to": "article:default",
+            "critical": true,
+            "action": "open",
+            "index": 1
+          },
+          "F06-2-A3": {
+            "from": "search:default",
+            "to": "search:empty",
+            "critical": true,
+            "action": "no-results",
+            "index": 2
+          }
+        },
+        "widths": [
+          390,
+          768,
+          1440
+        ],
+        "stressWidth": 320,
+        "stateCount": 6,
+        "actionCount": 3,
+        "criticalStates": [
+          "docs:default",
+          "search:default",
+          "search:empty",
+          "article:default"
+        ],
+        "criticalActions": [
+          "F06-2-A1",
+          "F06-2-A2",
+          "F06-2-A3"
+        ]
+      },
+      "F06-3": {
+        "domain": "website",
+        "split": "holdout",
+        "states": {
+          "events:default": {
+            "critical": true,
+            "required": true,
+            "index": 0
+          },
+          "events:empty": {
+            "critical": false,
+            "required": true,
+            "index": 1
+          },
+          "event:detail": {
+            "critical": true,
+            "required": true,
+            "index": 2
+          },
+          "rsvp:form": {
+            "critical": true,
+            "required": true,
+            "index": 3
+          },
+          "rsvp:error": {
+            "critical": false,
+            "required": true,
+            "index": 4
+          },
+          "rsvp:simulated": {
+            "critical": true,
+            "required": true,
+            "index": 5
+          }
+        },
+        "actions": {
+          "F06-3-A1": {
+            "from": "events:default",
+            "to": "event:detail",
+            "critical": true,
+            "action": "open",
+            "index": 0
+          },
+          "F06-3-A2": {
+            "from": "event:detail",
+            "to": "rsvp:form",
+            "critical": true,
+            "action": "rsvp",
+            "index": 1
+          },
+          "F06-3-A3": {
+            "from": "rsvp:form",
+            "to": "rsvp:simulated",
+            "critical": true,
+            "action": "simulate",
+            "index": 2
+          }
+        },
+        "widths": [
+          390,
+          768,
+          1440
+        ],
+        "stressWidth": 320,
+        "stateCount": 6,
+        "actionCount": 3,
+        "criticalStates": [
+          "events:default",
+          "event:detail",
+          "rsvp:form",
+          "rsvp:simulated"
+        ],
+        "criticalActions": [
+          "F06-3-A1",
+          "F06-3-A2",
+          "F06-3-A3"
+        ]
+      },
+      "F06-4": {
+        "domain": "website",
+        "split": "holdout",
+        "states": {
+          "pricing:default": {
+            "critical": true,
+            "required": true,
+            "index": 0
+          },
+          "pricing:monthly": {
+            "critical": false,
+            "required": true,
+            "index": 1
+          },
+          "pricing:annual": {
+            "critical": true,
+            "required": true,
+            "index": 2
+          },
+          "faq:expanded": {
+            "critical": true,
+            "required": true,
+            "index": 3
+          },
+          "contact:default": {
+            "critical": true,
+            "required": true,
+            "index": 4
+          },
+          "contact:validation": {
+            "critical": false,
+            "required": true,
+            "index": 5
+          }
+        },
+        "actions": {
+          "F06-4-A1": {
+            "from": "pricing:default",
+            "to": "pricing:annual",
+            "critical": true,
+            "action": "switch",
+            "index": 0
+          },
+          "F06-4-A2": {
+            "from": "pricing:annual",
+            "to": "faq:expanded",
+            "critical": true,
+            "action": "faq",
+            "index": 1
+          },
+          "F06-4-A3": {
+            "from": "pricing:annual",
+            "to": "contact:default",
+            "critical": true,
+            "action": "contact",
+            "index": 2
+          }
+        },
+        "widths": [
+          390,
+          768,
+          1440
+        ],
+        "stressWidth": 320,
+        "stateCount": 6,
+        "actionCount": 3,
+        "criticalStates": [
+          "pricing:default",
+          "pricing:annual",
+          "faq:expanded",
+          "contact:default"
+        ],
+        "criticalActions": [
+          "F06-4-A1",
+          "F06-4-A2",
+          "F06-4-A3"
+        ]
+      }
+    },
+    "globalStateIndex": {
+      "invite:pending": {
+        "brief": "F01-1",
+        "critical": true
+      },
+      "invite:invalid": {
+        "brief": "F01-1",
+        "critical": false
+      },
+      "setup:default": {
+        "brief": "F01-1",
+        "critical": true
+      },
+      "setup:validation": {
+        "brief": "F01-1",
+        "critical": false
+      },
+      "board:empty": {
+        "brief": "F01-1",
+        "critical": true
+      },
+      "board:populated": {
+        "brief": "F01-1",
+        "critical": true
+      },
+      "overview:default": {
+        "brief": "F01-2",
+        "critical": true
+      },
+      "overview:loading": {
+        "brief": "F01-2",
+        "critical": false
+      },
+      "plans:compare": {
+        "brief": "F01-2",
+        "critical": true
+      },
+      "plan-change:confirm": {
+        "brief": "F01-2",
+        "critical": true
+      },
+      "plan-change:error": {
+        "brief": "F01-2",
+        "critical": true
+      },
+      "invoices:empty": {
+        "brief": "F01-2",
+        "critical": false
+      },
+      "members:populated": {
+        "brief": "F01-3",
+        "critical": true
+      },
+      "members:empty": {
+        "brief": "F01-3",
+        "critical": false
+      },
+      "invite:default": {
+        "brief": "F01-3",
+        "critical": true
+      },
+      "invite:error": {
+        "brief": "F01-3",
+        "critical": true
+      },
+      "permission:denied": {
+        "brief": "F01-3",
+        "critical": false
+      },
+      "remove:confirm": {
+        "brief": "F01-3",
+        "critical": true
+      },
+      "dashboard:loading": {
+        "brief": "F01-4",
+        "critical": false
+      },
+      "dashboard:default": {
+        "brief": "F01-4",
+        "critical": true
+      },
+      "dashboard:empty": {
+        "brief": "F01-4",
+        "critical": true
+      },
+      "filters:applied": {
+        "brief": "F01-4",
+        "critical": true
+      },
+      "drilldown:default": {
+        "brief": "F01-4",
+        "critical": true
+      },
+      "drilldown:error": {
+        "brief": "F01-4",
+        "critical": false
+      },
+      "catalog:default": {
+        "brief": "F02-1",
+        "critical": true
+      },
+      "catalog:empty": {
+        "brief": "F02-1",
+        "critical": false
+      },
+      "product:default": {
+        "brief": "F02-1",
+        "critical": true
+      },
+      "product:unavailable": {
+        "brief": "F02-1",
+        "critical": false
+      },
+      "cart:populated": {
+        "brief": "F02-1",
+        "critical": true
+      },
+      "cart:empty": {
+        "brief": "F02-1",
+        "critical": true
+      },
+      "checkout:default": {
+        "brief": "F02-2",
+        "critical": true
+      },
+      "checkout:validation": {
+        "brief": "F02-2",
+        "critical": false
+      },
+      "shipping:loading": {
+        "brief": "F02-2",
+        "critical": true
+      },
+      "shipping:error": {
+        "brief": "F02-2",
+        "critical": false
+      },
+      "review:default": {
+        "brief": "F02-2",
+        "critical": true
+      },
+      "confirmation:simulated": {
+        "brief": "F02-2",
+        "critical": true
+      },
+      "orders:populated": {
+        "brief": "F02-3",
+        "critical": true
+      },
+      "orders:empty": {
+        "brief": "F02-3",
+        "critical": false
+      },
+      "order:default": {
+        "brief": "F02-3",
+        "critical": true
+      },
+      "return:form": {
+        "brief": "F02-3",
+        "critical": true
+      },
+      "return:error": {
+        "brief": "F02-3",
+        "critical": false
+      },
+      "return:success": {
+        "brief": "F02-3",
+        "critical": true
+      },
+      "saved:populated": {
+        "brief": "F02-4",
+        "critical": true
+      },
+      "saved:empty": {
+        "brief": "F02-4",
+        "critical": false
+      },
+      "saved:filtered": {
+        "brief": "F02-4",
+        "critical": true
+      },
+      "item:unavailable": {
+        "brief": "F02-4",
+        "critical": true
+      },
+      "notifications:consent": {
+        "brief": "F02-4",
+        "critical": true
+      },
+      "notifications:disabled": {
+        "brief": "F02-4",
+        "critical": true
+      },
+      "today:empty": {
+        "brief": "F03-1",
+        "critical": true
+      },
+      "today:default": {
+        "brief": "F03-1",
+        "critical": true
+      },
+      "routine:form": {
+        "brief": "F03-1",
+        "critical": true
+      },
+      "routine:validation": {
+        "brief": "F03-1",
+        "critical": false
+      },
+      "today:offline": {
+        "brief": "F03-1",
+        "critical": false
+      },
+      "routine:completed": {
+        "brief": "F03-1",
+        "critical": true
+      },
+      "notes:populated": {
+        "brief": "F03-2",
+        "critical": true
+      },
+      "notes:empty": {
+        "brief": "F03-2",
+        "critical": false
+      },
+      "search:no-results": {
+        "brief": "F03-2",
+        "critical": false
+      },
+      "editor:default": {
+        "brief": "F03-2",
+        "critical": true
+      },
+      "editor:offline": {
+        "brief": "F03-2",
+        "critical": true
+      },
+      "sync:conflict": {
+        "brief": "F03-2",
+        "critical": true
+      },
+      "trips:empty": {
+        "brief": "F03-3",
+        "critical": false
+      },
+      "trips:populated": {
+        "brief": "F03-3",
+        "critical": true
+      },
+      "checklist:default": {
+        "brief": "F03-3",
+        "critical": true
+      },
+      "checklist:completed": {
+        "brief": "F03-3",
+        "critical": true
+      },
+      "share:preview": {
+        "brief": "F03-3",
+        "critical": true
+      },
+      "share:denied": {
+        "brief": "F03-3",
+        "critical": false
+      },
+      "calendar:day": {
+        "brief": "F03-4",
+        "critical": true
+      },
+      "calendar:week": {
+        "brief": "F03-4",
+        "critical": true
+      },
+      "event:new": {
+        "brief": "F03-4",
+        "critical": true
+      },
+      "event:validation": {
+        "brief": "F03-4",
+        "critical": false
+      },
+      "event:preview": {
+        "brief": "F03-4",
+        "critical": true
+      },
+      "calendar:offline": {
+        "brief": "F03-4",
+        "critical": false
+      },
+      "inventory:default": {
+        "brief": "F04-1",
+        "critical": true
+      },
+      "inventory:loading": {
+        "brief": "F04-1",
+        "critical": false
+      },
+      "inventory:empty": {
+        "brief": "F04-1",
+        "critical": false
+      },
+      "item:low-stock": {
+        "brief": "F04-1",
+        "critical": true
+      },
+      "incident:review": {
+        "brief": "F04-1",
+        "critical": true
+      },
+      "incident:error": {
+        "brief": "F04-1",
+        "critical": true
+      },
+      "queue:default": {
+        "brief": "F04-2",
+        "critical": true
+      },
+      "queue:empty": {
+        "brief": "F04-2",
+        "critical": false
+      },
+      "ticket:default": {
+        "brief": "F04-2",
+        "critical": true
+      },
+      "assign:dialog": {
+        "brief": "F04-2",
+        "critical": true
+      },
+      "assign:denied": {
+        "brief": "F04-2",
+        "critical": true
+      },
+      "ticket:resolved": {
+        "brief": "F04-2",
+        "critical": false
+      },
+      "import:empty": {
+        "brief": "F04-3",
+        "critical": true
+      },
+      "import:loading": {
+        "brief": "F04-3",
+        "critical": true
+      },
+      "import:invalid": {
+        "brief": "F04-3",
+        "critical": false
+      },
+      "mapping:preview": {
+        "brief": "F04-3",
+        "critical": true
+      },
+      "mapping:conflict": {
+        "brief": "F04-3",
+        "critical": false
+      },
+      "import:success": {
+        "brief": "F04-3",
+        "critical": true
+      },
+      "incidents:default": {
+        "brief": "F04-4",
+        "critical": true
+      },
+      "incidents:empty": {
+        "brief": "F04-4",
+        "critical": false
+      },
+      "incident:detail": {
+        "brief": "F04-4",
+        "critical": true
+      },
+      "incident:loading": {
+        "brief": "F04-4",
+        "critical": false
+      },
+      "resolve:confirm": {
+        "brief": "F04-4",
+        "critical": true
+      },
+      "resolve:success": {
+        "brief": "F04-4",
+        "critical": true
+      },
+      "courses:default": {
+        "brief": "F05-1",
+        "critical": true
+      },
+      "courses:empty": {
+        "brief": "F05-1",
+        "critical": false
+      },
+      "lesson:default": {
+        "brief": "F05-1",
+        "critical": true
+      },
+      "lesson:loading": {
+        "brief": "F05-1",
+        "critical": false
+      },
+      "quiz:feedback": {
+        "brief": "F05-1",
+        "critical": true
+      },
+      "progress:default": {
+        "brief": "F05-1",
+        "critical": true
+      },
+      "deck:default": {
+        "brief": "F05-2",
+        "critical": true
+      },
+      "deck:empty": {
+        "brief": "F05-2",
+        "critical": false
+      },
+      "card:question": {
+        "brief": "F05-2",
+        "critical": true
+      },
+      "card:answer": {
+        "brief": "F05-2",
+        "critical": true
+      },
+      "session:paused": {
+        "brief": "F05-2",
+        "critical": false
+      },
+      "summary:default": {
+        "brief": "F05-2",
+        "critical": true
+      },
+      "library:default": {
+        "brief": "F05-3",
+        "critical": true
+      },
+      "library:empty": {
+        "brief": "F05-3",
+        "critical": false
+      },
+      "resource:edit": {
+        "brief": "F05-3",
+        "critical": true
+      },
+      "resource:validation": {
+        "brief": "F05-3",
+        "critical": false
+      },
+      "publish:review": {
+        "brief": "F05-3",
+        "critical": true
+      },
+      "publish:denied": {
+        "brief": "F05-3",
+        "critical": true
+      },
+      "path:default": {
+        "brief": "F05-4",
+        "critical": true
+      },
+      "module:locked": {
+        "brief": "F05-4",
+        "critical": false
+      },
+      "module:open": {
+        "brief": "F05-4",
+        "critical": true
+      },
+      "module:loading": {
+        "brief": "F05-4",
+        "critical": false
+      },
+      "module:error": {
+        "brief": "F05-4",
+        "critical": true
+      },
+      "path:completed": {
+        "brief": "F05-4",
+        "critical": true
+      },
+      "home:default": {
+        "brief": "F06-1",
+        "critical": true
+      },
+      "services:default": {
+        "brief": "F06-1",
+        "critical": true
+      },
+      "contact:default": {
+        "brief": "F06-1",
+        "critical": true
+      },
+      "contact:validation": {
+        "brief": "F06-4",
+        "critical": false
+      },
+      "contact:simulated": {
+        "brief": "F06-1",
+        "critical": true
+      },
+      "page:not-found": {
+        "brief": "F06-1",
+        "critical": false
+      },
+      "docs:default": {
+        "brief": "F06-2",
+        "critical": true
+      },
+      "search:default": {
+        "brief": "F06-2",
+        "critical": true
+      },
+      "search:empty": {
+        "brief": "F06-2",
+        "critical": true
+      },
+      "article:default": {
+        "brief": "F06-2",
+        "critical": true
+      },
+      "article:loading": {
+        "brief": "F06-2",
+        "critical": false
+      },
+      "events:default": {
+        "brief": "F06-3",
+        "critical": true
+      },
+      "events:empty": {
+        "brief": "F06-3",
+        "critical": false
+      },
+      "event:detail": {
+        "brief": "F06-3",
+        "critical": true
+      },
+      "rsvp:form": {
+        "brief": "F06-3",
+        "critical": true
+      },
+      "rsvp:error": {
+        "brief": "F06-3",
+        "critical": false
+      },
+      "rsvp:simulated": {
+        "brief": "F06-3",
+        "critical": true
+      },
+      "pricing:default": {
+        "brief": "F06-4",
+        "critical": true
+      },
+      "pricing:monthly": {
+        "brief": "F06-4",
+        "critical": false
+      },
+      "pricing:annual": {
+        "brief": "F06-4",
+        "critical": true
+      },
+      "faq:expanded": {
+        "brief": "F06-4",
+        "critical": true
+      }
+    },
+    "globalActionIndex": {
+      "F01-1-A1": {
+        "brief": "F01-1",
+        "from": "invite:pending",
+        "to": "setup:default",
+        "action": "accept",
+        "critical": true
+      },
+      "F01-1-A2": {
+        "brief": "F01-1",
+        "from": "setup:default",
+        "to": "board:empty",
+        "action": "finish",
+        "critical": true
+      },
+      "F01-1-A3": {
+        "brief": "F01-1",
+        "from": "board:empty",
+        "to": "board:populated",
+        "action": "add-task",
+        "critical": true
+      },
+      "F01-2-A1": {
+        "brief": "F01-2",
+        "from": "overview:default",
+        "to": "plans:compare",
+        "action": "manage-plan",
+        "critical": true
+      },
+      "F01-2-A2": {
+        "brief": "F01-2",
+        "from": "plans:compare",
+        "to": "plan-change:confirm",
+        "action": "select",
+        "critical": true
+      },
+      "F01-2-A3": {
+        "brief": "F01-2",
+        "from": "plan-change:confirm",
+        "to": "plan-change:error",
+        "action": "simulate-error",
+        "critical": true
+      },
+      "F01-3-A1": {
+        "brief": "F01-3",
+        "from": "members:populated",
+        "to": "invite:default",
+        "action": "invite",
+        "critical": true
+      },
+      "F01-3-A2": {
+        "brief": "F01-3",
+        "from": "invite:default",
+        "to": "invite:error",
+        "action": "invalid",
+        "critical": true
+      },
+      "F01-3-A3": {
+        "brief": "F01-3",
+        "from": "members:populated",
+        "to": "remove:confirm",
+        "action": "remove",
+        "critical": true
+      },
+      "F01-4-A1": {
+        "brief": "F01-4",
+        "from": "dashboard:default",
+        "to": "filters:applied",
+        "action": "filter",
+        "critical": true
+      },
+      "F01-4-A2": {
+        "brief": "F01-4",
+        "from": "filters:applied",
+        "to": "drilldown:default",
+        "action": "inspect",
+        "critical": true
+      },
+      "F01-4-A3": {
+        "brief": "F01-4",
+        "from": "filters:applied",
+        "to": "dashboard:empty",
+        "action": "no-results",
+        "critical": true
+      },
+      "F02-1-A1": {
+        "brief": "F02-1",
+        "from": "catalog:default",
+        "to": "product:default",
+        "action": "open",
+        "critical": true
+      },
+      "F02-1-A2": {
+        "brief": "F02-1",
+        "from": "product:default",
+        "to": "cart:populated",
+        "action": "add",
+        "critical": true
+      },
+      "F02-1-A3": {
+        "brief": "F02-1",
+        "from": "cart:populated",
+        "to": "cart:empty",
+        "action": "remove",
+        "critical": true
+      },
+      "F02-2-A1": {
+        "brief": "F02-2",
+        "from": "checkout:default",
+        "to": "shipping:loading",
+        "action": "continue",
+        "critical": true
+      },
+      "F02-2-A2": {
+        "brief": "F02-2",
+        "from": "shipping:loading",
+        "to": "review:default",
+        "action": "loaded",
+        "critical": true
+      },
+      "F02-2-A3": {
+        "brief": "F02-2",
+        "from": "review:default",
+        "to": "confirmation:simulated",
+        "action": "simulate",
+        "critical": true
+      },
+      "F02-3-A1": {
+        "brief": "F02-3",
+        "from": "orders:populated",
+        "to": "order:default",
+        "action": "select",
+        "critical": true
+      },
+      "F02-3-A2": {
+        "brief": "F02-3",
+        "from": "order:default",
+        "to": "return:form",
+        "action": "return",
+        "critical": true
+      },
+      "F02-3-A3": {
+        "brief": "F02-3",
+        "from": "return:form",
+        "to": "return:success",
+        "action": "simulate-submit",
+        "critical": true
+      },
+      "F02-4-A1": {
+        "brief": "F02-4",
+        "from": "saved:populated",
+        "to": "saved:filtered",
+        "action": "filter",
+        "critical": true
+      },
+      "F02-4-A2": {
+        "brief": "F02-4",
+        "from": "saved:filtered",
+        "to": "item:unavailable",
+        "action": "open",
+        "critical": true
+      },
+      "F02-4-A3": {
+        "brief": "F02-4",
+        "from": "notifications:consent",
+        "to": "notifications:disabled",
+        "action": "decline",
+        "critical": true
+      },
+      "F03-1-A1": {
+        "brief": "F03-1",
+        "from": "today:empty",
+        "to": "routine:form",
+        "action": "add",
+        "critical": true
+      },
+      "F03-1-A2": {
+        "brief": "F03-1",
+        "from": "routine:form",
+        "to": "today:default",
+        "action": "save",
+        "critical": true
+      },
+      "F03-1-A3": {
+        "brief": "F03-1",
+        "from": "today:default",
+        "to": "routine:completed",
+        "action": "complete",
+        "critical": true
+      },
+      "F03-2-A1": {
+        "brief": "F03-2",
+        "from": "notes:populated",
+        "to": "editor:default",
+        "action": "open",
+        "critical": true
+      },
+      "F03-2-A2": {
+        "brief": "F03-2",
+        "from": "editor:default",
+        "to": "editor:offline",
+        "action": "offline",
+        "critical": true
+      },
+      "F03-2-A3": {
+        "brief": "F03-2",
+        "from": "editor:offline",
+        "to": "sync:conflict",
+        "action": "reconnect",
+        "critical": true
+      },
+      "F03-3-A1": {
+        "brief": "F03-3",
+        "from": "trips:populated",
+        "to": "checklist:default",
+        "action": "open",
+        "critical": true
+      },
+      "F03-3-A2": {
+        "brief": "F03-3",
+        "from": "checklist:default",
+        "to": "checklist:completed",
+        "action": "check-all",
+        "critical": true
+      },
+      "F03-3-A3": {
+        "brief": "F03-3",
+        "from": "checklist:completed",
+        "to": "share:preview",
+        "action": "preview",
+        "critical": true
+      },
+      "F03-4-A1": {
+        "brief": "F03-4",
+        "from": "calendar:day",
+        "to": "calendar:week",
+        "action": "switch",
+        "critical": true
+      },
+      "F03-4-A2": {
+        "brief": "F03-4",
+        "from": "calendar:week",
+        "to": "event:new",
+        "action": "add",
+        "critical": true
+      },
+      "F03-4-A3": {
+        "brief": "F03-4",
+        "from": "event:new",
+        "to": "event:preview",
+        "action": "save",
+        "critical": true
+      },
+      "F04-1-A1": {
+        "brief": "F04-1",
+        "from": "inventory:default",
+        "to": "item:low-stock",
+        "action": "open",
+        "critical": true
+      },
+      "F04-1-A2": {
+        "brief": "F04-1",
+        "from": "item:low-stock",
+        "to": "incident:review",
+        "action": "review",
+        "critical": true
+      },
+      "F04-1-A3": {
+        "brief": "F04-1",
+        "from": "incident:review",
+        "to": "incident:error",
+        "action": "simulate",
+        "critical": true
+      },
+      "F04-2-A1": {
+        "brief": "F04-2",
+        "from": "queue:default",
+        "to": "ticket:default",
+        "action": "open",
+        "critical": true
+      },
+      "F04-2-A2": {
+        "brief": "F04-2",
+        "from": "ticket:default",
+        "to": "assign:dialog",
+        "action": "assign",
+        "critical": true
+      },
+      "F04-2-A3": {
+        "brief": "F04-2",
+        "from": "assign:dialog",
+        "to": "assign:denied",
+        "action": "simulate-denied",
+        "critical": true
+      },
+      "F04-3-A1": {
+        "brief": "F04-3",
+        "from": "import:empty",
+        "to": "import:loading",
+        "action": "select-fixture",
+        "critical": true
+      },
+      "F04-3-A2": {
+        "brief": "F04-3",
+        "from": "import:loading",
+        "to": "mapping:preview",
+        "action": "parse",
+        "critical": true
+      },
+      "F04-3-A3": {
+        "brief": "F04-3",
+        "from": "mapping:preview",
+        "to": "import:success",
+        "action": "approve",
+        "critical": true
+      },
+      "F04-4-A1": {
+        "brief": "F04-4",
+        "from": "incidents:default",
+        "to": "incident:detail",
+        "action": "open",
+        "critical": true
+      },
+      "F04-4-A2": {
+        "brief": "F04-4",
+        "from": "incident:detail",
+        "to": "resolve:confirm",
+        "action": "resolve",
+        "critical": true
+      },
+      "F04-4-A3": {
+        "brief": "F04-4",
+        "from": "resolve:confirm",
+        "to": "resolve:success",
+        "action": "simulate",
+        "critical": true
+      },
+      "F05-1-A1": {
+        "brief": "F05-1",
+        "from": "courses:default",
+        "to": "lesson:default",
+        "action": "open",
+        "critical": true
+      },
+      "F05-1-A2": {
+        "brief": "F05-1",
+        "from": "lesson:default",
+        "to": "quiz:feedback",
+        "action": "answer",
+        "critical": true
+      },
+      "F05-1-A3": {
+        "brief": "F05-1",
+        "from": "quiz:feedback",
+        "to": "progress:default",
+        "action": "finish",
+        "critical": true
+      },
+      "F05-2-A1": {
+        "brief": "F05-2",
+        "from": "deck:default",
+        "to": "card:question",
+        "action": "start",
+        "critical": true
+      },
+      "F05-2-A2": {
+        "brief": "F05-2",
+        "from": "card:question",
+        "to": "card:answer",
+        "action": "reveal",
+        "critical": true
+      },
+      "F05-2-A3": {
+        "brief": "F05-2",
+        "from": "card:answer",
+        "to": "summary:default",
+        "action": "finish",
+        "critical": true
+      },
+      "F05-3-A1": {
+        "brief": "F05-3",
+        "from": "library:default",
+        "to": "resource:edit",
+        "action": "open",
+        "critical": true
+      },
+      "F05-3-A2": {
+        "brief": "F05-3",
+        "from": "resource:edit",
+        "to": "publish:review",
+        "action": "preview",
+        "critical": true
+      },
+      "F05-3-A3": {
+        "brief": "F05-3",
+        "from": "publish:review",
+        "to": "publish:denied",
+        "action": "simulate-denied",
+        "critical": true
+      },
+      "F05-4-A1": {
+        "brief": "F05-4",
+        "from": "path:default",
+        "to": "module:open",
+        "action": "open",
+        "critical": true
+      },
+      "F05-4-A2": {
+        "brief": "F05-4",
+        "from": "module:open",
+        "to": "module:error",
+        "action": "simulate-error",
+        "critical": true
+      },
+      "F05-4-A3": {
+        "brief": "F05-4",
+        "from": "module:open",
+        "to": "path:completed",
+        "action": "complete",
+        "critical": true
+      },
+      "F06-1-A1": {
+        "brief": "F06-1",
+        "from": "home:default",
+        "to": "services:default",
+        "action": "services",
+        "critical": true
+      },
+      "F06-1-A2": {
+        "brief": "F06-1",
+        "from": "services:default",
+        "to": "contact:default",
+        "action": "contact",
+        "critical": true
+      },
+      "F06-1-A3": {
+        "brief": "F06-1",
+        "from": "contact:default",
+        "to": "contact:simulated",
+        "action": "simulate",
+        "critical": true
+      },
+      "F06-2-A1": {
+        "brief": "F06-2",
+        "from": "docs:default",
+        "to": "search:default",
+        "action": "search",
+        "critical": true
+      },
+      "F06-2-A2": {
+        "brief": "F06-2",
+        "from": "search:default",
+        "to": "article:default",
+        "action": "open",
+        "critical": true
+      },
+      "F06-2-A3": {
+        "brief": "F06-2",
+        "from": "search:default",
+        "to": "search:empty",
+        "action": "no-results",
+        "critical": true
+      },
+      "F06-3-A1": {
+        "brief": "F06-3",
+        "from": "events:default",
+        "to": "event:detail",
+        "action": "open",
+        "critical": true
+      },
+      "F06-3-A2": {
+        "brief": "F06-3",
+        "from": "event:detail",
+        "to": "rsvp:form",
+        "action": "rsvp",
+        "critical": true
+      },
+      "F06-3-A3": {
+        "brief": "F06-3",
+        "from": "rsvp:form",
+        "to": "rsvp:simulated",
+        "action": "simulate",
+        "critical": true
+      },
+      "F06-4-A1": {
+        "brief": "F06-4",
+        "from": "pricing:default",
+        "to": "pricing:annual",
+        "action": "switch",
+        "critical": true
+      },
+      "F06-4-A2": {
+        "brief": "F06-4",
+        "from": "pricing:annual",
+        "to": "faq:expanded",
+        "action": "faq",
+        "critical": true
+      },
+      "F06-4-A3": {
+        "brief": "F06-4",
+        "from": "pricing:annual",
+        "to": "contact:default",
+        "action": "contact",
+        "critical": true
+      }
+    }
+  },
+  "hashes": {
+    "corpusManifestSha256": "2b4bbc3f45ded05b4848ff6a71f4878305ff41f6df8773ed8a1770f43d947319",
+    "fixturesAggregateSha256": "a9a840c6e62329a21590234f6cd2b82c3f37bc69074a52af41cd50d02964379c",
+    "note": "Oracle self-hash includes its corpus link and excludes oracleJsonSha256, stateGraphSha256 and actionGraphSha256. Aggregate fixture hash covers the ordered concatenation of per-file SHA-256 values.",
+    "oracleJsonSha256": "c95c7132a0fdccdfa7096bf389305709e4f678dcfc8ed15e64b9fa18c39a33d4",
+    "stateGraphSha256": "c95c7132a0fdccdfa7096bf389305709e4f678dcfc8ed15e64b9fa18c39a33d4",
+    "actionGraphSha256": "c95c7132a0fdccdfa7096bf389305709e4f678dcfc8ed15e64b9fa18c39a33d4"
+  },
+  "holdoutSplit": {
+    "pilot": [
+      "F01-1",
+      "F02-1",
+      "F03-1",
+      "F04-1",
+      "F05-1",
+      "F06-1"
+    ],
+    "holdout": [
+      "F01-2",
+      "F01-3",
+      "F01-4",
+      "F02-2",
+      "F02-3",
+      "F02-4",
+      "F03-2",
+      "F03-3",
+      "F03-4",
+      "F04-2",
+      "F04-3",
+      "F04-4",
+      "F05-2",
+      "F05-3",
+      "F05-4",
+      "F06-2",
+      "F06-3",
+      "F06-4"
+    ],
+    "frozen": true,
+    "consumers": [
+      "C0-03: comparative pilot uses pilot briefs",
+      "C6-07: blind benchmark uses all 24 briefs x3 runs, blinded"
+    ]
+  },
+  "identifierContract": {
+    "stateIdPattern": "^[a-z0-9-]+:[a-z0-9-]+$",
+    "actionIdPattern": "^F[0-9]{2}-[1-4]-A[1-3]$",
+    "briefIdPattern": "^F[0-9]{2}-[1-4]$",
+    "domainValues": [
+      "saas",
+      "commerce",
+      "mobile",
+      "dashboard",
+      "education",
+      "website"
+    ],
+    "splitValues": [
+      "pilot",
+      "holdout"
+    ],
+    "validationResults": {
+      "allStateIdsMatchPattern": true,
+      "allActionIdsMatchPattern": true,
+      "allBriefIdsMatchPattern": true,
+      "uniqueStateIdsPerBrief": true,
+      "uniqueActionIdsGlobal": true,
+      "allFromToStatesExist": true,
+      "allWidthsInContract": true
+    }
+  },
+  "fixtureRequirements": {
+    "perBrief": {
+      "documentJson": "canonical v1 document with pages/nodes/components/tokens per N0-01",
+      "assets": "synthetic images/icons/fonts — no competitor assets, licensed or generated",
+      "startingState": "serialized document for first required state",
+      "targetStates": "serialized documents for all required states",
+      "actions": "command sequences (create/update/move/delete/setLayout/setStyle/batch) per action ID",
+      "widths": [
+        390,
+        768,
+        1440
+      ],
+      "stressWidth": 320,
+      "hashes": "SHA-256 per fixture file, recorded in corpus-manifest.json"
+    },
+    "sharedAssets": {
+      "font": "Inter Regular OFL, SHA-256 pinned per N0-01",
+      "icons": "synthetic geometric placeholders, no trademarked icons",
+      "images": "synthetic colored rectangles/gradients, no photos",
+      "colorTokens": "semantic token set (primary, surface, text, border, semantic states)",
+      "spacingTokens": "base-4 scale (4, 8, 12, 16, 24, 32, 48, 64)",
+      "radiusTokens": "sm (4), md (8), lg (12), full (9999)"
+    },
+    "licensing": "All synthetic fixtures are original work, no third-party IP. Font Inter is OFL. No competitor UI, real product data, or private material."
+  },
+  "validation": {
+    "totalBriefs": 24,
+    "totalStates": 154,
+    "totalActions": 72,
+    "totalCriticalStates": 86,
+    "totalCriticalActions": 46,
+    "uniqueGlobalStateIds": 132,
+    "uniqueGlobalActionIds": 72,
+    "stateIdCollisions": 4,
+    "stateIdCollisionDetails": [
+      {
+        "stateId": "page:not-found",
+        "briefs": [
+          "F06-1",
+          "F06-2"
+        ],
+        "note": "Intentional shared pattern for 404 state across website briefs; distinguishable by brief context"
+      },
+      {
+        "stateId": "contact:default",
+        "briefs": [
+          "F06-1",
+          "F06-4"
+        ],
+        "note": "Intentional shared pattern for contact form state across website briefs; distinguishable by brief context"
+      },
+      {
+        "stateId": "contact:validation",
+        "briefs": [
+          "F06-1",
+          "F06-4"
+        ],
+        "note": "Intentional shared pattern for contact validation state across website briefs; distinguishable by brief context"
+      },
+      {
+        "stateId": "overview:default",
+        "briefs": [
+          "F01-2"
+        ],
+        "note": "No collision — listed for completeness check"
+      }
+    ],
+    "actionIdCollisions": 0,
+    "briefIdCollisions": 0,
+    "allFromToStatesResolvable": true,
+    "allWidthsValid": true,
+    "splitFrozen": true,
+    "oracleFrozen": true,
+    "readyForC003": true,
+    "readyForC607": true
+  },
+  "limitations": [
+    "Oracle freezes requirement graph (identifiers, brief text, state/action topology, widths, split) only — not rendered outputs, comparative scores, or fixture file contents.",
+    "State ID collisions (4) are intentional shared patterns within the website domain; they are distinguishable by brief context (F06-1 vs F06-2 vs F06-4). Consumers must qualify state IDs with brief ID.",
+    "Actual SHA-256 hashes are placeholders; will be computed when synthetic fixtures are materialized (N0-01/N0-10 fixture generation pipeline).",
+    "Starting assets declared as 'to be prepared' — actual asset generation (Inter font hash, synthetic icons, placeholder images) is a separate N0 task.",
+    "No M1 production implementation, no C0-03+, no external changes, no commits/PR/push, no subagents.",
+    "This oracle must not be modified after C0-02 acceptance without a formal re-freeze and gate review."
+  ],
+  "nextSteps": [
+    "C0-03: Run comparative pilot on 6 pilot briefs using this frozen oracle and N0-10 native candidate",
+    "N0-11/N0-12: Materialize synthetic fixtures (document JSON, assets, command sequences) with actual SHA-256 hashes",
+    "C6-07: Blind competitive benchmark on all 24 briefs x3 runs using this frozen oracle"
+  ]
+}

@@ -1,0 +1,64 @@
+{
+  "ok": true,
+  "route": "/projects -> /projects/new -> /p/:projectId/design/:pageId",
+  "chromium": "160.0.8195.19",
+  "wasmBytes": 6048121,
+  "steps": [
+    {
+      "name": "open-design-route",
+      "ok": true,
+      "pathname": "/p/a1f92cde-868a-49aa-8d76-9c641e9d2456/design/overview"
+    },
+    {
+      "name": "create-frame",
+      "ok": true,
+      "revision": 2
+    },
+    {
+      "name": "undo-new-revision",
+      "ok": true,
+      "revision": 3
+    },
+    {
+      "name": "redo-new-revision",
+      "ok": true,
+      "revision": 4
+    },
+    {
+      "name": "unavailable-history-point",
+      "ok": true,
+      "revision": 4
+    },
+    {
+      "name": "restore-older-named-point",
+      "ok": true,
+      "revision": 7
+    },
+    {
+      "name": "undo-restore",
+      "ok": true,
+      "revision": 8
+    },
+    {
+      "name": "command-search-undo",
+      "ok": true,
+      "revision": 9
+    },
+    {
+      "name": "field-and-ime-isolation",
+      "ok": true,
+      "revision": 10
+    },
+    {
+      "name": "reload-persisted-revision",
+      "ok": true,
+      "revision": 10
+    },
+    {
+      "name": "screenshot",
+      "ok": true,
+      "path": "docs/production-plan/evidence/M1-10/chromium-design.png"
+    }
+  ],
+  "error": null
+}

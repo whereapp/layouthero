@@ -1,0 +1,62 @@
+export {
+  DEFAULT_AUTOSAVE_DEBOUNCE_MS,
+  DEFAULT_BROADCAST_CHANNEL,
+  DEFAULT_DB_NAME,
+  DEFAULT_MAX_CHECKPOINTS,
+  RECOVERY_BUNDLE_TYPE,
+  RECOVERY_BUNDLE_VERSION,
+  STORAGE_SCHEMA_VERSION,
+  StorageError,
+  type BeforeCommitHookContext,
+  type BroadcastChannelFactory,
+  type BroadcastChannelLike,
+  type CommitCheckpointInput,
+  type CommitResult,
+  type ConflictListener,
+  type ConflictNotification,
+  type CreateProjectInput,
+  type DeleteProjectInput,
+  type DeleteProjectResult,
+  type ExportBackupInput,
+  type ExportBackupResult,
+  type ImportRecoveryInput,
+  type IndexedDbRepositoryOptions,
+  type LoadedProject,
+  type ProjectSessionState,
+  type ProjectSummary,
+  type RecoverResult,
+  type RecoveryBundleV1,
+  type RecoveryCommittedFallback,
+  type RecoverySnapshotPayload,
+  type RenameProjectInput,
+  type RevisionInfo,
+  type SessionSaveStatus,
+  type StorageErrorCode,
+  type StorageResult,
+  type StoredCheckpointRecord,
+  type StoredProjectRecord,
+} from "./types.ts";
+
+export {
+  assertNoSecretLeakage,
+  buildRecoveryBundle,
+  createBlankDocument,
+  deserializeAndValidateDocument,
+  generateTabId,
+  parseRecoveryBundle,
+  storageErr,
+  storageOk,
+  utf8ByteLength,
+  validateAndSerializeDocument,
+} from "./serialization.ts";
+
+export {
+  IndexedDbCheckpointRepository,
+  createCheckpointRepository,
+} from "./indexedDbRepository.ts";
+
+export {
+  ProjectStorageSession,
+  createProjectSession,
+  type ProjectSessionOptions,
+} from "./projectSession.ts";

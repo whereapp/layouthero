@@ -1,0 +1,341 @@
+{
+  "tool": "Penpot",
+  "version": "2.20 \"Harder, better, faster, stronger\" (Dec 2026)",
+  "accessPolicy": {
+    "cloud": "design.penpot.app — free Professional tier forever",
+    "selfHost": "Linux + Docker — free Professional, unlimited users/files",
+    "accountRequired": true,
+    "mcp": "Remote (OAuth/personal key, tab must stay active) or local (npx @penpot/mcp@stable, Node 22)"
+  },
+  "availabilityStatus": "partial",
+  "availabilityReason": "Cloud dostępna (wymaga konta). Pomiar własny E0 (http-source-check, bez konta): design.penpot.app/ → HTTP 200 (140 ms, tytuł „Penpot | Full-stack design\", brak ściany logowania w HTML — ładuje się powłoka bez konta); penpot.app/ → HTTP 200 (334 ms). Tworzenie i edytowanie wymagają konta per deklaracja E0 docs + relacje E1; konto zabronione polityką → testowanie ręczne niedostępne (U). Docker dostępny, ale kontener nie uruchomiony zgodnie z polityką → self-host również niedostępny.",
+  "firstActualBlocker": "Shell cloud ładuje się bez konta (HTTP 200), ale tworzenie/edytowanie wymaga konta (deklaracja E0 docs + relacje E1); konto zabronione polityką — pierwszy punkt blokady przed pracą w produkcie (niedostępne, U). Brak kontenera Docker (polityka) blokuje dodatkowo self-host.",
+  "researchMethod": "przechwycenie-zewnętrzne-E1-bez-testu-recznego + wlasne-pomiary-http-E0",
+  "handsOnConducted": false,
+  "interviewsConducted": 0,
+  "interviewNote": "Brak przeprowadzonych wywiadów (brak kontaktów zewnętrznych za zgodą zadania C0-04)",
+  "onboardingJourney": [
+    {
+      "step": 1,
+      "screen": "Create account (Google/GitHub/GitLab or email)",
+      "clicks": 2,
+      "timeEstimateSeconds": 15,
+      "timeIsEstimate": true,
+      "errors": "Cookie banner first",
+      "evidenceLevel": "E1",
+      "evidenceType": "external-report",
+      "source": "Screenrove capture Oct 2026 (przechwycenie zewnętrzne)",
+      "note": "Przechwycenie zewnętrzne (Screenrove), nie obserwacja własna badacza"
+    },
+    {
+      "step": 2,
+      "screen": "Your name (prefilled from OAuth)",
+      "clicks": 2,
+      "timeEstimateSeconds": 5,
+      "timeIsEstimate": true,
+      "errors": "Terms checkbox required",
+      "evidenceLevel": "E1",
+      "evidenceType": "external-report",
+      "source": "Screenrove capture Oct 2026",
+      "note": "Przechwycenie zewnętrzne (Screenrove), nie obserwacja własna badacza"
+    },
+    {
+      "step": 3,
+      "screen": "Help us get to know you modal (3 questions)",
+      "clicks": 5,
+      "timeEstimateSeconds": 30,
+      "timeIsEstimate": true,
+      "errors": "Modal occluded by library carousel on 1680×1050; last option 'Other' hidden",
+      "evidenceLevel": "E1",
+      "evidenceType": "external-report",
+      "source": "User report @fnetx (community post)",
+      "note": "Relacja zewnętrzna z forum społeczności, nie obserwacja własna badacza"
+    },
+    {
+      "step": 4,
+      "screen": "Work type: Education/Personal/Work",
+      "clicks": 2,
+      "timeEstimateSeconds": 5,
+      "timeIsEstimate": true,
+      "errors": "—",
+      "evidenceLevel": "E1",
+      "evidenceType": "external-report",
+      "source": "Screenrove capture Oct 2026",
+      "note": "Przechwycenie zewnętrzne (Screenrove), nie obserwacja własna badacza"
+    },
+    {
+      "step": 5,
+      "screen": "Role: Marketing/Design/PM/Dev/Student/Other",
+      "clicks": 2,
+      "timeEstimateSeconds": 5,
+      "timeIsEstimate": true,
+      "errors": "—",
+      "evidenceLevel": "E1",
+      "evidenceType": "external-report",
+      "source": "Screenrove capture Oct 2026",
+      "note": "Przechwycenie zewnętrzne (Screenrove), nie obserwacja własna badacza"
+    },
+    {
+      "step": 6,
+      "screen": "Company size dropdown",
+      "clicks": 2,
+      "timeEstimateSeconds": 5,
+      "timeIsEstimate": true,
+      "errors": "—",
+      "evidenceLevel": "E1",
+      "evidenceType": "external-report",
+      "source": "Screenrove capture Oct 2026",
+      "note": "Przechwycenie zewnętrzne (Screenrove), nie obserwacja własna badacza"
+    },
+    {
+      "step": 7,
+      "screen": "Start goal: 6 tiles (Prototyping, Design Systems, App UI/UX, Code gen, Wireframing, Other)",
+      "clicks": 2,
+      "timeEstimateSeconds": 5,
+      "timeIsEstimate": true,
+      "errors": "—",
+      "evidenceLevel": "E1",
+      "evidenceType": "external-report",
+      "source": "Screenrove capture Oct 2026",
+      "note": "Przechwycenie zewnętrzne (Screenrove), nie obserwacja własna badacza"
+    },
+    {
+      "step": 8,
+      "screen": "Welcome to Penpot → Create team",
+      "clicks": 3,
+      "timeEstimateSeconds": 10,
+      "timeIsEstimate": true,
+      "errors": "Continue without team link small",
+      "evidenceLevel": "E1",
+      "evidenceType": "external-report",
+      "source": "Screenrove capture Oct 2026",
+      "note": "Przechwycenie zewnętrzne (Screenrove), nie obserwacja własna badacza"
+    },
+    {
+      "step": 9,
+      "screen": "Empty team dashboard + Team up! banner",
+      "clicks": 1,
+      "timeEstimateSeconds": 5,
+      "timeIsEstimate": true,
+      "errors": "Banner persists",
+      "evidenceLevel": "E1",
+      "evidenceType": "external-report",
+      "source": "Screenrove capture Oct 2026",
+      "note": "Przechwycenie zewnętrzne (Screenrove), nie obserwacja własna badacza"
+    },
+    {
+      "step": 10,
+      "screen": "+ New project → name",
+      "clicks": 3,
+      "timeEstimateSeconds": 10,
+      "timeIsEstimate": true,
+      "errors": "—",
+      "evidenceLevel": "E1",
+      "evidenceType": "external-report",
+      "source": "Screenrove capture Oct 2026",
+      "note": "Przechwycenie zewnętrzne (Screenrove), nie obserwacja własna badacza"
+    },
+    {
+      "step": 11,
+      "screen": "Hover project → + New File",
+      "clicks": 2,
+      "timeEstimateSeconds": 5,
+      "timeIsEstimate": true,
+      "errors": "—",
+      "evidenceLevel": "E1",
+      "evidenceType": "external-report",
+      "source": "Screenrove capture Oct 2026",
+      "note": "Przechwycenie zewnętrzne (Screenrove), nie obserwacja własna badacza"
+    },
+    {
+      "step": 12,
+      "screen": "Empty workspace (left panel Layers/Assets/Tokens, rulers, toolbar Board pre-selected, right panel Design/Prototype/Inspect)",
+      "clicks": 0,
+      "timeEstimateSeconds": 0,
+      "timeIsEstimate": true,
+      "errors": "Board tool pre-selected — first rectangle creates a Board",
+      "evidenceLevel": "E1",
+      "evidenceType": "external-report",
+      "source": "Screenrove capture Oct 2026",
+      "note": "Przechwycenie zewnętrzne (Screenrove), nie obserwacja własna badacza"
+    },
+    {
+      "step": 13,
+      "screen": "Press B → drag board → rename file",
+      "clicks": 3,
+      "timeEstimateSeconds": 10,
+      "timeIsEstimate": true,
+      "errors": "Rotation outline disappears (confusing)",
+      "evidenceLevel": "E1",
+      "evidenceType": "external-report",
+      "source": "Screenrove capture Oct 2026",
+      "note": "Przechwycenie zewnętrzne (Screenrove), nie obserwacja własna badacza"
+    },
+    {
+      "step": 14,
+      "screen": "Draw shapes, text, recolour → populated design",
+      "clicks": 10,
+      "timeEstimateSeconds": 180,
+      "timeIsEstimate": true,
+      "errors": "Browser tab crashed at ~3GB RAM on 8GB machine",
+      "evidenceLevel": "E1",
+      "evidenceType": "external-report",
+      "source": "User report @fnetx (community post)",
+      "note": "Relacja zewnętrzna z forum społeczności, nie obserwacja własna badacza"
+    }
+  ],
+  "ownHttpMeasurements": [
+    {
+      "url": "https://design.penpot.app/",
+      "method": "GET",
+      "httpStatus": 200,
+      "effectiveUrl": "https://design.penpot.app/",
+      "redirect": 0,
+      "sizeDownloadBytes": 300208,
+      "timeConnectSeconds": 0.029144,
+      "timeAppconnectSeconds": 0.0736,
+      "timeStarttransferSeconds": 0.129914,
+      "timeTotalSeconds": 0.139502,
+      "userTimeSeconds": null,
+      "userTimeNote": "brak interakcji użytkownika; mierzono wyłącznie czas odpowiedzi sieciowej/serwera osobno od czasu użytkownika (n/d)",
+      "stageAchieved": "powłoka cloud ładuje się bez konta (HTTP 200, tytuł „Penpot | Full-stack design\", brak ściany logowania w HTML); nie założyto konta, nie zalogowano, nie utworzono zespołu/projektu/pliku",
+      "firstBlocker": null,
+      "clicks": 0,
+      "clicksAreEstimates": false,
+      "clicksNote": "żadnych kliknięć nie wykonano; HTTP ≠ kliknięcia",
+      "timeIsEstimate": false,
+      "timesNote": "zmierzono rzeczywisty czas odpowiedzi HTTP, nie estymata",
+      "evidenceLevel": "E0",
+      "evidenceType": "http-source-check",
+      "accessedAt": "2026-12-17T11:23:41Z",
+      "rawEvidence": [
+        "raw-evidence/pt-cloud.headers",
+        "raw-evidence/pt-cloud.body.html"
+      ],
+      "note": "HTTP 200 powłoki źródłowej, nie ukończony onboarding; nie przypisano kliknięć ani ukończonego onboardingu wywołaniu HTTP"
+    },
+    {
+      "url": "https://penpot.app/",
+      "method": "GET",
+      "httpStatus": 200,
+      "effectiveUrl": "https://penpot.app/",
+      "redirect": 0,
+      "sizeDownloadBytes": 1442118,
+      "timeConnectSeconds": 0.033406,
+      "timeAppconnectSeconds": 0.069293,
+      "timeStarttransferSeconds": 0.214985,
+      "timeTotalSeconds": 0.334478,
+      "userTimeSeconds": null,
+      "userTimeNote": "brak interakcji użytkownika; mierzono wyłącznie czas odpowiedzi sieciowej/serwera osobno od czasu użytkownika (n/d)",
+      "stageAchieved": "strona startowa Penpot ładuje się (HTTP 200); nie założyto konta, nie zalogowano",
+      "firstBlocker": null,
+      "clicks": 0,
+      "clicksAreEstimates": false,
+      "clicksNote": "żadnych kliknięć nie wykonano",
+      "timeIsEstimate": false,
+      "timesNote": "zmierzono rzeczywisty czas odpowiedzi HTTP, nie estymata",
+      "evidenceLevel": "E0",
+      "evidenceType": "http-source-check",
+      "accessedAt": "2026-12-17T11:23:41Z",
+      "rawEvidence": [
+        "raw-evidence/pt-home.headers",
+        "raw-evidence/pt-home.body.html"
+      ],
+      "note": "Źródło E0 (strona startowa dostawcy); httpStatus zanotowany per kontrakt C0-01, nie pomiar hands-on"
+    }
+  ],
+  "totals": {
+    "steps": 14,
+    "timeEstimateMinutes": 2,
+    "accountRequired": true,
+    "clicksAreEstimates": true,
+    "timesAreEstimates": true,
+    "httpClicksAssigned": 0,
+    "httpOnboardingCompleted": false,
+    "httpMeasurementsAreEstimates": false,
+    "ownHandsOnObservations": 0,
+    "ownInterviews": 0
+  },
+  "keyFrictionPoints": [
+    "Modal occlusion: Onboarding questionnaire hidden by Libraries & Templates carousel on common screen heights (1680×1050) — relacja @fnetx",
+    "Memory pressure: 3GB+ RAM usage on 8GB machines; tab crashes reported — relacja @fnetx",
+    "No quickstart tutorial: Community requested 'create your first app in 10 minutes' since Feb 2024; still missing Dec 2026 — post astrojuanlu",
+    "Board ordering confusion: Prototype starts at first board in layer list; adding boards requires manual reordering — relacja społeczności",
+    "Drafts/Projects/Teams mental model: Users confused by 'Mainmenu' appearing twice, 404 on click — relacja @fnetx",
+    "Internal error page: Full-screen error with Retry button; appeared mid-editing session — relacja @fnetx",
+    "No plain 404: Unknown paths show 'You don't have access to this project' dialog — relacja społeczności"
+  ],
+  "externalReports": [
+    {
+      "source": "@fnetx (Penpot Community, User Researcher)",
+      "date": "2026-04-25",
+      "type": "community_post",
+      "url": "https://community.penpot.app/t/first-user-experience/10519",
+      "evidenceType": "external-report",
+      "keyQuotes": [
+        "I find it quite overwhelming. It is noisy and it took me a while to sort myself with the things.",
+        "The 'Help us get to know you' seems the one that calls for my immediate action, but it is covered by the library thing.",
+        "I had to enter fullscreen in order to see that the last option is 'Other'.",
+        "After a while, my browser tab crashed, as it used about 3 GB of memory on my 8 GB notebook."
+      ],
+      "note": "Post na forum społeczności, nie wywiad przeprowadzony przez badacza"
+    },
+    {
+      "source": "astrojuanlu (Penpot Community)",
+      "date": "2024-02-12",
+      "type": "community_post",
+      "url": "https://community.penpot.app/t/missing-quickstart-tutorial/4482",
+      "evidenceType": "external-report",
+      "keyQuotes": [
+        "I have no previous experience with Figma, so I'm coming to Penpot with fresh eyes.",
+        "Something like 'create your first app in 10 minutes' would be amazing."
+      ],
+      "note": "Post na forum społeczności, nie wywiad przeprowadzony przez badacza"
+    },
+    {
+      "source": "Michel_Parmentier (Penpot Community)",
+      "date": "2022-10-25",
+      "type": "community_post",
+      "url": "https://community.penpot.app/t/hi-i-want-to-design-an-interactive-mock-up-of-a-website-project/1466",
+      "evidenceType": "external-report",
+      "keyQuotes": [
+        "Great tutorial, I wish I had it when starting, because I think the initial learning curve is too steep at the beginning.",
+        "I had to watch 2 or 3 times every video about Penpot ever published on YT.",
+        "So, very tough start!"
+      ],
+      "note": "Post na forum społeczności, nie wywiad przeprowadzony przez badacza"
+    },
+    {
+      "source": "Screenrove capture (Penpot flows)",
+      "date": "2026-10-21",
+      "type": "screen_capture",
+      "url": "https://screenrove.com/penpot/flows",
+      "evidenceType": "external-report",
+      "keyQuotes": [
+        "14-krokową ścieżkę główną (40 ekranów): Konto → Ankieta → Zespół → Projekt → Przestrzeń robocza",
+        "Modal occluded by library carousel on 1680×1050",
+        "Browser tab crashed at ~3GB RAM on 8GB machine"
+      ],
+      "note": "Przechwycenie ekranu zewnętrzne (pre-2.20), nie obserwacja własna badacza"
+    }
+  ],
+  "hypotheses": [
+    "Okluzja modułowa i presja pamięci mogą zwiększać tarcie wechselu vs V3.1 — hipoteza, nie potwierdzona pomiarem we własnym środowisku"
+  ],
+  "unavailableData": [
+    "Ręczne testowanie w tym środowisku (brak kontenera Docker, konto wymagane)",
+    "Rzeczywiste czasy i kliknięcia zmierzone własnoręcznie",
+    "Aktualny UI wersji 2.20 (przechwycenie sprzed release'u)",
+    "Self-host niedostępny (kontener Docker nie uruchomiony zgodnie z polityką); konto wymagane do tworzenia/edycji, tworzenie konta zabronione polityką → nie można przekroczyć pierwszego punktu blokady"
+  ],
+  "evidenceLevel": "E0 (release notes + własne pomiary http-source-check) + E1 (przechwycenie Screenrove + relacje społeczności)",
+  "limitations": [
+    "Screenrove capture z Oct 2026 (pre-2.20); część UI mogła ulec zmianie",
+    "Pierwszy punkt blokady: shell cloud ładuje się bez konta, ale tworzenie/edytowanie wymaga konta (niedostępne, U)",
+    "Brak testu ręcznego w tym środowisku; Docker dostępny, ale kontener nie uruchomiony zgodnie z polityką",
+    "Wszystkie czasy i kliknięcia onboardingu to estymaty z przechwycenia zewnętrznego (pomiary HTTP dotyczą tylko stron źródłowych)",
+    "Brak przeprowadzonych wywiadów (0)"
+  ],
+  "onboardingObservationStatus": "unavailable-U",
+  "interviewAvailabilityStatus": "unavailable-U"
+}

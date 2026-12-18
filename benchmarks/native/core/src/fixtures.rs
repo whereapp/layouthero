@@ -27,6 +27,41 @@ pub fn complex() -> Document {
     serde_json::from_str(json).expect("complex fixture must parse")
 }
 
+/// Raw JSON of the synthetic legacy v0 migration fixture.
+#[must_use]
+#[allow(missing_docs)]
+pub fn legacy_v0_json() -> &'static str {
+    include_str!("../fixtures/legacy_v0.json")
+}
+
+/// Old `CreateNode` left an already-linked node unchanged.
+#[must_use]
+#[allow(missing_docs)]
+pub fn legacy_create_noop_json() -> &'static str {
+    include_str!("../fixtures/legacy_create_noop.json")
+}
+
+/// Old `MoveNode` set `parent_id` and left the previous `children` entry.
+#[must_use]
+#[allow(missing_docs)]
+pub fn legacy_move_between_parents_json() -> &'static str {
+    include_str!("../fixtures/legacy_move_between_parents.json")
+}
+
+/// Old `MoveNode` to the root cleared `parent_id` and left the children entry.
+#[must_use]
+#[allow(missing_docs)]
+pub fn legacy_move_to_root_json() -> &'static str {
+    include_str!("../fixtures/legacy_move_to_root.json")
+}
+
+/// Old page `DeleteNode` removed links and left the node in `page.nodes`.
+#[must_use]
+#[allow(missing_docs)]
+pub fn legacy_delete_child_json() -> &'static str {
+    include_str!("../fixtures/legacy_delete_child.json")
+}
+
 /// All available fixtures keyed by name.
 #[allow(missing_docs)]
 pub fn all() -> Vec<(&'static str, Document)> {

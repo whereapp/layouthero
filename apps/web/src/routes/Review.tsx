@@ -1,5 +1,4 @@
 import * as React from "react";
-import { Link } from "react-router-dom";
 import { Button } from "../components/Button";
 
 export const Review: React.FC = () => {
@@ -11,17 +10,14 @@ export const Review: React.FC = () => {
         <article className="lh-review-card">
           <h3>Quality audit</h3>
           <p>Deterministic checks for the current revision.</p>
-          <Link to="/p/Forma/review"><Button variant="ghost">Run audit</Button></Link>
         </article>
         <article className="lh-review-card">
           <h3>Findings</h3>
           <p>Filter by severity, rule, and viewport.</p>
-          <Link to="/p/Forma/review"><Button variant="ghost">View findings</Button></Link>
         </article>
         <article className="lh-review-card">
           <h3>Approvals</h3>
           <p>Review and approve agent proposals.</p>
-          <Link to="/p/Forma/review"><Button variant="ghost">Review proposals</Button></Link>
         </article>
       </div>
     </div>
@@ -37,12 +33,12 @@ export const SettingsConnections: React.FC = () => {
         <article className="lh-setting-card">
           <h3>Custom provider</h3>
           <p>Configure endpoint, model, and test capabilities.</p>
-          <Button variant="ghost">Configure</Button>
+          <Button variant="ghost" disabled>Configure</Button>
         </article>
         <article className="lh-setting-card">
           <h3>MCP server</h3>
           <p>Scoped tool catalog and transport settings.</p>
-          <Button variant="ghost">Manage</Button>
+          <Button variant="ghost" disabled>Manage</Button>
         </article>
       </div>
     </div>
@@ -58,17 +54,17 @@ export const SettingsPreferences: React.FC = () => {
         <article className="lh-setting-card">
           <h3>Theme</h3>
           <p>Light, dark, or system preference.</p>
-          <Button variant="ghost">Change theme</Button>
+          <Button variant="ghost" disabled>Change theme</Button>
         </article>
         <article className="lh-setting-card">
           <h3>Interface density</h3>
           <p>Compact or comfortable controls.</p>
-          <Button variant="ghost">Change density</Button>
+          <Button variant="ghost" disabled>Change density</Button>
         </article>
         <article className="lh-setting-card">
           <h3>Reset workspace</h3>
           <p>Preferences affect chrome only. Project documents are not modified.</p>
-          <Button variant="danger" size="compact">Reset preferences</Button>
+          <Button variant="danger" size="compact" disabled>Reset preferences</Button>
         </article>
       </div>
     </div>

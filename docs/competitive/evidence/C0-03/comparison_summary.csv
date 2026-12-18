@@ -1,0 +1,19 @@
+Metric,LayoutHero_Native,OpenPencil_Node,Ratio_OP_per_LH,Notes
+F01_500_nodes_320px_p95_ms,0.45,3.741,N/A,Native:layout_only_geometry_solve; OP:cached_layout+projection, NOT equivalence)
+F01_500_nodes_390px_p95_ms,0.43,3.212,N/A,Native:layout_only_geometry_solve; OP:cached_layout+projection, NOT equivalence)
+F01_500_nodes_768px_p95_ms,0.44,3.133,N/A,Native:layout_only_geometry_solve; OP:cached_layout+projection, NOT equivalence)
+F01_500_nodes_320px_baselineGeometry_p95_ms,N/A,0.696,N/A,Independent JavaScript reference geometry; OpenPencil engine not called
+F01_500_nodes_390px_baselineGeometry_p95_ms,N/A,0.708,N/A,Independent JavaScript reference geometry; OpenPencil engine not called
+F01_500_nodes_768px_baselineGeometry_p95_ms,N/A,0.485,N/A,Independent JavaScript reference geometry; OpenPencil engine not called
+5k_nodes_390px_full_p95_ms,7.52,32.202,N/A,OP:cachedLayoutAndGeometry
+5k_nodes_390px_inc_edit_p95_ms,7.03,13.233,N/A,LH:dirty_seeded_full; OP:clone_validate
+50k_nodes_390px_full_p95_ms,80.13,N/A,N/A,OP:not_tested
+50k_nodes_390px_inc_edit_p95_ms,67.88,N/A,N/A,OP:not_tested
+Cold_CLI_render_ms,~0,N/A,N/A,OP:no_CLI_in_test
+Memory_RSS_MiB_cold,~2.1,156,N/A,OP:after_5k_test
+Hash_match_correctness,PASS,PASS,N/A,Independent correctness checks within each harness
+Q04_target_2.5ms,PASS,N/D,N/A,Target<=2.5ms_p95; cross-layer PASS/FAIL nie dotyczy (Native PASS own layer)
+Q09_target_30ms,PASS,N/D,N/A,Target<=30ms_p95_5k; cross-layer PASS/FAIL nie dotyczy
+Q10_target_8ms,PASS,N/D,N/A,Target<=8ms_p95_5k_edit; cross-layer PASS/FAIL nie dotyczy
+Browser_GPU_path,NOT_TESTED,BLOCKED,N/A,Chromium_unavailable
+F02_1_through_F06_1,UNAVAILABLE,UNAVAILABLE,N/A,Full fixture v1 (isStandin:false) ale brak build_fixture natywnego i brak briefow OpenPencil

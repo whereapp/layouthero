@@ -1,0 +1,11 @@
+{
+  "expected_revision": 1,
+  "operations": [
+    {
+      "UpdateNode": {
+        "id": "root-c103",
+        "patch": { "name": "Canonical Hero" }
+      }
+    }
+  ]
+}

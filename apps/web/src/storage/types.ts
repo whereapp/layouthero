@@ -1,0 +1,259 @@
+import type { Document, FormatVersion } from "@layouthero/core";
+
+export const STORAGE_SCHEMA_VERSION = 1 as const;
+export const RECOVERY_BUNDLE_VERSION = 1 as const;
+export const RECOVERY_BUNDLE_TYPE = "layouthero-recovery" as const;
+export const DEFAULT_DB_NAME = "layouthero-checkpoints";
+export const DEFAULT_BROADCAST_CHANNEL = "layouthero-checkpoints-sync";
+export const DEFAULT_MAX_CHECKPOINTS = 5;
+export const DEFAULT_AUTOSAVE_DEBOUNCE_MS = 500;
+
+export type StorageErrorCode =
+  | "VALIDATION"
+  | "NOT_FOUND"
+  | "REVISION_CONFLICT"
+  | "TAB_CONFLICT"
+  | "UNSAVED_CHANGES"
+  | "QUOTA_EXCEEDED"
+  | "TRANSACTION_ABORTED"
+  | "CORRUPTED_DATA"
+  | "INDEXEDDB_UNAVAILABLE"
+  | "DB_BLOCKED"
+  | "SECURITY_VIOLATION"
+  | "IO_FAILURE";
+
+export class StorageError extends Error {
+  readonly code: StorageErrorCode;
+  readonly details?: unknown;
+  readonly causeError?: unknown;
+
+  constructor(
+    code: StorageErrorCode,
+    message: string,
+    details?: unknown,
+    causeError?: unknown
+  ) {
+    super(message);
+    this.name = "StorageError";
+    this.code = code;
+    this.details = details;
+    this.causeError = causeError;
+  }
+}
+
+export type StorageResult<T> =
+  | { ok: true; value: T }
+  | { ok: false; error: StorageError };
+
+export interface StoredProjectRecord {
+  schemaVersion: typeof STORAGE_SCHEMA_VERSION;
+  projectId: string;
+  documentId: string;
+  title: string;
+  formatVersion: FormatVersion;
+  storageRevision: number;
+  documentRevision: number;
+  documentJson: string;
+  writerTabId: string;
+  createdAt: string;
+  updatedAt: string;
+}
+
+export interface StoredCheckpointRecord {
+  checkpointKey: string;
+  schemaVersion: typeof STORAGE_SCHEMA_VERSION;
+  projectId: string;
+  documentId: string;
+  storageRevision: number;
+  documentRevision: number;
+  documentJson: string;
+  writerTabId: string;
+  createdAt: string;
+}
+
+export interface LoadedProject {
+  projectId: string;
+  documentId: string;
+  title: string;
+  document: Document;
+  revision: number;
+  documentRevision: number;
+  writerTabId: string;
+  createdAt: string;
+  updatedAt: string;
+  migrated: boolean;
+  migrationBackup: string | null;
+}
+
+export interface RevisionInfo {
+  projectId: string;
+  documentId: string;
+  revision: number;
+  documentRevision: number;
+  writerTabId: string;
+  updatedAt: string;
+}
+
+export interface ProjectSummary {
+  projectId: string;
+  documentId: string;
+  title: string;
+  formatVersion: FormatVersion;
+  revision: number;
+  documentRevision: number;
+  writerTabId: string;
+  createdAt: string;
+  updatedAt: string;
+  byteLength: number;
+}
+
+export interface CreateProjectInput {
+  title: string;
+  projectId?: string;
+  documentId?: string;
+  pageName?: string;
+  initialDocument?: Document;
+}
+
+export interface CommitCheckpointInput {
+  projectId: string;
+  expectedRevision: number | null;
+  document: Document;
+}
+
+export interface CommitResult {
+  projectId: string;
+  documentId: string;
+  revision: number;
+  documentRevision: number;
+  writerTabId: string;
+  updatedAt: string;
+  byteLength: number;
+}
+
+export interface RenameProjectInput {
+  projectId: string;
+  expectedRevision: number;
+  title: string;
+}
+
+export interface DeleteProjectInput {
+  projectId: string;
+  expectedRevision?: number;
+}
+
+export interface DeleteProjectResult {
+  projectId: string;
+  deletedCheckpoints: number;
+}
+
+export interface RecoverResult {
+  project: LoadedProject;
+  recoveredFromCheckpoint: boolean;
+  discardedCorruptedRevisions: number[];
+}
+
+export interface RecoverySnapshotPayload {
+  source: "unsaved" | "committed";
+  documentJson: string;
+  documentRevision: number;
+}
+
+export interface RecoveryCommittedFallback {
+  storageRevision: number;
+  documentRevision: number;
+  updatedAt: string;
+  documentJson: string;
+}
+
+export interface RecoveryBundleV1 {
+  bundleType: typeof RECOVERY_BUNDLE_TYPE;
+  bundleVersion: typeof RECOVERY_BUNDLE_VERSION;
+  exportedAt: string;
+  projectId: string;
+  documentId: string;
+  reason: string | null;
+  baseRevision: number | null;
+  activeSnapshot: RecoverySnapshotPayload;
+  committedFallback: RecoveryCommittedFallback | null;
+}
+
+export interface ExportBackupInput {
+  projectId: string;
+  unsavedDocument?: Document;
+  baseRevision?: number | null;
+  reason?: string;
+}
+
+export interface ExportBackupResult {
+  bundle: RecoveryBundleV1;
+  json: string;
+  byteLength: number;
+}
+
+export interface ImportRecoveryInput {
+  bundleOrJson: RecoveryBundleV1 | string;
+  mode?: "restore_existing" | "save_as_new";
+  expectedRevision?: number;
+  newProjectId?: string;
+  newDocumentId?: string;
+  newTitle?: string;
+}
+
+export interface ConflictNotification {
+  type: "checkpoint-committed" | "project-deleted";
+  projectId: string;
+  revision: number | null;
+  writerTabId: string;
+  updatedAt: string;
+}
+
+export type ConflictListener = (event: ConflictNotification) => void;
+
+export interface BroadcastChannelLike {
+  postMessage(message: unknown): void;
+  close(): void;
+  onmessage: ((event: { data: unknown }) => void) | null;
+}
+
+export type BroadcastChannelFactory = (name: string) => BroadcastChannelLike | null;
+
+export interface BeforeCommitHookContext {
+  projectId: string;
+  nextRevision: number;
+  byteLength: number;
+  transaction: IDBTransaction;
+}
+
+export interface IndexedDbRepositoryOptions {
+  dbName?: string;
+  tabId?: string;
+  maxCheckpointsPerProject?: number;
+  indexedDB?: IDBFactory;
+  broadcastChannelName?: string | null;
+  broadcastChannelFactory?: BroadcastChannelFactory;
+  onVersionChange?: () => void;
+  onBeforeCommit?: (context: BeforeCommitHookContext) => void;
+  now?: () => Date;
+}
+
+export type SessionSaveStatus = "clean" | "dirty" | "saving" | "conflict" | "error";
+
+export interface ProjectSessionLoadOptions {
+  /**
+   * Explicitly discard pre-existing unsaved in-memory edits before loading from IndexedDB.
+   * Edits arriving after open/reopen begins are still preserved.
+   */
+  discardUnsaved?: boolean;
+}
+
+export interface ProjectSessionState {
+  projectId: string;
+  document: Document;
+  revision: number | null;
+  documentRevision: number;
+  status: SessionSaveStatus;
+  dirty: boolean;
+  lastSavedAt: string | null;
+  lastError: StorageError | null;
+}

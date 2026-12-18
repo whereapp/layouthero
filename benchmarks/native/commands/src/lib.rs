@@ -2,15 +2,20 @@
 //!
 //! Provides a validated command/transaction API for document mutations:
 //! create, update, move, delete, set layout, set style. All mutations go
-//! through `Batch { expected_revision, operations }` → `ApplyResult`, with
-//! stale-revision conflict detection, idempotency replay, undo/redo stacks,
-//! and atomic disk persistence. EXPERIMENTAL, NOT FOR PRODUCTION.
+//! through `Batch { expected_revision, operations }` → `ApplyResult` (or
+//! `preview_batch` → `PreviewResult`), with strict graph validation,
+//! stale-revision conflict detection, idempotency replay and payload-mismatch
+//! checks, actor/permission hooks, locked-node protection, undo/redo as new
+//! monotonic revisions, and atomic disk persistence. EXPERIMENTAL, NOT FOR PRODUCTION.
 
-use lh_core::{Geometry, Id, Layout, Node, NodeKind, Paint, SizeMode, ValidationError, validate};
+use lh_core::{
+    Geometry, Id, Layout, MAX_DOCUMENT_BYTES, Node, Paint, SizeMode, TextBody, ValidationError,
+    from_json, validate_strict,
+};
 use serde::{Deserialize, Serialize};
-use std::collections::HashMap;
+use std::collections::{BTreeMap, HashMap, HashSet};
 use std::fs;
-use std::io::Write;
+use std::io::{Read, Write};
 use std::path::Path;
 use thiserror::Error;
 
@@ -20,8 +25,198 @@ pub type Revision = u64;
 /// Stable reference to an undoable revision.
 pub type UndoRef = u64;
 
-/// Idempotency key bound to (document, actor).
+/// Idempotency key bound to `(document, actor)`.
 pub type IdempotencyKey = String;
+
+/// Actor role for command authorization.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum ActorKind {
+    Owner,
+    Editor,
+    Viewer,
+    AiAgent,
+    McpTool,
+    Plugin,
+}
+
+/// Permission scope granted to an actor.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum PermissionScope {
+    Preview,
+    Write,
+    UndoRedo,
+}
+
+/// Authenticated actor invoking a command operation.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct Actor {
+    pub id: String,
+    pub kind: ActorKind,
+    pub scopes: Vec<PermissionScope>,
+}
+
+impl Actor {
+    #[must_use]
+    pub fn owner(id: impl Into<String>) -> Self {
+        Self {
+            id: id.into(),
+            kind: ActorKind::Owner,
+            scopes: vec![
+                PermissionScope::Preview,
+                PermissionScope::Write,
+                PermissionScope::UndoRedo,
+            ],
+        }
+    }
+
+    #[must_use]
+    pub fn editor(id: impl Into<String>) -> Self {
+        Self {
+            id: id.into(),
+            kind: ActorKind::Editor,
+            scopes: vec![
+                PermissionScope::Preview,
+                PermissionScope::Write,
+                PermissionScope::UndoRedo,
+            ],
+        }
+    }
+
+    #[must_use]
+    pub fn viewer(id: impl Into<String>) -> Self {
+        Self {
+            id: id.into(),
+            kind: ActorKind::Viewer,
+            scopes: vec![PermissionScope::Preview],
+        }
+    }
+
+    #[must_use]
+    pub fn ai_agent(id: impl Into<String>) -> Self {
+        Self {
+            id: id.into(),
+            kind: ActorKind::AiAgent,
+            scopes: vec![PermissionScope::Preview, PermissionScope::Write],
+        }
+    }
+
+    #[must_use]
+    pub fn mcp_tool(id: impl Into<String>) -> Self {
+        Self {
+            id: id.into(),
+            kind: ActorKind::McpTool,
+            scopes: vec![PermissionScope::Preview, PermissionScope::Write],
+        }
+    }
+
+    #[must_use]
+    pub fn has_scope(&self, scope: PermissionScope) -> bool {
+        self.scopes.contains(&scope)
+    }
+}
+
+/// Explicit approval bound to `(actor_id, expected_revision, operations_digest)`.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct Approval {
+    pub id: String,
+    pub actor_id: String,
+    pub expected_revision: Revision,
+    pub operations_digest: String,
+    pub single_use: bool,
+}
+
+/// Command action passed to [`PermissionHook`].
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum CommandAction {
+    Apply,
+    Preview,
+    Undo,
+    Redo,
+}
+
+/// Context passed to [`PermissionHook::authorize`].
+#[derive(Debug)]
+pub struct PermissionRequest<'a> {
+    pub actor: &'a Actor,
+    pub action: CommandAction,
+    pub document_id: &'a Id,
+    pub revision: Revision,
+    pub operations: &'a [Operation],
+    pub target_ids: &'a [Id],
+    pub approval: Option<&'a Approval>,
+    pub operations_digest: &'a str,
+}
+
+/// Hook authorizing actor/scope/approval before command execution.
+pub trait PermissionHook: std::fmt::Debug {
+    fn authorize(&self, request: &PermissionRequest<'_>) -> std::result::Result<(), String>;
+}
+
+/// Default authorization policy:
+/// - `Owner` and `Editor` require the matching [`PermissionScope`].
+/// - `Viewer` may only `Preview` (with `Preview` scope) and cannot mutate or undo/redo.
+/// - `AiAgent`, `McpTool`, and `Plugin` may `Preview`, and for `Apply` require both `Write`
+///   scope and a matching [`Approval`] bound to `(actor.id, expected_revision, operations_digest)`.
+#[derive(Debug, Default)]
+pub struct DefaultPermissionPolicy;
+
+impl PermissionHook for DefaultPermissionPolicy {
+    fn authorize(&self, request: &PermissionRequest<'_>) -> std::result::Result<(), String> {
+        let actor = request.actor;
+        match request.action {
+            CommandAction::Preview => {
+                if !actor.has_scope(PermissionScope::Preview) {
+                    return Err(format!("actor '{}' lacks preview scope", actor.id));
+                }
+                Ok(())
+            }
+            CommandAction::Apply => {
+                if !actor.has_scope(PermissionScope::Write) {
+                    return Err(format!("actor '{}' lacks write scope", actor.id));
+                }
+                match actor.kind {
+                    ActorKind::Owner | ActorKind::Editor => Ok(()),
+                    ActorKind::Viewer => Err(format!(
+                        "viewer actor '{}' cannot apply mutations",
+                        actor.id
+                    )),
+                    ActorKind::AiAgent | ActorKind::McpTool | ActorKind::Plugin => {
+                        let approval = request.approval.ok_or_else(|| {
+                            format!(
+                                "actor '{}' ({:?}) requires explicit approval for apply",
+                                actor.id, actor.kind
+                            )
+                        })?;
+                        if approval.actor_id != actor.id {
+                            return Err("approval actor_id mismatch".to_string());
+                        }
+                        if approval.expected_revision != request.revision {
+                            return Err("approval expected_revision mismatch".to_string());
+                        }
+                        if approval.operations_digest != request.operations_digest {
+                            return Err("approval operations_digest mismatch".to_string());
+                        }
+                        Ok(())
+                    }
+                }
+            }
+            CommandAction::Undo | CommandAction::Redo => {
+                if !actor.has_scope(PermissionScope::UndoRedo) {
+                    return Err(format!("actor '{}' lacks undo_redo scope", actor.id));
+                }
+                match actor.kind {
+                    ActorKind::Owner | ActorKind::Editor => Ok(()),
+                    other => Err(format!(
+                        "actor '{}' ({other:?}) is not permitted to perform history operations",
+                        actor.id
+                    )),
+                }
+            }
+        }
+    }
+}
 
 /// A discriminated union of document mutations.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
@@ -51,8 +246,19 @@ pub enum Operation {
     },
 }
 
-/// Partial node fields updatable via UpdateNode.
-#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+fn deserialize_double_option<'de, D, T>(
+    deserializer: D,
+) -> std::result::Result<Option<Option<T>>, D::Error>
+where
+    D: serde::Deserializer<'de>,
+    T: Deserialize<'de>,
+{
+    Deserialize::deserialize(deserializer).map(Some)
+}
+
+/// Partial node fields updatable via `UpdateNode`.
+#[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
+#[serde(default)]
 pub struct NodePatch {
     pub name: Option<String>,
     pub visible: Option<bool>,
@@ -63,9 +269,36 @@ pub struct NodePatch {
     pub min: Option<(f32, f32)>,
     pub max: Option<(f32, f32)>,
     pub paint: Option<Paint>,
+    #[serde(default, deserialize_with = "deserialize_double_option")]
     pub asset_ref: Option<Option<String>>,
+    #[serde(default, deserialize_with = "deserialize_double_option")]
     pub component_ref: Option<Option<Id>>,
+    #[serde(default, deserialize_with = "deserialize_double_option")]
     pub semantic_role: Option<Option<String>>,
+    #[serde(
+        default,
+        skip_serializing_if = "Option::is_none",
+        deserialize_with = "deserialize_double_option"
+    )]
+    pub text: Option<Option<TextBody>>,
+}
+
+impl NodePatch {
+    fn is_unlock_only(&self) -> bool {
+        self.locked == Some(false)
+            && self.name.is_none()
+            && self.visible.is_none()
+            && self.geometry.is_none()
+            && self.layout.is_none()
+            && self.size_mode.is_none()
+            && self.min.is_none()
+            && self.max.is_none()
+            && self.paint.is_none()
+            && self.asset_ref.is_none()
+            && self.component_ref.is_none()
+            && self.semantic_role.is_none()
+            && self.text.is_none()
+    }
 }
 
 /// A validated batch of operations.
@@ -76,12 +309,30 @@ pub struct Batch {
     pub operations: Vec<Operation>,
 }
 
-/// Result of applying a batch.
+/// Result of applying a batch, undo, or redo.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 pub struct ApplyResult {
     pub revision: Revision,
     pub changed_ids: Vec<Id>,
     pub undo_ref: Option<UndoRef>,
+}
+
+/// Structural summary of changes produced by [`DocumentStore::preview_batch`].
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct PreviewDiff {
+    pub added_ids: Vec<Id>,
+    pub removed_ids: Vec<Id>,
+    pub modified_ids: Vec<Id>,
+}
+
+/// Non-mutating dry-run result from [`DocumentStore::preview_batch`].
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct PreviewResult {
+    pub base_revision: Revision,
+    pub revision: Revision,
+    pub changed_ids: Vec<Id>,
+    pub valid: bool,
+    pub diff: PreviewDiff,
 }
 
 /// Errors from the command/storage layer.
@@ -104,50 +355,168 @@ pub enum CommandError {
     NodeNotFound(Id),
     #[error("idempotency key mismatch: batch operations differ from cached apply")]
     IdempotencyMismatch,
+    #[error("forbidden: {0}")]
+    Forbidden(String),
+    #[error("node is locked or under a locked ancestor: {0}")]
+    Locked(Id),
 }
 
 pub type CommandResult<T> = std::result::Result<T, CommandError>;
 
-/// In-memory document store with revision history, undo/redo, idempotency.
+#[derive(Debug, Clone)]
+struct HistoryEntry {
+    document: lh_core::Document,
+    target_revision: Revision,
+    changed_ids: Vec<Id>,
+    idempotency_key: Option<(String, IdempotencyKey)>,
+}
+
+#[derive(Debug, Clone)]
+struct IdempotencyEntry {
+    expected_revision: Revision,
+    operations_digest: String,
+    result: ApplyResult,
+    undone_revision: Option<Revision>,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+enum Container {
+    Page(usize),
+    Component(usize),
+}
+
+/// Compute a deterministic canonical digest string for a slice of operations.
+///
+/// # Errors
+/// Returns [`CommandError::Validation`] if serialization fails.
+pub fn operations_digest(operations: &[Operation]) -> CommandResult<String> {
+    let mut val = serde_json::to_value(operations)
+        .map_err(|e| CommandError::Validation(ValidationError::InvalidFormat(e.to_string())))?;
+    canonicalize_value(&mut val);
+    serde_json::to_string(&val)
+        .map_err(|e| CommandError::Validation(ValidationError::InvalidFormat(e.to_string())))
+}
+
+fn canonicalize_value(val: &mut serde_json::Value) {
+    match val {
+        serde_json::Value::Array(items) => {
+            for item in items {
+                canonicalize_value(item);
+            }
+        }
+        serde_json::Value::Object(map) => {
+            let mut entries: Vec<(String, serde_json::Value)> =
+                std::mem::take(map).into_iter().collect();
+            entries.sort_by(|a, b| a.0.cmp(&b.0));
+            for (k, mut v) in entries {
+                canonicalize_value(&mut v);
+                map.insert(k, v);
+            }
+        }
+        _ => {}
+    }
+}
+
+/// In-memory document store with strict graph validation, revision history,
+/// idempotency, preview diffing, undo/redo as new revisions, and permission hooks.
 #[derive(Debug)]
 pub struct DocumentStore {
     pub current: lh_core::Document,
     pub revision: Revision,
-    pub past: Vec<lh_core::Document>,
-    pub future: Vec<lh_core::Document>,
-    pub idempotent: HashMap<IdempotencyKey, (Revision, ApplyResult)>,
+    past: Vec<HistoryEntry>,
+    future: Vec<HistoryEntry>,
+    idempotent: HashMap<(String, IdempotencyKey), IdempotencyEntry>,
+    deleted_ids: HashSet<String>,
+    consumed_approvals: HashSet<String>,
+    default_actor: Actor,
+    permission_hook: Box<dyn PermissionHook>,
 }
 
 impl DocumentStore {
     pub fn new(document: lh_core::Document) -> CommandResult<Self> {
-        validate(&document).map_err(CommandError::Validation)?;
+        Self::with_permission_hook(
+            document,
+            Actor::owner("local-owner"),
+            Box::new(DefaultPermissionPolicy),
+        )
+    }
+
+    pub fn with_permission_hook(
+        document: lh_core::Document,
+        default_actor: Actor,
+        permission_hook: Box<dyn PermissionHook>,
+    ) -> CommandResult<Self> {
+        validate_strict(&document).map_err(CommandError::Validation)?;
         Ok(Self {
             revision: document.manifest.revision,
             past: Vec::new(),
             future: Vec::new(),
             idempotent: HashMap::new(),
+            deleted_ids: HashSet::new(),
+            consumed_approvals: HashSet::new(),
+            default_actor,
+            permission_hook,
             current: document,
         })
     }
 
+    pub fn set_permission_hook(&mut self, hook: Box<dyn PermissionHook>) {
+        self.permission_hook = hook;
+    }
+
+    pub fn set_default_actor(&mut self, actor: Actor) {
+        self.default_actor = actor;
+    }
+
+    #[must_use]
     pub fn revision(&self) -> Revision {
         self.revision
     }
 
-    /// Apply a validated batch atomically.
+    /// Apply a validated batch atomically as the store's default actor.
     pub fn apply_batch(&mut self, batch: &Batch) -> CommandResult<ApplyResult> {
-        // Idempotency: same key + same expected_revision replays the cached result
-        // without mutation (at-least-once retry safety). Same key with a different
-        // expected_revision is a conflict — caller must re-read and reissue.
+        let actor = self.default_actor.clone();
+        self.apply_batch_with_actor(batch, &actor, None)
+    }
+
+    /// Apply a validated batch atomically with explicit actor authorization and optional approval.
+    pub fn apply_batch_with_actor(
+        &mut self,
+        batch: &Batch,
+        actor: &Actor,
+        approval: Option<&Approval>,
+    ) -> CommandResult<ApplyResult> {
+        let digest = operations_digest(&batch.operations)?;
+
+        let cache_key = batch
+            .idempotency_key
+            .as_ref()
+            .map(|k| (actor.id.clone(), k.clone()));
+
         if let Some(key) = &batch.idempotency_key {
-            if let Some((cached_rev, cached_result)) = self.idempotent.get(key) {
-                if *cached_rev == batch.expected_revision {
-                    return Ok(cached_result.clone());
+            if key.is_empty() {
+                return Err(CommandError::Validation(ValidationError::InvalidId));
+            }
+            if let Some(cached) = cache_key.as_ref().and_then(|ck| self.idempotent.get(ck)) {
+                if cached.expected_revision == batch.expected_revision {
+                    if cached.operations_digest != digest {
+                        return Err(CommandError::IdempotencyMismatch);
+                    }
+                    if cached.undone_revision.is_some() {
+                        return Err(CommandError::RevisionConflict {
+                            expected: batch.expected_revision,
+                            current: self.revision,
+                        });
+                    }
+                    return Ok(cached.result.clone());
                 }
-                return Err(CommandError::RevisionConflict {
-                    expected: batch.expected_revision,
-                    current: self.revision,
-                });
+                if batch.expected_revision != self.revision {
+                    return Err(CommandError::RevisionConflict {
+                        expected: batch.expected_revision,
+                        current: self.revision,
+                    });
+                }
+                return Err(CommandError::IdempotencyMismatch);
             }
         }
 
@@ -158,20 +527,49 @@ impl DocumentStore {
             });
         }
 
-        let mut next = self.current.clone();
-        let mut changed_ids: Vec<Id> = Vec::new();
-
-        for op in &batch.operations {
-            self.apply_operation(&mut next, op, &mut changed_ids)?;
+        if let Some(app) = approval
+            && app.single_use
+            && self.consumed_approvals.contains(&app.id)
+        {
+            return Err(CommandError::Forbidden(format!(
+                "approval '{}' has already been consumed",
+                app.id
+            )));
         }
 
-        validate(&next).map_err(CommandError::Validation)?;
+        let target_ids = collect_target_ids(&batch.operations);
+        self.authorize(
+            actor,
+            CommandAction::Apply,
+            &batch.operations,
+            &target_ids,
+            approval,
+            &digest,
+        )?;
 
-        let new_revision = self.revision + 1;
+        let (next, changed_ids) = self.stage_batch(&batch.operations)?;
+
+        let new_revision = self.revision.checked_add(1).ok_or_else(|| {
+            CommandError::Validation(ValidationError::InvalidFormat("revision overflow".into()))
+        })?;
+        let mut next = next;
         next.manifest.revision = new_revision;
 
-        // Atomic history: push prior state, clear redo stack.
-        self.past.push(self.current.clone());
+        let prior_revision = self.revision;
+        self.update_deleted_ids(&self.current.clone(), &next);
+
+        if let Some(app) = approval
+            && app.single_use
+        {
+            self.consumed_approvals.insert(app.id.clone());
+        }
+
+        self.past.push(HistoryEntry {
+            document: self.current.clone(),
+            target_revision: prior_revision,
+            changed_ids: changed_ids.clone(),
+            idempotency_key: cache_key.clone(),
+        });
         self.future.clear();
         self.current = next;
         self.revision = new_revision;
@@ -179,41 +577,263 @@ impl DocumentStore {
         let result = ApplyResult {
             revision: new_revision,
             changed_ids,
-            undo_ref: Some(self.revision - 1),
+            undo_ref: Some(prior_revision),
         };
-        if let Some(key) = &batch.idempotency_key {
-            self.idempotent
-                .insert(key.clone(), (batch.expected_revision, result.clone()));
+        if let Some(ck) = cache_key {
+            self.idempotent.insert(
+                ck,
+                IdempotencyEntry {
+                    expected_revision: batch.expected_revision,
+                    operations_digest: digest,
+                    result: result.clone(),
+                    undone_revision: None,
+                },
+            );
         }
         Ok(result)
     }
 
-    /// Undo the last applied batch, publishing a new revision.
-    pub fn undo(&mut self) -> CommandResult<ApplyResult> {
-        let prior = self.past.pop().ok_or(CommandError::NothingToUndo)?;
-        let prior_revision = prior.manifest.revision;
-        self.future.push(self.current.clone());
-        self.current = prior;
-        self.revision = prior_revision;
-        Ok(ApplyResult {
-            revision: self.revision,
-            changed_ids: Vec::new(),
-            undo_ref: None,
+    /// Preview a batch without mutating the store, returning structural diff and proposed revision.
+    pub fn preview_batch(&self, batch: &Batch) -> CommandResult<PreviewResult> {
+        self.preview_batch_with_actor(batch, &self.default_actor)
+    }
+
+    /// Preview a batch as a specific actor without mutating the store.
+    pub fn preview_batch_with_actor(
+        &self,
+        batch: &Batch,
+        actor: &Actor,
+    ) -> CommandResult<PreviewResult> {
+        let digest = operations_digest(&batch.operations)?;
+        let target_ids = collect_target_ids(&batch.operations);
+        self.authorize(
+            actor,
+            CommandAction::Preview,
+            &batch.operations,
+            &target_ids,
+            None,
+            &digest,
+        )?;
+
+        if batch.expected_revision != self.revision {
+            return Err(CommandError::RevisionConflict {
+                expected: batch.expected_revision,
+                current: self.revision,
+            });
+        }
+
+        let (next, changed_ids) = self.stage_batch(&batch.operations)?;
+        let diff = compute_preview_diff(&self.current, &next);
+        let new_revision = self.revision.checked_add(1).ok_or_else(|| {
+            CommandError::Validation(ValidationError::InvalidFormat("revision overflow".into()))
+        })?;
+
+        Ok(PreviewResult {
+            base_revision: self.revision,
+            revision: new_revision,
+            changed_ids,
+            valid: true,
+            diff,
         })
     }
 
-    /// Redo the last undone batch.
-    pub fn redo(&mut self) -> CommandResult<ApplyResult> {
-        let next = self.future.pop().ok_or(CommandError::NothingToRedo)?;
-        let next_revision = next.manifest.revision;
-        self.past.push(self.current.clone());
+    /// Undo the last applied batch, publishing a new monotonic revision.
+    pub fn undo(&mut self) -> CommandResult<ApplyResult> {
+        let actor = self.default_actor.clone();
+        self.undo_with_actor(&actor)
+    }
+
+    /// Undo the last applied batch as a specific actor, publishing a new monotonic revision.
+    pub fn undo_with_actor(&mut self, actor: &Actor) -> CommandResult<ApplyResult> {
+        self.undo_checked(self.revision, None, actor)
+    }
+
+    /// Undo with explicit `expected_revision` and optional `undo_ref` conflict check.
+    pub fn undo_checked(
+        &mut self,
+        expected_revision: Revision,
+        undo_ref: Option<UndoRef>,
+        actor: &Actor,
+    ) -> CommandResult<ApplyResult> {
+        self.authorize(actor, CommandAction::Undo, &[], &[], None, "")?;
+
+        if expected_revision != self.revision {
+            return Err(CommandError::RevisionConflict {
+                expected: expected_revision,
+                current: self.revision,
+            });
+        }
+
+        let Some(top) = self.past.last() else {
+            return Err(CommandError::NothingToUndo);
+        };
+        if let Some(target_ref) = undo_ref
+            && top.target_revision != target_ref
+        {
+            return Err(CommandError::RevisionConflict {
+                expected: target_ref,
+                current: self.revision,
+            });
+        }
+
+        let new_revision = self.revision.checked_add(1).ok_or_else(|| {
+            CommandError::Validation(ValidationError::InvalidFormat("revision overflow".into()))
+        })?;
+        let entry = self.past.pop().ok_or(CommandError::NothingToUndo)?;
+
+        let mut next = entry.document;
+        next.manifest.revision = new_revision;
+        if let Err(err) = validate_strict(&next) {
+            next.manifest.revision = entry.target_revision;
+            self.past.push(HistoryEntry {
+                document: next,
+                target_revision: entry.target_revision,
+                changed_ids: entry.changed_ids,
+                idempotency_key: entry.idempotency_key,
+            });
+            return Err(CommandError::Validation(err));
+        }
+
+        let prior_revision = self.revision;
+        self.update_deleted_ids(&self.current.clone(), &next);
+        if let Some(ck) = &entry.idempotency_key
+            && let Some(cached) = self.idempotent.get_mut(ck)
+        {
+            cached.undone_revision = Some(new_revision);
+        }
+
+        self.future.push(HistoryEntry {
+            document: self.current.clone(),
+            target_revision: prior_revision,
+            changed_ids: entry.changed_ids.clone(),
+            idempotency_key: entry.idempotency_key,
+        });
         self.current = next;
-        self.revision = next_revision;
+        self.revision = new_revision;
+
         Ok(ApplyResult {
-            revision: self.revision,
-            changed_ids: Vec::new(),
-            undo_ref: None,
+            revision: new_revision,
+            changed_ids: entry.changed_ids,
+            undo_ref: Some(entry.target_revision),
         })
+    }
+
+    /// Redo the last undone batch, publishing a new monotonic revision.
+    pub fn redo(&mut self) -> CommandResult<ApplyResult> {
+        let actor = self.default_actor.clone();
+        self.redo_with_actor(&actor)
+    }
+
+    /// Redo the last undone batch as a specific actor, publishing a new monotonic revision.
+    pub fn redo_with_actor(&mut self, actor: &Actor) -> CommandResult<ApplyResult> {
+        self.redo_checked(self.revision, actor)
+    }
+
+    /// Redo with explicit `expected_revision` check, publishing a new monotonic revision.
+    pub fn redo_checked(
+        &mut self,
+        expected_revision: Revision,
+        actor: &Actor,
+    ) -> CommandResult<ApplyResult> {
+        self.authorize(actor, CommandAction::Redo, &[], &[], None, "")?;
+
+        if expected_revision != self.revision {
+            return Err(CommandError::RevisionConflict {
+                expected: expected_revision,
+                current: self.revision,
+            });
+        }
+
+        let new_revision = self.revision.checked_add(1).ok_or_else(|| {
+            CommandError::Validation(ValidationError::InvalidFormat("revision overflow".into()))
+        })?;
+        let entry = self.future.pop().ok_or(CommandError::NothingToRedo)?;
+
+        let mut next = entry.document;
+        next.manifest.revision = new_revision;
+        if let Err(err) = validate_strict(&next) {
+            next.manifest.revision = entry.target_revision;
+            self.future.push(HistoryEntry {
+                document: next,
+                target_revision: entry.target_revision,
+                changed_ids: entry.changed_ids,
+                idempotency_key: entry.idempotency_key,
+            });
+            return Err(CommandError::Validation(err));
+        }
+
+        let prior_revision = self.revision;
+        self.update_deleted_ids(&self.current.clone(), &next);
+        if let Some(ck) = &entry.idempotency_key
+            && let Some(cached) = self.idempotent.get_mut(ck)
+        {
+            cached.undone_revision = None;
+        }
+
+        self.past.push(HistoryEntry {
+            document: self.current.clone(),
+            target_revision: prior_revision,
+            changed_ids: entry.changed_ids.clone(),
+            idempotency_key: entry.idempotency_key,
+        });
+        self.current = next;
+        self.revision = new_revision;
+
+        Ok(ApplyResult {
+            revision: new_revision,
+            changed_ids: entry.changed_ids,
+            undo_ref: Some(entry.target_revision),
+        })
+    }
+
+    fn authorize(
+        &self,
+        actor: &Actor,
+        action: CommandAction,
+        operations: &[Operation],
+        target_ids: &[Id],
+        approval: Option<&Approval>,
+        operations_digest: &str,
+    ) -> CommandResult<()> {
+        let req = PermissionRequest {
+            actor,
+            action,
+            document_id: &self.current.manifest.document_id,
+            revision: self.revision,
+            operations,
+            target_ids,
+            approval,
+            operations_digest,
+        };
+        self.permission_hook
+            .authorize(&req)
+            .map_err(CommandError::Forbidden)
+    }
+
+    fn stage_batch(&self, operations: &[Operation]) -> CommandResult<(lh_core::Document, Vec<Id>)> {
+        let mut next = self.current.clone();
+        let mut changed_ids: Vec<Id> = Vec::new();
+        let mut batch_deleted: HashSet<String> = self.deleted_ids.clone();
+
+        for op in operations {
+            self.apply_operation(&mut next, op, &mut changed_ids, &mut batch_deleted)?;
+        }
+
+        validate_strict(&next).map_err(CommandError::Validation)?;
+        Ok((next, changed_ids))
+    }
+
+    fn update_deleted_ids(&mut self, prev: &lh_core::Document, next: &lh_core::Document) {
+        let prev_ids = collect_all_node_ids(prev);
+        let next_ids = collect_all_node_ids(next);
+        for id in &prev_ids {
+            if !next_ids.contains(id) {
+                self.deleted_ids.insert(id.clone());
+            }
+        }
+        for id in &next_ids {
+            self.deleted_ids.remove(id);
+        }
     }
 
     fn apply_operation(
@@ -221,29 +841,51 @@ impl DocumentStore {
         doc: &mut lh_core::Document,
         op: &Operation,
         changed_ids: &mut Vec<Id>,
+        batch_deleted: &mut HashSet<String>,
     ) -> CommandResult<()> {
         match op {
             Operation::CreateNode { node } => {
-                if doc
-                    .manifest
-                    .pages
-                    .iter_mut()
-                    .find(|p| p.nodes.iter().any(|n| n.id == node.id))
-                    .is_none()
-                    && doc
-                        .components
-                        .iter_mut()
-                        .find(|c| c.nodes.iter().any(|n| n.id == node.id))
-                        .is_none()
+                if id_exists_in_document(doc, &node.id) || batch_deleted.contains(node.id.as_str())
                 {
-                    return Err(CommandError::NodeNotFound(node.id.clone()));
+                    return Err(CommandError::Validation(ValidationError::DuplicateId(
+                        node.id.clone(),
+                    )));
+                }
+                if let Some(pid) = &node.parent_id {
+                    let container = find_node_container(doc, pid)
+                        .ok_or_else(|| CommandError::NodeNotFound(pid.clone()))?;
+                    ensure_unlocked(doc, container, pid)?;
+                    push_node_to_container(doc, container, node.clone());
+                    if let Some(parent) = find_node_in_container_mut(doc, container, pid)
+                        && !parent.children.contains(&node.id)
+                    {
+                        parent.children.push(node.id.clone());
+                    }
+                } else {
+                    if doc.manifest.pages.is_empty() {
+                        return Err(CommandError::Validation(ValidationError::InvalidFormat(
+                            "document has no pages".to_string(),
+                        )));
+                    }
+                    let page = &mut doc.manifest.pages[0];
+                    page.nodes.push(node.clone());
+                    if !page.ordered_root_ids.contains(&node.id) {
+                        page.ordered_root_ids.push(node.id.clone());
+                    }
                 }
                 changed_ids.push(node.id.clone());
                 Ok(())
             }
             Operation::UpdateNode { id, patch } => {
-                let node =
-                    find_node_mut(doc, id).ok_or_else(|| CommandError::NodeNotFound(id.clone()))?;
+                let container = find_node_container(doc, id)
+                    .ok_or_else(|| CommandError::NodeNotFound(id.clone()))?;
+                if patch.is_unlock_only() {
+                    ensure_ancestors_unlocked(doc, container, id)?;
+                } else {
+                    ensure_unlocked(doc, container, id)?;
+                }
+                let node = find_node_in_container_mut(doc, container, id)
+                    .ok_or_else(|| CommandError::NodeNotFound(id.clone()))?;
                 if let Some(name) = &patch.name {
                     node.name = name.clone();
                 }
@@ -254,7 +896,7 @@ impl DocumentStore {
                     node.locked = l;
                 }
                 if let Some(g) = &patch.geometry {
-                    node.geometry = g.clone();
+                    node.geometry = *g;
                 }
                 if let Some(l) = &patch.layout {
                     node.layout = l.clone();
@@ -280,6 +922,9 @@ impl DocumentStore {
                 if let Some(r) = &patch.semantic_role {
                     node.semantic_role = r.clone();
                 }
+                if let Some(t) = &patch.text {
+                    node.text = t.clone();
+                }
                 changed_ids.push(id.clone());
                 Ok(())
             }
@@ -288,30 +933,169 @@ impl DocumentStore {
                 parent_id,
                 index,
             } => {
-                let node =
-                    find_node_mut(doc, id).ok_or_else(|| CommandError::NodeNotFound(id.clone()))?;
-                node.parent_id = parent_id.clone();
-                if let Some(i) = index {
-                    let _ = i;
+                let src_container = find_node_container(doc, id)
+                    .ok_or_else(|| CommandError::NodeNotFound(id.clone()))?;
+                ensure_unlocked(doc, src_container, id)?;
+
+                if let Container::Component(c_idx) = src_container
+                    && &doc.components[c_idx].root_node_id == id
+                {
+                    return Err(CommandError::Validation(
+                        ValidationError::AmbiguousParentChild(id.clone()),
+                    ));
+                }
+
+                let old_parent_id = find_node_in_container(doc, src_container, id)
+                    .and_then(|n| n.parent_id.clone());
+
+                match parent_id {
+                    Some(pid) => {
+                        if pid == id {
+                            return Err(CommandError::Validation(ValidationError::HierarchyCycle));
+                        }
+                        let dst_container = find_node_container(doc, pid)
+                            .ok_or_else(|| CommandError::NodeNotFound(pid.clone()))?;
+                        ensure_unlocked(doc, dst_container, pid)?;
+
+                        match (src_container, dst_container) {
+                            (Container::Page(sp), Container::Page(dp)) if sp != dp => {
+                                if is_ancestor_in_container(doc, src_container, id, pid) {
+                                    return Err(CommandError::Validation(
+                                        ValidationError::HierarchyCycle,
+                                    ));
+                                }
+                                detach_from_parent_or_roots(
+                                    doc,
+                                    src_container,
+                                    id,
+                                    old_parent_id.as_ref(),
+                                );
+                                let subtree_ids = collect_subtree_ids(doc, src_container, id);
+                                let subtree_set: HashSet<&str> =
+                                    subtree_ids.iter().map(Id::as_str).collect();
+                                let mut moved_nodes = Vec::new();
+                                let mut remaining = Vec::new();
+                                for n in std::mem::take(&mut doc.manifest.pages[sp].nodes) {
+                                    if subtree_set.contains(n.id.as_str()) {
+                                        moved_nodes.push(n);
+                                    } else {
+                                        remaining.push(n);
+                                    }
+                                }
+                                doc.manifest.pages[sp].nodes = remaining;
+                                doc.manifest.pages[dp].nodes.extend(moved_nodes);
+                                if let Some(n) = find_node_in_container_mut(doc, dst_container, id)
+                                {
+                                    n.parent_id = Some(pid.clone());
+                                }
+                                insert_child_at(doc, dst_container, pid, id.clone(), *index);
+                            }
+                            (Container::Page(_), Container::Page(_))
+                            | (Container::Component(_), Container::Component(_))
+                                if src_container == dst_container =>
+                            {
+                                if is_ancestor_in_container(doc, dst_container, id, pid) {
+                                    return Err(CommandError::Validation(
+                                        ValidationError::HierarchyCycle,
+                                    ));
+                                }
+                                detach_from_parent_or_roots(
+                                    doc,
+                                    src_container,
+                                    id,
+                                    old_parent_id.as_ref(),
+                                );
+                                if let Some(n) = find_node_in_container_mut(doc, dst_container, id)
+                                {
+                                    n.parent_id = Some(pid.clone());
+                                }
+                                insert_child_at(doc, dst_container, pid, id.clone(), *index);
+                            }
+                            _ => {
+                                return Err(CommandError::Validation(
+                                    ValidationError::AmbiguousParentChild(id.clone()),
+                                ));
+                            }
+                        }
+                    }
+                    None => {
+                        if matches!(src_container, Container::Component(_)) {
+                            return Err(CommandError::Validation(
+                                ValidationError::AmbiguousParentChild(id.clone()),
+                            ));
+                        }
+                        detach_from_parent_or_roots(doc, src_container, id, old_parent_id.as_ref());
+                        if let Some(n) = find_node_in_container_mut(doc, src_container, id) {
+                            n.parent_id = None;
+                        }
+                        if let Container::Page(p_idx) = src_container {
+                            let roots = &mut doc.manifest.pages[p_idx].ordered_root_ids;
+                            let pos = index.map_or(roots.len(), |i| i.min(roots.len()));
+                            roots.insert(pos, id.clone());
+                        }
+                    }
                 }
                 changed_ids.push(id.clone());
                 Ok(())
             }
             Operation::DeleteNode { id } => {
-                remove_references(doc, id)?;
-                changed_ids.push(id.clone());
+                let container = find_node_container(doc, id)
+                    .ok_or_else(|| CommandError::NodeNotFound(id.clone()))?;
+                if let Container::Component(c_idx) = container
+                    && &doc.components[c_idx].root_node_id == id
+                {
+                    return Err(CommandError::Validation(
+                        ValidationError::AmbiguousParentChild(id.clone()),
+                    ));
+                }
+                ensure_unlocked(doc, container, id)?;
+                let subtree_ids = collect_subtree_ids(doc, container, id);
+                for sub_id in &subtree_ids {
+                    if let Some(sub_node) = find_node_in_container(doc, container, sub_id)
+                        && sub_node.locked
+                    {
+                        return Err(CommandError::Locked(sub_id.clone()));
+                    }
+                }
+                let parent_id =
+                    find_node_in_container(doc, container, id).and_then(|n| n.parent_id.clone());
+                detach_from_parent_or_roots(doc, container, id, parent_id.as_ref());
+                let subtree_set: HashSet<String> =
+                    subtree_ids.iter().map(|s| s.as_str().to_string()).collect();
+                match container {
+                    Container::Page(p_idx) => {
+                        doc.manifest.pages[p_idx]
+                            .nodes
+                            .retain(|n| !subtree_set.contains(n.id.as_str()));
+                    }
+                    Container::Component(c_idx) => {
+                        doc.components[c_idx]
+                            .nodes
+                            .retain(|n| !subtree_set.contains(n.id.as_str()));
+                    }
+                }
+                for deleted_id in subtree_ids {
+                    batch_deleted.insert(deleted_id.as_str().to_string());
+                    changed_ids.push(deleted_id);
+                }
                 Ok(())
             }
             Operation::SetLayout { id, layout } => {
-                let node =
-                    find_node_mut(doc, id).ok_or_else(|| CommandError::NodeNotFound(id.clone()))?;
+                let container = find_node_container(doc, id)
+                    .ok_or_else(|| CommandError::NodeNotFound(id.clone()))?;
+                ensure_unlocked(doc, container, id)?;
+                let node = find_node_in_container_mut(doc, container, id)
+                    .ok_or_else(|| CommandError::NodeNotFound(id.clone()))?;
                 node.layout = layout.clone();
                 changed_ids.push(id.clone());
                 Ok(())
             }
             Operation::SetStyle { id, paint } => {
-                let node =
-                    find_node_mut(doc, id).ok_or_else(|| CommandError::NodeNotFound(id.clone()))?;
+                let container = find_node_container(doc, id)
+                    .ok_or_else(|| CommandError::NodeNotFound(id.clone()))?;
+                ensure_unlocked(doc, container, id)?;
+                let node = find_node_in_container_mut(doc, container, id)
+                    .ok_or_else(|| CommandError::NodeNotFound(id.clone()))?;
                 node.paint = paint.clone();
                 changed_ids.push(id.clone());
                 Ok(())
@@ -320,79 +1104,443 @@ impl DocumentStore {
     }
 }
 
-/// Serialize document to disk atomically (write temp, then rename).
+#[derive(Debug, Clone, PartialEq, Eq)]
+enum WriteProbe {
+    Off,
+    /// Return an error at `phase` without publishing the destination. The process stays alive.
+    Abort {
+        phase: String,
+    },
+    /// Block at `phase` so an external signal can end the process before rename.
+    Hold {
+        phase: String,
+        marker: Option<String>,
+    },
+}
+
+fn probe_from_env() -> WriteProbe {
+    let Ok(spec) = std::env::var("LH_DURABILITY_PROBE") else {
+        return WriteProbe::Off;
+    };
+    let Some((mode, phase)) = spec.split_once(':') else {
+        return WriteProbe::Off;
+    };
+    if phase.is_empty() {
+        return WriteProbe::Off;
+    }
+    match mode {
+        "abort" => WriteProbe::Abort {
+            phase: phase.to_string(),
+        },
+        "hold" => WriteProbe::Hold {
+            phase: phase.to_string(),
+            marker: std::env::var("LH_DURABILITY_HOLD_MARKER").ok(),
+        },
+        _ => WriteProbe::Off,
+    }
+}
+
+fn durability_probe_io(probe: &WriteProbe, phase: &str) -> std::io::Result<()> {
+    match probe {
+        WriteProbe::Abort { phase: at } if at == phase => Err(std::io::Error::new(
+            std::io::ErrorKind::Other,
+            format!("injected abort at {phase}"),
+        )),
+        WriteProbe::Hold { phase: at, marker } if at == phase => {
+            if let Some(path) = marker {
+                let _ = fs::write(path, phase);
+            }
+            let started = std::time::Instant::now();
+            while started.elapsed() < std::time::Duration::from_secs(10) {
+                std::thread::sleep(std::time::Duration::from_millis(50));
+            }
+            Err(std::io::Error::new(
+                std::io::ErrorKind::Other,
+                format!("durability hold expired at {phase}"),
+            ))
+        }
+        _ => Ok(()),
+    }
+}
+
+/// Serialize document to disk atomically (unique temp file, sync, then rename) after strict validation.
+///
+/// The published bytes are [`lh_core::to_json`] (canonical compact JSON), not a pretty-printed
+/// encoding. `LH_DURABILITY_PROBE=abort:<phase>` returns before rename and leaves the previous
+/// file in place (injected abort: the process continues). `LH_DURABILITY_PROBE=hold:<phase>`
+/// blocks before rename so another process can deliver a real signal. Phases are
+/// `after_create`, `after_write`, `after_sync`, and `before_rename`.
 pub fn write_document_atomic<P: AsRef<Path>>(
     path: P,
     document: &lh_core::Document,
 ) -> CommandResult<()> {
-    let json =
-        serde_json::to_string_pretty(document).map_err(|e| CommandError::Io(e.to_string()))?;
+    write_document_atomic_probed(path, document, probe_from_env())
+}
+
+fn write_document_atomic_probed<P: AsRef<Path>>(
+    path: P,
+    document: &lh_core::Document,
+    probe: WriteProbe,
+) -> CommandResult<()> {
+    validate_strict(document).map_err(CommandError::Validation)?;
+    let json = lh_core::to_json(document).map_err(|e| CommandError::Io(e.to_string()))?;
     let path = path.as_ref();
-    let temp = path.with_extension("lh.tmp");
-    {
-        let mut file = fs::File::create(&temp).map_err(|e| CommandError::Io(e.to_string()))?;
-        file.write_all(json.as_bytes())
-            .map_err(|e| CommandError::Io(e.to_string()))?;
-        file.sync_all()
-            .map_err(|e| CommandError::Io(e.to_string()))?;
+    if path.file_name().is_none() {
+        return Err(CommandError::Io(format!(
+            "invalid document path: {}",
+            path.display()
+        )));
     }
-    fs::rename(&temp, path).map_err(|e| CommandError::Io(e.to_string()))?;
+    let parent = match path.parent() {
+        Some(p) if !p.as_os_str().is_empty() => p,
+        _ => Path::new("."),
+    };
+    let temp = parent.join(format!(".lh-doc-{}.tmp", uuid::Uuid::new_v4()));
+    let mut file = fs::OpenOptions::new()
+        .write(true)
+        .create_new(true)
+        .open(&temp)
+        .map_err(|e| CommandError::Io(e.to_string()))?;
+    let write_res = (|| -> std::io::Result<()> {
+        durability_probe_io(&probe, "after_create")?;
+        file.write_all(json.as_bytes())?;
+        durability_probe_io(&probe, "after_write")?;
+        file.sync_all()?;
+        durability_probe_io(&probe, "after_sync")?;
+        drop(file);
+        durability_probe_io(&probe, "before_rename")?;
+        fs::rename(&temp, path)?;
+        if let Ok(dir) = fs::File::open(parent) {
+            dir.sync_all()?;
+        }
+        Ok(())
+    })();
+    if let Err(err) = write_res {
+        let _ = fs::remove_file(&temp);
+        return Err(CommandError::Io(err.to_string()));
+    }
     Ok(())
 }
 
-/// Read document from disk.
+/// Read document from disk with strict graph validation.
+///
+/// Enforces [`MAX_DOCUMENT_BYTES`] on both metadata and bounded stream read,
+/// parses JSON, and validates with [`validate_strict`].
+/// Never silently repairs or ignores legacy/inconsistent graphs; callers needing explicit
+/// migration or unambiguous repair should invoke [`lh_core::repair_legacy_json`] or
+/// [`lh_core::migrate_json`] directly.
+///
+/// # Errors
+/// Returns [`CommandError::Io`] when the path cannot be read and [`CommandError::Validation`]
+/// when the file exceeds [`MAX_DOCUMENT_BYTES`] or [`validate_strict`] fails.
 pub fn read_document<P: AsRef<Path>>(path: P) -> CommandResult<lh_core::Document> {
     let path = path.as_ref();
-    let json = fs::read_to_string(path).map_err(|e| CommandError::Io(e.to_string()))?;
-    let document: lh_core::Document =
-        serde_json::from_str(&json).map_err(|e| CommandError::Io(e.to_string()))?;
-    validate(&document).map_err(CommandError::Validation)?;
+    let file = fs::File::open(path).map_err(|e| CommandError::Io(e.to_string()))?;
+    if let Ok(meta) = file.metadata()
+        && meta.len() > MAX_DOCUMENT_BYTES as u64
+    {
+        return Err(CommandError::Validation(ValidationError::Oversized(
+            usize::try_from(meta.len()).unwrap_or(usize::MAX),
+        )));
+    }
+    let mut bytes = Vec::new();
+    file.take(MAX_DOCUMENT_BYTES as u64 + 1)
+        .read_to_end(&mut bytes)
+        .map_err(|e| CommandError::Io(e.to_string()))?;
+    if bytes.len() > MAX_DOCUMENT_BYTES {
+        return Err(CommandError::Validation(ValidationError::Oversized(
+            bytes.len(),
+        )));
+    }
+    let json = String::from_utf8(bytes).map_err(|e| CommandError::Io(e.to_string()))?;
+    let document = from_json(&json).map_err(CommandError::Validation)?;
+    validate_strict(&document).map_err(CommandError::Validation)?;
     Ok(document)
 }
 
-fn find_node_mut<'a>(doc: &'a mut lh_core::Document, id: &Id) -> Option<&'a mut Node> {
-    for page in &mut doc.manifest.pages {
-        if let Some(n) = page.nodes.iter_mut().find(|n| &n.id == id) {
-            return Some(n);
+fn collect_target_ids(operations: &[Operation]) -> Vec<Id> {
+    operations
+        .iter()
+        .map(|op| match op {
+            Operation::CreateNode { node } => node.id.clone(),
+            Operation::UpdateNode { id, .. }
+            | Operation::MoveNode { id, .. }
+            | Operation::DeleteNode { id }
+            | Operation::SetLayout { id, .. }
+            | Operation::SetStyle { id, .. } => id.clone(),
+        })
+        .collect()
+}
+
+fn collect_all_node_ids(doc: &lh_core::Document) -> HashSet<String> {
+    let mut ids = HashSet::new();
+    for page in &doc.manifest.pages {
+        for node in &page.nodes {
+            ids.insert(node.id.as_str().to_string());
         }
     }
-    for component in &mut doc.components {
-        if let Some(n) = component.nodes.iter_mut().find(|n| &n.id == id) {
-            return Some(n);
+    for comp in &doc.components {
+        for node in &comp.nodes {
+            ids.insert(node.id.as_str().to_string());
+        }
+    }
+    ids
+}
+
+fn collect_nodes_map(doc: &lh_core::Document) -> BTreeMap<Id, &Node> {
+    let mut map = BTreeMap::new();
+    for page in &doc.manifest.pages {
+        for node in &page.nodes {
+            map.insert(node.id.clone(), node);
+        }
+    }
+    for comp in &doc.components {
+        for node in &comp.nodes {
+            map.insert(node.id.clone(), node);
+        }
+    }
+    map
+}
+
+fn compute_preview_diff(prev: &lh_core::Document, next: &lh_core::Document) -> PreviewDiff {
+    let prev_map = collect_nodes_map(prev);
+    let next_map = collect_nodes_map(next);
+    let mut added_ids = Vec::new();
+    let mut removed_ids = Vec::new();
+    let mut modified_ids = Vec::new();
+
+    for (id, next_node) in &next_map {
+        match prev_map.get(id) {
+            None => added_ids.push(id.clone()),
+            Some(prev_node) if prev_node != next_node => modified_ids.push(id.clone()),
+            Some(_) => {}
+        }
+    }
+    for id in prev_map.keys() {
+        if !next_map.contains_key(id) {
+            removed_ids.push(id.clone());
+        }
+    }
+
+    PreviewDiff {
+        added_ids,
+        removed_ids,
+        modified_ids,
+    }
+}
+
+fn id_exists_in_document(doc: &lh_core::Document, id: &Id) -> bool {
+    if &doc.manifest.document_id == id || &doc.manifest.project_id == id {
+        return true;
+    }
+    if doc
+        .manifest
+        .pages
+        .iter()
+        .any(|p| &p.id == id || p.nodes.iter().any(|n| &n.id == id))
+    {
+        return true;
+    }
+    if doc.tokens.iter().any(|t| &t.id == id) {
+        return true;
+    }
+    if doc
+        .components
+        .iter()
+        .any(|c| &c.id == id || c.nodes.iter().any(|n| &n.id == id))
+    {
+        return true;
+    }
+    false
+}
+
+fn find_node_container(doc: &lh_core::Document, id: &Id) -> Option<Container> {
+    for (p_idx, page) in doc.manifest.pages.iter().enumerate() {
+        if page.nodes.iter().any(|n| &n.id == id) {
+            return Some(Container::Page(p_idx));
+        }
+    }
+    for (c_idx, comp) in doc.components.iter().enumerate() {
+        if comp.nodes.iter().any(|n| &n.id == id) {
+            return Some(Container::Component(c_idx));
         }
     }
     None
 }
 
-fn remove_references(doc: &mut lh_core::Document, id: &Id) -> CommandResult<()> {
-    for page in &mut doc.manifest.pages {
-        page.ordered_root_ids.retain(|r| r != id);
-        for node in &mut page.nodes {
-            node.children.retain(|c| c != id);
-            if node.parent_id.as_ref() == Some(id) {
-                node.parent_id = None;
-            }
-        }
+fn container_nodes(doc: &lh_core::Document, container: Container) -> &[Node] {
+    match container {
+        Container::Page(idx) => &doc.manifest.pages[idx].nodes,
+        Container::Component(idx) => &doc.components[idx].nodes,
     }
-    for component in &mut doc.components {
-        component.nodes.retain(|n| &n.id != id);
-        for node in &mut component.nodes {
-            node.children.retain(|c| c != id);
-            if node.parent_id.as_ref() == Some(id) {
-                node.parent_id = None;
-            }
+}
+
+fn find_node_in_container<'a>(
+    doc: &'a lh_core::Document,
+    container: Container,
+    id: &Id,
+) -> Option<&'a Node> {
+    container_nodes(doc, container).iter().find(|n| &n.id == id)
+}
+
+fn find_node_in_container_mut<'a>(
+    doc: &'a mut lh_core::Document,
+    container: Container,
+    id: &Id,
+) -> Option<&'a mut Node> {
+    let nodes = match container {
+        Container::Page(idx) => &mut doc.manifest.pages[idx].nodes,
+        Container::Component(idx) => &mut doc.components[idx].nodes,
+    };
+    nodes.iter_mut().find(|n| &n.id == id)
+}
+
+fn push_node_to_container(doc: &mut lh_core::Document, container: Container, node: Node) {
+    match container {
+        Container::Page(idx) => doc.manifest.pages[idx].nodes.push(node),
+        Container::Component(idx) => doc.components[idx].nodes.push(node),
+    }
+}
+
+fn ensure_unlocked(doc: &lh_core::Document, container: Container, id: &Id) -> CommandResult<()> {
+    if let Some(node) = find_node_in_container(doc, container, id)
+        && node.locked
+    {
+        return Err(CommandError::Locked(id.clone()));
+    }
+    ensure_ancestors_unlocked(doc, container, id)
+}
+
+fn ensure_ancestors_unlocked(
+    doc: &lh_core::Document,
+    container: Container,
+    id: &Id,
+) -> CommandResult<()> {
+    let mut visited: HashSet<String> = HashSet::new();
+    let mut current_parent =
+        find_node_in_container(doc, container, id).and_then(|n| n.parent_id.clone());
+    while let Some(pid) = current_parent {
+        if !visited.insert(pid.as_str().to_string()) {
+            break;
         }
+        let Some(pnode) = find_node_in_container(doc, container, &pid) else {
+            break;
+        };
+        if pnode.locked {
+            return Err(CommandError::Locked(pid));
+        }
+        current_parent = pnode.parent_id.clone();
     }
     Ok(())
+}
+
+fn is_ancestor_in_container(
+    doc: &lh_core::Document,
+    container: Container,
+    candidate_ancestor: &Id,
+    node_id: &Id,
+) -> bool {
+    let mut visited: HashSet<String> = HashSet::new();
+    let mut current = Some(node_id.clone());
+    while let Some(cid) = current {
+        if &cid == candidate_ancestor {
+            return true;
+        }
+        if !visited.insert(cid.as_str().to_string()) {
+            break;
+        }
+        current = find_node_in_container(doc, container, &cid).and_then(|n| n.parent_id.clone());
+    }
+    false
+}
+
+fn detach_from_parent_or_roots(
+    doc: &mut lh_core::Document,
+    container: Container,
+    id: &Id,
+    old_parent_id: Option<&Id>,
+) {
+    if let Some(old_pid) = old_parent_id {
+        if let Some(parent) = find_node_in_container_mut(doc, container, old_pid) {
+            parent.children.retain(|c| c != id);
+        }
+    } else if let Container::Page(p_idx) = container {
+        doc.manifest.pages[p_idx]
+            .ordered_root_ids
+            .retain(|r| r != id);
+    }
+}
+
+fn insert_child_at(
+    doc: &mut lh_core::Document,
+    container: Container,
+    parent_id: &Id,
+    child_id: Id,
+    index: Option<usize>,
+) {
+    if let Some(parent) = find_node_in_container_mut(doc, container, parent_id) {
+        parent.children.retain(|c| c != &child_id);
+        let pos = index.map_or(parent.children.len(), |i| i.min(parent.children.len()));
+        parent.children.insert(pos, child_id);
+    }
+}
+
+fn collect_subtree_ids(doc: &lh_core::Document, container: Container, root_id: &Id) -> Vec<Id> {
+    let mut result = Vec::new();
+    let mut visited: HashSet<String> = HashSet::new();
+    let mut stack = vec![root_id.clone()];
+    while let Some(id) = stack.pop() {
+        if !visited.insert(id.as_str().to_string()) {
+            continue;
+        }
+        result.push(id.clone());
+        if let Some(node) = find_node_in_container(doc, container, &id) {
+            for child in node.children.iter().rev() {
+                stack.push(child.clone());
+            }
+        }
+    }
+    result
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
-    use lh_core::{Id, TokenKind};
+    use lh_core::{Id, NodeKind, TokenKind, to_json};
+
+    fn make_node(id: Id, kind: NodeKind, parent_id: Option<Id>) -> Node {
+        Node {
+            id,
+            kind,
+            name: "node".to_string(),
+            parent_id,
+            children: vec![],
+            visible: true,
+            locked: false,
+            geometry: Geometry {
+                x: 0.0,
+                y: 0.0,
+                width: 10.0,
+                height: 10.0,
+                rotation: 0.0,
+            },
+            layout: Layout::None,
+            size_mode: (SizeMode::Fixed, SizeMode::Fixed),
+            min: (0.0, 0.0),
+            max: (100.0, 100.0),
+            paint: Paint::None,
+            asset_ref: None,
+            component_ref: None,
+            overrides: Default::default(),
+            semantic_role: None,
+            text: None,
+        }
+    }
 
     fn make_store() -> DocumentStore {
         let root = Id::new();
+        let mut root_node = make_node(root.clone(), NodeKind::Rect, None);
+        root_node.name = "r".to_string();
         let doc = lh_core::Document {
             manifest: lh_core::Manifest {
                 format_version: lh_core::FORMAT_VERSION,
@@ -404,32 +1552,8 @@ mod tests {
                 pages: vec![lh_core::Page {
                     id: Id::new(),
                     name: "Page 1".to_string(),
-                    nodes: vec![Node {
-                        id: root.clone(),
-                        kind: NodeKind::Rect,
-                        name: "r".to_string(),
-                        parent_id: None,
-                        children: vec![],
-                        visible: true,
-                        locked: false,
-                        geometry: Geometry {
-                            x: 0.0,
-                            y: 0.0,
-                            width: 10.0,
-                            height: 10.0,
-                            rotation: 0.0,
-                        },
-                        layout: Layout::None,
-                        size_mode: (SizeMode::Fixed, SizeMode::Fixed),
-                        min: (0.0, 0.0),
-                        max: (100.0, 100.0),
-                        paint: Paint::None,
-                        asset_ref: None,
-                        component_ref: None,
-                        overrides: Default::default(),
-                        semantic_role: None,
-                    }],
-                    ordered_root_ids: vec![root.clone()],
+                    nodes: vec![root_node],
+                    ordered_root_ids: vec![root],
                 }],
                 active_branch: None,
                 revision: 1,
@@ -503,7 +1627,7 @@ mod tests {
     }
 
     #[test]
-    fn idempotent_replay_returns_cached() {
+    fn idempotent_replay_returns_cached_and_rejects_payload_mismatch() {
         let mut store = make_store();
         let rev = store.revision();
         let root_id = store.current.manifest.pages[0].ordered_root_ids[0].clone();
@@ -541,6 +1665,43 @@ mod tests {
         assert_eq!(replayed.revision, first.revision);
         assert_eq!(store.revision(), first.revision);
 
+        // Same key + same expected_revision with DIFFERENT operations -> IdempotencyMismatch.
+        let mismatch = store
+            .apply_batch(&Batch {
+                expected_revision: rev,
+                idempotency_key: Some(key.clone()),
+                operations: vec![Operation::SetStyle {
+                    id: root_id.clone(),
+                    paint: Paint::Solid {
+                        r: 5,
+                        g: 5,
+                        b: 5,
+                        a: 5,
+                    },
+                }],
+            })
+            .unwrap_err();
+        assert_eq!(mismatch, CommandError::IdempotencyMismatch);
+
+        // Same key + current revision (reused key on new revision) -> IdempotencyMismatch.
+        let reused_on_new_rev = store
+            .apply_batch(&Batch {
+                expected_revision: first.revision,
+                idempotency_key: Some(key.clone()),
+                operations: vec![Operation::SetStyle {
+                    id: root_id.clone(),
+                    paint: Paint::Solid {
+                        r: 1,
+                        g: 2,
+                        b: 3,
+                        a: 4,
+                    },
+                }],
+            })
+            .unwrap_err();
+        assert_eq!(reused_on_new_rev, CommandError::IdempotencyMismatch);
+
+        // Stale/wrong expected_revision != current -> RevisionConflict.
         let err = store
             .apply_batch(&Batch {
                 expected_revision: rev + 2,
@@ -560,38 +1721,101 @@ mod tests {
     }
 
     #[test]
-    fn undo_redo_restores() {
+    fn undo_redo_publish_new_monotonic_revisions() {
         let mut store = make_store();
         let rev = store.revision();
         let root_id = store.current.manifest.pages[0].ordered_root_ids[0].clone();
+        let solid = Paint::Solid {
+            r: 1,
+            g: 2,
+            b: 3,
+            a: 4,
+        };
         store
             .apply_batch(&Batch {
                 expected_revision: rev,
                 idempotency_key: None,
                 operations: vec![Operation::SetStyle {
-                    id: root_id,
-                    paint: Paint::Solid {
-                        r: 1,
-                        g: 2,
-                        b: 3,
-                        a: 4,
-                    },
+                    id: root_id.clone(),
+                    paint: solid.clone(),
                 }],
             })
             .unwrap();
         assert_eq!(store.revision(), rev + 1);
+        assert_eq!(store.current.manifest.pages[0].nodes[0].paint, solid);
 
         let undone = store.undo().unwrap();
-        assert_eq!(undone.revision, rev);
-        assert_eq!(store.revision(), rev);
+        assert_eq!(undone.revision, rev + 2);
+        assert_eq!(undone.undo_ref, Some(rev));
+        assert_eq!(undone.changed_ids, vec![root_id]);
+        assert_eq!(store.revision(), rev + 2);
+        assert_eq!(store.current.manifest.revision, rev + 2);
+        assert_eq!(store.current.manifest.pages[0].nodes[0].paint, Paint::None);
 
         let redone = store.redo().unwrap();
-        assert_eq!(redone.revision, rev + 1);
-        assert_eq!(store.revision(), rev + 1);
+        assert_eq!(redone.revision, rev + 3);
+        assert_eq!(store.revision(), rev + 3);
+        assert_eq!(store.current.manifest.revision, rev + 3);
+        assert_eq!(store.current.manifest.pages[0].nodes[0].paint, solid);
     }
 
     #[test]
-    fn disk_roundtrip() {
+    fn undo_checked_detects_stale_revision_and_subsequent_conflict() {
+        let mut store = make_store();
+        let r1 = store.revision();
+        let root_id = store.current.manifest.pages[0].ordered_root_ids[0].clone();
+        let res1 = store
+            .apply_batch(&Batch {
+                expected_revision: r1,
+                idempotency_key: None,
+                operations: vec![Operation::SetStyle {
+                    id: root_id.clone(),
+                    paint: Paint::Solid {
+                        r: 1,
+                        g: 0,
+                        b: 0,
+                        a: 255,
+                    },
+                }],
+            })
+            .unwrap();
+        let res2 = store
+            .apply_batch(&Batch {
+                expected_revision: res1.revision,
+                idempotency_key: None,
+                operations: vec![Operation::SetStyle {
+                    id: root_id,
+                    paint: Paint::Solid {
+                        r: 2,
+                        g: 0,
+                        b: 0,
+                        a: 255,
+                    },
+                }],
+            })
+            .unwrap();
+
+        // Trying to undo res1 (undo_ref = r1) after res2 already happened conflicts.
+        let conflict = store
+            .undo_checked(res2.revision, res1.undo_ref, &Actor::owner("owner"))
+            .unwrap_err();
+        assert!(matches!(conflict, CommandError::RevisionConflict { .. }));
+
+        // Stale expected_revision conflicts.
+        let stale = store
+            .undo_checked(r1, res2.undo_ref, &Actor::owner("owner"))
+            .unwrap_err();
+        assert!(matches!(stale, CommandError::RevisionConflict { .. }));
+
+        // Latest undo_ref with matching expected_revision succeeds as rev + 1.
+        let ok_undo = store
+            .undo_checked(res2.revision, res2.undo_ref, &Actor::owner("owner"))
+            .unwrap();
+        assert_eq!(ok_undo.revision, res2.revision + 1);
+    }
+
+    #[test]
+    fn disk_roundtrip_and_strict_read_rejects_broken_graphs() {
         let mut store = make_store();
         let rev = store.revision();
         let root_id = store.current.manifest.pages[0].ordered_root_ids[0].clone();
@@ -616,6 +1840,29 @@ mod tests {
         let back = read_document(&path).unwrap();
         assert_eq!(back.manifest.revision, store.revision());
         let _ = fs::remove_file(&path);
+
+        // Orphan / asymmetric graphs must be rejected by both write_document_atomic and read_document.
+        let mut orphan_doc = store.current.clone();
+        let orphan_id = Id::parse("orphan-cmd").unwrap();
+        orphan_doc.manifest.pages[0]
+            .nodes
+            .push(make_node(orphan_id, NodeKind::Rect, None));
+        assert!(matches!(
+            write_document_atomic(&path, &orphan_doc),
+            Err(CommandError::Validation(
+                ValidationError::AmbiguousParentChild(_)
+            ))
+        ));
+
+        let raw_orphan = to_json(&orphan_doc).unwrap();
+        let orphan_path = std::env::temp_dir().join("lh-cmd-orphan-strict.json");
+        fs::write(&orphan_path, raw_orphan).unwrap();
+        let read_err = read_document(&orphan_path).unwrap_err();
+        assert!(matches!(
+            read_err,
+            CommandError::Validation(ValidationError::AmbiguousParentChild(_))
+        ));
+        let _ = fs::remove_file(&orphan_path);
     }
 
     #[test]
@@ -624,6 +1871,105 @@ mod tests {
         let path = std::env::temp_dir().join("unwritable-dir").join("doc.json");
         let err = write_document_atomic(&path, &store.current).unwrap_err();
         assert!(matches!(err, CommandError::Io(_)));
+    }
+
+    #[test]
+    fn injected_abort_before_rename_keeps_the_previous_snapshot_and_removes_the_temp() {
+        let store = make_store();
+        let dir = std::env::temp_dir().join(format!("lh-cmd-abort-{}", uuid::Uuid::new_v4()));
+        fs::create_dir_all(&dir).unwrap();
+        let path = dir.join("doc.json");
+        write_document_atomic(&path, &store.current).unwrap();
+        let before = fs::read(&path).unwrap();
+
+        let mut next = store.current.clone();
+        next.manifest.revision = store.current.manifest.revision + 1;
+        next.manifest.title = "should-not-publish".to_string();
+        let err = write_document_atomic_probed(
+            &path,
+            &next,
+            WriteProbe::Abort {
+                phase: "before_rename".to_string(),
+            },
+        )
+        .unwrap_err();
+        assert!(
+            matches!(err, CommandError::Io(ref message) if message.contains("injected abort")),
+            "{err:?}"
+        );
+        assert_eq!(fs::read(&path).unwrap(), before);
+        let temps: Vec<_> = fs::read_dir(&dir)
+            .unwrap()
+            .map(|entry| entry.unwrap().file_name().to_string_lossy().into_owned())
+            .filter(|name| name.contains(".tmp"))
+            .collect();
+        fs::remove_dir_all(&dir).unwrap();
+        assert!(temps.is_empty(), "{temps:?}");
+    }
+
+    #[test]
+    fn write_document_atomic_cleans_unique_temp_on_rename_failure() {
+        let store = make_store();
+        let dir = std::env::temp_dir().join(format!("lh-cmd-rename-fail-{}", uuid::Uuid::new_v4()));
+        let target_dir = dir.join("doc.json");
+        fs::create_dir_all(&target_dir).unwrap();
+
+        let err = write_document_atomic(&target_dir, &store.current).unwrap_err();
+        assert!(matches!(err, CommandError::Io(_)));
+
+        let entries: Vec<_> = fs::read_dir(&dir)
+            .unwrap()
+            .map(|e| e.unwrap().file_name().to_string_lossy().into_owned())
+            .collect();
+        fs::remove_dir_all(&dir).unwrap();
+        assert_eq!(entries, vec!["doc.json".to_string()]);
+    }
+
+    #[test]
+    fn write_document_atomic_concurrent_writers_do_not_corrupt_or_leak_temps() {
+        let store = make_store();
+        let dir = std::env::temp_dir().join(format!("lh-cmd-concurrent-{}", uuid::Uuid::new_v4()));
+        fs::create_dir_all(&dir).unwrap();
+        let path = dir.join("doc.json");
+
+        std::thread::scope(|scope| {
+            for idx in 0..4 {
+                let mut doc = store.current.clone();
+                doc.manifest.title = format!("writer-{idx}");
+                let p = &path;
+                scope.spawn(move || {
+                    for _ in 0..5 {
+                        write_document_atomic(p, &doc).unwrap();
+                    }
+                });
+            }
+        });
+
+        let back = read_document(&path).unwrap();
+        assert!(back.manifest.title.starts_with("writer-"));
+        let entries: Vec<_> = fs::read_dir(&dir)
+            .unwrap()
+            .map(|e| e.unwrap().file_name().to_string_lossy().into_owned())
+            .collect();
+        fs::remove_dir_all(&dir).unwrap();
+        assert_eq!(entries, vec!["doc.json".to_string()]);
+    }
+
+    #[test]
+    fn read_document_enforces_hard_byte_limit() {
+        let dir = std::env::temp_dir().join(format!("lh-cmd-limit-{}", uuid::Uuid::new_v4()));
+        fs::create_dir_all(&dir).unwrap();
+        let path = dir.join("oversized.json");
+        let file = fs::File::create(&path).unwrap();
+        file.set_len((MAX_DOCUMENT_BYTES + 1) as u64).unwrap();
+        drop(file);
+
+        let err = read_document(&path).unwrap_err();
+        fs::remove_dir_all(&dir).unwrap();
+        assert_eq!(
+            err,
+            CommandError::Validation(ValidationError::Oversized(MAX_DOCUMENT_BYTES + 1))
+        );
     }
 
     #[test]
@@ -641,140 +1987,313 @@ mod tests {
     }
 
     #[test]
-    fn create_node_operation() {
+    fn create_move_delete_maintain_strict_graph_and_deleted_id_tombstone() {
         let mut store = make_store();
-        let rev = store.revision();
-        let new_id = Id::parse("new-node").unwrap();
-        let new_node = Node {
-            id: new_id.clone(),
-            kind: NodeKind::Rect,
-            name: "new".to_string(),
-            parent_id: None,
-            children: vec![],
-            visible: true,
-            locked: false,
-            geometry: Geometry {
-                x: 0.0,
-                y: 0.0,
-                width: 20.0,
-                height: 20.0,
-                rotation: 0.0,
-            },
-            layout: Layout::None,
-            size_mode: (SizeMode::Fixed, SizeMode::Fixed),
-            min: (0.0, 0.0),
-            max: (100.0, 100.0),
-            paint: Paint::None,
-            asset_ref: None,
-            component_ref: None,
-            overrides: Default::default(),
-            semantic_role: None,
-        };
-        // Register the node in the document first (CreateNode validates existence).
-        store.current.manifest.pages[0].nodes.push(new_node.clone());
-        let result = store
+        let root_id = store.current.manifest.pages[0].ordered_root_ids[0].clone();
+        let frame_a = Id::parse("frame-a").unwrap();
+        let frame_b = Id::parse("frame-b").unwrap();
+        let child = Id::parse("child").unwrap();
+
+        // Create two root frames and a child under frame_a in one atomic batch.
+        let r1 = store
             .apply_batch(&Batch {
-                expected_revision: rev,
+                expected_revision: store.revision(),
                 idempotency_key: None,
-                operations: vec![Operation::CreateNode { node: new_node }],
+                operations: vec![
+                    Operation::CreateNode {
+                        node: make_node(frame_a.clone(), NodeKind::Frame, None),
+                    },
+                    Operation::CreateNode {
+                        node: make_node(frame_b.clone(), NodeKind::Frame, None),
+                    },
+                    Operation::CreateNode {
+                        node: make_node(child.clone(), NodeKind::Rect, Some(frame_a.clone())),
+                    },
+                ],
             })
             .unwrap();
-        assert_eq!(result.revision, rev + 1);
-        assert_eq!(result.changed_ids, vec![new_id]);
-    }
+        assert_eq!(
+            r1.changed_ids,
+            vec![frame_a.clone(), frame_b.clone(), child.clone()]
+        );
+        assert!(validate_strict(&store.current).is_ok());
 
-    #[test]
-    fn move_node_changes_parent() {
-        let mut store = make_store();
-        let rev = store.revision();
-        let root_id = store.current.manifest.pages[0].ordered_root_ids[0].clone();
-        let child_id = Id::parse("child").unwrap();
-        // First create a child node
-        let child_node = Node {
-            id: child_id.clone(),
-            kind: NodeKind::Rect,
-            name: "child".to_string(),
-            parent_id: Some(root_id.clone()),
-            children: vec![],
-            visible: true,
-            locked: false,
-            geometry: Geometry {
-                x: 0.0,
-                y: 0.0,
-                width: 10.0,
-                height: 10.0,
-                rotation: 0.0,
-            },
-            layout: Layout::None,
-            size_mode: (SizeMode::Fixed, SizeMode::Fixed),
-            min: (0.0, 0.0),
-            max: (100.0, 100.0),
-            paint: Paint::None,
-            asset_ref: None,
-            component_ref: None,
-            overrides: Default::default(),
-            semantic_role: None,
-        };
-        // Add child to root's children
-        store.current.manifest.pages[0]
-            .nodes
-            .push(child_node.clone());
-        if let Some(n) = store.current.manifest.pages[0]
-            .nodes
-            .iter_mut()
-            .find(|n| n.id == root_id)
-        {
-            n.children.push(child_id.clone());
-        }
-
-        let new_parent_id = Id::parse("new-parent").unwrap();
-        // Create new parent first
-        let parent_node = Node {
-            id: new_parent_id.clone(),
-            kind: NodeKind::Frame,
-            name: "new-parent".to_string(),
-            parent_id: None,
-            children: vec![child_id.clone()],
-            visible: true,
-            locked: false,
-            geometry: Geometry {
-                x: 0.0,
-                y: 0.0,
-                width: 100.0,
-                height: 100.0,
-                rotation: 0.0,
-            },
-            layout: Layout::None,
-            size_mode: (SizeMode::Fixed, SizeMode::Fixed),
-            min: (0.0, 0.0),
-            max: (100.0, 100.0),
-            paint: Paint::None,
-            asset_ref: None,
-            component_ref: None,
-            overrides: Default::default(),
-            semantic_role: None,
-        };
-        store.current.manifest.pages[0].nodes.push(parent_node);
-
-        let result = store
+        // Duplicate ID on CreateNode must fail atomically.
+        let dup_err = store
             .apply_batch(&Batch {
-                expected_revision: rev,
+                expected_revision: store.revision(),
+                idempotency_key: None,
+                operations: vec![Operation::CreateNode {
+                    node: make_node(child.clone(), NodeKind::Rect, None),
+                }],
+            })
+            .unwrap_err();
+        assert!(matches!(
+            dup_err,
+            CommandError::Validation(ValidationError::DuplicateId(_))
+        ));
+
+        // Move child from frame_a to frame_b at index 0.
+        store
+            .apply_batch(&Batch {
+                expected_revision: store.revision(),
                 idempotency_key: None,
                 operations: vec![Operation::MoveNode {
-                    id: child_id.clone(),
-                    parent_id: Some(new_parent_id.clone()),
-                    index: None,
+                    id: child.clone(),
+                    parent_id: Some(frame_b.clone()),
+                    index: Some(0),
                 }],
             })
             .unwrap();
-        assert_eq!(result.revision, rev + 1);
+        assert!(validate_strict(&store.current).is_ok());
+        let page = &store.current.manifest.pages[0];
+        let a_node = page.nodes.iter().find(|n| n.id == frame_a).unwrap();
+        let b_node = page.nodes.iter().find(|n| n.id == frame_b).unwrap();
+        let c_node = page.nodes.iter().find(|n| n.id == child).unwrap();
+        assert!(a_node.children.is_empty());
+        assert_eq!(b_node.children, vec![child.clone()]);
+        assert_eq!(c_node.parent_id.as_ref(), Some(&frame_b));
+
+        // Cycle move (frame_b into its descendant child) must fail without mutation.
+        let cycle_err = store
+            .apply_batch(&Batch {
+                expected_revision: store.revision(),
+                idempotency_key: None,
+                operations: vec![Operation::MoveNode {
+                    id: frame_b.clone(),
+                    parent_id: Some(child.clone()),
+                    index: None,
+                }],
+            })
+            .unwrap_err();
+        assert_eq!(
+            cycle_err,
+            CommandError::Validation(ValidationError::HierarchyCycle)
+        );
+
+        // Delete frame_b deletes the entire subtree (frame_b + child) cleanly.
+        let del = store
+            .apply_batch(&Batch {
+                expected_revision: store.revision(),
+                idempotency_key: None,
+                operations: vec![Operation::DeleteNode {
+                    id: frame_b.clone(),
+                }],
+            })
+            .unwrap();
+        assert!(validate_strict(&store.current).is_ok());
+        assert_eq!(
+            store.current.manifest.pages[0].ordered_root_ids,
+            vec![root_id, frame_a]
+        );
+        assert!(del.changed_ids.contains(&frame_b));
+        assert!(del.changed_ids.contains(&child));
+        assert!(
+            !store.current.manifest.pages[0]
+                .nodes
+                .iter()
+                .any(|n| n.id == frame_b || n.id == child)
+        );
+
+        // Deleted ID cannot be silently reallocated via CreateNode.
+        let realloc_err = store
+            .apply_batch(&Batch {
+                expected_revision: store.revision(),
+                idempotency_key: None,
+                operations: vec![Operation::CreateNode {
+                    node: make_node(child.clone(), NodeKind::Rect, None),
+                }],
+            })
+            .unwrap_err();
+        assert!(matches!(
+            realloc_err,
+            CommandError::Validation(ValidationError::DuplicateId(_))
+        ));
+
+        // Undo restores the deleted subtree with its original IDs at a new revision.
+        let undone = store.undo().unwrap();
+        assert_eq!(undone.revision, del.revision + 1);
+        assert!(validate_strict(&store.current).is_ok());
+        assert!(
+            store.current.manifest.pages[0]
+                .nodes
+                .iter()
+                .any(|n| n.id == frame_b)
+        );
+        assert!(
+            store.current.manifest.pages[0]
+                .nodes
+                .iter()
+                .any(|n| n.id == child)
+        );
+    }
+
+    #[test]
+    fn preview_batch_returns_diff_without_mutation() {
+        let store = make_store();
+        let rev = store.revision();
+        let root_id = store.current.manifest.pages[0].ordered_root_ids[0].clone();
+        let new_id = Id::parse("preview-node").unwrap();
+
+        let preview = store
+            .preview_batch(&Batch {
+                expected_revision: rev,
+                idempotency_key: None,
+                operations: vec![Operation::CreateNode {
+                    node: make_node(new_id.clone(), NodeKind::Rect, Some(root_id.clone())),
+                }],
+            })
+            .unwrap();
+
+        assert_eq!(preview.base_revision, rev);
+        assert_eq!(preview.revision, rev + 1);
+        assert!(preview.valid);
+        assert_eq!(preview.changed_ids, vec![new_id.clone()]);
+        assert_eq!(preview.diff.added_ids, vec![new_id]);
+        assert_eq!(preview.diff.modified_ids, vec![root_id]);
+        assert!(preview.diff.removed_ids.is_empty());
+        assert_eq!(store.revision(), rev);
+        assert_eq!(store.current.manifest.pages[0].nodes.len(), 1);
+    }
+
+    #[test]
+    fn actor_permission_hook_and_locked_ancestor_protection() {
+        let mut store = make_store();
+        let root_id = store.current.manifest.pages[0].ordered_root_ids[0].clone();
+        let child_id = Id::parse("locked-child").unwrap();
+
+        store
+            .apply_batch(&Batch {
+                expected_revision: store.revision(),
+                idempotency_key: None,
+                operations: vec![Operation::CreateNode {
+                    node: make_node(child_id.clone(), NodeKind::Rect, Some(root_id.clone())),
+                }],
+            })
+            .unwrap();
+
+        // Viewer can preview but cannot apply or undo.
+        let viewer = Actor::viewer("viewer-1");
+        let ops = vec![Operation::SetStyle {
+            id: child_id.clone(),
+            paint: Paint::Solid {
+                r: 1,
+                g: 2,
+                b: 3,
+                a: 255,
+            },
+        }];
+        let batch = Batch {
+            expected_revision: store.revision(),
+            idempotency_key: None,
+            operations: ops.clone(),
+        };
+        assert!(store.preview_batch_with_actor(&batch, &viewer).is_ok());
+        assert!(matches!(
+            store.apply_batch_with_actor(&batch, &viewer, None),
+            Err(CommandError::Forbidden(_))
+        ));
+        assert!(matches!(
+            store.undo_with_actor(&viewer),
+            Err(CommandError::Forbidden(_))
+        ));
+
+        // AI agent cannot apply without matching single-use approval, and cannot reuse it.
+        let ai = Actor::ai_agent("ai-1");
+        assert!(matches!(
+            store.apply_batch_with_actor(&batch, &ai, None),
+            Err(CommandError::Forbidden(_))
+        ));
+        let digest = operations_digest(&ops).unwrap();
+        let approval = Approval {
+            id: "appr-1".to_string(),
+            actor_id: ai.id.clone(),
+            expected_revision: store.revision(),
+            operations_digest: digest,
+            single_use: true,
+        };
+        store
+            .apply_batch_with_actor(&batch, &ai, Some(&approval))
+            .unwrap();
+
+        let second_batch = Batch {
+            expected_revision: store.revision(),
+            idempotency_key: None,
+            operations: ops,
+        };
+        assert!(matches!(
+            store.apply_batch_with_actor(&second_batch, &ai, Some(&approval)),
+            Err(CommandError::Forbidden(_))
+        ));
+
+        // Lock root -> child mutation fails with Locked, unlock-only on root succeeds.
+        store
+            .apply_batch(&Batch {
+                expected_revision: store.revision(),
+                idempotency_key: None,
+                operations: vec![Operation::UpdateNode {
+                    id: root_id.clone(),
+                    patch: NodePatch {
+                        name: None,
+                        visible: None,
+                        locked: Some(true),
+                        geometry: None,
+                        layout: None,
+                        size_mode: None,
+                        min: None,
+                        max: None,
+                        paint: None,
+                        asset_ref: None,
+                        component_ref: None,
+                        semantic_role: None,
+                        text: None,
+                    },
+                }],
+            })
+            .unwrap();
+
+        let locked_err = store
+            .apply_batch(&Batch {
+                expected_revision: store.revision(),
+                idempotency_key: None,
+                operations: vec![Operation::SetStyle {
+                    id: child_id,
+                    paint: Paint::None,
+                }],
+            })
+            .unwrap_err();
+        assert_eq!(locked_err, CommandError::Locked(root_id.clone()));
+
+        // Unlocking root succeeds.
+        store
+            .apply_batch(&Batch {
+                expected_revision: store.revision(),
+                idempotency_key: None,
+                operations: vec![Operation::UpdateNode {
+                    id: root_id,
+                    patch: NodePatch {
+                        name: None,
+                        visible: None,
+                        locked: Some(false),
+                        geometry: None,
+                        layout: None,
+                        size_mode: None,
+                        min: None,
+                        max: None,
+                        paint: None,
+                        asset_ref: None,
+                        component_ref: None,
+                        semantic_role: None,
+                        text: None,
+                    },
+                }],
+            })
+            .unwrap();
     }
 
     #[test]
     fn token_alias_cycle_rejected() {
-        let mut store = make_store();
-        let rev = store.revision();
-        let root_id = store.current.manifest.pages[0].ordered_root_ids[0].clone();
+        let store = make_store();
         let a = Id::new();
         let b = Id::new();
         let mut doc = store.current.clone();
@@ -787,14 +2306,1171 @@ mod tests {
                 alias: Some(b.clone()),
             },
             lh_core::Token {
-                id: b.clone(),
+                id: b,
                 name: "B".to_string(),
                 kind: TokenKind::Color,
                 value: serde_json::json!({"r": 0, "g": 0, "b": 0, "a": 255}),
-                alias: Some(a.clone()),
+                alias: Some(a),
             },
         ];
         let err = DocumentStore::new(doc).unwrap_err();
         assert!(matches!(err, CommandError::Validation(_)));
+    }
+
+    struct Xorshift64(u64);
+
+    impl Xorshift64 {
+        fn next_u64(&mut self) -> u64 {
+            let mut x = self.0;
+            x ^= x << 13;
+            x ^= x >> 7;
+            x ^= x << 17;
+            self.0 = x;
+            x
+        }
+
+        fn range(&mut self, max: usize) -> usize {
+            (self.next_u64() as usize) % max
+        }
+    }
+
+    fn node_depth(doc: &lh_core::Document, id: &Id) -> usize {
+        let mut depth = 0;
+        let mut cur = Some(id.clone());
+        while let Some(cid) = cur {
+            let parent = doc.manifest.pages[0]
+                .nodes
+                .iter()
+                .find(|n| n.id == cid)
+                .and_then(|n| n.parent_id.clone());
+            if parent.is_some() {
+                depth += 1;
+            }
+            cur = parent;
+        }
+        depth
+    }
+
+    fn is_descendant(doc: &lh_core::Document, ancestor: &Id, candidate: &Id) -> bool {
+        let mut cur = Some(candidate.clone());
+        while let Some(cid) = cur {
+            if &cid == ancestor {
+                return true;
+            }
+            cur = doc.manifest.pages[0]
+                .nodes
+                .iter()
+                .find(|n| n.id == cid)
+                .and_then(|n| n.parent_id.clone());
+        }
+        false
+    }
+
+    fn subtree_max_depth(doc: &lh_core::Document, id: &Id) -> usize {
+        let Some(node) = doc.manifest.pages[0].nodes.iter().find(|n| &n.id == id) else {
+            return 0;
+        };
+        let mut max_child = 0;
+        for c in &node.children {
+            max_child = max_child.max(1 + subtree_max_depth(doc, c));
+        }
+        max_child
+    }
+
+    #[test]
+    fn fuzz_valid_randomized_sequences_preserve_strict_invariants() {
+        for seed in [0xA11CE_u64, 0xBEEF_CAFE_u64, 0xDEAD_BEEF_1234_u64] {
+            let mut rng = Xorshift64(seed);
+            let mut store = make_store();
+            let mut seq = 0_u64;
+            let mut cached_batches: Vec<Batch> = Vec::new();
+            let mut last_rev = store.revision();
+
+            for step in 0..150 {
+                let nodes = store.current.manifest.pages[0].nodes.clone();
+                let choice = rng.range(10);
+
+                // Periodic undo/redo sequence
+                if choice == 0 && step > 5 {
+                    let mut undone_count = 0;
+                    let target = 1 + rng.range(3);
+                    for _ in 0..target {
+                        let snap_before = to_json(&store.current).unwrap();
+                        match store.undo() {
+                            Ok(res) => {
+                                assert_eq!(res.revision, last_rev + 1);
+                                last_rev = res.revision;
+                                assert!(validate_strict(&store.current).is_ok());
+                                undone_count += 1;
+                            }
+                            Err(CommandError::NothingToUndo) => {
+                                assert_eq!(to_json(&store.current).unwrap(), snap_before);
+                                break;
+                            }
+                            Err(e) => panic!("seed {seed} step {step} unexpected undo error: {e}"),
+                        }
+                    }
+                    for _ in 0..undone_count {
+                        let res = store.redo().unwrap();
+                        assert_eq!(res.revision, last_rev + 1);
+                        last_rev = res.revision;
+                        assert!(validate_strict(&store.current).is_ok());
+                    }
+                    continue;
+                }
+
+                // Periodic idempotency replay of a previously applied keyed batch
+                if choice == 1 && !cached_batches.is_empty() {
+                    let idx = rng.range(cached_batches.len());
+                    let b = &cached_batches[idx];
+                    let snap_before = to_json(&store.current).unwrap();
+                    let replayed = store.apply_batch(b).unwrap();
+                    assert_eq!(store.revision(), last_rev);
+                    assert_eq!(to_json(&store.current).unwrap(), snap_before);
+                    assert_eq!(replayed.revision, b.expected_revision + 1);
+                    continue;
+                }
+
+                let mut ops = Vec::new();
+                let op_count = 1 + rng.range(3);
+                for _ in 0..op_count {
+                    let cur_nodes = &store.current.manifest.pages[0].nodes;
+                    match rng.range(6) {
+                        0 | 1 => {
+                            // CreateNode (root or under random node)
+                            seq += 1;
+                            let id = Id::parse(&format!("fz-{seed:x}-{seq}")).unwrap();
+                            let parent_id = if !cur_nodes.is_empty() && rng.range(4) != 0 {
+                                let p = &cur_nodes[rng.range(cur_nodes.len())];
+                                if node_depth(&store.current, &p.id) + 1 < lh_core::MAX_NODE_DEPTH
+                                    && !ops
+                                        .iter()
+                                        .any(|o| matches!(o, Operation::DeleteNode { .. }))
+                                {
+                                    Some(p.id.clone())
+                                } else {
+                                    None
+                                }
+                            } else {
+                                None
+                            };
+                            let mut n = make_node(id, NodeKind::Frame, parent_id);
+                            n.geometry.width = (10 + rng.range(200)) as f32;
+                            n.geometry.height = (10 + rng.range(200)) as f32;
+                            ops.push(Operation::CreateNode { node: n });
+                        }
+                        2 if !nodes.is_empty() => {
+                            let target = &nodes[rng.range(nodes.len())];
+                            ops.push(Operation::UpdateNode {
+                                id: target.id.clone(),
+                                patch: NodePatch {
+                                    name: Some(format!("n-{step}-{}", rng.range(100))),
+                                    visible: Some(rng.range(2) == 0),
+                                    locked: None,
+                                    geometry: Some(Geometry {
+                                        x: (rng.range(500) as f32) - 100.0,
+                                        y: (rng.range(500) as f32) - 100.0,
+                                        width: (1 + rng.range(300)) as f32,
+                                        height: (1 + rng.range(300)) as f32,
+                                        rotation: 0.0,
+                                    }),
+                                    layout: None,
+                                    size_mode: None,
+                                    min: None,
+                                    max: None,
+                                    paint: None,
+                                    asset_ref: None,
+                                    component_ref: None,
+                                    semantic_role: None,
+                                    text: None,
+                                },
+                            });
+                        }
+                        3 if !nodes.is_empty() => {
+                            let target = &nodes[rng.range(nodes.len())];
+                            ops.push(Operation::SetStyle {
+                                id: target.id.clone(),
+                                paint: Paint::Solid {
+                                    r: rng.range(256) as u8,
+                                    g: rng.range(256) as u8,
+                                    b: rng.range(256) as u8,
+                                    a: 255,
+                                },
+                            });
+                        }
+                        4 if ops.is_empty() && nodes.len() >= 2 => {
+                            let target = &nodes[rng.range(nodes.len())];
+                            let new_parent = if rng.range(3) == 0 {
+                                None
+                            } else {
+                                let cand = &nodes[rng.range(nodes.len())];
+                                let depth_ok = node_depth(&store.current, &cand.id)
+                                    + 1
+                                    + subtree_max_depth(&store.current, &target.id)
+                                    <= lh_core::MAX_NODE_DEPTH;
+                                if !is_descendant(&store.current, &target.id, &cand.id) && depth_ok
+                                {
+                                    Some(cand.id.clone())
+                                } else {
+                                    None
+                                }
+                            };
+                            ops.push(Operation::MoveNode {
+                                id: target.id.clone(),
+                                parent_id: new_parent,
+                                index: Some(rng.range(nodes.len() + 2)),
+                            });
+                        }
+                        5 if ops.is_empty() && nodes.len() > 2 => {
+                            let target = &nodes[rng.range(nodes.len())];
+                            ops.push(Operation::DeleteNode {
+                                id: target.id.clone(),
+                            });
+                            break;
+                        }
+                        _ => {
+                            if !nodes.is_empty() {
+                                let target = &nodes[rng.range(nodes.len())];
+                                ops.push(Operation::SetLayout {
+                                    id: target.id.clone(),
+                                    layout: Layout::Row {
+                                        gap: rng.range(20) as f32,
+                                        padding: lh_core::Padding::default(),
+                                        align: lh_core::Alignment::Start,
+                                    },
+                                });
+                            }
+                        }
+                    }
+                }
+
+                if ops.is_empty() {
+                    continue;
+                }
+
+                let key = if rng.range(3) == 0 {
+                    Some(format!("idem-{seed:x}-{step}"))
+                } else {
+                    None
+                };
+                let batch = Batch {
+                    expected_revision: store.revision(),
+                    idempotency_key: key.clone(),
+                    operations: ops,
+                };
+
+                let preview = store
+                    .preview_batch(&batch)
+                    .unwrap_or_else(|e| panic!("seed {seed} step {step} preview failed: {e}"));
+                assert_eq!(preview.base_revision, last_rev);
+                assert_eq!(preview.revision, last_rev + 1);
+                assert_eq!(store.revision(), last_rev);
+
+                let applied = store
+                    .apply_batch(&batch)
+                    .unwrap_or_else(|e| panic!("seed {seed} step {step} apply failed: {e}"));
+                assert_eq!(applied.revision, preview.revision);
+                assert_eq!(applied.changed_ids, preview.changed_ids);
+                last_rev = applied.revision;
+
+                assert!(validate_strict(&store.current).is_ok());
+                let json = to_json(&store.current).unwrap();
+                let roundtrip = from_json(&json).unwrap();
+                assert!(validate_strict(&roundtrip).is_ok());
+
+                if key.is_some() {
+                    cached_batches.push(batch);
+                }
+            }
+        }
+    }
+
+    #[test]
+    fn fuzz_invalid_randomized_batches_rollback_atomically() {
+        for seed in [0x1111_2222_u64, 0x3333_4444_u64, 0x5555_6666_u64] {
+            let mut rng = Xorshift64(seed);
+            let mut store = make_store();
+            let root_id = store.current.manifest.pages[0].ordered_root_ids[0].clone();
+            let frame_id = Id::parse("fz-frame").unwrap();
+            let child_id = Id::parse("fz-child").unwrap();
+            let locked_id = Id::parse("fz-locked").unwrap();
+            let locked_child_id = Id::parse("fz-locked-child").unwrap();
+            let deleted_id = Id::parse("fz-deleted").unwrap();
+
+            let mut locked_node = make_node(locked_id.clone(), NodeKind::Frame, None);
+            locked_node.locked = true;
+            store
+                .apply_batch(&Batch {
+                    expected_revision: store.revision(),
+                    idempotency_key: Some("seed-init".to_string()),
+                    operations: vec![
+                        Operation::CreateNode {
+                            node: make_node(frame_id.clone(), NodeKind::Frame, None),
+                        },
+                        Operation::CreateNode {
+                            node: make_node(
+                                child_id.clone(),
+                                NodeKind::Rect,
+                                Some(frame_id.clone()),
+                            ),
+                        },
+                        Operation::CreateNode { node: locked_node },
+                        Operation::CreateNode {
+                            node: make_node(
+                                deleted_id.clone(),
+                                NodeKind::Rect,
+                                Some(frame_id.clone()),
+                            ),
+                        },
+                    ],
+                })
+                .unwrap();
+
+            // Add a child under locked_node before locking, or create under unlocked then lock.
+            store
+                .apply_batch(&Batch {
+                    expected_revision: store.revision(),
+                    idempotency_key: None,
+                    operations: vec![
+                        Operation::DeleteNode {
+                            id: deleted_id.clone(),
+                        },
+                        Operation::UpdateNode {
+                            id: locked_id.clone(),
+                            patch: NodePatch {
+                                name: None,
+                                visible: None,
+                                locked: Some(false),
+                                geometry: None,
+                                layout: None,
+                                size_mode: None,
+                                min: None,
+                                max: None,
+                                paint: None,
+                                asset_ref: None,
+                                component_ref: None,
+                                semantic_role: None,
+                                text: None,
+                            },
+                        },
+                        Operation::CreateNode {
+                            node: make_node(
+                                locked_child_id.clone(),
+                                NodeKind::Rect,
+                                Some(locked_id.clone()),
+                            ),
+                        },
+                        Operation::UpdateNode {
+                            id: locked_id.clone(),
+                            patch: NodePatch {
+                                name: None,
+                                visible: None,
+                                locked: Some(true),
+                                geometry: None,
+                                layout: None,
+                                size_mode: None,
+                                min: None,
+                                max: None,
+                                paint: None,
+                                asset_ref: None,
+                                component_ref: None,
+                                semantic_role: None,
+                                text: None,
+                            },
+                        },
+                    ],
+                })
+                .unwrap();
+
+            let baseline_json = to_json(&store.current).unwrap();
+            let baseline_rev = store.revision();
+
+            for trial in 0..150 {
+                // Every invalid batch starts with a VALID mutation on root_id to prove atomicity!
+                let valid_prefix = Operation::SetStyle {
+                    id: root_id.clone(),
+                    paint: Paint::Solid {
+                        r: (trial % 250) as u8,
+                        g: 10,
+                        b: 20,
+                        a: 255,
+                    },
+                };
+
+                let mut expected_rev = baseline_rev;
+                let mut key: Option<String> = None;
+                let mut actor = Actor::owner("local-owner");
+                let invalid_op = match rng.range(11) {
+                    0 => {
+                        expected_rev = baseline_rev - 1;
+                        valid_prefix.clone()
+                    }
+                    1 => {
+                        // Reuse seed-init idempotency key at current revision with different payload
+                        key = Some("seed-init".to_string());
+                        valid_prefix.clone()
+                    }
+                    2 => Operation::CreateNode {
+                        node: make_node(child_id.clone(), NodeKind::Rect, None),
+                    },
+                    3 => Operation::CreateNode {
+                        node: make_node(deleted_id.clone(), NodeKind::Rect, None),
+                    },
+                    4 => Operation::CreateNode {
+                        node: make_node(
+                            Id::parse("missing-p-child").unwrap(),
+                            NodeKind::Rect,
+                            Some(Id::parse("does-not-exist").unwrap()),
+                        ),
+                    },
+                    5 => Operation::MoveNode {
+                        id: frame_id.clone(),
+                        parent_id: Some(child_id.clone()),
+                        index: None,
+                    },
+                    6 => {
+                        let mut bad = make_node(
+                            Id::parse(&format!("bad-geom-{trial}")).unwrap(),
+                            NodeKind::Rect,
+                            None,
+                        );
+                        if rng.range(2) == 0 {
+                            bad.geometry.width = -5.0;
+                        } else {
+                            bad.geometry.x = f32::NAN;
+                        }
+                        Operation::CreateNode { node: bad }
+                    }
+                    7 => Operation::SetLayout {
+                        id: frame_id.clone(),
+                        layout: Layout::Row {
+                            gap: -1.0,
+                            padding: lh_core::Padding::default(),
+                            align: lh_core::Alignment::Start,
+                        },
+                    },
+                    8 => Operation::DeleteNode {
+                        id: Id::parse("non-existent-node").unwrap(),
+                    },
+                    9 => Operation::SetStyle {
+                        id: locked_child_id.clone(),
+                        paint: Paint::None,
+                    },
+                    _ => {
+                        actor = if rng.range(2) == 0 {
+                            Actor::viewer("v")
+                        } else {
+                            Actor::ai_agent("ai")
+                        };
+                        valid_prefix.clone()
+                    }
+                };
+
+                let batch = Batch {
+                    expected_revision: expected_rev,
+                    idempotency_key: key,
+                    operations: vec![valid_prefix, invalid_op],
+                };
+                let res = store.apply_batch_with_actor(&batch, &actor, None);
+                assert!(
+                    res.is_err(),
+                    "seed {seed} trial {trial} invalid batch unexpectedly succeeded"
+                );
+                assert_eq!(store.revision(), baseline_rev);
+                assert_eq!(to_json(&store.current).unwrap(), baseline_json);
+                assert!(validate_strict(&store.current).is_ok());
+            }
+        }
+    }
+
+    #[test]
+    fn replay_after_undo_is_rejected_without_reapply_or_approval_renewal_and_redo_restores_retry() {
+        let mut store = make_store();
+        let root_id = store.current.manifest.pages[0].ordered_root_ids[0].clone();
+        let ai = Actor::ai_agent("ai-1");
+        let owner = Actor::owner("owner-1");
+
+        let ai_ops = vec![Operation::SetStyle {
+            id: root_id.clone(),
+            paint: Paint::Solid {
+                r: 10,
+                g: 20,
+                b: 30,
+                a: 255,
+            },
+        }];
+        let rev1 = store.revision();
+        let ai_approval = Approval {
+            id: "appr-single-1".to_string(),
+            actor_id: ai.id.clone(),
+            expected_revision: rev1,
+            operations_digest: operations_digest(&ai_ops).unwrap(),
+            single_use: true,
+        };
+        let ai_batch = Batch {
+            expected_revision: rev1,
+            idempotency_key: Some("k-ai-1".to_string()),
+            operations: ai_ops.clone(),
+        };
+
+        let r_ai = store
+            .apply_batch_with_actor(&ai_batch, &ai, Some(&ai_approval))
+            .unwrap();
+        assert_eq!(r_ai.revision, rev1 + 1);
+
+        // Ordinary retry before undo returns cached result.
+        let r_ai_retry = store
+            .apply_batch_with_actor(&ai_batch, &ai, Some(&ai_approval))
+            .unwrap();
+        assert_eq!(r_ai_retry, r_ai);
+        assert_eq!(store.revision(), r_ai.revision);
+
+        // Second edit by owner so we have two history entries.
+        let owner_ops = vec![Operation::UpdateNode {
+            id: root_id.clone(),
+            patch: NodePatch {
+                name: Some("edited".to_string()),
+                visible: None,
+                locked: None,
+                geometry: None,
+                layout: None,
+                size_mode: None,
+                min: None,
+                max: None,
+                paint: None,
+                asset_ref: None,
+                component_ref: None,
+                semantic_role: None,
+                text: None,
+            },
+        }];
+        let owner_batch = Batch {
+            expected_revision: r_ai.revision,
+            idempotency_key: Some("k-owner-2".to_string()),
+            operations: owner_ops,
+        };
+        let r_owner = store
+            .apply_batch_with_actor(&owner_batch, &owner, None)
+            .unwrap();
+        assert_eq!(r_owner.revision, rev1 + 2);
+
+        // Undo owner's batch (leaves ai_batch still active).
+        let u1 = store.undo_with_actor(&owner).unwrap();
+        assert_eq!(u1.revision, rev1 + 3);
+
+        // Active batch (k-ai-1) still supports ordinary retry.
+        let ai_still_active = store
+            .apply_batch_with_actor(&ai_batch, &ai, Some(&ai_approval))
+            .unwrap();
+        assert_eq!(ai_still_active, r_ai);
+
+        // Undone batch (k-owner-2) replay must be rejected without mutating state or revision.
+        let rev_before_replay = store.revision();
+        let snap_before_replay = to_json(&store.current).unwrap();
+        let err_owner_replay = store
+            .apply_batch_with_actor(&owner_batch, &owner, None)
+            .unwrap_err();
+        assert!(matches!(
+            err_owner_replay,
+            CommandError::RevisionConflict { expected, current }
+                if expected == owner_batch.expected_revision && current == rev_before_replay
+        ));
+        assert_eq!(store.revision(), rev_before_replay);
+        assert_eq!(to_json(&store.current).unwrap(), snap_before_replay);
+
+        // Payload mismatch on undone key still returns IdempotencyMismatch.
+        let mismatch_undone = store
+            .apply_batch_with_actor(
+                &Batch {
+                    expected_revision: owner_batch.expected_revision,
+                    idempotency_key: Some("k-owner-2".to_string()),
+                    operations: vec![Operation::SetStyle {
+                        id: root_id.clone(),
+                        paint: Paint::None,
+                    }],
+                },
+                &owner,
+                None,
+            )
+            .unwrap_err();
+        assert_eq!(mismatch_undone, CommandError::IdempotencyMismatch);
+
+        // Reusing undone key at current revision returns IdempotencyMismatch.
+        let reuse_undone_key = store
+            .apply_batch_with_actor(
+                &Batch {
+                    expected_revision: store.revision(),
+                    idempotency_key: Some("k-owner-2".to_string()),
+                    operations: owner_batch.operations.clone(),
+                },
+                &owner,
+                None,
+            )
+            .unwrap_err();
+        assert_eq!(reuse_undone_key, CommandError::IdempotencyMismatch);
+
+        // Undo ai_batch as well.
+        let u2 = store.undo_with_actor(&owner).unwrap();
+        assert_eq!(u2.revision, rev1 + 4);
+        assert_eq!(store.current.manifest.pages[0].nodes[0].paint, Paint::None);
+
+        // Replay of undone ai_batch must be rejected (no success from before undo, no re-apply).
+        let err_ai_replay = store
+            .apply_batch_with_actor(&ai_batch, &ai, Some(&ai_approval))
+            .unwrap_err();
+        assert!(matches!(
+            err_ai_replay,
+            CommandError::RevisionConflict { expected, current }
+                if expected == rev1 && current == u2.revision
+        ));
+        assert_eq!(store.revision(), u2.revision);
+        assert_eq!(store.current.manifest.pages[0].nodes[0].paint, Paint::None);
+
+        // Single-use approval must remain consumed after undo (even with a fresh idempotency key).
+        let err_reused_approval = store
+            .apply_batch_with_actor(
+                &Batch {
+                    expected_revision: store.revision(),
+                    idempotency_key: Some("k-ai-fresh".to_string()),
+                    operations: ai_ops.clone(),
+                },
+                &ai,
+                Some(&ai_approval),
+            )
+            .unwrap_err();
+        assert!(matches!(err_reused_approval, CommandError::Forbidden(_)));
+
+        // Redoing ai_batch restores it onto active history at a new monotonic revision.
+        let redone_ai = store.redo_with_actor(&owner).unwrap();
+        assert_eq!(redone_ai.revision, u2.revision + 1);
+        assert_eq!(
+            store.current.manifest.pages[0].nodes[0].paint,
+            ai_ops[0].clone().into_paint()
+        );
+        // Ordinary retry works again once redone, without advancing revision or renewing approval.
+        let ai_after_redo = store
+            .apply_batch_with_actor(&ai_batch, &ai, Some(&ai_approval))
+            .unwrap();
+        assert_eq!(ai_after_redo, r_ai);
+        assert_eq!(store.revision(), redone_ai.revision);
+        // Single-use approval is still consumed after redo.
+        assert!(matches!(
+            store.apply_batch_with_actor(
+                &Batch {
+                    expected_revision: store.revision(),
+                    idempotency_key: Some("k-ai-fresh-2".to_string()),
+                    operations: ai_ops,
+                },
+                &ai,
+                Some(&ai_approval),
+            ),
+            Err(CommandError::Forbidden(_))
+        ));
+
+        // Undo again and overwrite future with a new edit -> permanently undone.
+        let u3 = store.undo_with_actor(&owner).unwrap();
+        store
+            .apply_batch_with_actor(
+                &Batch {
+                    expected_revision: u3.revision,
+                    idempotency_key: Some("k-owner-new".to_string()),
+                    operations: vec![Operation::SetStyle {
+                        id: root_id,
+                        paint: Paint::Solid {
+                            r: 1,
+                            g: 1,
+                            b: 1,
+                            a: 255,
+                        },
+                    }],
+                },
+                &owner,
+                None,
+            )
+            .unwrap();
+        let err_perm_undone = store
+            .apply_batch_with_actor(&ai_batch, &ai, Some(&ai_approval))
+            .unwrap_err();
+        assert!(matches!(
+            err_perm_undone,
+            CommandError::RevisionConflict { .. }
+        ));
+    }
+
+    trait IntoPaintExt {
+        fn into_paint(self) -> Paint;
+    }
+
+    impl IntoPaintExt for Operation {
+        fn into_paint(self) -> Paint {
+            match self {
+                Operation::SetStyle { paint, .. } => paint,
+                _ => Paint::None,
+            }
+        }
+    }
+
+    #[test]
+    fn idempotency_undo_isolation_across_actors_and_failed_batch() {
+        let mut store = make_store();
+        let root_id = store.current.manifest.pages[0].ordered_root_ids[0].clone();
+        let actor_a = Actor::editor("editor-a");
+        let actor_b = Actor::editor("editor-b");
+        let actor_c = Actor::editor("editor-c");
+
+        let batch_a = Batch {
+            expected_revision: store.revision(),
+            idempotency_key: Some("shared-key".to_string()),
+            operations: vec![Operation::SetStyle {
+                id: root_id.clone(),
+                paint: Paint::Solid {
+                    r: 1,
+                    g: 2,
+                    b: 3,
+                    a: 255,
+                },
+            }],
+        };
+        let res_a = store
+            .apply_batch_with_actor(&batch_a, &actor_a, None)
+            .unwrap();
+
+        let batch_b = Batch {
+            expected_revision: store.revision(),
+            idempotency_key: Some("shared-key".to_string()),
+            operations: vec![Operation::SetStyle {
+                id: root_id.clone(),
+                paint: Paint::Solid {
+                    r: 4,
+                    g: 5,
+                    b: 6,
+                    a: 255,
+                },
+            }],
+        };
+        let res_b = store
+            .apply_batch_with_actor(&batch_b, &actor_b, None)
+            .unwrap();
+
+        // Undo batch_b (performed by actor_a) -> only actor_b's entry is undone.
+        store.undo_with_actor(&actor_a).unwrap();
+        assert!(matches!(
+            store.apply_batch_with_actor(&batch_b, &actor_b, None),
+            Err(CommandError::RevisionConflict { .. })
+        ));
+        assert_eq!(
+            store
+                .apply_batch_with_actor(&batch_a, &actor_a, None)
+                .unwrap(),
+            res_a
+        );
+        assert_ne!(res_a.revision, res_b.revision);
+
+        // actor_c has not used "shared-key" and can apply it at current revision.
+        let res_c = store
+            .apply_batch_with_actor(
+                &Batch {
+                    expected_revision: store.revision(),
+                    idempotency_key: Some("shared-key".to_string()),
+                    operations: vec![Operation::SetStyle {
+                        id: root_id.clone(),
+                        paint: Paint::None,
+                    }],
+                },
+                &actor_c,
+                None,
+            )
+            .unwrap();
+        assert_eq!(res_c.revision, store.revision());
+
+        // Failed batch must NOT record idempotency key or consume single-use approval.
+        let rev_before_fail = store.revision();
+        let failed_key = "fail-then-succeed".to_string();
+        let fail_res = store.apply_batch_with_actor(
+            &Batch {
+                expected_revision: rev_before_fail,
+                idempotency_key: Some(failed_key.clone()),
+                operations: vec![Operation::DeleteNode {
+                    id: Id::parse("missing-node").unwrap(),
+                }],
+            },
+            &actor_a,
+            None,
+        );
+        assert!(matches!(fail_res, Err(CommandError::NodeNotFound(_))));
+        assert_eq!(store.revision(), rev_before_fail);
+
+        // Reusing the failed key at the same revision with valid ops succeeds.
+        let ok_after_fail = store
+            .apply_batch_with_actor(
+                &Batch {
+                    expected_revision: rev_before_fail,
+                    idempotency_key: Some(failed_key),
+                    operations: vec![Operation::SetStyle {
+                        id: root_id.clone(),
+                        paint: Paint::Solid {
+                            r: 7,
+                            g: 8,
+                            b: 9,
+                            a: 255,
+                        },
+                    }],
+                },
+                &actor_a,
+                None,
+            )
+            .unwrap();
+        assert_eq!(ok_after_fail.revision, rev_before_fail + 1);
+
+        // Failed AI batch against a locked node must NOT consume single-use approval.
+        let ai = Actor::ai_agent("ai-locked");
+        let mut locked_node = make_node(Id::parse("locked-n").unwrap(), NodeKind::Rect, None);
+        locked_node.locked = true;
+        let locked_id = locked_node.id.clone();
+        store
+            .apply_batch_with_actor(
+                &Batch {
+                    expected_revision: store.revision(),
+                    idempotency_key: None,
+                    operations: vec![Operation::CreateNode { node: locked_node }],
+                },
+                &actor_a,
+                None,
+            )
+            .unwrap();
+        let locked_ops = vec![Operation::SetStyle {
+            id: locked_id,
+            paint: Paint::None,
+        }];
+        let locked_appr = Approval {
+            id: "appr-locked-fail".to_string(),
+            actor_id: ai.id.clone(),
+            expected_revision: store.revision(),
+            operations_digest: operations_digest(&locked_ops).unwrap(),
+            single_use: true,
+        };
+        let locked_batch = Batch {
+            expected_revision: store.revision(),
+            idempotency_key: Some("k-ai-locked".to_string()),
+            operations: locked_ops,
+        };
+        assert!(matches!(
+            store.apply_batch_with_actor(&locked_batch, &ai, Some(&locked_appr)),
+            Err(CommandError::Locked(_))
+        ));
+        // Second attempt still fails with Locked (not Forbidden "already consumed").
+        assert!(matches!(
+            store.apply_batch_with_actor(&locked_batch, &ai, Some(&locked_appr)),
+            Err(CommandError::Locked(_))
+        ));
+    }
+
+    #[test]
+    fn text_body_create_update_validation_undo_redo_preview_permissions_and_file_roundtrip() {
+        let mut store = make_store();
+        let root_id = store.current.manifest.pages[0].ordered_root_ids[0].clone();
+        let text_id = Id::parse("text-1").unwrap();
+        let mut text_node = make_node(text_id.clone(), NodeKind::Text, Some(root_id.clone()));
+        text_node.name = "Hero Heading".to_string();
+        text_node.text = Some(TextBody {
+            characters: "Hello".to_string(),
+            font_size: 24.0,
+            font_id: "inter-regular-4.0".to_string(),
+        });
+
+        let create_batch = Batch {
+            expected_revision: store.revision(),
+            idempotency_key: Some("create-text-1".to_string()),
+            operations: vec![Operation::CreateNode { node: text_node }],
+        };
+        let preview_create = store.preview_batch(&create_batch).unwrap();
+        assert_eq!(preview_create.diff.added_ids, vec![text_id.clone()]);
+        assert_eq!(store.revision(), 1);
+
+        let created = store.apply_batch(&create_batch).unwrap();
+        assert_eq!(created.revision, 2);
+        let stored = store.current.manifest.pages[0]
+            .nodes
+            .iter()
+            .find(|n| n.id == text_id)
+            .unwrap();
+        assert_eq!(stored.id, text_id);
+        assert_eq!(stored.name, "Hero Heading");
+        assert_eq!(
+            stored.text,
+            Some(TextBody {
+                characters: "Hello".to_string(),
+                font_size: 24.0,
+                font_id: "inter-regular-4.0".to_string(),
+            })
+        );
+
+        // UpdateNode updates text without touching name, and vice versa.
+        let update_text_batch = Batch {
+            expected_revision: store.revision(),
+            idempotency_key: None,
+            operations: vec![Operation::UpdateNode {
+                id: text_id.clone(),
+                patch: NodePatch {
+                    text: Some(Some(TextBody {
+                        characters: "World".to_string(),
+                        font_size: 32.0,
+                        font_id: "inter-regular-4.0".to_string(),
+                    })),
+                    ..NodePatch::default()
+                },
+            }],
+        };
+        let preview_update = store.preview_batch(&update_text_batch).unwrap();
+        assert_eq!(preview_update.diff.modified_ids, vec![text_id.clone()]);
+        let updated = store.apply_batch(&update_text_batch).unwrap();
+        assert_eq!(updated.revision, 3);
+        let stored = store.current.manifest.pages[0]
+            .nodes
+            .iter()
+            .find(|n| n.id == text_id)
+            .unwrap();
+        assert_eq!(stored.name, "Hero Heading");
+        assert_eq!(stored.text.as_ref().unwrap().characters, "World");
+        assert!((stored.text.as_ref().unwrap().font_size - 32.0).abs() < f32::EPSILON);
+
+        // Updating name leaves text intact.
+        store
+            .apply_batch(&Batch {
+                expected_revision: store.revision(),
+                idempotency_key: None,
+                operations: vec![Operation::UpdateNode {
+                    id: text_id.clone(),
+                    patch: NodePatch {
+                        name: Some("Renamed Label".to_string()),
+                        ..NodePatch::default()
+                    },
+                }],
+            })
+            .unwrap();
+        let stored = store.current.manifest.pages[0]
+            .nodes
+            .iter()
+            .find(|n| n.id == text_id)
+            .unwrap();
+        assert_eq!(stored.name, "Renamed Label");
+        assert_eq!(stored.text.as_ref().unwrap().characters, "World");
+
+        // Real file roundtrip preserves text body and separate name.
+        let path = std::env::temp_dir().join(format!("lh-text-cmd-{}.json", uuid::Uuid::new_v4()));
+        write_document_atomic(&path, &store.current).unwrap();
+        let read_back = read_document(&path).unwrap();
+        let _ = fs::remove_file(&path);
+        let loaded_node = read_back.manifest.pages[0]
+            .nodes
+            .iter()
+            .find(|n| n.id == text_id)
+            .unwrap();
+        assert_eq!(loaded_node.name, "Renamed Label");
+        assert_eq!(loaded_node.text, stored.text);
+
+        // Validation rejects invalid text in CreateNode and UpdateNode without mutating state.
+        let bad_rev = store.revision();
+        let mut bad_create = make_node(
+            Id::parse("text-bad").unwrap(),
+            NodeKind::Text,
+            Some(root_id),
+        );
+        bad_create.text = Some(TextBody {
+            characters: "Bad".to_string(),
+            font_size: 0.0,
+            font_id: "inter-regular-4.0".to_string(),
+        });
+        assert!(matches!(
+            store.apply_batch(&Batch {
+                expected_revision: bad_rev,
+                idempotency_key: None,
+                operations: vec![Operation::CreateNode { node: bad_create }],
+            }),
+            Err(CommandError::Validation(_))
+        ));
+        assert!(matches!(
+            store.apply_batch(&Batch {
+                expected_revision: bad_rev,
+                idempotency_key: None,
+                operations: vec![Operation::UpdateNode {
+                    id: text_id.clone(),
+                    patch: NodePatch {
+                        text: Some(Some(TextBody {
+                            characters: "Bad".to_string(),
+                            font_size: 16.0,
+                            font_id: String::new(),
+                        })),
+                        ..NodePatch::default()
+                    },
+                }],
+            }),
+            Err(CommandError::Validation(_))
+        ));
+        assert_eq!(store.revision(), bad_rev);
+
+        // Permission hook denies viewer and unapproved AI, allows approved AI.
+        let viewer = Actor::viewer("viewer-1");
+        let text_patch_batch = Batch {
+            expected_revision: store.revision(),
+            idempotency_key: None,
+            operations: vec![Operation::UpdateNode {
+                id: text_id.clone(),
+                patch: NodePatch {
+                    text: Some(Some(TextBody {
+                        characters: "AI Edit".to_string(),
+                        font_size: 18.0,
+                        font_id: "inter-regular-4.0".to_string(),
+                    })),
+                    ..NodePatch::default()
+                },
+            }],
+        };
+        assert!(matches!(
+            store.apply_batch_with_actor(&text_patch_batch, &viewer, None),
+            Err(CommandError::Forbidden(_))
+        ));
+        let ai = Actor::ai_agent("ai-text");
+        assert!(matches!(
+            store.apply_batch_with_actor(&text_patch_batch, &ai, None),
+            Err(CommandError::Forbidden(_))
+        ));
+        let ai_approval = Approval {
+            id: "appr-text-1".to_string(),
+            actor_id: ai.id.clone(),
+            expected_revision: store.revision(),
+            operations_digest: operations_digest(&text_patch_batch.operations).unwrap(),
+            single_use: true,
+        };
+        store
+            .apply_batch_with_actor(&text_patch_batch, &ai, Some(&ai_approval))
+            .unwrap();
+        assert_eq!(
+            store.current.manifest.pages[0]
+                .nodes
+                .iter()
+                .find(|n| n.id == text_id)
+                .unwrap()
+                .text
+                .as_ref()
+                .unwrap()
+                .characters,
+            "AI Edit"
+        );
+
+        // Locked node prevents text update, including unlock+text combined patch.
+        store
+            .apply_batch(&Batch {
+                expected_revision: store.revision(),
+                idempotency_key: None,
+                operations: vec![Operation::UpdateNode {
+                    id: text_id.clone(),
+                    patch: NodePatch {
+                        locked: Some(true),
+                        ..NodePatch::default()
+                    },
+                }],
+            })
+            .unwrap();
+        assert!(matches!(
+            store.apply_batch(&Batch {
+                expected_revision: store.revision(),
+                idempotency_key: None,
+                operations: vec![Operation::UpdateNode {
+                    id: text_id.clone(),
+                    patch: NodePatch {
+                        locked: Some(false),
+                        text: Some(None),
+                        ..NodePatch::default()
+                    },
+                }],
+            }),
+            Err(CommandError::Locked(_))
+        ));
+        store
+            .apply_batch(&Batch {
+                expected_revision: store.revision(),
+                idempotency_key: None,
+                operations: vec![Operation::UpdateNode {
+                    id: text_id.clone(),
+                    patch: NodePatch {
+                        locked: Some(false),
+                        ..NodePatch::default()
+                    },
+                }],
+            })
+            .unwrap();
+
+        // Clear text via patch, then undo and redo.
+        let clear_res = store
+            .apply_batch(&Batch {
+                expected_revision: store.revision(),
+                idempotency_key: None,
+                operations: vec![Operation::UpdateNode {
+                    id: text_id.clone(),
+                    patch: NodePatch {
+                        text: Some(None),
+                        ..NodePatch::default()
+                    },
+                }],
+            })
+            .unwrap();
+        assert!(
+            store.current.manifest.pages[0]
+                .nodes
+                .iter()
+                .find(|n| n.id == text_id)
+                .unwrap()
+                .text
+                .is_none()
+        );
+        let undone = store.undo().unwrap();
+        assert_eq!(undone.revision, clear_res.revision + 1);
+        assert_eq!(
+            store.current.manifest.pages[0]
+                .nodes
+                .iter()
+                .find(|n| n.id == text_id)
+                .unwrap()
+                .text
+                .as_ref()
+                .unwrap()
+                .characters,
+            "AI Edit"
+        );
+        let redone = store.redo().unwrap();
+        assert_eq!(redone.revision, clear_res.revision + 2);
+        assert!(
+            store.current.manifest.pages[0]
+                .nodes
+                .iter()
+                .find(|n| n.id == text_id)
+                .unwrap()
+                .text
+                .is_none()
+        );
+
+        // JSON double-option distinction: omitted vs null vs object, plus digest difference.
+        let omitted: NodePatch = serde_json::from_str("{}").unwrap();
+        let cleared: NodePatch = serde_json::from_str(r#"{"text":null}"#).unwrap();
+        let set_val: NodePatch = serde_json::from_str(
+            r#"{"text":{"characters":"X","font_size":14.0,"font_id":"inter-regular-4.0"}}"#,
+        )
+        .unwrap();
+        assert_eq!(omitted.text, None);
+        assert_eq!(cleared.text, Some(None));
+        assert!(matches!(set_val.text, Some(Some(_))));
+        assert_ne!(
+            operations_digest(&[Operation::UpdateNode {
+                id: text_id.clone(),
+                patch: omitted,
+            }])
+            .unwrap(),
+            operations_digest(&[Operation::UpdateNode {
+                id: text_id,
+                patch: cleared,
+            }])
+            .unwrap(),
+        );
     }
 }

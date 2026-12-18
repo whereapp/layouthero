@@ -1,0 +1,33 @@
+{
+  "ok": true,
+  "runtime": [
+    "lh-cli",
+    "lh-commands",
+    "lh-core",
+    "lh-adapter",
+    "lh-layout",
+    "lh-text",
+    "lh-render"
+  ],
+  "childPath": "",
+  "revision": 3,
+  "documentSha256": "40f821b85ec53245295fb422b0a66f8725a4cc25daa4c5a86113c5c9942564f3",
+  "pngSha256": "69756c70ccbcf3ef187ccc7cc8d35f991b1e391cd19d172141d96b9cd5124692",
+  "rgbaSha256": "8391dfcfebd27460631630db8c18b7ddf55dfba7ce9583b33877f208f8e3a24d",
+  "sceneSha256": "08c59d651b9602268c48fdb9a1f8ea82450acf192aa1c711829f147afa05ad73",
+  "errors": [
+    "INVALID_INPUT",
+    "IO_FAILURE",
+    "LIMIT_EXCEEDED",
+    "NOT_FOUND",
+    "REVISION_CONFLICT"
+  ],
+  "snapshotUnchangedOnFailure": true,
+  "singleRunMs": {
+    "init": 1.881,
+    "preview": 1.777,
+    "apply": 1.979,
+    "inspect": 1.858,
+    "render": 2.116
+  }
+}

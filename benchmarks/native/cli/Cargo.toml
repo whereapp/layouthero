@@ -6,6 +6,8 @@ edition = "2024"
 
 [dependencies]
 lh-core = { path = "../core" }
+lh-commands = { path = "../commands" }
+lh-adapter = { path = "../adapter" }
 serde = { workspace = true }
 serde_json = { workspace = true }
 thiserror = { workspace = true }

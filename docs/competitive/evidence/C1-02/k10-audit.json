@@ -1,0 +1,184 @@
+{
+  "ok": true,
+  "ruleSet": "WCAG 2.2 AA structural DOM + keyboard/focus verification (custom Chromium audit; axe-core not installed)",
+  "viewports": {
+    "320": {
+      "innerWidth": 320,
+      "scrollWidth": 320,
+      "horizontalOverflowPx": 0,
+      "duplicateIds": [],
+      "missingNamesCount": 0,
+      "missingButtonNames": [],
+      "smallTargetsCount": 1,
+      "smallTargets": [
+        {
+          "tag": "A",
+          "name": "LayoutHero home",
+          "width": 91.5,
+          "height": 21
+        }
+      ],
+      "headings": [
+        {
+          "level": 1,
+          "text": "Design"
+        }
+      ],
+      "landmarks": {
+        "main": 1,
+        "application": 1,
+        "statusRegions": 3
+      },
+      "canvasFocusCheck": {
+        "activeTag": "DIV",
+        "activeLabel": "Design canvas",
+        "matchesFocusVisible": true,
+        "boxShadow": "rgb(88, 73, 213) 0px 0px 0px 2px inset",
+        "tabIndex": "0"
+      },
+      "panelAndFocusCheck": {
+        "layersDrawerOpenedAndSelected": true,
+        "layersEscapeRestoredFocus": true,
+        "inspectorDrawerDuplicateIds": 0,
+        "inspectorEscapeRestoredFocus": true
+      },
+      "screenshot": "design-320.png"
+    },
+    "390": {
+      "innerWidth": 390,
+      "scrollWidth": 390,
+      "horizontalOverflowPx": 0,
+      "duplicateIds": [],
+      "missingNamesCount": 0,
+      "missingButtonNames": [],
+      "smallTargetsCount": 1,
+      "smallTargets": [
+        {
+          "tag": "A",
+          "name": "LayoutHero home",
+          "width": 91.5,
+          "height": 21
+        }
+      ],
+      "headings": [
+        {
+          "level": 1,
+          "text": "Design"
+        }
+      ],
+      "landmarks": {
+        "main": 1,
+        "application": 1,
+        "statusRegions": 3
+      },
+      "canvasFocusCheck": {
+        "activeTag": "DIV",
+        "activeLabel": "Design canvas",
+        "matchesFocusVisible": true,
+        "boxShadow": "rgb(88, 73, 213) 0px 0px 0px 2px inset",
+        "tabIndex": "0"
+      },
+      "panelAndFocusCheck": {
+        "layersDrawerOpenedAndSelected": true,
+        "layersEscapeRestoredFocus": true,
+        "inspectorDrawerDuplicateIds": 0,
+        "inspectorEscapeRestoredFocus": true
+      },
+      "screenshot": "design-390.png"
+    },
+    "768": {
+      "innerWidth": 768,
+      "scrollWidth": 768,
+      "horizontalOverflowPx": 0,
+      "duplicateIds": [],
+      "missingNamesCount": 0,
+      "missingButtonNames": [],
+      "smallTargetsCount": 1,
+      "smallTargets": [
+        {
+          "tag": "A",
+          "name": "LayoutHero home",
+          "width": 91.5,
+          "height": 21
+        }
+      ],
+      "headings": [
+        {
+          "level": 1,
+          "text": "Design"
+        }
+      ],
+      "landmarks": {
+        "main": 1,
+        "application": 1,
+        "statusRegions": 3
+      },
+      "canvasFocusCheck": {
+        "activeTag": "DIV",
+        "activeLabel": "Design canvas",
+        "matchesFocusVisible": true,
+        "boxShadow": "rgb(88, 73, 213) 0px 0px 0px 2px inset",
+        "tabIndex": "0"
+      },
+      "panelAndFocusCheck": {
+        "layersDrawerOpenedAndSelected": true,
+        "layersEscapeRestoredFocus": true,
+        "inspectorDrawerDuplicateIds": 0,
+        "inspectorEscapeRestoredFocus": true
+      },
+      "screenshot": "design-768.png"
+    },
+    "1440": {
+      "innerWidth": 1440,
+      "scrollWidth": 1440,
+      "horizontalOverflowPx": 0,
+      "duplicateIds": [],
+      "missingNamesCount": 0,
+      "missingButtonNames": [],
+      "smallTargetsCount": 1,
+      "smallTargets": [
+        {
+          "tag": "A",
+          "name": "LayoutHero home",
+          "width": 91.5,
+          "height": 21
+        }
+      ],
+      "headings": [
+        {
+          "level": 2,
+          "text": "Projects"
+        },
+        {
+          "level": 1,
+          "text": "Design"
+        },
+        {
+          "level": 2,
+          "text": "Layers"
+        },
+        {
+          "level": 2,
+          "text": "Inspector"
+        }
+      ],
+      "landmarks": {
+        "main": 1,
+        "application": 1,
+        "statusRegions": 3
+      },
+      "canvasFocusCheck": {
+        "activeTag": "DIV",
+        "activeLabel": "Design canvas",
+        "matchesFocusVisible": true,
+        "boxShadow": "rgb(88, 73, 213) 0px 0px 0px 2px inset",
+        "tabIndex": "0"
+      },
+      "panelAndFocusCheck": {
+        "desktopPanelsVisible": true,
+        "keyboardTreeSelected": true
+      },
+      "screenshot": "design-1440.png"
+    }
+  }
+}

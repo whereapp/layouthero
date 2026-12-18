@@ -1,0 +1,235 @@
+{
+  "tool": "Sketch",
+  "version": "2026.4.2 (Dec 2026)",
+  "accessPolicy": {
+    "platform": "macOS only (Sequoia 15.0+); not supported in VMs",
+    "trial": "30 days free, no payment details required",
+    "accountRequired": true,
+    "licenseOptions": [
+      "Mac-only license (offline, no collaboration)",
+      "Standard subscription (Workspace + collaboration)"
+    ],
+    "mcp": "Free server included in Mac-only license"
+  },
+  "availabilityStatus": "unavailable-U",
+  "availabilityReason": "U — niedostępne w tym środowisku. Pomiar własny E0 (http-source-check, bez konta): www.sketch.com/ → HTTP 200 (488 ms) — strona źródłowa ładuje się sieciowo, ale ścieżka onboardingowa jest niedostępna z powodów nie sieciowych: Sketch wyłącznie macOS Sequoia 15.0+ (brak wsparcia VM), host to Linux, brak licencji; konto wymagane. Kryterium C0-04: oznaczono jako niedostępne (U), nie jako nieudane.",
+  "firstActualBlocker": "Blokada nie sieciowa: Sketch wymaga macOS Sequoia 15.0+ bez wsparcia VM; host to Linux i brak licencji — pierwszy i jedyny punkt blokady, przed którym nie można przejść (niedostępne, U, nie nieudane). Strona www.sketch.com ładuje się (HTTP 200), co nie jest onboardingiem.",
+  "researchMethod": "dokumentacja-E0-relacje-zewnetrzne-E1-bez-dostepu + wlasne-pomiary-http-E0",
+  "handsOnConducted": false,
+  "interviewsConducted": 0,
+  "interviewNote": "Brak przeprowadzonych wywiadów (brak kontaktów zewnętrznych za zgodą zadania C0-04); ścieżka niedostępna (U).",
+  "onboardingJourney": [
+    {
+      "step": 1,
+      "action": "Download Mac app from sketch.com/downloads",
+      "clicks": 1,
+      "timeEstimateSeconds": 30,
+      "timeIsEstimate": true,
+      "errors": "macOS hard requirement; no Linux/Windows",
+      "evidenceLevel": "E0",
+      "evidenceType": "estimate",
+      "source": "sketch.com/docs (dokumentacja)",
+      "note": "Rekonstrukcja z dokumentacji E0, nie obserwacja własna; ścieżka niedostępna (U)"
+    },
+    {
+      "step": 2,
+      "action": "Install .dmg → Applications",
+      "clicks": 3,
+      "timeEstimateSeconds": 10,
+      "timeIsEstimate": true,
+      "errors": "—",
+      "evidenceLevel": "E0",
+      "evidenceType": "estimate",
+      "source": "sketch.com/docs (dokumentacja)",
+      "note": "Rekonstrukcja z dokumentacji E0, nie obserwacja własna; ścieżka niedostępna (U)"
+    },
+    {
+      "step": 3,
+      "action": "Launch → Create account (Apple/Google/email)",
+      "clicks": 4,
+      "timeEstimateSeconds": 30,
+      "timeIsEstimate": true,
+      "errors": "Email verification required",
+      "evidenceLevel": "E0",
+      "evidenceType": "estimate",
+      "source": "sketch.com/docs (dokumentacja)",
+      "note": "Rekonstrukcja z dokumentacji E0, nie obserwacja własna; ścieżka niedostępna (U)"
+    },
+    {
+      "step": 4,
+      "action": "Verify email → Workspace auto-created",
+      "clicks": 1,
+      "timeEstimateSeconds": 15,
+      "timeIsEstimate": true,
+      "errors": "User assigned Admin + Editor",
+      "evidenceLevel": "E0",
+      "evidenceType": "estimate",
+      "source": "sketch.com/docs (dokumentacja)",
+      "note": "Rekonstrukcja z dokumentacji E0, nie obserwacja własna; ścieżka niedostępna (U)"
+    },
+    {
+      "step": 5,
+      "action": "30-day trial starts (no payment)",
+      "clicks": 0,
+      "timeEstimateSeconds": 0,
+      "timeIsEstimate": true,
+      "errors": "—",
+      "evidenceLevel": "E0",
+      "evidenceType": "estimate",
+      "source": "sketch.com/docs (dokumentacja)",
+      "note": "Rekonstrukcja z dokumentacji E0, nie obserwacja własna; ścieżka niedostępna (U)"
+    },
+    {
+      "step": 6,
+      "action": "Workspace window opens → + New Document (⌘N)",
+      "clicks": 2,
+      "timeEstimateSeconds": 5,
+      "timeIsEstimate": true,
+      "errors": "Workspace concept historically confusing",
+      "evidenceLevel": "E1",
+      "evidenceType": "external-report",
+      "source": "Emily case study 2021-22",
+      "note": "Relacja zewnętrzna (case study 2021-22), nie obserwacja własna; ścieżka niedostępna (U)"
+    },
+    {
+      "step": 7,
+      "action": "Discover page (Get Started / Dive Deeper / Inspiration tabs)",
+      "clicks": 0,
+      "timeEstimateSeconds": 0,
+      "timeIsEstimate": true,
+      "errors": "Banner signposts, not intrusive tooltips",
+      "evidenceLevel": "E1",
+      "evidenceType": "external-report",
+      "source": "Emily case study 2021-22",
+      "note": "Relacja zewnętrzna (case study 2021-22), nie obserwacja własna; ścieżka niedostępna (U)"
+    },
+    {
+      "step": 8,
+      "action": "First canvas: Layer List, Toolbar, Inspector, Canvas, Minimap",
+      "clicks": 0,
+      "timeEstimateSeconds": 0,
+      "timeIsEstimate": true,
+      "errors": "Mac-native feel praised",
+      "evidenceLevel": "E1",
+      "evidenceType": "external-report",
+      "source": "Capterra/G2 reviews Nov 2026",
+      "note": "Recenzje zewnętrzne, nie obserwacja własna; ścieżka niedostępna (U)"
+    }
+  ],
+  "ownHttpMeasurements": [
+    {
+      "url": "https://www.sketch.com/",
+      "method": "GET",
+      "httpStatus": 200,
+      "effectiveUrl": "https://www.sketch.com/",
+      "redirect": 0,
+      "sizeDownloadBytes": 462808,
+      "timeConnectSeconds": 0.030753,
+      "timeAppconnectSeconds": 0.042709,
+      "timeStarttransferSeconds": 0.328567,
+      "timeTotalSeconds": 0.487811,
+      "userTimeSeconds": null,
+      "userTimeNote": "brak interakcji użytkownika; mierzono wyłącznie czas odpowiedzi sieciowej/serwera osobno od czasu użytkownika (n/d)",
+      "stageAchieved": "strona źródłowa ładuje się sieciowo (HTTP 200); nie założyto konta, nie zalogowano, nie zainstalowano aplikacji (macOS tylko, brak licencji)",
+      "firstBlocker": null,
+      "clicks": 0,
+      "clicksAreEstimates": false,
+      "clicksNote": "żadnych kliknięć nie wykonano; HTTP ≠ kliknięcia",
+      "timeIsEstimate": false,
+      "timesNote": "zmierzono rzeczywisty czas odpowiedzi HTTP, nie estymata",
+      "evidenceLevel": "E0",
+      "evidenceType": "http-source-check",
+      "accessedAt": "2026-12-17T11:23:41Z",
+      "rawEvidence": [
+        "raw-evidence/sk-home.headers",
+        "raw-evidence/sk-home.body.html"
+      ],
+      "note": "HTTP 200 strony źródłowej, nie onboarding; ścieżka niedostępna (U) z przyczyn nie sieciowych (macOS, licencja)"
+    }
+  ],
+  "totals": {
+    "steps": 6,
+    "timeEstimateMinutes": 2,
+    "accountRequired": true,
+    "platformBlocker": true,
+    "clicksAreEstimates": true,
+    "timesAreEstimates": true,
+    "availability": "unavailable-U",
+    "httpClicksAssigned": 0,
+    "httpOnboardingCompleted": false,
+    "httpMeasurementsAreEstimates": false,
+    "ownHandsOnObservations": 0,
+    "ownInterviews": 0
+  },
+  "historicalFriction": {
+    "originalFlow": "Sign-up → Create Workspace (confusing: 'What is a Workspace?') → Workspace ready screen (too many actions: payment, download, learning) → Empty Workspace (no guidance)",
+    "redesignedFlow2022": "2 screens including sign-up; download link on sign-up; modal sets trial expectations; banner signposts in Workspace",
+    "resolvedBy": "Emily (Sketch Product Designer, Onboarding team 2021-22) — relacja zewnętrzna z case study",
+    "evidenceType": "external-report"
+  },
+  "currentFriction": [
+    "macOS exclusivity: Restricts collaboration with Windows users (G2) — recenzja zewnętrzna",
+    "Performance: Slows down with large design files (Capterra) — recenzja zewnętrzna",
+    "Collaboration: Smoother real-time collaboration desired (Capterra) — recenzja zewnętrzna",
+    "Export UX: Accidentally exporting PNG instead of SVG because of how away the export options are (G2) — recenzja zewnętrzna",
+    "Text size: Text is super small... should be minimized more for ease of use (G2) — recenzja zewnętrzna"
+  ],
+  "externalReports": [
+    {
+      "source": "Emily (Sketch Product Designer, Onboarding team)",
+      "date": "2021-2022",
+      "type": "case_study",
+      "url": "https://emily.vc/sketch",
+      "evidenceType": "external-report",
+      "keyQuotes": [
+        "Working on improving the onboarding to Sketch started out with an 'information matrix'.",
+        "After signing up to Sketch we originally asked the user to create their Workspace straight after inputting their basic sign up information. From user research we found this step to create confusion.",
+        "After a lot of exploration we decided to simplify the experience down to two screens, including the sign up screen.",
+        "Using the information matrix as our guide, we made smaller unobtrusive 'banner' signposts that didn't interrupt the content but worked around it."
+      ],
+      "note": "Case study zewnętrzne (2021-22), nie wywiad przeprowadzony przez badacza"
+    },
+    {
+      "source": "sandeep K. (Capterra)",
+      "date": "2026-11-17",
+      "type": "review",
+      "url": "https://capterra.com/p/171364/Sketch/reviews/",
+      "evidenceType": "external-report",
+      "keyQuotes": [
+        "Getting started was straightforward, and the user-friendly interface made it easy to understand the basic tools and start designing.",
+        "Adjusting to the new workflow and sharing files with my team also took some time."
+      ],
+      "note": "Recenzja zewnętrzna, nie wywiad przeprowadzony przez badacza"
+    },
+    {
+      "source": "Dmitry Novikov (X)",
+      "date": "2026-06-23",
+      "type": "social_post",
+      "url": "https://unnudged.com/catalog/sketch",
+      "evidenceType": "external-report",
+      "keyQuotes": [
+        "Onboarding of the @sketch kindly suggest install essential libraries. so cute! so convenient!"
+      ],
+      "note": "Post z mediów społecznościowych zewnętrznych, nie wywiad przeprowadzony przez badacza"
+    }
+  ],
+  "hypotheses": [
+    "Wyłącznie macOS ogranicza vergleich z V3.1 (web + lokalny) — hipoteza, nie potwierdzona pomiarem we własnym środowisku"
+  ],
+  "unavailableData": [
+    "Ręczne testowanie (Linux host, brak macOS, brak licencji, aplikacja niedostępna w VM)",
+    "Rzeczywiste czasy i kliknięcia zmierzone własnoręcznie",
+    "Aktualny UI wersji 2026.4.2 (brak dostępu)",
+    "Blokada nie sieciowa: wyłącznie macOS Sequoia 15.0+, brak wsparcia VM, host Linux, brak licencji → ścieżka niedostępna (U)"
+  ],
+  "evidenceLevel": "E0 (dokumentacja + własne pomiary http-source-check strony startowej) + E1 (case study Emily 2021-22 + recenzje Capterra/G2 Nov 2026 + post X)",
+  "limitations": [
+    "U — niedostępne w tym środowisku: wyłącznie macOS Sequoia 15.0+, brak dostępu do macOS, brak licencji",
+    "Pierwszy punkt blokady (nie sieciowy): macOS Sequoia 15.0+ bez VM, host Linux, brak licencji (niedostępne, U)",
+    "Brak testu ręcznego możliwego; wszystkie dane z dokumentacji i recenzji zewnętrznych (pomiary HTTP dotyczą tylko strony startowej)",
+    "Historyczna case study odzwierciedla redesign 2021-22; bieżąca 2026.4.2 mogła ulec zmianie",
+    "Brak przeprowadzonych wywiadów (0)"
+  ],
+  "onboardingObservationStatus": "unavailable-U",
+  "interviewAvailabilityStatus": "unavailable-U"
+}

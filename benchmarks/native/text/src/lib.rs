@@ -13,7 +13,12 @@
 
 use lh_core::Id;
 use serde::{Deserialize, Serialize};
-use sigilbuzz::{Buffer, BufferFlags, ClusterLevel, Direction, Face, Font, ShapedRun, shape};
+use sigilbuzz::{
+    BidiClass, BidiParagraph, BidiRun, Buffer, BufferFlags, ClusterLevel, Direction, Face, Font,
+    UnicodeScript, bidi_class, script_of,
+};
+use std::collections::{BTreeMap, BTreeSet};
+use std::ops::Range;
 use thiserror::Error;
 
 /// Licensed font face identity (digest + axes recorded at registration time; bytes passed per call).
@@ -110,89 +115,92 @@ pub fn measure_text(
     font_size: f32,
     max_width: f32,
 ) -> Result<MeasuredParagraph, TextError> {
-    let face_obj = Face::parse_bytes(font_data, 0)
+    let parsed = Face::parse_bytes(font_data, 0)
         .map_err(|e| TextError::FontParse(face.id.clone(), e.to_string()))?;
-    let font = Font::new(face_obj, font_size);
-
-    let bidi = sigilbuzz::BidiParagraph::new(text, None);
-    let bidi_runs: Vec<BidiRunOut> = bidi
-        .runs()
-        .iter()
-        .map(|r| BidiRunOut {
-            start: r.range.start,
-            end: r.range.end,
-            direction: direction_str(&r.direction()),
-            is_rtl: r.is_rtl(),
-        })
-        .collect();
+    let font = Font::new(parsed, font_size);
+    let upem = f32::from(
+        font.units_per_em()
+            .map_err(|e| TextError::FontParse(face.id.clone(), e.to_string()))?,
+    );
+    if upem <= 0.0 || !font_size.is_finite() || font_size <= 0.0 {
+        return Err(TextError::Shape(
+            face.id.clone(),
+            "font size or units per em is not usable".to_string(),
+        ));
+    }
+    let fonts = [FontEntry::from_parsed(face.clone(), &font, font_size)?];
+    let bidi = BidiParagraph::new(text, None);
+    let line_plans = plan_paragraph_lines(&bidi, &fonts, max_width)?;
 
     let line_height = font_size * 1.2;
     let mut lines: Vec<Line> = Vec::new();
-    let mut cursor_x = 0.0;
     let mut cursor_y = 0.0;
     let mut max_width_used = 0.0;
-    let mut current_runs: Vec<GlyphRun> = Vec::new();
 
-    for br in &bidi_runs {
-        let segment = &text[br.start..br.end];
-        let mut buf = Buffer::new();
-        buf.set_flags(BufferFlags::DEFAULT);
-        buf.set_cluster_level(ClusterLevel::MonotoneCharacters);
-        buf.push_str(segment);
-        buf.set_direction(direction_from_str(&br.direction));
-        buf.guess_segment_properties();
-
-        let run = shape(&font, &buf, &[])
-            .map_err(|e| TextError::Shape(face.id.clone(), e.to_string()))?;
-
-        let mut run_x_advance = 0.0;
-        let mut glyphs: Vec<GlyphInfo> = Vec::new();
-        for g in &run.glyphs {
-            let advance = g.x_advance as f32;
-            glyphs.push(GlyphInfo {
-                glyph_id: g.glyph_id,
-                cluster: g.cluster,
-                x_advance: advance,
-                y_advance: g.y_advance as f32,
-                x_offset: g.x_offset as f32,
-                y_offset: g.y_offset as f32,
-            });
-            run_x_advance += advance;
-        }
-
-        // Wrap when exceeding max_width (at a cluster boundary is ideal; here at run boundary).
-        if cursor_x + run_x_advance > max_width && cursor_x > 0.0 {
+    for (idx, plan) in line_plans.iter().enumerate() {
+        let is_last = idx + 1 == line_plans.len();
+        if plan.range.is_empty() {
             lines.push(Line {
-                runs: std::mem::take(&mut current_runs),
-                width: cursor_x,
+                runs: Vec::new(),
+                width: 0.0,
                 height: line_height,
                 baseline_y: cursor_y + font_size * 0.8,
-                break_after: BreakOpportunity::Allowed,
+                break_after: if is_last || plan.hard_break {
+                    BreakOpportunity::Required
+                } else {
+                    BreakOpportunity::Allowed
+                },
             });
             cursor_y += line_height;
-            cursor_x = 0.0;
+            continue;
         }
-
-        current_runs.push(GlyphRun {
-            glyphs,
-            advance: run_x_advance,
-            direction: br.direction.clone(),
-            script: "latn".to_string(), // script detection deferred; latn placeholder
-        });
-        cursor_x += run_x_advance;
-        max_width_used = f32::max(max_width_used, cursor_x);
-    }
-
-    if !current_runs.is_empty() || cursor_x > 0.0 {
+        let mut line_runs = Vec::new();
+        let mut line_width = 0.0;
+        let visual = bidi.line_runs(plan.range.clone());
+        let mut buf = default_buffer();
+        for run in visual {
+            let shaped = bidi
+                .shape_run(&fonts[0].font, &buf, &[], &run)
+                .map_err(|e| TextError::Shape(face.id.clone(), e.to_string()))?;
+            buf = default_buffer();
+            let mut glyphs = Vec::with_capacity(shaped.glyphs.len());
+            let mut run_x_advance = 0.0;
+            for g in &shaped.glyphs {
+                let advance = g.x_advance as f32 * fonts[0].scale;
+                glyphs.push(GlyphInfo {
+                    glyph_id: g.glyph_id,
+                    cluster: g.cluster,
+                    x_advance: advance,
+                    y_advance: g.y_advance as f32 * fonts[0].scale,
+                    x_offset: g.x_offset as f32 * fonts[0].scale,
+                    y_offset: g.y_offset as f32 * fonts[0].scale,
+                });
+                run_x_advance += advance;
+            }
+            line_width += run_x_advance;
+            line_runs.push(GlyphRun {
+                glyphs,
+                advance: run_x_advance,
+                direction: direction_str(&run.direction()),
+                script: dominant_script(&text[run.range]),
+            });
+        }
+        max_width_used = f32::max(max_width_used, line_width);
         lines.push(Line {
-            runs: current_runs,
-            width: cursor_x,
+            runs: line_runs,
+            width: line_width,
             height: line_height,
             baseline_y: cursor_y + font_size * 0.8,
-            break_after: BreakOpportunity::Required,
+            break_after: if is_last || plan.hard_break {
+                BreakOpportunity::Required
+            } else {
+                BreakOpportunity::Allowed
+            },
         });
-    } else if lines.is_empty() {
-        // Empty text -> single empty line.
+        cursor_y += line_height;
+    }
+
+    if lines.is_empty() {
         lines.push(Line {
             runs: Vec::new(),
             width: 0.0,
@@ -200,13 +208,13 @@ pub fn measure_text(
             baseline_y: font_size * 0.8,
             break_after: BreakOpportunity::Required,
         });
+        cursor_y = line_height;
     }
 
-    let height = cursor_y + line_height;
     Ok(MeasuredParagraph {
         lines,
         width: max_width_used,
-        height,
+        height: cursor_y,
         ascender: font_size * 0.8,
         descender: font_size * 0.2,
     })
@@ -221,12 +229,794 @@ fn direction_str(d: &Direction) -> String {
     }
 }
 
-fn direction_from_str(s: &str) -> Direction {
-    match s {
-        "rtl" => Direction::Rtl,
-        "ttb" => Direction::Ttb,
-        "btt" => Direction::Btt,
-        _ => Direction::Ltr,
+/// Registered Inter Regular 4.0 face. Bytes and the OFL notice live next to
+/// this crate. The digest is the one recorded for N0-01.
+pub const PINNED_FONT_ID: &str = "inter-regular-4.0";
+pub const PINNED_FONT_SHA256: &str =
+    "64f8be6e55c37e32ef03da99714bf3aa58b8f2099bfe4f759a7578e3b8291123";
+pub const PINNED_FONT_LICENSE: &str = "OFL-1.1";
+pub const PINNED_FONT_NOTICE: &str = "benchmarks/native/text/fonts/OFL.txt";
+
+/// Static Inter Regular, SIL OFL 1.1, pinned by [`PINNED_FONT_SHA256`].
+pub static PINNED_FONT_BYTES: &[u8] = include_bytes!("../fonts/Inter-Regular.ttf");
+
+/// Pinned Hebrew OFL 1.1 fallback font (Noto Sans Hebrew 3.001).
+pub const PINNED_HEBREW_FONT_ID: &str = "noto-sans-hebrew-3.001";
+pub const PINNED_HEBREW_FONT_SHA256: &str =
+    "cdefaf8efd47045f6820928eba84db5bed7557539328952b5f828315485e02ee";
+pub const PINNED_HEBREW_FONT_NOTICE: &str = "benchmarks/native/text/fonts/NotoSansHebrew-OFL.txt";
+pub static PINNED_HEBREW_FONT_BYTES: &[u8] = include_bytes!("../fonts/NotoSansHebrew-Regular.ttf");
+
+/// Pinned Arabic OFL 1.1 fallback font (Amiri Regular 1.001).
+pub const PINNED_ARABIC_FONT_ID: &str = "amiri-regular-1.001";
+pub const PINNED_ARABIC_FONT_SHA256: &str =
+    "72b2702e947f423f5e553224d4bb6f5e32bfbda230a42cad2830b052de24245f";
+pub const PINNED_ARABIC_FONT_NOTICE: &str = "benchmarks/native/text/fonts/Amiri-OFL.txt";
+pub static PINNED_ARABIC_FONT_BYTES: &[u8] = include_bytes!("../fonts/Amiri-Regular.ttf");
+
+/// Identity of the primary pinned face.
+#[must_use]
+pub fn pinned_font_face() -> FontFace {
+    FontFace {
+        id: Id::parse(PINNED_FONT_ID).expect("pinned font id"),
+        name: "Inter Regular".to_string(),
+        data_hash: format!("sha256:{PINNED_FONT_SHA256}"),
+        variation_axes: vec![("wght".to_string(), 400.0)],
+        license: format!("{PINNED_FONT_LICENSE} notice:{PINNED_FONT_NOTICE}"),
+    }
+}
+
+/// Identity of the pinned Hebrew OFL 1.1 fallback face.
+#[must_use]
+pub fn pinned_hebrew_font_face() -> FontFace {
+    FontFace {
+        id: Id::parse(PINNED_HEBREW_FONT_ID).expect("pinned hebrew font id"),
+        name: "Noto Sans Hebrew Regular".to_string(),
+        data_hash: format!("sha256:{PINNED_HEBREW_FONT_SHA256}"),
+        variation_axes: vec![("wght".to_string(), 400.0)],
+        license: format!("{PINNED_FONT_LICENSE} notice:{PINNED_HEBREW_FONT_NOTICE}"),
+    }
+}
+
+/// Identity of the pinned Arabic OFL 1.1 fallback face.
+#[must_use]
+pub fn pinned_arabic_font_face() -> FontFace {
+    FontFace {
+        id: Id::parse(PINNED_ARABIC_FONT_ID).expect("pinned arabic font id"),
+        name: "Amiri Regular".to_string(),
+        data_hash: format!("sha256:{PINNED_ARABIC_FONT_SHA256}"),
+        variation_axes: vec![("wght".to_string(), 400.0)],
+        license: format!("{PINNED_FONT_LICENSE} notice:{PINNED_ARABIC_FONT_NOTICE}"),
+    }
+}
+
+/// Look up a registered pinned OFL face and its fallback chain.
+#[must_use]
+pub fn pinned_font_chain(font_id: &str) -> Option<Vec<(FontFace, &'static [u8])>> {
+    match font_id {
+        PINNED_FONT_ID => Some(vec![
+            (pinned_font_face(), PINNED_FONT_BYTES),
+            (pinned_hebrew_font_face(), PINNED_HEBREW_FONT_BYTES),
+            (pinned_arabic_font_face(), PINNED_ARABIC_FONT_BYTES),
+        ]),
+        PINNED_HEBREW_FONT_ID => Some(vec![
+            (pinned_hebrew_font_face(), PINNED_HEBREW_FONT_BYTES),
+            (pinned_font_face(), PINNED_FONT_BYTES),
+            (pinned_arabic_font_face(), PINNED_ARABIC_FONT_BYTES),
+        ]),
+        PINNED_ARABIC_FONT_ID => Some(vec![
+            (pinned_arabic_font_face(), PINNED_ARABIC_FONT_BYTES),
+            (pinned_font_face(), PINNED_FONT_BYTES),
+            (pinned_hebrew_font_face(), PINNED_HEBREW_FONT_BYTES),
+        ]),
+        _ => None,
+    }
+}
+
+/// Details about a pinned OFL fallback face used during shaping.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct FallbackUsage {
+    pub font_id: String,
+    pub font_name: String,
+    pub license: String,
+    pub scripts: Vec<String>,
+}
+
+/// Details about characters that still mapped to `.notdef` after all pinned fallbacks.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct MissingGlyphReport {
+    pub count: usize,
+    pub codepoints: Vec<String>,
+    pub scripts: Vec<String>,
+}
+
+/// Shaped contours plus explicit fallback and missing-glyph diagnostics.
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct ShapedInkReport {
+    pub contours: Vec<Vec<(f32, f32)>>,
+    pub fallbacks: Vec<FallbackUsage>,
+    pub missing_glyphs: Option<MissingGlyphReport>,
+}
+
+const FLATTEN_STEPS: u16 = 8;
+
+/// Shape `text` using a registered pinned OFL font ID and its pinned OFL fallback chain.
+///
+/// # Errors
+/// Returns [`TextError::MissingFont`] when `font_id` is not registered, or [`TextError`]
+/// when shaping or outline extraction fails.
+pub fn shape_pinned_ink(
+    font_id: &str,
+    text: &str,
+    font_size: f32,
+    max_width: f32,
+    origin_x: f32,
+    origin_y: f32,
+) -> Result<ShapedInkReport, TextError> {
+    let chain = pinned_font_chain(font_id).ok_or_else(|| {
+        let id = Id::parse(font_id)
+            .unwrap_or_else(|_| Id::parse("unknown-font").expect("static font id"));
+        TextError::MissingFont(id)
+    })?;
+    shape_ink_with_chain(&chain, text, font_size, max_width, origin_x, origin_y)
+}
+
+/// Closed contours in CSS px, y down, for `text` set in `font_data`.
+///
+/// Whitespace glyphs contribute no contour. Curves are flattened with a
+/// fixed step count so native and WASM agree. This is not a rectangle per
+/// glyph.
+///
+/// # Errors
+/// Returns [`TextError`] when the font bytes or a glyph outline cannot be used.
+pub fn ink_contours(
+    font_data: &[u8],
+    face: &FontFace,
+    text: &str,
+    font_size: f32,
+    max_width: f32,
+    origin_x: f32,
+    origin_y: f32,
+) -> Result<Vec<Vec<(f32, f32)>>, TextError> {
+    let chain = [(face.clone(), font_data)];
+    Ok(shape_ink_with_chain(&chain, text, font_size, max_width, origin_x, origin_y)?.contours)
+}
+
+struct FontEntry<'a> {
+    face: FontFace,
+    font: Font<'a>,
+    scale: f32,
+    ascent: f32,
+    line_height: f32,
+}
+
+impl<'a> FontEntry<'a> {
+    fn from_bytes(face: FontFace, bytes: &'a [u8], font_size: f32) -> Result<Self, TextError> {
+        let parsed = Face::parse_bytes(bytes, 0)
+            .map_err(|err| TextError::FontParse(face.id.clone(), err.to_string()))?;
+        let font = Font::new(parsed, font_size);
+        Self::from_parsed(face, &font, font_size)
+    }
+
+    fn from_parsed(face: FontFace, font: &Font<'a>, font_size: f32) -> Result<Self, TextError> {
+        let upem = f32::from(
+            font.units_per_em()
+                .map_err(|err| TextError::FontParse(face.id.clone(), err.to_string()))?,
+        );
+        if upem <= 0.0 || !font_size.is_finite() || font_size <= 0.0 {
+            return Err(TextError::Shape(
+                face.id.clone(),
+                "font size or units per em is not usable".to_string(),
+            ));
+        }
+        let scale = font_size / upem;
+        let hhea = font
+            .face()
+            .hhea()
+            .map_err(|err| TextError::Shape(face.id.clone(), err.to_string()))?;
+        let ascent = f32::from(hhea.ascent) * scale;
+        let line_units =
+            i32::from(hhea.ascent) - i32::from(hhea.descent) + i32::from(hhea.line_gap);
+        let line_height = line_units as f32 * scale;
+        Ok(Self {
+            face,
+            font: font.clone(),
+            scale,
+            ascent,
+            line_height,
+        })
+    }
+
+    fn has_glyph(&self, ch: char) -> bool {
+        self.font
+            .face()
+            .cmap()
+            .ok()
+            .and_then(|cmap| cmap.glyph_id(ch))
+            .is_some_and(|gid| gid != 0)
+    }
+}
+
+fn default_buffer() -> Buffer {
+    let mut buf = Buffer::new();
+    buf.set_flags(BufferFlags::DEFAULT);
+    buf.set_cluster_level(ClusterLevel::MonotoneCharacters);
+    buf
+}
+
+fn is_non_glyph_control(ch: char) -> bool {
+    ch.is_control()
+        || matches!(
+            ch as u32,
+            0x00AD
+                | 0x061C
+                | 0x200B..=0x200F
+                | 0x202A..=0x202E
+                | 0x2060..=0x2064
+                | 0x2066..=0x2069
+                | 0xFE00..=0xFE0F
+                | 0xFEFF
+                | 0xE0100..=0xE01EF
+        )
+}
+
+fn dominant_script(s: &str) -> String {
+    for ch in s.chars() {
+        if ch.is_whitespace() || is_non_glyph_control(ch) {
+            continue;
+        }
+        let sc = script_of(ch);
+        if sc != UnicodeScript::Other {
+            return format!("{sc:?}").to_lowercase();
+        }
+    }
+    "latn".to_string()
+}
+
+struct DiagnosticTracker {
+    fallback_scripts: BTreeMap<usize, BTreeSet<String>>,
+    missing_offsets: BTreeMap<usize, char>,
+}
+
+impl DiagnosticTracker {
+    fn new() -> Self {
+        Self {
+            fallback_scripts: BTreeMap::new(),
+            missing_offsets: BTreeMap::new(),
+        }
+    }
+
+    fn record_fallback(&mut self, font_idx: usize, ch: char) {
+        if font_idx > 0 {
+            self.fallback_scripts
+                .entry(font_idx)
+                .or_default()
+                .insert(format!("{:?}", script_of(ch)));
+        }
+    }
+
+    fn record_missing(&mut self, byte_offset: usize, ch: char) {
+        self.missing_offsets.entry(byte_offset).or_insert(ch);
+    }
+
+    fn finish(self, fonts: &[FontEntry<'_>]) -> (Vec<FallbackUsage>, Option<MissingGlyphReport>) {
+        let fallbacks = self
+            .fallback_scripts
+            .into_iter()
+            .filter_map(|(idx, scripts)| {
+                let entry = fonts.get(idx)?;
+                Some(FallbackUsage {
+                    font_id: entry.face.id.as_str().to_string(),
+                    font_name: entry.face.name.clone(),
+                    license: entry.face.license.clone(),
+                    scripts: scripts.into_iter().collect(),
+                })
+            })
+            .collect();
+
+        let missing_glyphs = if self.missing_offsets.is_empty() {
+            None
+        } else {
+            let count = self.missing_offsets.len();
+            let mut codepoints = BTreeSet::new();
+            let mut scripts = BTreeSet::new();
+            for ch in self.missing_offsets.values() {
+                codepoints.insert(format!("U+{:04X}", *ch as u32));
+                scripts.insert(format!("{:?}", script_of(*ch)));
+            }
+            Some(MissingGlyphReport {
+                count,
+                codepoints: codepoints.into_iter().collect(),
+                scripts: scripts.into_iter().collect(),
+            })
+        };
+
+        (fallbacks, missing_glyphs)
+    }
+}
+
+struct LinePlan {
+    range: Range<usize>,
+    is_rtl: bool,
+    hard_break: bool,
+}
+
+struct WordToken {
+    range: Range<usize>,
+    is_ws: bool,
+    width: f32,
+}
+
+fn trim_paragraph_separator(text: &str, range: Range<usize>) -> usize {
+    let slice = &text[range.clone()];
+    let mut end = slice.len();
+    for (idx, ch) in slice.char_indices().rev() {
+        if bidi_class(ch) == BidiClass::B {
+            end = idx;
+        } else {
+            break;
+        }
+    }
+    range.start + end
+}
+
+fn segment_run_by_font(
+    text: &str,
+    run: &BidiRun,
+    fonts: &[FontEntry<'_>],
+    mut tracker: Option<&mut DiagnosticTracker>,
+) -> Vec<(Range<usize>, usize)> {
+    let slice = &text[run.range.clone()];
+    let mut chars: Vec<(usize, usize, char, Option<usize>)> = Vec::new();
+    let mut prev_font: Option<usize> = None;
+
+    for (rel_idx, ch) in slice.char_indices() {
+        let abs_start = run.range.start + rel_idx;
+        let abs_end = abs_start + ch.len_utf8();
+        if ch.is_whitespace() || is_non_glyph_control(ch) {
+            chars.push((abs_start, abs_end, ch, None));
+            continue;
+        }
+        let chosen = if script_of(ch) == UnicodeScript::Other
+            && let Some(pf) = prev_font
+            && fonts[pf].has_glyph(ch)
+        {
+            Some(pf)
+        } else {
+            (0..fonts.len()).find(|&idx| fonts[idx].has_glyph(ch))
+        };
+
+        let font_idx = match chosen {
+            Some(idx) => {
+                if idx > 0
+                    && let Some(t) = tracker.as_deref_mut()
+                {
+                    t.record_fallback(idx, ch);
+                }
+                idx
+            }
+            None => {
+                if let Some(t) = tracker.as_deref_mut() {
+                    t.record_missing(abs_start, ch);
+                }
+                0
+            }
+        };
+        prev_font = Some(font_idx);
+        chars.push((abs_start, abs_end, ch, Some(font_idx)));
+    }
+
+    // Resolve whitespace / control characters to neighboring resolved font so spaces
+    // do not split contiguous fallback runs.
+    let mut forward: Option<usize> = None;
+    for entry in &mut chars {
+        if let Some(idx) = entry.3 {
+            forward = Some(idx);
+        } else if let Some(idx) = forward {
+            entry.3 = Some(idx);
+        }
+    }
+    let mut backward: Option<usize> = None;
+    for entry in chars.iter_mut().rev() {
+        if let Some(idx) = entry.3 {
+            backward = Some(idx);
+        } else {
+            entry.3 = backward.or(Some(0));
+        }
+    }
+
+    let mut sub_runs: Vec<(Range<usize>, usize)> = Vec::new();
+    for (abs_start, abs_end, _, resolved) in chars {
+        let idx = resolved.unwrap_or(0);
+        if let Some((last_range, last_idx)) = sub_runs.last_mut()
+            && *last_idx == idx
+            && last_range.end == abs_start
+        {
+            last_range.end = abs_end;
+        } else {
+            sub_runs.push((abs_start..abs_end, idx));
+        }
+    }
+    sub_runs
+}
+
+struct PlacedGlyph {
+    font_idx: usize,
+    glyph_id: u16,
+    x_offset: f32,
+    y_offset: f32,
+    x_advance: f32,
+}
+
+fn shape_visual_line(
+    bidi: &BidiParagraph,
+    fonts: &[FontEntry<'_>],
+    line_range: Range<usize>,
+    mut tracker: Option<&mut DiagnosticTracker>,
+) -> Result<(Vec<PlacedGlyph>, f32), TextError> {
+    let text = bidi.text();
+    let visual = bidi.line_runs(line_range);
+    let mut out = Vec::new();
+    let mut total_width = 0.0;
+
+    for run in visual {
+        let mut sub_runs = segment_run_by_font(text, &run, fonts, tracker.as_deref_mut());
+        if run.is_rtl() {
+            sub_runs.reverse();
+        }
+        for (sub_range, font_idx) in sub_runs {
+            let entry = &fonts[font_idx];
+            let sub_run = BidiRun {
+                range: sub_range,
+                level: run.level,
+            };
+            let shaped = bidi
+                .shape_run(&entry.font, &default_buffer(), &[], &sub_run)
+                .map_err(|err| TextError::Shape(entry.face.id.clone(), err.to_string()))?;
+            for glyph in &shaped.glyphs {
+                let glyph_id = u16::try_from(glyph.glyph_id).map_err(|_| {
+                    TextError::Shape(
+                        entry.face.id.clone(),
+                        format!("glyph id {}", glyph.glyph_id),
+                    )
+                })?;
+                if glyph_id == 0
+                    && let Some(t) = tracker.as_deref_mut()
+                {
+                    let byte_off = glyph.cluster as usize;
+                    if let Some(ch) = text.get(byte_off..).and_then(|s| s.chars().next())
+                        && !ch.is_whitespace()
+                        && !is_non_glyph_control(ch)
+                    {
+                        t.record_missing(byte_off, ch);
+                    }
+                }
+                let advance = glyph.x_advance as f32 * entry.scale;
+                out.push(PlacedGlyph {
+                    font_idx,
+                    glyph_id,
+                    x_offset: glyph.x_offset as f32 * entry.scale,
+                    y_offset: glyph.y_offset as f32 * entry.scale,
+                    x_advance: advance,
+                });
+                total_width += advance;
+            }
+        }
+    }
+
+    Ok((out, total_width))
+}
+
+fn measure_logical_slice(
+    bidi: &BidiParagraph,
+    fonts: &[FontEntry<'_>],
+    slice_range: Range<usize>,
+) -> Result<f32, TextError> {
+    let text = bidi.text();
+    let mut width = 0.0;
+    let first = bidi
+        .runs()
+        .partition_point(|r| r.range.end <= slice_range.start);
+    for run in bidi.runs()[first..]
+        .iter()
+        .take_while(|r| r.range.start < slice_range.end)
+    {
+        let start = run.range.start.max(slice_range.start);
+        let end = run.range.end.min(slice_range.end);
+        if start >= end {
+            continue;
+        }
+        let clipped = BidiRun {
+            range: start..end,
+            level: run.level,
+        };
+        for (sub_range, font_idx) in segment_run_by_font(text, &clipped, fonts, None) {
+            let entry = &fonts[font_idx];
+            let shaped = bidi
+                .shape_run(
+                    &entry.font,
+                    &default_buffer(),
+                    &[],
+                    &BidiRun {
+                        range: sub_range,
+                        level: run.level,
+                    },
+                )
+                .map_err(|err| TextError::Shape(entry.face.id.clone(), err.to_string()))?;
+            for g in &shaped.glyphs {
+                width += g.x_advance as f32 * entry.scale;
+            }
+        }
+    }
+    Ok(width)
+}
+
+fn plan_paragraph_lines(
+    bidi: &BidiParagraph,
+    fonts: &[FontEntry<'_>],
+    max_width: f32,
+) -> Result<Vec<LinePlan>, TextError> {
+    let text = bidi.text();
+    let wrap_enabled = max_width.is_finite() && max_width > 0.0;
+    let mut plans = Vec::new();
+
+    for para in bidi.paragraphs() {
+        let content_end = trim_paragraph_separator(text, para.range.clone());
+        let has_hard_break = content_end < para.range.end;
+        let content_range = para.range.start..content_end;
+        if content_range.is_empty() {
+            plans.push(LinePlan {
+                range: content_range,
+                is_rtl: para.is_rtl(),
+                hard_break: has_hard_break,
+            });
+            continue;
+        }
+
+        // Split content_range into alternating whitespace / non-whitespace word tokens.
+        let mut tokens: Vec<WordToken> = Vec::new();
+        let slice = &text[content_range.clone()];
+        let mut cur_start = content_range.start;
+        let mut cur_is_ws: Option<bool> = None;
+        for (rel_idx, ch) in slice.char_indices() {
+            let abs_idx = content_range.start + rel_idx;
+            let is_ws = ch.is_whitespace();
+            match cur_is_ws {
+                Some(prev) if prev == is_ws => {}
+                Some(prev) => {
+                    let tok_range = cur_start..abs_idx;
+                    let width = measure_logical_slice(bidi, fonts, tok_range.clone())?;
+                    tokens.push(WordToken {
+                        range: tok_range,
+                        is_ws: prev,
+                        width,
+                    });
+                    cur_start = abs_idx;
+                    cur_is_ws = Some(is_ws);
+                }
+                None => {
+                    cur_start = abs_idx;
+                    cur_is_ws = Some(is_ws);
+                }
+            }
+        }
+        if let Some(prev) = cur_is_ws {
+            let tok_range = cur_start..content_range.end;
+            let width = measure_logical_slice(bidi, fonts, tok_range.clone())?;
+            tokens.push(WordToken {
+                range: tok_range,
+                is_ws: prev,
+                width,
+            });
+        }
+
+        let mut cur_line: Option<(usize, usize, f32)> = None;
+        let mut has_non_ws = false;
+        let mut pending_ws_width = 0.0;
+
+        for tok in tokens {
+            if tok.is_ws {
+                if cur_line.is_none() {
+                    cur_line = Some((tok.range.start, tok.range.end, tok.width));
+                } else {
+                    pending_ws_width += tok.width;
+                }
+                continue;
+            }
+
+            if let Some((ls, le, lw)) = cur_line {
+                if has_non_ws && wrap_enabled && lw + pending_ws_width + tok.width > max_width {
+                    plans.push(LinePlan {
+                        range: ls..le,
+                        is_rtl: para.is_rtl(),
+                        hard_break: false,
+                    });
+                    cur_line = Some((tok.range.start, tok.range.end, tok.width));
+                    pending_ws_width = 0.0;
+                    has_non_ws = true;
+                } else {
+                    cur_line = Some((ls, tok.range.end, lw + pending_ws_width + tok.width));
+                    pending_ws_width = 0.0;
+                    has_non_ws = true;
+                }
+            } else {
+                cur_line = Some((tok.range.start, tok.range.end, tok.width));
+                has_non_ws = true;
+            }
+        }
+
+        if let Some((ls, le, _)) = cur_line {
+            plans.push(LinePlan {
+                range: ls..le,
+                is_rtl: para.is_rtl(),
+                hard_break: has_hard_break,
+            });
+        }
+    }
+
+    Ok(plans)
+}
+
+fn shape_ink_with_chain(
+    chain: &[(FontFace, &[u8])],
+    text: &str,
+    font_size: f32,
+    max_width: f32,
+    origin_x: f32,
+    origin_y: f32,
+) -> Result<ShapedInkReport, TextError> {
+    if text.is_empty() {
+        return Ok(ShapedInkReport {
+            contours: Vec::new(),
+            fallbacks: Vec::new(),
+            missing_glyphs: None,
+        });
+    }
+    let mut fonts = Vec::with_capacity(chain.len());
+    for (face, bytes) in chain {
+        fonts.push(FontEntry::from_bytes(face.clone(), bytes, font_size)?);
+    }
+    let primary = &fonts[0];
+    let bidi = BidiParagraph::new(text, None);
+    let line_plans = plan_paragraph_lines(&bidi, &fonts, max_width)?;
+
+    let mut contours = Vec::new();
+    let mut tracker = DiagnosticTracker::new();
+    let mut baseline = origin_y + primary.ascent;
+    let align_right_available = max_width.is_finite() && max_width > 0.0;
+
+    for plan in line_plans {
+        if !plan.range.is_empty() {
+            let (placed, line_width) =
+                shape_visual_line(&bidi, &fonts, plan.range, Some(&mut tracker))?;
+            let start_x = if plan.is_rtl && align_right_available {
+                origin_x + max_width - line_width
+            } else {
+                origin_x
+            };
+            let mut pen_x = start_x;
+            for pg in placed {
+                let entry = &fonts[pg.font_idx];
+                let origin_gx = pen_x + pg.x_offset;
+                let origin_gy = baseline - pg.y_offset;
+                let outline = entry
+                    .font
+                    .face()
+                    .glyph_outline(pg.glyph_id)
+                    .map_err(|err| TextError::Shape(entry.face.id.clone(), err.to_string()))?;
+                if let Some(outline) = outline {
+                    contours.extend(contours_from_outline(&outline, |x, y| {
+                        (origin_gx + x * entry.scale, origin_gy - y * entry.scale)
+                    }));
+                }
+                pen_x += pg.x_advance;
+            }
+        }
+        baseline += primary.line_height;
+    }
+
+    let (fallbacks, missing_glyphs) = tracker.finish(&fonts);
+    Ok(ShapedInkReport {
+        contours,
+        fallbacks,
+        missing_glyphs,
+    })
+}
+
+fn contours_from_outline(
+    outline: &sigilbuzz::tables::Outline,
+    map: impl Fn(f32, f32) -> (f32, f32),
+) -> Vec<Vec<(f32, f32)>> {
+    use sigilbuzz::tables::PathOp;
+    let mut contours = Vec::new();
+    let mut current: Vec<(f32, f32)> = Vec::new();
+    let mut start = (0.0, 0.0);
+    let mut pen = (0.0, 0.0);
+    let mut open = false;
+    for op in outline.ops() {
+        match *op {
+            PathOp::MoveTo { x, y } => {
+                push_contour(&mut contours, &mut current);
+                start = map(x, y);
+                pen = start;
+                open = true;
+                current.push(start);
+            }
+            PathOp::LineTo { x, y } => {
+                pen = map(x, y);
+                current.push(pen);
+            }
+            PathOp::QuadTo { cx, cy, x, y } => {
+                let control = map(cx, cy);
+                let end = map(x, y);
+                flatten_quad(pen, control, end, &mut current);
+                pen = end;
+            }
+            PathOp::CubicTo {
+                c1x,
+                c1y,
+                c2x,
+                c2y,
+                x,
+                y,
+            } => {
+                let c1 = map(c1x, c1y);
+                let c2 = map(c2x, c2y);
+                let end = map(x, y);
+                flatten_cubic(pen, c1, c2, end, &mut current);
+                pen = end;
+            }
+            PathOp::Close => {
+                if open && current.last().copied() != Some(start) {
+                    current.push(start);
+                }
+                push_contour(&mut contours, &mut current);
+                open = false;
+            }
+        }
+    }
+    push_contour(&mut contours, &mut current);
+    contours
+}
+
+fn push_contour(contours: &mut Vec<Vec<(f32, f32)>>, current: &mut Vec<(f32, f32)>) {
+    if current.len() >= 3 {
+        if current.first() == current.last() {
+            current.pop();
+        }
+        if current.len() >= 3 {
+            contours.push(std::mem::take(current));
+            return;
+        }
+    }
+    current.clear();
+}
+
+fn flatten_quad(p0: (f32, f32), p1: (f32, f32), p2: (f32, f32), out: &mut Vec<(f32, f32)>) {
+    for step in 1..=FLATTEN_STEPS {
+        let t = f32::from(step) / f32::from(FLATTEN_STEPS);
+        let u = 1.0 - t;
+        out.push((
+            u * u * p0.0 + 2.0 * u * t * p1.0 + t * t * p2.0,
+            u * u * p0.1 + 2.0 * u * t * p1.1 + t * t * p2.1,
+        ));
+    }
+}
+
+fn flatten_cubic(
+    p0: (f32, f32),
+    p1: (f32, f32),
+    p2: (f32, f32),
+    p3: (f32, f32),
+    out: &mut Vec<(f32, f32)>,
+) {
+    for step in 1..=FLATTEN_STEPS {
+        let t = f32::from(step) / f32::from(FLATTEN_STEPS);
+        let u = 1.0 - t;
+        out.push((
+            u * u * u * p0.0 + 3.0 * u * u * t * p1.0 + 3.0 * u * t * t * p2.0 + t * t * t * p3.0,
+            u * u * u * p0.1 + 3.0 * u * u * t * p1.1 + 3.0 * u * t * t * p2.1 + t * t * t * p3.1,
+        ));
     }
 }
 
@@ -283,5 +1073,125 @@ mod tests {
         let face = make_face("f1");
         let _ = measure_text(b"", &face, "", 16.0, 200.0);
         // No assertion: verifies no panic on empty input regardless of parse outcome.
+    }
+
+    fn contour_bbox(contours: &[Vec<(f32, f32)>]) -> Option<(f32, f32, f32, f32)> {
+        let mut min_x = f32::INFINITY;
+        let mut min_y = f32::INFINITY;
+        let mut max_x = f32::NEG_INFINITY;
+        let mut max_y = f32::NEG_INFINITY;
+        for contour in contours {
+            for (x, y) in contour {
+                min_x = min_x.min(*x);
+                min_y = min_y.min(*y);
+                max_x = max_x.max(*x);
+                max_y = max_y.max(*y);
+            }
+        }
+        if min_x.is_finite() {
+            Some((min_x, min_y, max_x, max_y))
+        } else {
+            None
+        }
+    }
+
+    #[test]
+    fn hebrew_and_arabic_use_pinned_ofl_fallback_with_zero_missing_glyphs() {
+        let heb = shape_pinned_ink(PINNED_FONT_ID, "שלום", 20.0, 100.0, 12.0, 10.0).unwrap();
+        assert!(!heb.contours.is_empty());
+        assert!(heb.missing_glyphs.is_none());
+        assert_eq!(heb.fallbacks.len(), 1);
+        assert_eq!(heb.fallbacks[0].font_id, PINNED_HEBREW_FONT_ID);
+        // RTL paragraph right-aligns inside [12, 112]
+        let (_, _, max_x, _) = contour_bbox(&heb.contours).unwrap();
+        assert!(max_x > 70.0 && max_x <= 112.5, "hebrew max_x={max_x}");
+
+        let arb = shape_pinned_ink(PINNED_FONT_ID, "مرحبا", 20.0, 120.0, 10.0, 10.0).unwrap();
+        assert!(!arb.contours.is_empty());
+        assert!(arb.missing_glyphs.is_none());
+        assert_eq!(arb.fallbacks.len(), 1);
+        assert_eq!(arb.fallbacks[0].font_id, PINNED_ARABIC_FONT_ID);
+        let (_, _, arb_max_x, _) = contour_bbox(&arb.contours).unwrap();
+        assert!(
+            arb_max_x > 80.0 && arb_max_x <= 130.5,
+            "arabic max_x={arb_max_x}"
+        );
+    }
+
+    #[test]
+    fn mixed_rtl_bidi_reorders_runs_visually_and_rlm_differs_from_ltr() {
+        let ltr = shape_pinned_ink(PINNED_FONT_ID, "12 abc 34", 18.0, 140.0, 8.0, 8.0).unwrap();
+        let rlm =
+            shape_pinned_ink(PINNED_FONT_ID, "\u{200F}12 abc 34", 18.0, 140.0, 8.0, 8.0).unwrap();
+        assert!(ltr.missing_glyphs.is_none());
+        assert!(rlm.missing_glyphs.is_none());
+        assert_ne!(ltr.contours, rlm.contours);
+        let (ltr_min_x, _, _, _) = contour_bbox(&ltr.contours).unwrap();
+        let (rlm_min_x, _, rlm_max_x, _) = contour_bbox(&rlm.contours).unwrap();
+        assert!(ltr_min_x < 20.0);
+        assert!(rlm_min_x > ltr_min_x && rlm_max_x > 130.0);
+
+        let mixed =
+            shape_pinned_ink(PINNED_FONT_ID, "שלום abc 12", 18.0, 160.0, 10.0, 10.0).unwrap();
+        assert!(mixed.missing_glyphs.is_none());
+        assert_eq!(mixed.fallbacks.len(), 1);
+        assert_eq!(mixed.fallbacks[0].font_id, PINNED_HEBREW_FONT_ID);
+        let (_, _, mixed_max_x, _) = contour_bbox(&mixed.contours).unwrap();
+        assert!(mixed_max_x > 150.0 && mixed_max_x <= 170.5);
+    }
+
+    #[test]
+    fn missing_glyphs_reported_explicitly_without_flagging_controls_or_whitespace() {
+        let report =
+            shape_pinned_ink(PINNED_FONT_ID, "Hi \u{2603} 漢字", 16.0, 200.0, 0.0, 0.0).unwrap();
+        let missing = report
+            .missing_glyphs
+            .expect("expected missing glyph report");
+        assert_eq!(missing.count, 3);
+        assert!(missing.codepoints.contains(&"U+2603".to_string()));
+        assert!(missing.codepoints.contains(&"U+6F22".to_string()));
+        assert!(missing.codepoints.contains(&"U+5B57".to_string()));
+
+        // Bidi controls and whitespace must never be flagged as missing glyphs
+        let ctrl = shape_pinned_ink(
+            PINNED_FONT_ID,
+            "\u{200F}\u{202B}abc\u{202C} \u{202E}xyz\u{202C}",
+            16.0,
+            200.0,
+            0.0,
+            0.0,
+        )
+        .unwrap();
+        assert!(ctrl.missing_glyphs.is_none());
+    }
+
+    #[test]
+    fn word_wrapping_breaks_within_single_bidi_run_for_ltr_and_rtl() {
+        let wrapped = shape_pinned_ink(PINNED_FONT_ID, "AAAA BBBB", 18.0, 50.0, 4.0, 4.0).unwrap();
+        let single_line =
+            shape_pinned_ink(PINNED_FONT_ID, "AAAA BBBB", 18.0, 200.0, 4.0, 4.0).unwrap();
+        let (_, _, w_max_x, w_max_y) = contour_bbox(&wrapped.contours).unwrap();
+        let (_, _, s_max_x, s_max_y) = contour_bbox(&single_line.contours).unwrap();
+        assert!(w_max_x <= 54.5, "wrapped line overflowed width: {w_max_x}");
+        assert!(
+            w_max_y > s_max_y + 10.0,
+            "expected second line y: {w_max_y} vs {s_max_y}"
+        );
+        assert!(s_max_x > 80.0);
+
+        let rtl_wrapped =
+            shape_pinned_ink(PINNED_FONT_ID, "שלום עולם", 18.0, 60.0, 4.0, 4.0).unwrap();
+        let rtl_single =
+            shape_pinned_ink(PINNED_FONT_ID, "שלום עולם", 18.0, 200.0, 4.0, 4.0).unwrap();
+        let (_, _, rw_max_x, rw_max_y) = contour_bbox(&rtl_wrapped.contours).unwrap();
+        let (_, _, _, rs_max_y) = contour_bbox(&rtl_single.contours).unwrap();
+        assert!(
+            rw_max_x <= 64.5,
+            "rtl wrapped overflowed right edge: {rw_max_x}"
+        );
+        assert!(
+            rw_max_y > rs_max_y + 10.0,
+            "expected rtl second line y: {rw_max_y} vs {rs_max_y}"
+        );
     }
 }

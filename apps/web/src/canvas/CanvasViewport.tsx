@@ -1,0 +1,1231 @@
+import * as React from "react";
+import type { ApplyResult, CommandResult, Document, PreviewResult } from "@layouthero/core";
+import { toJson } from "@layouthero/core";
+import type { RendererScene, RustRenderer } from "@layouthero/renderer";
+import { fitBounds, normalizeRect, panBy, screenToWorld, worldToScreen, zoomAtPoint } from "./camera.ts";
+import "./canvas.css";
+import {
+  createEllipseCommand,
+  createFrameCommand,
+  createRectCommand,
+  createTextCommand,
+  nextEllipseName,
+  nextFrameName,
+  nextRectName,
+  nextTextName,
+  type NodeCommand,
+} from "./frameCommand.ts";
+import { updateNodeCommand } from "./nodeCommand.ts";
+import {
+  boundsForIds,
+  boundsForPage,
+  describeSelectionBlock,
+  marqueeSelectable,
+  selectionBlock,
+  toggleSelection,
+  topmostIds,
+  topmostSelectable,
+  worldToLocalRect,
+} from "./selection.ts";
+import {
+  collectSnapTargets,
+  snapMoveRect,
+  snapPoint,
+  snapResizeRect,
+  type SnapGuide,
+  type SnapHandle,
+} from "./snap.ts";
+import { surfaceForPage } from "./surface.ts";
+import type { Camera, CanvasBatch, CanvasTool, Rect } from "./types.ts";
+import { loadCanvasRenderer } from "./wasmArtifact.ts";
+
+const HANDLES: readonly SnapHandle[] = ["nw", "n", "ne", "e", "se", "s", "sw", "w"];
+const DRAG_THRESHOLD_PX = 3;
+const HANDLE_HIT_RADIUS_PX = 7;
+
+interface Draft {
+  x0: number;
+  y0: number;
+  x1: number;
+  y1: number;
+}
+
+type PointerGesture =
+  | {
+      kind: "move";
+      pointerId: number;
+      nodeId: string;
+      startClientX: number;
+      startClientY: number;
+      startWorld: { x: number; y: number };
+      initialRect: Rect;
+      moved: boolean;
+      blockedReason: string | null;
+    }
+  | {
+      kind: "resize";
+      pointerId: number;
+      nodeId: string;
+      handle: SnapHandle;
+      startClientX: number;
+      startClientY: number;
+      startWorld: { x: number; y: number };
+      initialRect: Rect;
+      moved: boolean;
+    }
+  | {
+      kind: "marquee";
+      pointerId: number;
+      startClientX: number;
+      startClientY: number;
+      startWorld: { x: number; y: number };
+      moved: boolean;
+    };
+
+interface SceneState {
+  scene: RendererScene;
+  wire: string;
+  pageId: string;
+}
+
+export interface CanvasActions {
+  zoomIn: () => void;
+  zoomOut: () => void;
+  fitPage: () => void;
+  fitSelection: () => void;
+  deleteSelection: () => void;
+  focus: () => void;
+}
+
+export interface CanvasViewportProps {
+  document: Document;
+  pageId: string;
+  tool: CanvasTool;
+  onToolChange: (tool: CanvasTool) => void;
+  selection: readonly string[];
+  onSelectionChange: (ids: string[]) => void;
+  onCommand: (batch: CanvasBatch) => CommandResult<ApplyResult>;
+  onPreview?: (batch: CanvasBatch) => CommandResult<PreviewResult>;
+  onStatus?: (message: string) => void;
+  loadRenderer?: (signal?: AbortSignal) => Promise<RustRenderer>;
+  initialCamera?: Camera;
+  bindCommands?: (actions: CanvasActions | null) => void;
+}
+
+function roundCoord(value: number): number {
+  return Math.round(value * 1000) / 1000;
+}
+
+function handlePointsForRect(rect: Rect): Array<{ handle: SnapHandle; x: number; y: number }> {
+  const cx = rect.x + rect.width / 2;
+  const cy = rect.y + rect.height / 2;
+  const right = rect.x + rect.width;
+  const bottom = rect.y + rect.height;
+  return [
+    { handle: "nw", x: rect.x, y: rect.y },
+    { handle: "n", x: cx, y: rect.y },
+    { handle: "ne", x: right, y: rect.y },
+    { handle: "e", x: right, y: cy },
+    { handle: "se", x: right, y: bottom },
+    { handle: "s", x: cx, y: bottom },
+    { handle: "sw", x: rect.x, y: bottom },
+    { handle: "w", x: rect.x, y: cy },
+  ];
+}
+
+function computeResizedRect(
+  initial: Rect,
+  handle: SnapHandle,
+  dx: number,
+  dy: number,
+  preserveAspect: boolean,
+): Rect {
+  let left = initial.x;
+  let top = initial.y;
+  let right = initial.x + initial.width;
+  let bottom = initial.y + initial.height;
+
+  if (handle.includes("w")) left = Math.min(right - 1, initial.x + dx);
+  if (handle.includes("e")) right = Math.max(left + 1, initial.x + initial.width + dx);
+  if (handle.includes("n")) top = Math.min(bottom - 1, initial.y + dy);
+  if (handle.includes("s")) bottom = Math.max(top + 1, initial.y + initial.height + dy);
+
+  let width = right - left;
+  let height = bottom - top;
+
+  if (preserveAspect && (handle === "nw" || handle === "ne" || handle === "se" || handle === "sw")) {
+    const aspect = initial.width / Math.max(1, initial.height);
+    if (width / Math.max(1, height) > aspect) {
+      height = Math.max(1, width / aspect);
+    } else {
+      width = Math.max(1, height * aspect);
+    }
+    if (handle.includes("w")) left = right - width;
+    if (handle.includes("n")) top = bottom - height;
+  }
+
+  return {
+    x: roundCoord(left),
+    y: roundCoord(top),
+    width: roundCoord(Math.max(1, width)),
+    height: roundCoord(Math.max(1, height)),
+  };
+}
+
+export const CanvasViewport: React.FC<CanvasViewportProps> = ({
+  document,
+  pageId,
+  tool,
+  onToolChange,
+  selection,
+  onSelectionChange,
+  onCommand,
+  onPreview,
+  onStatus,
+  loadRenderer = loadCanvasRenderer,
+  initialCamera,
+  bindCommands,
+}) => {
+  const page = document.manifest.pages.find((item) => item.id.value === pageId) ?? null;
+  const viewRef = React.useRef<HTMLDivElement>(null);
+  const bitmapRef = React.useRef<HTMLCanvasElement>(null);
+  const userMovedRef = React.useRef(false);
+  const spaceRef = React.useRef(false);
+  const panRef = React.useRef<{ pointerId: number; x: number; y: number; camera: Camera } | null>(null);
+  const draftRef = React.useRef<Draft | null>(null);
+  const gestureRef = React.useRef<PointerGesture | null>(null);
+  const viewSizeRef = React.useRef({ width: 640, height: 400 });
+
+  const [camera, setCamera] = React.useState<Camera>(initialCamera ?? { x: 0, y: 0, zoom: 1 });
+  const [viewSize, setViewSize] = React.useState({ width: 0, height: 0 });
+  const [spaceDown, setSpaceDown] = React.useState(false);
+  const [snapEnabled, setSnapEnabled] = React.useState(true);
+  const [draft, setDraftState] = React.useState<Draft | null>(null);
+  const [marquee, setMarquee] = React.useState<Draft | null>(null);
+  const [dragPreview, setDragPreview] = React.useState<{ nodeId: string; rect: Rect } | null>(null);
+  const [snapGuides, setSnapGuides] = React.useState<SnapGuide[]>([]);
+  const [status, setStatus] = React.useState("Commands go through the document command service. This canvas does not save.");
+  const [rendererError, setRendererError] = React.useState<string | null>(null);
+  const [sceneError, setSceneError] = React.useState<string | null>(null);
+  const [renderer, setRenderer] = React.useState<RustRenderer | null>(null);
+  const [sceneState, setSceneState] = React.useState<SceneState | null>(null);
+  const statusId = React.useId();
+
+  const wire = React.useMemo(() => toJson(document), [document]);
+  const surface = React.useMemo(() => (page ? surfaceForPage(page) : null), [page]);
+  // Guard against stale bounds: only expose scene when it matches the current document wire and page.
+  const activeScene =
+    sceneState && sceneState.wire === wire && sceneState.pageId === pageId ? sceneState.scene : null;
+
+  const report = React.useCallback(
+    (message: string) => {
+      setStatus(message);
+      onStatus?.(message);
+    },
+    [onStatus],
+  );
+
+  const setDraft = React.useCallback((next: Draft | null) => {
+    draftRef.current = next;
+    setDraftState(next);
+  }, []);
+
+  const cancelInteractions = React.useCallback(() => {
+    panRef.current = null;
+    gestureRef.current = null;
+    setDraft(null);
+    setMarquee(null);
+    setDragPreview(null);
+    setSnapGuides([]);
+  }, [setDraft]);
+
+  const getLiveViewSize = React.useCallback(() => {
+    const view = viewRef.current;
+    if (view) {
+      const rect = view.getBoundingClientRect();
+      const width = rect.width || view.clientWidth;
+      const height = rect.height || view.clientHeight;
+      if (width >= 2 && height >= 2) {
+        return { width, height };
+      }
+    }
+    return viewSize.width >= 2 && viewSize.height >= 2 ? viewSize : viewSizeRef.current;
+  }, [viewSize]);
+
+  React.useEffect(() => {
+    userMovedRef.current = false;
+    cancelInteractions();
+  }, [pageId, cancelInteractions]);
+
+  const hasCanvasSurface = Boolean(page && surface);
+
+  React.useLayoutEffect(() => {
+    if (!hasCanvasSurface) return;
+    const view = viewRef.current;
+    if (!view) return;
+    const read = () => {
+      const rect = view.getBoundingClientRect();
+      const width = rect.width || view.clientWidth;
+      const height = rect.height || view.clientHeight;
+      const next = width >= 2 && height >= 2 ? { width, height } : { width: 640, height: 400 };
+      viewSizeRef.current = next;
+      setViewSize((prev) => (prev.width === next.width && prev.height === next.height ? prev : next));
+    };
+    read();
+    window.addEventListener("resize", read);
+    if (typeof ResizeObserver === "undefined") {
+      return () => window.removeEventListener("resize", read);
+    }
+    const observer = new ResizeObserver(read);
+    observer.observe(view);
+    return () => {
+      window.removeEventListener("resize", read);
+      observer.disconnect();
+    };
+  }, [hasCanvasSurface]);
+
+  React.useEffect(() => {
+    const up = (event: KeyboardEvent) => {
+      if (event.key !== " ") return;
+      spaceRef.current = false;
+      setSpaceDown(false);
+    };
+    window.addEventListener("keyup", up);
+    return () => window.removeEventListener("keyup", up);
+  }, []);
+
+  React.useEffect(() => {
+    let cancelled = false;
+    let active: RustRenderer | null = null;
+    const controller = new AbortController();
+    setRenderer(null);
+    setRendererError(null);
+    loadRenderer(controller.signal).then(
+      (opened) => {
+        if (cancelled) {
+          opened.dispose();
+          return;
+        }
+        active = opened;
+        setRenderer(opened);
+      },
+      (error: unknown) => {
+        if (cancelled) return;
+        setRendererError(error instanceof Error ? error.message : String(error));
+      },
+    );
+    return () => {
+      cancelled = true;
+      controller.abort();
+      active?.dispose();
+    };
+  }, [loadRenderer]);
+
+  React.useLayoutEffect(() => {
+    if (!renderer || !page || !surface) {
+      setSceneState(null);
+      return;
+    }
+    if (page.ordered_root_ids.length === 0) {
+      setSceneState(null);
+      setSceneError(null);
+      return;
+    }
+    if (!surface.ok) {
+      setSceneState(null);
+      setSceneError(surface.error);
+      return;
+    }
+    try {
+      const projected = renderer.projectShapes(document, surface.width, surface.height);
+      if (toJson(document) !== wire) {
+        setSceneState(null);
+        setSceneError("The document changed while the renderer was reading it.");
+        return;
+      }
+      setSceneState((current) =>
+        current &&
+        current.wire === wire &&
+        current.pageId === pageId &&
+        current.scene.layoutContentHash === projected.layoutContentHash &&
+        current.scene.revision === projected.revision &&
+        current.scene.width === projected.width &&
+        current.scene.height === projected.height
+          ? current
+          : { scene: projected, wire, pageId },
+      );
+      setSceneError(null);
+    } catch (error) {
+      setSceneState(null);
+      setSceneError(error instanceof Error ? error.message : String(error));
+    }
+  }, [renderer, document, page, pageId, surface, wire]);
+
+  React.useLayoutEffect(() => {
+    const canvas = bitmapRef.current;
+    if (!canvas || !activeScene) return;
+    const context = canvas.getContext("2d");
+    if (!context) {
+      setSceneError("2D canvas is unavailable in this browser.");
+      return;
+    }
+    if (activeScene.rgba.byteLength !== activeScene.width * activeScene.height * 4) {
+      setSceneError("Renderer RGBA size does not match the surface.");
+      return;
+    }
+    canvas.width = activeScene.width;
+    canvas.height = activeScene.height;
+    const image = context.createImageData(activeScene.width, activeScene.height);
+    image.data.set(activeScene.rgba);
+    context.putImageData(image, 0, 0);
+  }, [activeScene]);
+
+  React.useEffect(() => {
+    if (initialCamera || userMovedRef.current || !page) return;
+    if (viewSize.width < 2 || viewSize.height < 2) return;
+    setCamera(fitBounds(viewSize, boundsForPage(page, activeScene?.nodes ?? null), 24));
+  }, [initialCamera, page, activeScene, viewSize]);
+
+  React.useEffect(() => {
+    if (!hasCanvasSurface) return;
+    const view = viewRef.current;
+    if (!view) return;
+    const onWheel = (event: WheelEvent) => {
+      event.preventDefault();
+      if (!Number.isFinite(event.deltaX) || !Number.isFinite(event.deltaY)) return;
+      userMovedRef.current = true;
+      const rect = view.getBoundingClientRect();
+      const sx = event.clientX - rect.left;
+      const sy = event.clientY - rect.top;
+      const liveHeight = rect.height >= 2 ? rect.height : viewSizeRef.current.height;
+      const unit = event.deltaMode === 1 ? 16 : event.deltaMode === 2 ? liveHeight : 1;
+      if (event.ctrlKey || event.metaKey) {
+        const dy = event.deltaY * unit;
+        if (dy === 0) return;
+        const clampedDy = Math.max(-240, Math.min(240, dy));
+        const factor = Math.exp(-clampedDy * 0.0025);
+        setCamera((current) => zoomAtPoint(current, sx, sy, current.zoom * factor));
+      } else {
+        const rawDx = event.shiftKey && event.deltaX === 0 ? event.deltaY : event.deltaX;
+        const rawDy = event.shiftKey && event.deltaX === 0 ? 0 : event.deltaY;
+        if (rawDx === 0 && rawDy === 0) return;
+        setCamera((current) => panBy(current, -rawDx * unit, -rawDy * unit));
+      }
+    };
+    view.addEventListener("wheel", onWheel, { passive: false });
+    return () => view.removeEventListener("wheel", onWheel);
+  }, [hasCanvasSurface]);
+
+  React.useEffect(() => {
+    cancelInteractions();
+  }, [tool, cancelInteractions]);
+
+  const pointFromEvent = React.useCallback(
+    (event: React.PointerEvent<HTMLDivElement>) => {
+      const rect = event.currentTarget.getBoundingClientRect();
+      return screenToWorld(camera, event.clientX - rect.left, event.clientY - rect.top);
+    },
+    [camera],
+  );
+
+  const commitCreatedNode = React.useCallback(
+    (kind: "frame" | "rect" | "ellipse" | "text", geometry: Rect) => {
+      if (!page) return;
+      let built: NodeCommand;
+      let label: string;
+      if (kind === "frame") {
+        built = createFrameCommand({ document, pageId, name: nextFrameName(page), geometry });
+        label = "frame";
+      } else if (kind === "rect") {
+        built = createRectCommand({ document, pageId, name: nextRectName(page), geometry });
+        label = "rectangle";
+      } else if (kind === "ellipse") {
+        built = createEllipseCommand({ document, pageId, name: nextEllipseName(page), geometry });
+        label = "ellipse";
+      } else {
+        built = createTextCommand({ document, pageId, name: nextTextName(page), geometry });
+        label = "text";
+      }
+      if (!built.ok) {
+        report(built.message);
+        return;
+      }
+      const batch: CanvasBatch = {
+        ...built.batch,
+        idempotency_key: `create-${kind}:${built.nodeId}`,
+      };
+      if (onPreview) {
+        const preview = onPreview(batch);
+        if (!preview.ok) {
+          report(preview.error.message);
+          return;
+        }
+      }
+      const applied = onCommand(batch);
+      if (!applied.ok) {
+        report(applied.error.message);
+        return;
+      }
+      onSelectionChange([built.nodeId]);
+      report(`Created ${label} at revision ${applied.value.revision}.`);
+    },
+    [document, onCommand, onPreview, onSelectionChange, page, pageId, report],
+  );
+
+  const commitGeometryUpdate = React.useCallback(
+    (nodeId: string, worldRect: Rect, actionLabel: string) => {
+      if (!page) return;
+      const node = page.nodes.find((item) => item.id.value === nodeId);
+      if (!node) return;
+      const { rect: localRect } = worldToLocalRect(page, activeScene?.nodes ?? null, nodeId, worldRect);
+      if (
+        localRect.x === node.geometry.x &&
+        localRect.y === node.geometry.y &&
+        localRect.width === node.geometry.width &&
+        localRect.height === node.geometry.height
+      ) {
+        return;
+      }
+      const built = updateNodeCommand({
+        document,
+        pageId,
+        id: nodeId,
+        patch: {
+          geometry: {
+            ...node.geometry,
+            x: localRect.x,
+            y: localRect.y,
+            width: localRect.width,
+            height: localRect.height,
+          },
+        },
+      });
+      if (!built.ok) {
+        report(built.message);
+        return;
+      }
+      if (built.batch.operations.length === 0) return;
+      if (onPreview) {
+        const preview = onPreview(built.batch);
+        if (!preview.ok) {
+          report(preview.error.message);
+          return;
+        }
+      }
+      const applied = onCommand(built.batch);
+      if (!applied.ok) {
+        report(applied.error.message);
+        return;
+      }
+      report(`${actionLabel} ${node.name} at revision ${applied.value.revision}.`);
+    },
+    [activeScene, document, onCommand, onPreview, page, pageId, report],
+  );
+
+  if (!page || !surface) {
+    return <p role="alert">Page {pageId} is not in this document. Nothing was saved.</p>;
+  }
+
+  const panning = tool === "hand" || spaceDown;
+  const viewClass = [
+    "lh-canvas-view",
+    panning ? "lh-canvas-view--hand" : "",
+    tool === "frame" && !panning ? "lh-canvas-view--frame" : "",
+    tool === "rect" && !panning ? "lh-canvas-view--rect" : "",
+    tool === "ellipse" && !panning ? "lh-canvas-view--ellipse" : "",
+    tool === "text" && !panning ? "lh-canvas-view--text" : "",
+  ]
+    .filter(Boolean)
+    .join(" ");
+
+  const boxForNode = (id: string): Rect | null => {
+    if (dragPreview && dragPreview.nodeId === id) {
+      return dragPreview.rect;
+    }
+    const sceneNode = activeScene?.nodes.find((node) => node.id === id);
+    const geometry = page.nodes.find((node) => node.id.value === id)?.geometry;
+    const source = sceneNode ?? geometry;
+    if (!source) return null;
+    return { x: source.x, y: source.y, width: source.width, height: source.height };
+  };
+
+  const selectionBoxes: Array<{ id: string; rect: Rect; interactive: boolean }> = [];
+  for (const id of selection) {
+    const rect = boxForNode(id);
+    if (!rect) continue;
+    const interactive =
+      tool === "select" && selection.length === 1 && selectionBlock(page, id).ok;
+    selectionBoxes.push({ id, rect, interactive });
+  }
+
+  const draftRect = draft ? normalizeRect(draft.x0, draft.y0, draft.x1, draft.y1) : null;
+  const marqueeRect = marquee ? normalizeRect(marquee.x0, marquee.y0, marquee.x1, marquee.y1) : null;
+
+  const findHandleHit = (world: { x: number; y: number }, target: EventTarget | null): { nodeId: string; handle: SnapHandle; rect: Rect } | null => {
+    if (tool !== "select" || selection.length !== 1) return null;
+    const nodeId = selection[0]!;
+    if (!selectionBlock(page, nodeId).ok) return null;
+    const rect = boxForNode(nodeId);
+    if (!rect) return null;
+    const targetEl = target instanceof HTMLElement ? target.closest<HTMLElement>("[data-handle]") : null;
+    const attrHandle = targetEl?.dataset.handle as SnapHandle | undefined;
+    if (attrHandle && HANDLES.includes(attrHandle)) {
+      return { nodeId, handle: attrHandle, rect };
+    }
+    const hitRadius = HANDLE_HIT_RADIUS_PX / Math.max(camera.zoom, 0.01);
+    for (const pt of handlePointsForRect(rect)) {
+      if (Math.hypot(world.x - pt.x, world.y - pt.y) <= hitRadius) {
+        return { nodeId, handle: pt.handle, rect };
+      }
+    }
+    return null;
+  };
+
+  const onPointerDown = (event: React.PointerEvent<HTMLDivElement>) => {
+    if (event.button !== 0) return;
+    if (typeof event.currentTarget.setPointerCapture === "function") {
+      event.currentTarget.setPointerCapture(event.pointerId);
+    }
+    if (panning || spaceRef.current) {
+      panRef.current = { pointerId: event.pointerId, x: event.clientX, y: event.clientY, camera };
+      return;
+    }
+    const world = pointFromEvent(event);
+    if (tool === "frame" || tool === "rect" || tool === "ellipse" || tool === "text") {
+      const targets = collectSnapTargets(page, activeScene?.nodes ?? null);
+      const snapped = snapPoint(world, targets, camera.zoom, {
+        disabled: !snapEnabled || event.altKey,
+      });
+      setDraft({ x0: snapped.x, y0: snapped.y, x1: snapped.x, y1: snapped.y });
+      return;
+    }
+
+    if (!activeScene) {
+      if (!event.shiftKey) onSelectionChange([]);
+      report(sceneError ?? rendererError ?? "Renderer scene is unavailable. Use the layer tree to select.");
+      return;
+    }
+
+    const handleHit = findHandleHit(world, event.target);
+    if (handleHit) {
+      gestureRef.current = {
+        kind: "resize",
+        pointerId: event.pointerId,
+        nodeId: handleHit.nodeId,
+        handle: handleHit.handle,
+        startClientX: event.clientX,
+        startClientY: event.clientY,
+        startWorld: world,
+        initialRect: handleHit.rect,
+        moved: false,
+      };
+      return;
+    }
+
+    const hit = topmostSelectable(page, activeScene.nodes, world.x, world.y);
+    if (hit.id) {
+      const nextSelection = event.shiftKey ? toggleSelection(selection, hit.id) : [hit.id];
+      onSelectionChange(nextSelection);
+      const node = page.nodes.find((item) => item.id.value === hit.id);
+      const name = node?.name ?? hit.id;
+      const skipped =
+        hit.blockedId && hit.reason
+          ? ` Skipped ${describeSelectionBlock(page, hit.blockedId, hit.reason)}`
+          : "";
+      report(`Selected ${name}.${skipped}`);
+
+      if (!event.shiftKey && selectionBlock(page, hit.id).ok) {
+        const hitBox = boxForNode(hit.id);
+        if (hitBox) {
+          const { autoLayoutParent } = worldToLocalRect(page, activeScene.nodes, hit.id, hitBox);
+          gestureRef.current = {
+            kind: "move",
+            pointerId: event.pointerId,
+            nodeId: hit.id,
+            startClientX: event.clientX,
+            startClientY: event.clientY,
+            startWorld: world,
+            initialRect: hitBox,
+            moved: false,
+            blockedReason: autoLayoutParent
+              ? `${name} is positioned by its parent ${autoLayoutParent} layout.`
+              : null,
+          };
+        }
+      }
+      return;
+    }
+
+    if (!event.shiftKey) {
+      onSelectionChange([]);
+      gestureRef.current = {
+        kind: "marquee",
+        pointerId: event.pointerId,
+        startClientX: event.clientX,
+        startClientY: event.clientY,
+        startWorld: world,
+        moved: false,
+      };
+    }
+    if (hit.blockedId && hit.reason) {
+      report(describeSelectionBlock(page, hit.blockedId, hit.reason));
+    }
+  };
+
+  const onPointerMove = (event: React.PointerEvent<HTMLDivElement>) => {
+    const pan = panRef.current;
+    if (pan && pan.pointerId === event.pointerId) {
+      userMovedRef.current = true;
+      setCamera(panBy(pan.camera, event.clientX - pan.x, event.clientY - pan.y));
+      return;
+    }
+
+    const world = pointFromEvent(event);
+
+    if (draftRef.current) {
+      const targets = collectSnapTargets(page, activeScene?.nodes ?? null);
+      const snapped = snapPoint(world, targets, camera.zoom, {
+        disabled: !snapEnabled || event.altKey,
+      });
+      setSnapGuides(snapped.guides);
+      setDraft({ ...draftRef.current, x1: snapped.x, y1: snapped.y });
+      return;
+    }
+
+    const gesture = gestureRef.current;
+    if (!gesture || gesture.pointerId !== event.pointerId) return;
+
+    const dist = Math.hypot(event.clientX - gesture.startClientX, event.clientY - gesture.startClientY);
+    if (!gesture.moved && dist < DRAG_THRESHOLD_PX) return;
+
+    if (gesture.kind === "move") {
+      if (gesture.blockedReason) {
+        gesture.moved = true;
+        report(gesture.blockedReason);
+        return;
+      }
+      gesture.moved = true;
+      const dx = world.x - gesture.startWorld.x;
+      const dy = world.y - gesture.startWorld.y;
+      const candidate: Rect = {
+        x: roundCoord(gesture.initialRect.x + dx),
+        y: roundCoord(gesture.initialRect.y + dy),
+        width: gesture.initialRect.width,
+        height: gesture.initialRect.height,
+      };
+      const targets = collectSnapTargets(page, activeScene?.nodes ?? null, [gesture.nodeId]);
+      const snapped = snapMoveRect(candidate, targets, camera.zoom, {
+        disabled: !snapEnabled || event.altKey,
+      });
+      setDragPreview({ nodeId: gesture.nodeId, rect: snapped.rect });
+      setSnapGuides(snapped.guides);
+      return;
+    }
+
+    if (gesture.kind === "resize") {
+      gesture.moved = true;
+      const dx = world.x - gesture.startWorld.x;
+      const dy = world.y - gesture.startWorld.y;
+      const candidate = computeResizedRect(
+        gesture.initialRect,
+        gesture.handle,
+        dx,
+        dy,
+        event.shiftKey,
+      );
+      const targets = collectSnapTargets(page, activeScene?.nodes ?? null, [gesture.nodeId]);
+      const snapped = snapResizeRect(candidate, gesture.handle, targets, camera.zoom, {
+        disabled: !snapEnabled || event.altKey,
+      });
+      setDragPreview({ nodeId: gesture.nodeId, rect: snapped.rect });
+      setSnapGuides(snapped.guides);
+      return;
+    }
+
+    if (gesture.kind === "marquee") {
+      gesture.moved = true;
+      setMarquee({
+        x0: gesture.startWorld.x,
+        y0: gesture.startWorld.y,
+        x1: world.x,
+        y1: world.y,
+      });
+    }
+  };
+
+  const onPointerUp = (event: React.PointerEvent<HTMLDivElement>) => {
+    if (panRef.current?.pointerId === event.pointerId) {
+      panRef.current = null;
+      return;
+    }
+
+    const world = pointFromEvent(event);
+
+    const currentDraft = draftRef.current;
+    if (currentDraft) {
+      setDraft(null);
+      setSnapGuides([]);
+      const targets = collectSnapTargets(page, activeScene?.nodes ?? null);
+      const snapped = snapPoint(world, targets, camera.zoom, {
+        disabled: !snapEnabled || event.altKey,
+      });
+      const rect = normalizeRect(currentDraft.x0, currentDraft.y0, snapped.x, snapped.y);
+      if (!rect) {
+        if (tool === "text") {
+          commitCreatedNode("text", {
+            x: Math.round(currentDraft.x0),
+            y: Math.round(currentDraft.y0),
+            width: 160,
+            height: 48,
+          });
+          return;
+        }
+        report("Drag is smaller than 1 CSS px. Nothing was committed.");
+        return;
+      }
+      if (tool === "rect" || tool === "ellipse" || tool === "text" || tool === "frame") {
+        commitCreatedNode(tool, rect);
+      }
+      return;
+    }
+
+    const gesture = gestureRef.current;
+    if (!gesture || gesture.pointerId !== event.pointerId) return;
+    gestureRef.current = null;
+    setDragPreview(null);
+    setSnapGuides([]);
+    setMarquee(null);
+
+    if (!gesture.moved) return;
+
+    if (gesture.kind === "move") {
+      if (gesture.blockedReason) return;
+      const dx = world.x - gesture.startWorld.x;
+      const dy = world.y - gesture.startWorld.y;
+      const candidate: Rect = {
+        x: roundCoord(gesture.initialRect.x + dx),
+        y: roundCoord(gesture.initialRect.y + dy),
+        width: gesture.initialRect.width,
+        height: gesture.initialRect.height,
+      };
+      const targets = collectSnapTargets(page, activeScene?.nodes ?? null, [gesture.nodeId]);
+      const snapped = snapMoveRect(candidate, targets, camera.zoom, {
+        disabled: !snapEnabled || event.altKey,
+      });
+      commitGeometryUpdate(gesture.nodeId, snapped.rect, "Moved");
+      return;
+    }
+
+    if (gesture.kind === "resize") {
+      const dx = world.x - gesture.startWorld.x;
+      const dy = world.y - gesture.startWorld.y;
+      const candidate = computeResizedRect(
+        gesture.initialRect,
+        gesture.handle,
+        dx,
+        dy,
+        event.shiftKey,
+      );
+      const targets = collectSnapTargets(page, activeScene?.nodes ?? null, [gesture.nodeId]);
+      const snapped = snapResizeRect(candidate, gesture.handle, targets, camera.zoom, {
+        disabled: !snapEnabled || event.altKey,
+      });
+      commitGeometryUpdate(gesture.nodeId, snapped.rect, "Resized");
+      return;
+    }
+
+    if (gesture.kind === "marquee" && activeScene) {
+      const rect = normalizeRect(gesture.startWorld.x, gesture.startWorld.y, world.x, world.y);
+      if (!rect) return;
+      const hits = marqueeSelectable(page, activeScene.nodes, rect);
+      onSelectionChange(hits);
+      report(hits.length > 0 ? `Selected ${hits.length} layers.` : "Selection cleared.");
+    }
+  };
+
+  const deleteSelection = () => {
+    if (!page || selection.length === 0) return;
+    const targets = topmostIds(page, selection);
+    if (targets.length === 0) return;
+    const batch: CanvasBatch = {
+      expected_revision: document.manifest.revision,
+      operations: targets.map((id) => ({ kind: "DeleteNode", id: { value: id } })),
+    };
+    const applied = onCommand(batch);
+    if (!applied.ok) {
+      report(applied.error.message);
+      return;
+    }
+    onSelectionChange([]);
+    report(`Usunięto ${targets.length} warstw(ę/ów).`);
+  };
+
+  const onKeyDown = (event: React.KeyboardEvent<HTMLDivElement>) => {
+    if (event.target !== event.currentTarget) return;
+    if (event.nativeEvent.isComposing || event.keyCode === 229) return;
+    const target = event.target as HTMLElement | null;
+    if (
+      target &&
+      (target.isContentEditable ||
+        target.tagName === "INPUT" ||
+        target.tagName === "TEXTAREA" ||
+        target.tagName === "SELECT")
+    ) {
+      return;
+    }
+    if (event.key === " ") {
+      event.preventDefault();
+      event.stopPropagation();
+      spaceRef.current = true;
+      setSpaceDown(true);
+      return;
+    }
+    if (event.key === "Escape") {
+      if (draftRef.current || gestureRef.current || panRef.current) {
+        event.preventDefault();
+        event.stopPropagation();
+        cancelInteractions();
+        report("Preview cancelled.");
+      } else if (selection.length > 0) {
+        event.preventDefault();
+        event.stopPropagation();
+        onSelectionChange([]);
+      } else if (tool !== "select") {
+        event.preventDefault();
+        event.stopPropagation();
+        onToolChange("select");
+      }
+      return;
+    }
+    if (event.key === "Delete" || event.key === "Backspace") {
+      event.preventDefault();
+      event.stopPropagation();
+      deleteSelection();
+      return;
+    }
+    if (event.metaKey || event.ctrlKey || event.altKey) return;
+    const key = event.key.toLowerCase();
+    if (key === "v") {
+      event.stopPropagation();
+      onToolChange("select");
+    } else if (key === "f") {
+      event.stopPropagation();
+      onToolChange("frame");
+    } else if (key === "r") {
+      event.stopPropagation();
+      onToolChange("rect");
+    } else if (key === "o") {
+      event.stopPropagation();
+      onToolChange("ellipse");
+    } else if (key === "t") {
+      event.stopPropagation();
+      onToolChange("text");
+    } else if (key === "h") {
+      event.stopPropagation();
+      onToolChange("hand");
+    } else if (event.key === "+" || event.key === "=") {
+      event.preventDefault();
+      event.stopPropagation();
+      const live = getLiveViewSize();
+      userMovedRef.current = true;
+      setCamera((current) => zoomAtPoint(current, live.width / 2, live.height / 2, current.zoom * 1.25));
+    } else if (event.key === "-" || event.key === "_") {
+      event.preventDefault();
+      event.stopPropagation();
+      const live = getLiveViewSize();
+      userMovedRef.current = true;
+      setCamera((current) => zoomAtPoint(current, live.width / 2, live.height / 2, current.zoom / 1.25));
+    } else if (
+      event.key === "Enter" &&
+      (tool === "frame" || tool === "rect" || tool === "ellipse" || tool === "text") &&
+      !draftRef.current
+    ) {
+      event.preventDefault();
+      event.stopPropagation();
+      const bounds = boundsForPage(page, activeScene?.nodes ?? null);
+      const origin =
+        page.ordered_root_ids.length === 0
+          ? { x: 24, y: 24 }
+          : { x: Math.round(bounds.x + bounds.width + 24), y: Math.round(bounds.y) };
+      const size =
+        tool === "frame"
+          ? { width: 160, height: 120 }
+          : tool === "rect"
+            ? { width: 120, height: 80 }
+            : tool === "ellipse"
+              ? { width: 96, height: 96 }
+              : { width: 160, height: 48 };
+      commitCreatedNode(tool, { ...origin, ...size });
+    } else if (
+      (key === "arrowup" || key === "arrowdown" || key === "arrowleft" || key === "arrowright") &&
+      selection.length === 1
+    ) {
+      event.preventDefault();
+      event.stopPropagation();
+      const id = selection[0]!;
+      const block = selectionBlock(page, id);
+      if (!block.ok) {
+        report(describeSelectionBlock(page, id, block.reason));
+        return;
+      }
+      const node = page.nodes.find((item) => item.id.value === id);
+      if (!node) return;
+      const step = event.shiftKey ? 10 : 1;
+      const dx = key === "arrowright" ? step : key === "arrowleft" ? -step : 0;
+      const dy = key === "arrowdown" ? step : key === "arrowup" ? -step : 0;
+      const built = updateNodeCommand({
+        document,
+        pageId,
+        id,
+        patch: { geometry: { ...node.geometry, x: node.geometry.x + dx, y: node.geometry.y + dy } },
+      });
+      if (!built.ok) {
+        report(built.message);
+        return;
+      }
+      if (built.batch.operations.length === 0) return;
+      const applied = onCommand(built.batch);
+      if (!applied.ok) {
+        report(applied.error.message);
+        return;
+      }
+      report(`Przesunięto ${node.name} o ${dx},${dy}.`);
+    }
+  };
+
+  const fitPage = () => {
+    const live = getLiveViewSize();
+    userMovedRef.current = true;
+    setCamera(fitBounds(live, boundsForPage(page, activeScene?.nodes ?? null), 24));
+  };
+
+  const fitSelection = () => {
+    const bounds = boundsForIds(page, activeScene?.nodes ?? null, selection);
+    if (!bounds) {
+      report("Nothing selectable is in the viewport.");
+      return;
+    }
+    const live = getLiveViewSize();
+    userMovedRef.current = true;
+    setCamera(fitBounds(live, bounds, 24));
+  };
+
+  const zoomBy = (factor: number) => {
+    const live = getLiveViewSize();
+    userMovedRef.current = true;
+    setCamera((current) => zoomAtPoint(current, live.width / 2, live.height / 2, current.zoom * factor));
+  };
+
+  const canvasActionsRef = React.useRef<CanvasActions | null>(null);
+  canvasActionsRef.current = {
+    zoomIn: () => zoomBy(1.25),
+    zoomOut: () => zoomBy(1 / 1.25),
+    fitPage,
+    fitSelection,
+    deleteSelection,
+    focus: () => viewRef.current?.focus(),
+  };
+
+  React.useEffect(() => {
+    if (!bindCommands) return;
+    bindCommands({
+      zoomIn: () => canvasActionsRef.current?.zoomIn(),
+      zoomOut: () => canvasActionsRef.current?.zoomOut(),
+      fitPage: () => canvasActionsRef.current?.fitPage(),
+      fitSelection: () => canvasActionsRef.current?.fitSelection(),
+      deleteSelection: () => canvasActionsRef.current?.deleteSelection(),
+      focus: () => canvasActionsRef.current?.focus(),
+    });
+    return () => bindCommands(null);
+  }, [bindCommands]);
+
+  return (
+    <div className="lh-canvas-root">
+      <div
+        ref={viewRef}
+        className={viewClass}
+        role="application"
+        aria-label="Design canvas"
+        aria-keyshortcuts="V F R O T H + - ArrowUp ArrowDown ArrowLeft ArrowRight Delete Backspace Escape"
+        aria-describedby={statusId}
+        tabIndex={0}
+        data-camera={`${camera.x.toFixed(1)},${camera.y.toFixed(1)},${camera.zoom.toFixed(3)}`}
+        data-view-size={`${Math.round(viewSize.width)}x${Math.round(viewSize.height)}`}
+        data-scene-revision={activeScene ? String(activeScene.revision) : "none"}
+        onPointerDown={onPointerDown}
+        onPointerMove={onPointerMove}
+        onPointerUp={onPointerUp}
+        onPointerCancel={cancelInteractions}
+        onKeyDown={onKeyDown}
+        onBlur={() => {
+          spaceRef.current = false;
+          setSpaceDown(false);
+          cancelInteractions();
+        }}
+      >
+        {surface.ok ? (
+          <div
+            className="lh-canvas-world"
+            style={{
+              width: surface.width,
+              height: surface.height,
+              transform: `translate(${-camera.x * camera.zoom}px, ${-camera.y * camera.zoom}px) scale(${camera.zoom})`,
+            }}
+          >
+            <canvas
+              ref={bitmapRef}
+              className="lh-canvas-bitmap"
+              width={surface.width}
+              height={surface.height}
+              aria-hidden="true"
+            />
+          </div>
+        ) : null}
+        <div className="lh-canvas-overlay">
+          {snapGuides.map((guide, index) => {
+            if (guide.axis === "x") {
+              const topLeft = worldToScreen(camera, guide.value, guide.from);
+              const bottom = worldToScreen(camera, guide.value, guide.to);
+              return (
+                <div
+                  key={`x-${guide.value}-${index}`}
+                  className="lh-canvas-guide lh-canvas-guide--x"
+                  data-snap-axis="x"
+                  data-snap-value={String(guide.value)}
+                  style={{
+                    left: topLeft.x,
+                    top: topLeft.y,
+                    height: Math.max(1, bottom.y - topLeft.y),
+                  }}
+                />
+              );
+            }
+            const leftPt = worldToScreen(camera, guide.from, guide.value);
+            const rightPt = worldToScreen(camera, guide.to, guide.value);
+            return (
+              <div
+                key={`y-${guide.value}-${index}`}
+                className="lh-canvas-guide lh-canvas-guide--y"
+                data-snap-axis="y"
+                data-snap-value={String(guide.value)}
+                style={{
+                  left: leftPt.x,
+                  top: leftPt.y,
+                  width: Math.max(1, rightPt.x - leftPt.x),
+                }}
+              />
+            );
+          })}
+          {selectionBoxes.map((box) => {
+            const origin = worldToScreen(camera, box.rect.x, box.rect.y);
+            return (
+              <div
+                key={box.id}
+                data-selection-id={box.id}
+                data-selection-bounds={`${box.rect.x},${box.rect.y},${box.rect.width},${box.rect.height}`}
+                className={
+                  box.interactive
+                    ? "lh-canvas-selection lh-canvas-selection--interactive"
+                    : "lh-canvas-selection"
+                }
+                style={{
+                  left: origin.x,
+                  top: origin.y,
+                  width: Math.max(1, box.rect.width * camera.zoom),
+                  height: Math.max(1, box.rect.height * camera.zoom),
+                }}
+              >
+                {HANDLES.map((handle) => (
+                  <span
+                    key={handle}
+                    data-handle={box.interactive ? handle : undefined}
+                    className={`lh-canvas-handle lh-canvas-handle--${handle}`}
+                  />
+                ))}
+              </div>
+            );
+          })}
+          {draftRect ? (
+            <div
+              className={tool === "ellipse" ? "lh-canvas-draft lh-canvas-draft--ellipse" : "lh-canvas-draft"}
+              style={{
+                left: worldToScreen(camera, draftRect.x, draftRect.y).x,
+                top: worldToScreen(camera, draftRect.x, draftRect.y).y,
+                width: draftRect.width * camera.zoom,
+                height: draftRect.height * camera.zoom,
+              }}
+            />
+          ) : null}
+          {marqueeRect ? (
+            <div
+              className="lh-canvas-marquee"
+              style={{
+                left: worldToScreen(camera, marqueeRect.x, marqueeRect.y).x,
+                top: worldToScreen(camera, marqueeRect.x, marqueeRect.y).y,
+                width: marqueeRect.width * camera.zoom,
+                height: marqueeRect.height * camera.zoom,
+              }}
+            />
+          ) : null}
+        </div>
+      </div>
+      <div className="lh-canvas-toolbar">
+        <button type="button" className="lh-button lh-button--ghost lh-button--compact" onClick={() => zoomBy(1 / 1.25)}>
+          Zoom out
+        </button>
+        <span className="lh-canvas-zoom">Zoom {Math.round(camera.zoom * 100)}%</span>
+        <button type="button" className="lh-button lh-button--ghost lh-button--compact" onClick={() => zoomBy(1.25)}>
+          Zoom in
+        </button>
+        <button type="button" className="lh-button lh-button--ghost lh-button--compact" onClick={fitPage}>
+          Fit page
+        </button>
+        <button
+          type="button"
+          className="lh-button lh-button--ghost lh-button--compact"
+          onClick={fitSelection}
+          disabled={selection.length === 0}
+        >
+          Fit selection
+        </button>
+        <button
+          type="button"
+          className="lh-button lh-button--ghost lh-button--compact"
+          aria-pressed={snapEnabled}
+          title="Toggle magnetic snapping (hold Alt while dragging to bypass)"
+          onClick={() => setSnapEnabled((prev) => !prev)}
+        >
+          {snapEnabled ? "Snap: On" : "Snap: Off"}
+        </button>
+        <span>Revision {document.manifest.revision}</span>
+      </div>
+      <p id={statusId} className="lh-canvas-status" role="status">{status}</p>
+      <p className="lh-canvas-note">
+        Create tools (Frame F, Prostokąt R, Elipsa O, Text T): drag on the canvas, or press Enter to create in view. Drag selected layers or handles to move/resize (Alt bypasses snap). Pan with Hand (H), Space+drag, or the wheel.
+      </p>
+      {rendererError ? <p className="lh-canvas-alert" role="alert">{rendererError}</p> : null}
+      {sceneError ? <p className="lh-canvas-alert" role="alert">{sceneError}</p> : null}
+      {surface.ok && surface.warnings.length > 0 ? (
+        <ul className="lh-canvas-diagnostics">
+          {surface.warnings.map((warning) => (
+            <li key={warning}>{warning}</li>
+          ))}
+        </ul>
+      ) : null}
+      {activeScene && activeScene.diagnostics.length > 0 ? (
+        <details className="lh-canvas-diagnostics">
+          <summary>Renderer diagnostics ({activeScene.diagnostics.length})</summary>
+          <ul>
+            {activeScene.diagnostics.map((item, index) => (
+              <li key={`${item.code}-${item.nodeId ?? "document"}-${index}`}>
+                {item.code}
+                {item.nodeId ? ` (${item.nodeId})` : ""}: {item.message}
+              </li>
+            ))}
+          </ul>
+        </details>
+      ) : null}
+      {renderer && activeScene ? <p className="lh-canvas-note">Renderer ready.</p> : null}
+    </div>
+  );
+};

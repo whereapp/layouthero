@@ -209,7 +209,13 @@ impl LayoutEngine {
     }
 
     /// Resolve constraints top-down and compute boxes.
-    fn resolve(&mut self, id: &Id, constraint: Constraint, dirty: &mut HashSet<Id>) -> Box2d {
+    fn resolve(
+        &mut self,
+        id: &Id,
+        origin: (f32, f32),
+        constraint: Constraint,
+        dirty: &mut HashSet<Id>,
+    ) -> Box2d {
         dirty.insert(id.clone());
         let node = self.nodes.get(id).cloned().unwrap();
 
@@ -241,8 +247,8 @@ impl LayoutEngine {
         };
 
         let box_ = Box2d {
-            x: node.geometry.x,
-            y: node.geometry.y,
+            x: origin.0,
+            y: origin.1,
             width: resolved_w,
             height: resolved_h,
         };
@@ -273,6 +279,7 @@ impl LayoutEngine {
                     cursor_x += child_box.width + gap;
                     self.resolve(
                         child_id,
+                        (child_box.x, child_box.y),
                         Constraint {
                             width: AxisConstraint::Exact(child_box.width),
                             height: AxisConstraint::Exact(child_box.height),
@@ -304,6 +311,7 @@ impl LayoutEngine {
                     cursor_y += child_box.height + gap;
                     self.resolve(
                         child_id,
+                        (child_box.x, child_box.y),
                         Constraint {
                             width: AxisConstraint::Exact(child_box.width),
                             height: AxisConstraint::Exact(child_box.height),
@@ -324,6 +332,7 @@ impl LayoutEngine {
                     };
                     self.resolve(
                         child_id,
+                        (child_box.x, child_box.y),
                         Constraint {
                             width: AxisConstraint::Exact(child_box.width),
                             height: AxisConstraint::Exact(child_box.height),
@@ -393,7 +402,11 @@ pub fn run_layout(
         height: AxisConstraint::Exact(engine.height),
     };
     for id in roots {
-        let b = engine.resolve(id, root_constraint, &mut affected);
+        let origin = engine
+            .nodes
+            .get(id)
+            .map_or((0.0, 0.0), |n| (n.geometry.x, n.geometry.y));
+        let b = engine.resolve(id, origin, root_constraint, &mut affected);
         engine.set_resolved(id, b);
         affected.insert(id.clone());
         mark_descendants(engine, id, &mut affected);
@@ -486,6 +499,7 @@ mod tests {
             component_ref: None,
             overrides: Default::default(),
             semantic_role: None,
+            text: None,
         }
     }
 
@@ -518,6 +532,7 @@ mod tests {
             component_ref: None,
             overrides: Default::default(),
             semantic_role: None,
+            text: None,
         }
     }
 
@@ -616,5 +631,35 @@ mod tests {
         let result = run_layout(&mut engine, &[fid.clone()], None);
         let rf = result.nodes.get(&fid).unwrap();
         assert!((rf.box_.width - 320.0).abs() < 0.01);
+    }
+
+    #[test]
+    fn nested_three_level_origin_propagates() {
+        let mut engine = LayoutEngine::new(400.0, 300.0);
+        let mut root = rect("root", 0.0, 0.0, 400.0, 300.0);
+        root.kind = NodeKind::Frame;
+        root.children = vec![Id::parse("outer").unwrap()];
+        let mut outer = rect("outer", 180.0, 120.0, 60.0, 48.0);
+        outer.kind = NodeKind::Frame;
+        outer.parent_id = Some(root.id.clone());
+        outer.children = vec![Id::parse("mid").unwrap()];
+        let mut mid = rect("mid", 0.0, 0.0, 10.0, 10.0);
+        mid.kind = NodeKind::Group;
+        mid.parent_id = Some(outer.id.clone());
+        mid.children = vec![Id::parse("leaf").unwrap()];
+        let mut leaf = rect("leaf", 20.0, 20.0, 30.0, 30.0);
+        leaf.parent_id = Some(mid.id.clone());
+        for (n, p) in [
+            (&root, None),
+            (&outer, Some(root.id.clone())),
+            (&mid, Some(outer.id.clone())),
+            (&leaf, Some(mid.id.clone())),
+        ] {
+            engine.add_node(n, p);
+        }
+        let result = run_layout(&mut engine, &[root.id.clone()], None);
+        let r_leaf = result.nodes.get(&leaf.id).unwrap();
+        assert!((r_leaf.box_.x - 200.0).abs() < 0.01);
+        assert!((r_leaf.box_.y - 140.0).abs() < 0.01);
     }
 }

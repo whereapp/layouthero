@@ -1,0 +1,56 @@
+{
+  "ok": true,
+  "route": "/projects -> /projects/new -> /p/:projectId/plan -> /p/:projectId/design/:pageId -> /projects",
+  "account": "none (lokalny projekt, bez konta ani AI)",
+  "chromium": "160.0.8195.19",
+  "steps": [
+    {
+      "name": "new-project-no-account",
+      "ok": true
+    },
+    {
+      "name": "open-design-route",
+      "ok": true,
+      "pathname": "/p/e8d5f7d0-ead3-484b-8594-5ed87c2724ac/design/overview"
+    },
+    {
+      "name": "edit-create-frame",
+      "ok": true,
+      "revision": 2
+    },
+    {
+      "name": "save-explicit",
+      "ok": true,
+      "revision": 2,
+      "note": "zapisano lokalnie po edycji ramki"
+    },
+    {
+      "name": "undo-active-session",
+      "ok": true,
+      "revision": 3
+    },
+    {
+      "name": "reload-persists-document",
+      "ok": true,
+      "revision": 3,
+      "undoStackReset": true
+    },
+    {
+      "name": "undo-after-reload",
+      "ok": true,
+      "revision": 5
+    },
+    {
+      "name": "export-recovery",
+      "ok": true,
+      "path": "docs/production-plan/evidence/M1-12/recovery-export.json",
+      "revision": 6
+    },
+    {
+      "name": "screenshot",
+      "ok": true,
+      "path": "docs/production-plan/evidence/M1-12/playwright-final.png"
+    }
+  ],
+  "error": null
+}

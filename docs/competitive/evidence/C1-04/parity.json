@@ -1,0 +1,55 @@
+{
+  "slice": "C1-04",
+  "geometryToleranceCssPx": 0.5,
+  "visualCriterion": "Decoded sRGB straight RGBA8 from the same Rust rasterizer must match exactly across headless native, Node WASM, and production-bundled browser WASM (maxAbsChannelDelta == 0) on a 360x240 surface at dpr=1. Covers reference rect/ellipse, Polish NFC/NFD diacritics in pinned Inter Regular 4.0 (OFL-1.1), RTL/Bidi and pinned OFL Hebrew fallback (Noto Sans Hebrew 3.001), half-open text clip boundary, inherited frame clipping with hit-test parity, and font/content/field diagnostics.",
+  "maxAbsGeometryDeltaCssPx": 0,
+  "maxAbsChannelDelta": 0,
+  "maxAbsChannelDeltaNativeVsNodeWasm": 0,
+  "maxAbsChannelDeltaNativeVsBrowserWasm": 0,
+  "rgbaByteIdentical": true,
+  "pngByteIdentical": true,
+  "revision": 1,
+  "layoutContentHash": "10853104946857784726",
+  "nativeMs": 43.83,
+  "wasmNodeMs": 86.271,
+  "browserMs": 2000.619,
+  "chromium": "160.0.8195.19",
+  "sandboxFallback": null,
+  "browserBundleBytes": 20911,
+  "surface": {
+    "width": 360,
+    "height": 240,
+    "dpr": 1
+  },
+  "observations": {
+    "plNfcInkPixels": 814,
+    "plNfdInkPixels": 272,
+    "rtlHebrewInkPixels": 164,
+    "rtlBidiOverrideInkPixels": 156,
+    "clipTextInsideInkPixels": 109,
+    "clipTextBoundary1pxBleedPixels": 0,
+    "clipTextGrossOverflowInkPixels": 0,
+    "diagnostics": [
+      {
+        "code": "FONT_FALLBACK",
+        "message": "node rtl_hebrew used pinned OFL-1.1 notice:benchmarks/native/text/fonts/NotoSansHebrew-OFL.txt fallback noto-sans-hebrew-3.001 (Noto Sans Hebrew Regular) for script(s) Hebrew",
+        "nodeId": "rtl_hebrew"
+      },
+      {
+        "code": "UNSUPPORTED_FONT",
+        "message": "node diag_unknown_font font roboto-regular is not a registered pinned face (inter-regular-4.0)",
+        "nodeId": "diag_unknown_font"
+      },
+      {
+        "code": "MISSING_TEXT_CONTENT",
+        "message": "node diag_missing_text has no text body; the node name is not used as characters",
+        "nodeId": "diag_missing_text"
+      },
+      {
+        "code": "UNSUPPORTED_FIELD",
+        "message": "node diag_extra_field has unsupported field(s): diag_extra_field.text.tracking",
+        "nodeId": "diag_extra_field"
+      }
+    ]
+  }
+}

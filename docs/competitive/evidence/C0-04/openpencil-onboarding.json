@@ -1,0 +1,273 @@
+{
+  "tool": "OpenPencil",
+  "version": "0.18.0 stable / 0.19.0-beta.1",
+  "accessPolicy": {
+    "browser": "cloud.openpencil.dev — no install, no account for basic editing",
+    "desktop": "macOS/Windows/Linux (AppImage/deb/rpm) — free download, MIT license",
+    "cli": "npm install -g @open-pencil/cli — no auth for lint/export/inspect"
+  },
+  "availabilityStatus": "accessible",
+  "availabilityReason": "Ścieżka przeglądarkowa zadeklarowana przez dostawcę (E0): cloud.openpencil.dev — bez konta do podstawowej edycji. Pomiar własny E0 (http-source-check, bez konta): cloud.openpencil.dev/ → HTTP 404 „404 Not Found\" (13 B) — pierwszy rzeczywisty punkt blokady; app.openpencil.dev/ → HTTP 200, tylko powłoka SPA, którą docs E0 oznaczają jako przeniesioną (przestarzała). Nie osiągnięto działającego edytora bez konta — „bez konta\" pozostaje deklaracją E0, nie obserwacją własną. Desktop/CLI niedostępne do testu ręcznego w tym środowisku.",
+  "firstActualBlocker": "cloud.openpencil.dev/ → HTTP 404 „404 Not Found\" (13 B, 65 ms) — pierwszy rzeczywisty punkt blokady ścieżki OpenPencil bez konta; oficjalny adres wejścia nie serwuje edytora, powłoka edytora nie została osiągnięta, nie zaobserowano żadnych kroków onboardingu, nie przypisano kliknięć.",
+  "researchMethod": "rekonstrukcja-z-dokumentacji + wlasne-pomiary-http-E0",
+  "handsOnConducted": false,
+  "interviewsConducted": 0,
+  "interviewNote": "Brak przeprowadzonych wywiadów (brak kontaktów zewnętrznych za zgodą zadania C0-04)",
+  "onboardingJourney": [
+    {
+      "step": 1,
+      "action": "Open cloud.openpencil.dev",
+      "clicks": 1,
+      "timeEstimateSeconds": 2,
+      "timeIsEstimate": true,
+      "errors": "None",
+      "evidenceLevel": "E0",
+      "evidenceType": "estimate",
+      "source": "openpencil.dev/getting-started (dokumentacja)",
+      "note": "Rekonstrukcja z dokumentacji E0, nie obserwacja własna"
+    },
+    {
+      "step": 2,
+      "action": "Welcome dialog appears (auto)",
+      "clicks": 0,
+      "timeEstimateSeconds": 0,
+      "timeIsEstimate": true,
+      "errors": "Offers Demo tour + AI setup side by side",
+      "evidenceLevel": "E0",
+      "evidenceType": "estimate",
+      "source": "release notes v0.16 (dokumentacja)",
+      "note": "Rekonstrukcja z dokumentacji E0, nie obserwacja własna"
+    },
+    {
+      "step": 3,
+      "action": "Choose Demo tour (File → Open Tour)",
+      "clicks": 2,
+      "timeEstimateSeconds": 3,
+      "timeIsEstimate": true,
+      "errors": "8 chapters stacked on one canvas; numbered cards show what to click",
+      "evidenceLevel": "E0",
+      "evidenceType": "estimate",
+      "source": "release notes (dokumentacja)",
+      "note": "Rekonstrukcja z dokumentacji E0, nie obserwacja własna"
+    },
+    {
+      "step": 4,
+      "action": "Or skip to first design: Press F → drag frame",
+      "clicks": 2,
+      "timeEstimateSeconds": 5,
+      "timeIsEstimate": true,
+      "errors": "Frame tool discoverable in toolbar",
+      "evidenceLevel": "E0",
+      "evidenceType": "estimate",
+      "source": "getting-started (dokumentacja)",
+      "note": "Rekonstrukcja z dokumentacji E0, nie obserwacja własna"
+    },
+    {
+      "step": 5,
+      "action": "Press R → drag rectangle inside frame",
+      "clicks": 2,
+      "timeEstimateSeconds": 3,
+      "timeIsEstimate": true,
+      "errors": "—",
+      "evidenceLevel": "E0",
+      "evidenceType": "estimate",
+      "source": "getting-started (dokumentacja)",
+      "note": "Rekonstrukcja z dokumentacji E0, nie obserwacja własna"
+    },
+    {
+      "step": 6,
+      "action": "Press T → click → type text",
+      "clicks": 2,
+      "timeEstimateSeconds": 5,
+      "timeIsEstimate": true,
+      "errors": "—",
+      "evidenceLevel": "E0",
+      "evidenceType": "estimate",
+      "source": "getting-started (dokumentacja)",
+      "note": "Rekonstrukcja z dokumentacji E0, nie obserwacja własna"
+    },
+    {
+      "step": 7,
+      "action": "Press Esc → Design panel shows text props",
+      "clicks": 1,
+      "timeEstimateSeconds": 1,
+      "timeIsEstimate": true,
+      "errors": "—",
+      "evidenceLevel": "E0",
+      "evidenceType": "estimate",
+      "source": "getting-started (dokumentacja)",
+      "note": "Rekonstrukcja z dokumentacji E0, nie obserwacja własna"
+    },
+    {
+      "step": 8,
+      "action": "Press ⌘S → save (local browser storage)",
+      "clicks": 1,
+      "timeEstimateSeconds": 1,
+      "timeIsEstimate": true,
+      "errors": "No server round-trip",
+      "evidenceLevel": "E0",
+      "evidenceType": "estimate",
+      "source": "getting-started (dokumentacja)",
+      "note": "Rekonstrukcja z dokumentacji E0, nie obserwacja własna"
+    }
+  ],
+  "ownHttpMeasurements": [
+    {
+      "url": "https://cloud.openpencil.dev/",
+      "method": "GET",
+      "httpStatus": 404,
+      "effectiveUrl": "https://cloud.openpencil.dev/",
+      "redirect": 0,
+      "sizeDownloadBytes": 13,
+      "timeConnectSeconds": 0.012988,
+      "timeAppconnectSeconds": 0.024554,
+      "timeStarttransferSeconds": 0.064777,
+      "timeTotalSeconds": 0.0649,
+      "userTimeSeconds": null,
+      "userTimeNote": "brak interakcji użytkownika; mierzono wyłącznie czas odpowiedzi sieciowej/serwera osobno od czasu użytkownika (n/d)",
+      "stageAchieved": "brak — strona źródłowa zwróciła 404; powłoka edytora nie została osiągnięta, nie zaobserowano żadnych kroków onboardingu",
+      "firstBlocker": "Pierwszy rzeczywisty punkt blokady ścieżki OpenPencil bez konta: oficjalny adres wejścia cloud.openpencil.dev/ zwraca HTTP 404 „404 Not Found\" (13 B, 65 ms).",
+      "clicks": 0,
+      "clicksAreEstimates": false,
+      "clicksNote": "żadnych kliknięć nie wykonano; wywołanie HTTP nie jest kliknięciem i nie oznacza ukończonego onboardingu",
+      "timeIsEstimate": false,
+      "timesNote": "zmierzono rzeczywisty czas odpowiedzi HTTP (connect / starttransfer / total), nie estymata",
+      "evidenceLevel": "E0",
+      "evidenceType": "http-source-check",
+      "accessedAt": "2026-12-17T11:23:41Z",
+      "rawEvidence": [
+        "raw-evidence/op-cloud.headers",
+        "raw-evidence/op-cloud.body.html"
+      ],
+      "note": "HTTP 404 to status strony źródłowej, nie ukończony onboarding; nie przypisano kliknięć ani ukończonego onboardingu wywołaniu HTTP"
+    },
+    {
+      "url": "https://app.openpencil.dev/",
+      "method": "GET",
+      "httpStatus": 200,
+      "effectiveUrl": "https://app.openpencil.dev/",
+      "redirect": 0,
+      "sizeDownloadBytes": 4295,
+      "timeConnectSeconds": 0.014817,
+      "timeAppconnectSeconds": 0.029154,
+      "timeStarttransferSeconds": 0.13458,
+      "timeTotalSeconds": 0.135101,
+      "userTimeSeconds": null,
+      "userTimeNote": "brak interakcji użytkownika; mierzono wyłącznie czas odpowiedzi sieciowej/serwera osobno od czasu użytkownika (n/d)",
+      "stageAchieved": "tylko powłoka SPA (Vite, tytuł „OpenPencil\"); docs E0 oznaczają adres jako przeniesiony do cloud.openpencil.dev (przestarzała lokalizacja); nie wykonano JS, nie zalogowano, nie edytowano",
+      "firstBlocker": null,
+      "clicks": 0,
+      "clicksAreEstimates": false,
+      "clicksNote": "żadnych kliknięć nie wykonano; HTTP ≠ kliknięcia",
+      "timeIsEstimate": false,
+      "timesNote": "zmierzono rzeczywisty czas odpowiedzi HTTP, nie estymata",
+      "evidenceLevel": "E0",
+      "evidenceType": "http-source-check",
+      "accessedAt": "2026-12-17T11:23:41Z",
+      "rawEvidence": [
+        "raw-evidence/op-app.headers",
+        "raw-evidence/op-app.body.html"
+      ],
+      "note": "HTTP 200 powłoki SPA to status strony źródłowej, nie obserwacja edytoru ani ukończonego onboardingu"
+    },
+    {
+      "url": "https://openpencil.dev/getting-started",
+      "method": "GET",
+      "httpStatus": 200,
+      "effectiveUrl": "https://openpencil.dev/getting-started",
+      "redirect": 0,
+      "sizeDownloadBytes": 41884,
+      "timeConnectSeconds": 0.011126,
+      "timeAppconnectSeconds": 0.029573,
+      "timeStarttransferSeconds": 0.116126,
+      "timeTotalSeconds": 0.116918,
+      "userTimeSeconds": null,
+      "userTimeNote": "brak interakcji użytkownika; mierzono wyłącznie czas odpowiedzi sieciowej/serwera osobno od czasu użytkownika (n/d)",
+      "stageAchieved": "strona dokumentacji E0 ładuje się (Getting Started | OpenPencil); deklaruje cloud.openpencil.dev bez konta dla podstawowej edycji — deklaracja dostawcy, nie obserwacja własna",
+      "firstBlocker": null,
+      "clicks": 0,
+      "clicksAreEstimates": false,
+      "clicksNote": "żadnych kliknięć nie wykonano",
+      "timeIsEstimate": false,
+      "timesNote": "zmierzono rzeczywisty czas odpowiedzi HTTP, nie estymata",
+      "evidenceLevel": "E0",
+      "evidenceType": "http-source-check",
+      "accessedAt": "2026-12-17T11:23:41Z",
+      "rawEvidence": [
+        "raw-evidence/op-docs.headers",
+        "raw-evidence/op-docs.body.html"
+      ],
+      "note": "Źródło E0 (dokumentacja dostawcy); httpStatus zanotowany per kontrakt C0-01, nie pomiar hands-on"
+    }
+  ],
+  "totals": {
+    "clicks": 8,
+    "timeEstimateSeconds": 20,
+    "accountRequired": false,
+    "clicksAreEstimates": true,
+    "timesAreEstimates": true,
+    "httpClicksAssigned": 0,
+    "httpOnboardingCompleted": false,
+    "httpMeasurementsAreEstimates": false,
+    "ownHandsOnObservations": 0,
+    "ownInterviews": 0
+  },
+  "aiSetupFriction": {
+    "guidedSetupVersion": "v0.16+",
+    "options": [
+      "Coding agent (Claude Code/Codex)",
+      "API provider (OpenRouter/Anthropic/OpenAI/Google)",
+      "Local model",
+      "OpenPencil Cloud"
+    ],
+    "cliDependency": "npm install -g @open-pencil/mcp for coding agents",
+    "desktopOnly": "Browser cannot start local processes for coding agents",
+    "reportedIssue": "Anthropic API key initially failed; OpenRouter worked (XDA review, May 2026) — relacja zewnętrzna, nie zweryfikowana własnoręcznie",
+    "evidenceType": "external-report"
+  },
+  "externalReports": [
+    {
+      "source": "Suchetana Bauri",
+      "date": "2026-11-10",
+      "type": "review",
+      "url": "https://suchetanabauri.com/blog/openpencil-review/",
+      "evidenceType": "external-report",
+      "keyQuotes": [
+        "As a Figma user, I found the editor familiar and navigated it quickly.",
+        "Setup is part of the product. OpenPencil makes provider and model choices visible.",
+        "The canvas may be familiar. The AI still has to earn its place in the workflow."
+      ],
+      "note": "Recenzja zewnętrzna, nie wywiad przeprowadzony przez badacza"
+    },
+    {
+      "source": "XDA Developers",
+      "date": "2026-05-04",
+      "type": "review",
+      "url": "https://xda-developers.com/ditched-figma-for-open-source-tool...",
+      "evidenceType": "external-report",
+      "keyQuotes": [
+        "I went in expecting something a little more bare-bones, but it's closer to a real Figma alternative than that... Where it's still catching up is prototyping.",
+        "OpenPencil's AI is kind of the whole point... You just hit Ctrl+J to open the AI assistant in the sidebar, then connect a provider... paste your API key, and the AI is ready to go right inside the design workspace. No account needed either.",
+        "I had some issues with my Claude key at first so I switched to OpenRouter, and it worked seamlessly... A total of 8 prompts only cost me 50 cents."
+      ],
+      "note": "Recenzja zewnętrzna, nie wywiad przeprowadzony przez badacza"
+    }
+  ],
+  "hypotheses": [
+    "OpenPencil browser ścieżka bez konta może służyć jako guest-mode porównawczy dla V3.1 — hipoteza, nie potwierdzona pomiarem"
+  ],
+  "unavailableData": [
+    "Ręczne testowanie bieżącej wersji 0.18.0/0.19.0-beta.1 w tym środowisku",
+    "Rzeczywiste czasy i kliknięcia zmierzone własnoręcznie",
+    "Działający edytor przeglądarkowy bez konta nie został osiągnięty (cloud.openpencil.dev/ = HTTP 404; app.openpencil.dev/ = przestarzała powłoka SPA)"
+  ],
+  "evidenceLevel": "E0 (dokumentacja + własne pomiary http-source-check) + E1 (recenzje zewnętrzne)",
+  "limitations": [
+    "Brak testu ręcznego bieżącej wersji w tym środowisku",
+    "Pierwszy rzeczywisty blokad: cloud.openpencil.dev/ zwraca HTTP 404 — ścieżka bez konta nie mogła zostać potwierdzona pomiarem własnym",
+    "Wszystkie czasy i kliknięcia onboardingu to estymaty z dokumentacji, nie pomiary (pomiary HTTP dotyczą tylko stron źródłowych)",
+    "Brak przeprowadzonych wywiadów (0)"
+  ],
+  "onboardingObservationStatus": "unavailable-U",
+  "interviewAvailabilityStatus": "unavailable-U"
+}

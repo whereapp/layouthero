@@ -1,0 +1,231 @@
+{
+  "ok": true,
+  "chromium": "160.0.8195.19",
+  "wasmBytes": 6048121,
+  "buildMode": "separate-temp-outdir",
+  "viewports": {
+    "320": {
+      "viewport": {
+        "width": 320,
+        "height": 700
+      },
+      "coldReadyMs": 724.82,
+      "dragCommitMs": 194.97,
+      "rafFrameCount": 15,
+      "rafMedianMs": 16.699999999999818,
+      "rafP95Ms": 16.7,
+      "horizontalOverflowPx": 0,
+      "canvasRect": {
+        "left": 21,
+        "top": 310,
+        "width": 278,
+        "height": 280
+      },
+      "snapVerified": true,
+      "staleBoundsCheckPassed": true,
+      "syntheticWheelPanAndPinchZoomPassed": true,
+      "resizeHandlePassed": true,
+      "keyboardNudgePassed": true
+    },
+    "390": {
+      "viewport": {
+        "width": 390,
+        "height": 844
+      },
+      "coldReadyMs": 687.2,
+      "dragCommitMs": 180.36,
+      "rafFrameCount": 15,
+      "rafMedianMs": 16.700000000000045,
+      "rafP95Ms": 16.8,
+      "horizontalOverflowPx": 0,
+      "canvasRect": {
+        "left": 21,
+        "top": 249,
+        "width": 348,
+        "height": 280
+      },
+      "snapVerified": true,
+      "staleBoundsCheckPassed": true,
+      "syntheticWheelPanAndPinchZoomPassed": true,
+      "resizeHandlePassed": true,
+      "keyboardNudgePassed": true
+    },
+    "768": {
+      "viewport": {
+        "width": 768,
+        "height": 1024
+      },
+      "coldReadyMs": 677.62,
+      "dragCommitMs": 178.92,
+      "rafFrameCount": 15,
+      "rafMedianMs": 16.634000000000015,
+      "rafP95Ms": 16.8,
+      "horizontalOverflowPx": 0,
+      "canvasRect": {
+        "left": 25,
+        "top": 213,
+        "width": 718,
+        "height": 280
+      },
+      "snapVerified": true,
+      "staleBoundsCheckPassed": true,
+      "syntheticWheelPanAndPinchZoomPassed": true,
+      "resizeHandlePassed": true,
+      "keyboardNudgePassed": true
+    },
+    "1440": {
+      "viewport": {
+        "width": 1440,
+        "height": 900
+      },
+      "coldReadyMs": 697.39,
+      "dragCommitMs": 167.75,
+      "rafFrameCount": 14,
+      "rafMedianMs": 16.649999999999977,
+      "rafP95Ms": 16.8,
+      "horizontalOverflowPx": 0,
+      "canvasRect": {
+        "left": 219,
+        "top": 181,
+        "width": 982,
+        "height": 280
+      },
+      "snapVerified": true,
+      "staleBoundsCheckPassed": true,
+      "syntheticWheelPanAndPinchZoomPassed": true,
+      "resizeHandlePassed": true,
+      "keyboardNudgePassed": true
+    }
+  },
+  "c104ClippingAndEllipse": {
+    "expectedHitCountInFixture": 18,
+    "browserClickProbes": [
+      {
+        "viewport": "320",
+        "x": 250,
+        "y": 175,
+        "expectedName": "clip-child-rect",
+        "expectedId": "clip_child_rect",
+        "ok": true
+      },
+      {
+        "viewport": "320",
+        "x": 265,
+        "y": 185,
+        "expectedName": "Canvas",
+        "expectedId": "canvas",
+        "ok": true
+      },
+      {
+        "viewport": "320",
+        "x": 72,
+        "y": 12,
+        "expectedName": "Canvas",
+        "expectedId": "canvas",
+        "ok": true
+      },
+      {
+        "viewport": "320",
+        "x": 88,
+        "y": 24,
+        "expectedName": "BadgeEllipse",
+        "expectedId": "badge_ellipse",
+        "ok": true
+      },
+      {
+        "viewport": "1440",
+        "x": 259,
+        "y": 183,
+        "expectedName": "clip-child-rect",
+        "expectedId": "clip_child_rect",
+        "ok": true
+      },
+      {
+        "viewport": "1440",
+        "x": 260,
+        "y": 183,
+        "expectedName": "Canvas",
+        "expectedId": "canvas",
+        "ok": true
+      },
+      {
+        "viewport": "1440",
+        "x": 265,
+        "y": 185,
+        "expectedName": "Canvas",
+        "expectedId": "canvas",
+        "ok": true
+      },
+      {
+        "viewport": "1440",
+        "x": 72,
+        "y": 12,
+        "expectedName": "Canvas",
+        "expectedId": "canvas",
+        "ok": true
+      },
+      {
+        "viewport": "1440",
+        "x": 88,
+        "y": 24,
+        "expectedName": "BadgeEllipse",
+        "expectedId": "badge_ellipse",
+        "ok": true
+      }
+    ]
+  },
+  "dynamicResizeNoStaleBounds": [
+    {
+      "viewport": "1440",
+      "viewSizeAttr": "982x280",
+      "camera": {
+        "x": -174,
+        "y": -12.4,
+        "zoom": 1.933
+      },
+      "overflow": 0
+    },
+    {
+      "viewport": "768",
+      "viewSizeAttr": "718x280",
+      "camera": {
+        "x": -105.7,
+        "y": -12.4,
+        "zoom": 1.933
+      },
+      "overflow": 0
+    },
+    {
+      "viewport": "390",
+      "viewSizeAttr": "348x280",
+      "camera": {
+        "x": -12.8,
+        "y": -14.7,
+        "zoom": 1.875
+      },
+      "overflow": 0
+    },
+    {
+      "viewport": "320",
+      "viewSizeAttr": "278x280",
+      "camera": {
+        "x": -16.7,
+        "y": -37.4,
+        "zoom": 1.438
+      },
+      "overflow": 0
+    }
+  ],
+  "benchmark500Nodes": {
+    "nodeCount": 500,
+    "projectWarmRuns": 10,
+    "projectMedianMs": 50.44999998807907,
+    "projectP95Ms": 53.9,
+    "canvasDrawMedianMs": 1.0999999940395355,
+    "canvasDrawP95Ms": 1.3,
+    "wasmHitTestP95Ms": 0.1,
+    "ownedHitTestP95Ms": 0.3,
+    "snap500TargetsP95Ms": 0.5,
+    "parityMismatches": 0
+  }
+}

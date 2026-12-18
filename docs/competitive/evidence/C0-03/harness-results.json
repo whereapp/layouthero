@@ -1,0 +1,210 @@
+{
+  "host": {
+    "platform": "linux",
+    "arch": "x64",
+    "node": "v22.23.5",
+    "cpu": "shared cloud host"
+  },
+  "widths": [
+    {
+      "width": 320,
+      "nodes": 500,
+      "native": [
+        {
+          "rep": 0,
+          "full_warm_p95_ms": 0.425446,
+          "incremental_p95_ms": 0.42319999999999997,
+          "affected_count": 481,
+          "hash_match": true,
+          "samples": 200,
+          "file": "docs/competitive/evidence/C0-03/harness-raw-native-320-rep0.json"
+        },
+        {
+          "rep": 1,
+          "full_warm_p95_ms": 0.439093,
+          "incremental_p95_ms": 0.43690500000000004,
+          "affected_count": 481,
+          "hash_match": true,
+          "samples": 200,
+          "file": "docs/competitive/evidence/C0-03/harness-raw-native-320-rep1.json"
+        },
+        {
+          "rep": 2,
+          "full_warm_p95_ms": 0.433481,
+          "incremental_p95_ms": 0.428747,
+          "affected_count": 481,
+          "hash_match": true,
+          "samples": 200,
+          "file": "docs/competitive/evidence/C0-03/harness-raw-native-320-rep2.json"
+        }
+      ],
+      "op": {
+        "nodes": 500,
+        "baseline": {
+          "samples": 200,
+          "p50_ms": 0.619,
+          "p95_ms": 0.594
+        },
+        "cached": {
+          "samples": 200,
+          "p50_ms": 3.91,
+          "p95_ms": 3.737
+        },
+        "maxDelta": 0,
+        "idMismatch": 0,
+        "missingIds": 0,
+        "checks": "fixture disk roundtrip; text edit/inverse/redo; stale and failed batch; candidate projection; exact hit mapping",
+        "file": "docs/competitive/evidence/C0-03/harness-raw-op-320.json"
+      }
+    },
+    {
+      "width": 390,
+      "nodes": 500,
+      "native": [
+        {
+          "rep": 0,
+          "full_warm_p95_ms": 0.42023,
+          "incremental_p95_ms": 0.410634,
+          "affected_count": 481,
+          "hash_match": true,
+          "samples": 200,
+          "file": "docs/competitive/evidence/C0-03/harness-raw-native-390-rep0.json"
+        },
+        {
+          "rep": 1,
+          "full_warm_p95_ms": 0.450367,
+          "incremental_p95_ms": 0.43377,
+          "affected_count": 481,
+          "hash_match": true,
+          "samples": 200,
+          "file": "docs/competitive/evidence/C0-03/harness-raw-native-390-rep1.json"
+        },
+        {
+          "rep": 2,
+          "full_warm_p95_ms": 0.438201,
+          "incremental_p95_ms": 0.46283199999999997,
+          "affected_count": 481,
+          "hash_match": true,
+          "samples": 200,
+          "file": "docs/competitive/evidence/C0-03/harness-raw-native-390-rep2.json"
+        }
+      ],
+      "op": {
+        "nodes": 500,
+        "baseline": {
+          "samples": 200,
+          "p50_ms": 0.496,
+          "p95_ms": 0.469
+        },
+        "cached": {
+          "samples": 200,
+          "p50_ms": 3.286,
+          "p95_ms": 3.443
+        },
+        "maxDelta": 0,
+        "idMismatch": 0,
+        "missingIds": 0,
+        "checks": "fixture disk roundtrip; text edit/inverse/redo; stale and failed batch; candidate projection; exact hit mapping",
+        "file": "docs/competitive/evidence/C0-03/harness-raw-op-390.json"
+      }
+    },
+    {
+      "width": 768,
+      "nodes": 500,
+      "native": [
+        {
+          "rep": 0,
+          "full_warm_p95_ms": 0.470046,
+          "incremental_p95_ms": 0.418666,
+          "affected_count": 481,
+          "hash_match": true,
+          "samples": 200,
+          "file": "docs/competitive/evidence/C0-03/harness-raw-native-768-rep0.json"
+        },
+        {
+          "rep": 1,
+          "full_warm_p95_ms": 0.440349,
+          "incremental_p95_ms": 0.445231,
+          "affected_count": 481,
+          "hash_match": true,
+          "samples": 200,
+          "file": "docs/competitive/evidence/C0-03/harness-raw-native-768-rep1.json"
+        },
+        {
+          "rep": 2,
+          "full_warm_p95_ms": 0.437786,
+          "incremental_p95_ms": 0.431078,
+          "affected_count": 481,
+          "hash_match": true,
+          "samples": 200,
+          "file": "docs/competitive/evidence/C0-03/harness-raw-native-768-rep2.json"
+        }
+      ],
+      "op": {
+        "nodes": 500,
+        "baseline": {
+          "samples": 200,
+          "p50_ms": 0.229,
+          "p95_ms": 0.225
+        },
+        "cached": {
+          "samples": 200,
+          "p50_ms": 3.17,
+          "p95_ms": 3.142
+        },
+        "maxDelta": 0,
+        "idMismatch": 0,
+        "missingIds": 0,
+        "checks": "fixture disk roundtrip; text edit/inverse/redo; stale and failed batch; candidate projection; exact hit mapping",
+        "file": "docs/competitive/evidence/C0-03/harness-raw-op-768.json"
+      }
+    }
+  ],
+  "comparison": [
+    {
+      "width": 320,
+      "nodes": 500,
+      "native_full_warm_p95_ms": 0.433,
+      "native_incremental_p95_ms": 0.43,
+      "native_hash_match": true,
+      "native_affected_count": 481,
+      "op_baselineGeometry_p95_ms": 0.594,
+      "op_cachedLayoutGeometry_p95_ms": 3.737,
+      "op_maxGeometryDelta_cached_vs_reference": 0,
+      "op_id_mismatch": 0,
+      "semantic_id_preserved": true,
+      "semantic_cached_matches_reference": true,
+      "note": "Stosunek cached+projekcja/czysty-layout to roznica warstw, nierownowaznosc. Jedynie baselineGeometry (niecache'owane) jest warstwa porownywalna z Native run_layout."
+    },
+    {
+      "width": 390,
+      "nodes": 500,
+      "native_full_warm_p95_ms": 0.436,
+      "native_incremental_p95_ms": 0.436,
+      "native_hash_match": true,
+      "native_affected_count": 481,
+      "op_baselineGeometry_p95_ms": 0.469,
+      "op_cachedLayoutGeometry_p95_ms": 3.443,
+      "op_maxGeometryDelta_cached_vs_reference": 0,
+      "op_id_mismatch": 0,
+      "semantic_id_preserved": true,
+      "semantic_cached_matches_reference": true,
+      "note": "Stosunek cached+projekcja/czysty-layout to roznica warstw, nierownowaznosc. Jedynie baselineGeometry (niecache'owane) jest warstwa porownywalna z Native run_layout."
+    },
+    {
+      "width": 768,
+      "nodes": 500,
+      "native_full_warm_p95_ms": 0.449,
+      "native_incremental_p95_ms": 0.432,
+      "native_hash_match": true,
+      "native_affected_count": 481,
+      "op_baselineGeometry_p95_ms": 0.225,
+      "op_cachedLayoutGeometry_p95_ms": 3.142,
+      "op_maxGeometryDelta_cached_vs_reference": 0,
+      "op_id_mismatch": 0,
+      "semantic_id_preserved": true,
+      "semantic_cached_matches_reference": true,
+      "note": "Stosunek cached+projekcja/czysty-layout to roznica warstw, nierownowaznosc. Jedynie baselineGeometry (niecache'owane) jest warstwa porownywalna z Native run_layout."
+    }
+  ]
+}

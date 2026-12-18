@@ -1,0 +1,4446 @@
+{
+  "formatVersion": 1,
+  "revision": 0,
+  "frames": [
+    {
+      "id": "f0-root",
+      "kind": "frame",
+      "direction": "column",
+      "width": 390,
+      "height": 640,
+      "padding": 12,
+      "gap": 10,
+      "children": [
+        {
+          "id": "f0-title",
+          "kind": "text",
+          "text": "Workspace 1",
+          "width": "fill",
+          "height": 22
+        },
+        {
+          "id": "f0-nav",
+          "kind": "frame",
+          "direction": "row",
+          "width": "fill",
+          "height": 28,
+          "padding": 0,
+          "gap": 8,
+          "children": [
+            {
+              "id": "f0-nav-icon",
+              "kind": "rect",
+              "width": 28,
+              "height": 28,
+              "fill": "#7765ed"
+            },
+            {
+              "id": "f0-nav-track",
+              "kind": "rect",
+              "width": "fill",
+              "height": 28,
+              "fill": "#dcd8fa"
+            }
+          ]
+        },
+        {
+          "id": "f0-card0",
+          "kind": "frame",
+          "direction": "row",
+          "width": "fill",
+          "height": "hug",
+          "padding": 10,
+          "gap": 10,
+          "children": [
+            {
+              "id": "f0-icon0",
+              "kind": "rect",
+              "width": 28,
+              "height": 28,
+              "fill": "#7765ed"
+            },
+            {
+              "id": "f0-content0",
+              "kind": "frame",
+              "direction": "column",
+              "width": "fill",
+              "height": "hug",
+              "padding": 0,
+              "gap": 4,
+              "children": [
+                {
+                  "id": "f0-label0",
+                  "kind": "text",
+                  "text": "Project 1",
+                  "width": "fill",
+                  "height": 22
+                },
+                {
+                  "id": "f0-body0",
+                  "kind": "text",
+                  "text": "Editable responsive text wraps across smaller screens and remains readable.",
+                  "width": "fill",
+                  "height": 56
+                }
+              ]
+            }
+          ],
+          "fill": "#f0eefb"
+        },
+        {
+          "id": "f0-card1",
+          "kind": "frame",
+          "direction": "row",
+          "width": "fill",
+          "height": "hug",
+          "padding": 10,
+          "gap": 10,
+          "children": [
+            {
+              "id": "f0-icon1",
+              "kind": "rect",
+              "width": 28,
+              "height": 28,
+              "fill": "#7765ed"
+            },
+            {
+              "id": "f0-content1",
+              "kind": "frame",
+              "direction": "column",
+              "width": "fill",
+              "height": "hug",
+              "padding": 0,
+              "gap": 4,
+              "children": [
+                {
+                  "id": "f0-label1",
+                  "kind": "text",
+                  "text": "Project 2",
+                  "width": "fill",
+                  "height": 22
+                },
+                {
+                  "id": "f0-body1",
+                  "kind": "text",
+                  "text": "Editable responsive text wraps across smaller screens and remains readable.",
+                  "width": "fill",
+                  "height": 56
+                }
+              ]
+            }
+          ],
+          "fill": "#f0eefb"
+        },
+        {
+          "id": "f0-card2",
+          "kind": "frame",
+          "direction": "row",
+          "width": "fill",
+          "height": "hug",
+          "padding": 10,
+          "gap": 10,
+          "children": [
+            {
+              "id": "f0-icon2",
+              "kind": "rect",
+              "width": 28,
+              "height": 28,
+              "fill": "#7765ed"
+            },
+            {
+              "id": "f0-content2",
+              "kind": "frame",
+              "direction": "column",
+              "width": "fill",
+              "height": "hug",
+              "padding": 0,
+              "gap": 4,
+              "children": [
+                {
+                  "id": "f0-label2",
+                  "kind": "text",
+                  "text": "Project 3",
+                  "width": "fill",
+                  "height": 22
+                },
+                {
+                  "id": "f0-body2",
+                  "kind": "text",
+                  "text": "Editable responsive text wraps across smaller screens and remains readable.",
+                  "width": "fill",
+                  "height": 56
+                }
+              ]
+            }
+          ],
+          "fill": "#f0eefb"
+        },
+        {
+          "id": "f0-card3",
+          "kind": "frame",
+          "direction": "row",
+          "width": "fill",
+          "height": "hug",
+          "padding": 10,
+          "gap": 10,
+          "children": [
+            {
+              "id": "f0-icon3",
+              "kind": "rect",
+              "width": 28,
+              "height": 28,
+              "fill": "#7765ed"
+            },
+            {
+              "id": "f0-content3",
+              "kind": "frame",
+              "direction": "column",
+              "width": "fill",
+              "height": "hug",
+              "padding": 0,
+              "gap": 4,
+              "children": [
+                {
+                  "id": "f0-label3",
+                  "kind": "text",
+                  "text": "Project 4",
+                  "width": "fill",
+                  "height": 22
+                },
+                {
+                  "id": "f0-body3",
+                  "kind": "text",
+                  "text": "Editable responsive text wraps across smaller screens and remains readable.",
+                  "width": "fill",
+                  "height": 56
+                }
+              ]
+            }
+          ],
+          "fill": "#f0eefb"
+        }
+      ],
+      "fill": "#ffffff",
+      "x": 0,
+      "y": 0
+    },
+    {
+      "id": "f1-root",
+      "kind": "frame",
+      "direction": "column",
+      "width": 390,
+      "height": 640,
+      "padding": 12,
+      "gap": 10,
+      "children": [
+        {
+          "id": "f1-title",
+          "kind": "text",
+          "text": "Workspace 2",
+          "width": "fill",
+          "height": 22
+        },
+        {
+          "id": "f1-nav",
+          "kind": "frame",
+          "direction": "row",
+          "width": "fill",
+          "height": 28,
+          "padding": 0,
+          "gap": 8,
+          "children": [
+            {
+              "id": "f1-nav-icon",
+              "kind": "rect",
+              "width": 28,
+              "height": 28,
+              "fill": "#7765ed"
+            },
+            {
+              "id": "f1-nav-track",
+              "kind": "rect",
+              "width": "fill",
+              "height": 28,
+              "fill": "#dcd8fa"
+            }
+          ]
+        },
+        {
+          "id": "f1-card0",
+          "kind": "frame",
+          "direction": "row",
+          "width": "fill",
+          "height": "hug",
+          "padding": 10,
+          "gap": 10,
+          "children": [
+            {
+              "id": "f1-icon0",
+              "kind": "rect",
+              "width": 28,
+              "height": 28,
+              "fill": "#7765ed"
+            },
+            {
+              "id": "f1-content0",
+              "kind": "frame",
+              "direction": "column",
+              "width": "fill",
+              "height": "hug",
+              "padding": 0,
+              "gap": 4,
+              "children": [
+                {
+                  "id": "f1-label0",
+                  "kind": "text",
+                  "text": "Project 1",
+                  "width": "fill",
+                  "height": 22
+                },
+                {
+                  "id": "f1-body0",
+                  "kind": "text",
+                  "text": "Editable responsive text wraps across smaller screens and remains readable.",
+                  "width": "fill",
+                  "height": 56
+                }
+              ]
+            }
+          ],
+          "fill": "#f0eefb"
+        },
+        {
+          "id": "f1-card1",
+          "kind": "frame",
+          "direction": "row",
+          "width": "fill",
+          "height": "hug",
+          "padding": 10,
+          "gap": 10,
+          "children": [
+            {
+              "id": "f1-icon1",
+              "kind": "rect",
+              "width": 28,
+              "height": 28,
+              "fill": "#7765ed"
+            },
+            {
+              "id": "f1-content1",
+              "kind": "frame",
+              "direction": "column",
+              "width": "fill",
+              "height": "hug",
+              "padding": 0,
+              "gap": 4,
+              "children": [
+                {
+                  "id": "f1-label1",
+                  "kind": "text",
+                  "text": "Project 2",
+                  "width": "fill",
+                  "height": 22
+                },
+                {
+                  "id": "f1-body1",
+                  "kind": "text",
+                  "text": "Editable responsive text wraps across smaller screens and remains readable.",
+                  "width": "fill",
+                  "height": 56
+                }
+              ]
+            }
+          ],
+          "fill": "#f0eefb"
+        },
+        {
+          "id": "f1-card2",
+          "kind": "frame",
+          "direction": "row",
+          "width": "fill",
+          "height": "hug",
+          "padding": 10,
+          "gap": 10,
+          "children": [
+            {
+              "id": "f1-icon2",
+              "kind": "rect",
+              "width": 28,
+              "height": 28,
+              "fill": "#7765ed"
+            },
+            {
+              "id": "f1-content2",
+              "kind": "frame",
+              "direction": "column",
+              "width": "fill",
+              "height": "hug",
+              "padding": 0,
+              "gap": 4,
+              "children": [
+                {
+                  "id": "f1-label2",
+                  "kind": "text",
+                  "text": "Project 3",
+                  "width": "fill",
+                  "height": 22
+                },
+                {
+                  "id": "f1-body2",
+                  "kind": "text",
+                  "text": "Editable responsive text wraps across smaller screens and remains readable.",
+                  "width": "fill",
+                  "height": 56
+                }
+              ]
+            }
+          ],
+          "fill": "#f0eefb"
+        },
+        {
+          "id": "f1-card3",
+          "kind": "frame",
+          "direction": "row",
+          "width": "fill",
+          "height": "hug",
+          "padding": 10,
+          "gap": 10,
+          "children": [
+            {
+              "id": "f1-icon3",
+              "kind": "rect",
+              "width": 28,
+              "height": 28,
+              "fill": "#7765ed"
+            },
+            {
+              "id": "f1-content3",
+              "kind": "frame",
+              "direction": "column",
+              "width": "fill",
+              "height": "hug",
+              "padding": 0,
+              "gap": 4,
+              "children": [
+                {
+                  "id": "f1-label3",
+                  "kind": "text",
+                  "text": "Project 4",
+                  "width": "fill",
+                  "height": 22
+                },
+                {
+                  "id": "f1-body3",
+                  "kind": "text",
+                  "text": "Editable responsive text wraps across smaller screens and remains readable.",
+                  "width": "fill",
+                  "height": 56
+                }
+              ]
+            }
+          ],
+          "fill": "#f0eefb"
+        }
+      ],
+      "fill": "#ffffff",
+      "x": 414,
+      "y": 0
+    },
+    {
+      "id": "f2-root",
+      "kind": "frame",
+      "direction": "column",
+      "width": 390,
+      "height": 640,
+      "padding": 12,
+      "gap": 10,
+      "children": [
+        {
+          "id": "f2-title",
+          "kind": "text",
+          "text": "Workspace 3",
+          "width": "fill",
+          "height": 22
+        },
+        {
+          "id": "f2-nav",
+          "kind": "frame",
+          "direction": "row",
+          "width": "fill",
+          "height": 28,
+          "padding": 0,
+          "gap": 8,
+          "children": [
+            {
+              "id": "f2-nav-icon",
+              "kind": "rect",
+              "width": 28,
+              "height": 28,
+              "fill": "#7765ed"
+            },
+            {
+              "id": "f2-nav-track",
+              "kind": "rect",
+              "width": "fill",
+              "height": 28,
+              "fill": "#dcd8fa"
+            }
+          ]
+        },
+        {
+          "id": "f2-card0",
+          "kind": "frame",
+          "direction": "row",
+          "width": "fill",
+          "height": "hug",
+          "padding": 10,
+          "gap": 10,
+          "children": [
+            {
+              "id": "f2-icon0",
+              "kind": "rect",
+              "width": 28,
+              "height": 28,
+              "fill": "#7765ed"
+            },
+            {
+              "id": "f2-content0",
+              "kind": "frame",
+              "direction": "column",
+              "width": "fill",
+              "height": "hug",
+              "padding": 0,
+              "gap": 4,
+              "children": [
+                {
+                  "id": "f2-label0",
+                  "kind": "text",
+                  "text": "Project 1",
+                  "width": "fill",
+                  "height": 22
+                },
+                {
+                  "id": "f2-body0",
+                  "kind": "text",
+                  "text": "Editable responsive text wraps across smaller screens and remains readable.",
+                  "width": "fill",
+                  "height": 56
+                }
+              ]
+            }
+          ],
+          "fill": "#f0eefb"
+        },
+        {
+          "id": "f2-card1",
+          "kind": "frame",
+          "direction": "row",
+          "width": "fill",
+          "height": "hug",
+          "padding": 10,
+          "gap": 10,
+          "children": [
+            {
+              "id": "f2-icon1",
+              "kind": "rect",
+              "width": 28,
+              "height": 28,
+              "fill": "#7765ed"
+            },
+            {
+              "id": "f2-content1",
+              "kind": "frame",
+              "direction": "column",
+              "width": "fill",
+              "height": "hug",
+              "padding": 0,
+              "gap": 4,
+              "children": [
+                {
+                  "id": "f2-label1",
+                  "kind": "text",
+                  "text": "Project 2",
+                  "width": "fill",
+                  "height": 22
+                },
+                {
+                  "id": "f2-body1",
+                  "kind": "text",
+                  "text": "Editable responsive text wraps across smaller screens and remains readable.",
+                  "width": "fill",
+                  "height": 56
+                }
+              ]
+            }
+          ],
+          "fill": "#f0eefb"
+        },
+        {
+          "id": "f2-card2",
+          "kind": "frame",
+          "direction": "row",
+          "width": "fill",
+          "height": "hug",
+          "padding": 10,
+          "gap": 10,
+          "children": [
+            {
+              "id": "f2-icon2",
+              "kind": "rect",
+              "width": 28,
+              "height": 28,
+              "fill": "#7765ed"
+            },
+            {
+              "id": "f2-content2",
+              "kind": "frame",
+              "direction": "column",
+              "width": "fill",
+              "height": "hug",
+              "padding": 0,
+              "gap": 4,
+              "children": [
+                {
+                  "id": "f2-label2",
+                  "kind": "text",
+                  "text": "Project 3",
+                  "width": "fill",
+                  "height": 22
+                },
+                {
+                  "id": "f2-body2",
+                  "kind": "text",
+                  "text": "Editable responsive text wraps across smaller screens and remains readable.",
+                  "width": "fill",
+                  "height": 56
+                }
+              ]
+            }
+          ],
+          "fill": "#f0eefb"
+        },
+        {
+          "id": "f2-card3",
+          "kind": "frame",
+          "direction": "row",
+          "width": "fill",
+          "height": "hug",
+          "padding": 10,
+          "gap": 10,
+          "children": [
+            {
+              "id": "f2-icon3",
+              "kind": "rect",
+              "width": 28,
+              "height": 28,
+              "fill": "#7765ed"
+            },
+            {
+              "id": "f2-content3",
+              "kind": "frame",
+              "direction": "column",
+              "width": "fill",
+              "height": "hug",
+              "padding": 0,
+              "gap": 4,
+              "children": [
+                {
+                  "id": "f2-label3",
+                  "kind": "text",
+                  "text": "Project 4",
+                  "width": "fill",
+                  "height": 22
+                },
+                {
+                  "id": "f2-body3",
+                  "kind": "text",
+                  "text": "Editable responsive text wraps across smaller screens and remains readable.",
+                  "width": "fill",
+                  "height": 56
+                }
+              ]
+            }
+          ],
+          "fill": "#f0eefb"
+        }
+      ],
+      "fill": "#ffffff",
+      "x": 828,
+      "y": 0
+    },
+    {
+      "id": "f3-root",
+      "kind": "frame",
+      "direction": "column",
+      "width": 390,
+      "height": 640,
+      "padding": 12,
+      "gap": 10,
+      "children": [
+        {
+          "id": "f3-title",
+          "kind": "text",
+          "text": "Workspace 4",
+          "width": "fill",
+          "height": 22
+        },
+        {
+          "id": "f3-nav",
+          "kind": "frame",
+          "direction": "row",
+          "width": "fill",
+          "height": 28,
+          "padding": 0,
+          "gap": 8,
+          "children": [
+            {
+              "id": "f3-nav-icon",
+              "kind": "rect",
+              "width": 28,
+              "height": 28,
+              "fill": "#7765ed"
+            },
+            {
+              "id": "f3-nav-track",
+              "kind": "rect",
+              "width": "fill",
+              "height": 28,
+              "fill": "#dcd8fa"
+            }
+          ]
+        },
+        {
+          "id": "f3-card0",
+          "kind": "frame",
+          "direction": "row",
+          "width": "fill",
+          "height": "hug",
+          "padding": 10,
+          "gap": 10,
+          "children": [
+            {
+              "id": "f3-icon0",
+              "kind": "rect",
+              "width": 28,
+              "height": 28,
+              "fill": "#7765ed"
+            },
+            {
+              "id": "f3-content0",
+              "kind": "frame",
+              "direction": "column",
+              "width": "fill",
+              "height": "hug",
+              "padding": 0,
+              "gap": 4,
+              "children": [
+                {
+                  "id": "f3-label0",
+                  "kind": "text",
+                  "text": "Project 1",
+                  "width": "fill",
+                  "height": 22
+                },
+                {
+                  "id": "f3-body0",
+                  "kind": "text",
+                  "text": "Editable responsive text wraps across smaller screens and remains readable.",
+                  "width": "fill",
+                  "height": 56
+                }
+              ]
+            }
+          ],
+          "fill": "#f0eefb"
+        },
+        {
+          "id": "f3-card1",
+          "kind": "frame",
+          "direction": "row",
+          "width": "fill",
+          "height": "hug",
+          "padding": 10,
+          "gap": 10,
+          "children": [
+            {
+              "id": "f3-icon1",
+              "kind": "rect",
+              "width": 28,
+              "height": 28,
+              "fill": "#7765ed"
+            },
+            {
+              "id": "f3-content1",
+              "kind": "frame",
+              "direction": "column",
+              "width": "fill",
+              "height": "hug",
+              "padding": 0,
+              "gap": 4,
+              "children": [
+                {
+                  "id": "f3-label1",
+                  "kind": "text",
+                  "text": "Project 2",
+                  "width": "fill",
+                  "height": 22
+                },
+                {
+                  "id": "f3-body1",
+                  "kind": "text",
+                  "text": "Editable responsive text wraps across smaller screens and remains readable.",
+                  "width": "fill",
+                  "height": 56
+                }
+              ]
+            }
+          ],
+          "fill": "#f0eefb"
+        },
+        {
+          "id": "f3-card2",
+          "kind": "frame",
+          "direction": "row",
+          "width": "fill",
+          "height": "hug",
+          "padding": 10,
+          "gap": 10,
+          "children": [
+            {
+              "id": "f3-icon2",
+              "kind": "rect",
+              "width": 28,
+              "height": 28,
+              "fill": "#7765ed"
+            },
+            {
+              "id": "f3-content2",
+              "kind": "frame",
+              "direction": "column",
+              "width": "fill",
+              "height": "hug",
+              "padding": 0,
+              "gap": 4,
+              "children": [
+                {
+                  "id": "f3-label2",
+                  "kind": "text",
+                  "text": "Project 3",
+                  "width": "fill",
+                  "height": 22
+                },
+                {
+                  "id": "f3-body2",
+                  "kind": "text",
+                  "text": "Editable responsive text wraps across smaller screens and remains readable.",
+                  "width": "fill",
+                  "height": 56
+                }
+              ]
+            }
+          ],
+          "fill": "#f0eefb"
+        },
+        {
+          "id": "f3-card3",
+          "kind": "frame",
+          "direction": "row",
+          "width": "fill",
+          "height": "hug",
+          "padding": 10,
+          "gap": 10,
+          "children": [
+            {
+              "id": "f3-icon3",
+              "kind": "rect",
+              "width": 28,
+              "height": 28,
+              "fill": "#7765ed"
+            },
+            {
+              "id": "f3-content3",
+              "kind": "frame",
+              "direction": "column",
+              "width": "fill",
+              "height": "hug",
+              "padding": 0,
+              "gap": 4,
+              "children": [
+                {
+                  "id": "f3-label3",
+                  "kind": "text",
+                  "text": "Project 4",
+                  "width": "fill",
+                  "height": 22
+                },
+                {
+                  "id": "f3-body3",
+                  "kind": "text",
+                  "text": "Editable responsive text wraps across smaller screens and remains readable.",
+                  "width": "fill",
+                  "height": 56
+                }
+              ]
+            }
+          ],
+          "fill": "#f0eefb"
+        }
+      ],
+      "fill": "#ffffff",
+      "x": 1242,
+      "y": 0
+    },
+    {
+      "id": "f4-root",
+      "kind": "frame",
+      "direction": "column",
+      "width": 390,
+      "height": 640,
+      "padding": 12,
+      "gap": 10,
+      "children": [
+        {
+          "id": "f4-title",
+          "kind": "text",
+          "text": "Workspace 5",
+          "width": "fill",
+          "height": 22
+        },
+        {
+          "id": "f4-nav",
+          "kind": "frame",
+          "direction": "row",
+          "width": "fill",
+          "height": 28,
+          "padding": 0,
+          "gap": 8,
+          "children": [
+            {
+              "id": "f4-nav-icon",
+              "kind": "rect",
+              "width": 28,
+              "height": 28,
+              "fill": "#7765ed"
+            },
+            {
+              "id": "f4-nav-track",
+              "kind": "rect",
+              "width": "fill",
+              "height": 28,
+              "fill": "#dcd8fa"
+            }
+          ]
+        },
+        {
+          "id": "f4-card0",
+          "kind": "frame",
+          "direction": "row",
+          "width": "fill",
+          "height": "hug",
+          "padding": 10,
+          "gap": 10,
+          "children": [
+            {
+              "id": "f4-icon0",
+              "kind": "rect",
+              "width": 28,
+              "height": 28,
+              "fill": "#7765ed"
+            },
+            {
+              "id": "f4-content0",
+              "kind": "frame",
+              "direction": "column",
+              "width": "fill",
+              "height": "hug",
+              "padding": 0,
+              "gap": 4,
+              "children": [
+                {
+                  "id": "f4-label0",
+                  "kind": "text",
+                  "text": "Project 1",
+                  "width": "fill",
+                  "height": 22
+                },
+                {
+                  "id": "f4-body0",
+                  "kind": "text",
+                  "text": "Editable responsive text wraps across smaller screens and remains readable.",
+                  "width": "fill",
+                  "height": 56
+                }
+              ]
+            }
+          ],
+          "fill": "#f0eefb"
+        },
+        {
+          "id": "f4-card1",
+          "kind": "frame",
+          "direction": "row",
+          "width": "fill",
+          "height": "hug",
+          "padding": 10,
+          "gap": 10,
+          "children": [
+            {
+              "id": "f4-icon1",
+              "kind": "rect",
+              "width": 28,
+              "height": 28,
+              "fill": "#7765ed"
+            },
+            {
+              "id": "f4-content1",
+              "kind": "frame",
+              "direction": "column",
+              "width": "fill",
+              "height": "hug",
+              "padding": 0,
+              "gap": 4,
+              "children": [
+                {
+                  "id": "f4-label1",
+                  "kind": "text",
+                  "text": "Project 2",
+                  "width": "fill",
+                  "height": 22
+                },
+                {
+                  "id": "f4-body1",
+                  "kind": "text",
+                  "text": "Editable responsive text wraps across smaller screens and remains readable.",
+                  "width": "fill",
+                  "height": 56
+                }
+              ]
+            }
+          ],
+          "fill": "#f0eefb"
+        },
+        {
+          "id": "f4-card2",
+          "kind": "frame",
+          "direction": "row",
+          "width": "fill",
+          "height": "hug",
+          "padding": 10,
+          "gap": 10,
+          "children": [
+            {
+              "id": "f4-icon2",
+              "kind": "rect",
+              "width": 28,
+              "height": 28,
+              "fill": "#7765ed"
+            },
+            {
+              "id": "f4-content2",
+              "kind": "frame",
+              "direction": "column",
+              "width": "fill",
+              "height": "hug",
+              "padding": 0,
+              "gap": 4,
+              "children": [
+                {
+                  "id": "f4-label2",
+                  "kind": "text",
+                  "text": "Project 3",
+                  "width": "fill",
+                  "height": 22
+                },
+                {
+                  "id": "f4-body2",
+                  "kind": "text",
+                  "text": "Editable responsive text wraps across smaller screens and remains readable.",
+                  "width": "fill",
+                  "height": 56
+                }
+              ]
+            }
+          ],
+          "fill": "#f0eefb"
+        },
+        {
+          "id": "f4-card3",
+          "kind": "frame",
+          "direction": "row",
+          "width": "fill",
+          "height": "hug",
+          "padding": 10,
+          "gap": 10,
+          "children": [
+            {
+              "id": "f4-icon3",
+              "kind": "rect",
+              "width": 28,
+              "height": 28,
+              "fill": "#7765ed"
+            },
+            {
+              "id": "f4-content3",
+              "kind": "frame",
+              "direction": "column",
+              "width": "fill",
+              "height": "hug",
+              "padding": 0,
+              "gap": 4,
+              "children": [
+                {
+                  "id": "f4-label3",
+                  "kind": "text",
+                  "text": "Project 4",
+                  "width": "fill",
+                  "height": 22
+                },
+                {
+                  "id": "f4-body3",
+                  "kind": "text",
+                  "text": "Editable responsive text wraps across smaller screens and remains readable.",
+                  "width": "fill",
+                  "height": 56
+                }
+              ]
+            }
+          ],
+          "fill": "#f0eefb"
+        }
+      ],
+      "fill": "#ffffff",
+      "x": 0,
+      "y": 664
+    },
+    {
+      "id": "f5-root",
+      "kind": "frame",
+      "direction": "column",
+      "width": 390,
+      "height": 640,
+      "padding": 12,
+      "gap": 10,
+      "children": [
+        {
+          "id": "f5-title",
+          "kind": "text",
+          "text": "Workspace 6",
+          "width": "fill",
+          "height": 22
+        },
+        {
+          "id": "f5-nav",
+          "kind": "frame",
+          "direction": "row",
+          "width": "fill",
+          "height": 28,
+          "padding": 0,
+          "gap": 8,
+          "children": [
+            {
+              "id": "f5-nav-icon",
+              "kind": "rect",
+              "width": 28,
+              "height": 28,
+              "fill": "#7765ed"
+            },
+            {
+              "id": "f5-nav-track",
+              "kind": "rect",
+              "width": "fill",
+              "height": 28,
+              "fill": "#dcd8fa"
+            }
+          ]
+        },
+        {
+          "id": "f5-card0",
+          "kind": "frame",
+          "direction": "row",
+          "width": "fill",
+          "height": "hug",
+          "padding": 10,
+          "gap": 10,
+          "children": [
+            {
+              "id": "f5-icon0",
+              "kind": "rect",
+              "width": 28,
+              "height": 28,
+              "fill": "#7765ed"
+            },
+            {
+              "id": "f5-content0",
+              "kind": "frame",
+              "direction": "column",
+              "width": "fill",
+              "height": "hug",
+              "padding": 0,
+              "gap": 4,
+              "children": [
+                {
+                  "id": "f5-label0",
+                  "kind": "text",
+                  "text": "Project 1",
+                  "width": "fill",
+                  "height": 22
+                },
+                {
+                  "id": "f5-body0",
+                  "kind": "text",
+                  "text": "Editable responsive text wraps across smaller screens and remains readable.",
+                  "width": "fill",
+                  "height": 56
+                }
+              ]
+            }
+          ],
+          "fill": "#f0eefb"
+        },
+        {
+          "id": "f5-card1",
+          "kind": "frame",
+          "direction": "row",
+          "width": "fill",
+          "height": "hug",
+          "padding": 10,
+          "gap": 10,
+          "children": [
+            {
+              "id": "f5-icon1",
+              "kind": "rect",
+              "width": 28,
+              "height": 28,
+              "fill": "#7765ed"
+            },
+            {
+              "id": "f5-content1",
+              "kind": "frame",
+              "direction": "column",
+              "width": "fill",
+              "height": "hug",
+              "padding": 0,
+              "gap": 4,
+              "children": [
+                {
+                  "id": "f5-label1",
+                  "kind": "text",
+                  "text": "Project 2",
+                  "width": "fill",
+                  "height": 22
+                },
+                {
+                  "id": "f5-body1",
+                  "kind": "text",
+                  "text": "Editable responsive text wraps across smaller screens and remains readable.",
+                  "width": "fill",
+                  "height": 56
+                }
+              ]
+            }
+          ],
+          "fill": "#f0eefb"
+        },
+        {
+          "id": "f5-card2",
+          "kind": "frame",
+          "direction": "row",
+          "width": "fill",
+          "height": "hug",
+          "padding": 10,
+          "gap": 10,
+          "children": [
+            {
+              "id": "f5-icon2",
+              "kind": "rect",
+              "width": 28,
+              "height": 28,
+              "fill": "#7765ed"
+            },
+            {
+              "id": "f5-content2",
+              "kind": "frame",
+              "direction": "column",
+              "width": "fill",
+              "height": "hug",
+              "padding": 0,
+              "gap": 4,
+              "children": [
+                {
+                  "id": "f5-label2",
+                  "kind": "text",
+                  "text": "Project 3",
+                  "width": "fill",
+                  "height": 22
+                },
+                {
+                  "id": "f5-body2",
+                  "kind": "text",
+                  "text": "Editable responsive text wraps across smaller screens and remains readable.",
+                  "width": "fill",
+                  "height": 56
+                }
+              ]
+            }
+          ],
+          "fill": "#f0eefb"
+        },
+        {
+          "id": "f5-card3",
+          "kind": "frame",
+          "direction": "row",
+          "width": "fill",
+          "height": "hug",
+          "padding": 10,
+          "gap": 10,
+          "children": [
+            {
+              "id": "f5-icon3",
+              "kind": "rect",
+              "width": 28,
+              "height": 28,
+              "fill": "#7765ed"
+            },
+            {
+              "id": "f5-content3",
+              "kind": "frame",
+              "direction": "column",
+              "width": "fill",
+              "height": "hug",
+              "padding": 0,
+              "gap": 4,
+              "children": [
+                {
+                  "id": "f5-label3",
+                  "kind": "text",
+                  "text": "Project 4",
+                  "width": "fill",
+                  "height": 22
+                },
+                {
+                  "id": "f5-body3",
+                  "kind": "text",
+                  "text": "Editable responsive text wraps across smaller screens and remains readable.",
+                  "width": "fill",
+                  "height": 56
+                }
+              ]
+            }
+          ],
+          "fill": "#f0eefb"
+        }
+      ],
+      "fill": "#ffffff",
+      "x": 414,
+      "y": 664
+    },
+    {
+      "id": "f6-root",
+      "kind": "frame",
+      "direction": "column",
+      "width": 390,
+      "height": 640,
+      "padding": 12,
+      "gap": 10,
+      "children": [
+        {
+          "id": "f6-title",
+          "kind": "text",
+          "text": "Workspace 7",
+          "width": "fill",
+          "height": 22
+        },
+        {
+          "id": "f6-nav",
+          "kind": "frame",
+          "direction": "row",
+          "width": "fill",
+          "height": 28,
+          "padding": 0,
+          "gap": 8,
+          "children": [
+            {
+              "id": "f6-nav-icon",
+              "kind": "rect",
+              "width": 28,
+              "height": 28,
+              "fill": "#7765ed"
+            },
+            {
+              "id": "f6-nav-track",
+              "kind": "rect",
+              "width": "fill",
+              "height": 28,
+              "fill": "#dcd8fa"
+            }
+          ]
+        },
+        {
+          "id": "f6-card0",
+          "kind": "frame",
+          "direction": "row",
+          "width": "fill",
+          "height": "hug",
+          "padding": 10,
+          "gap": 10,
+          "children": [
+            {
+              "id": "f6-icon0",
+              "kind": "rect",
+              "width": 28,
+              "height": 28,
+              "fill": "#7765ed"
+            },
+            {
+              "id": "f6-content0",
+              "kind": "frame",
+              "direction": "column",
+              "width": "fill",
+              "height": "hug",
+              "padding": 0,
+              "gap": 4,
+              "children": [
+                {
+                  "id": "f6-label0",
+                  "kind": "text",
+                  "text": "Project 1",
+                  "width": "fill",
+                  "height": 22
+                },
+                {
+                  "id": "f6-body0",
+                  "kind": "text",
+                  "text": "Editable responsive text wraps across smaller screens and remains readable.",
+                  "width": "fill",
+                  "height": 56
+                }
+              ]
+            }
+          ],
+          "fill": "#f0eefb"
+        },
+        {
+          "id": "f6-card1",
+          "kind": "frame",
+          "direction": "row",
+          "width": "fill",
+          "height": "hug",
+          "padding": 10,
+          "gap": 10,
+          "children": [
+            {
+              "id": "f6-icon1",
+              "kind": "rect",
+              "width": 28,
+              "height": 28,
+              "fill": "#7765ed"
+            },
+            {
+              "id": "f6-content1",
+              "kind": "frame",
+              "direction": "column",
+              "width": "fill",
+              "height": "hug",
+              "padding": 0,
+              "gap": 4,
+              "children": [
+                {
+                  "id": "f6-label1",
+                  "kind": "text",
+                  "text": "Project 2",
+                  "width": "fill",
+                  "height": 22
+                },
+                {
+                  "id": "f6-body1",
+                  "kind": "text",
+                  "text": "Editable responsive text wraps across smaller screens and remains readable.",
+                  "width": "fill",
+                  "height": 56
+                }
+              ]
+            }
+          ],
+          "fill": "#f0eefb"
+        },
+        {
+          "id": "f6-card2",
+          "kind": "frame",
+          "direction": "row",
+          "width": "fill",
+          "height": "hug",
+          "padding": 10,
+          "gap": 10,
+          "children": [
+            {
+              "id": "f6-icon2",
+              "kind": "rect",
+              "width": 28,
+              "height": 28,
+              "fill": "#7765ed"
+            },
+            {
+              "id": "f6-content2",
+              "kind": "frame",
+              "direction": "column",
+              "width": "fill",
+              "height": "hug",
+              "padding": 0,
+              "gap": 4,
+              "children": [
+                {
+                  "id": "f6-label2",
+                  "kind": "text",
+                  "text": "Project 3",
+                  "width": "fill",
+                  "height": 22
+                },
+                {
+                  "id": "f6-body2",
+                  "kind": "text",
+                  "text": "Editable responsive text wraps across smaller screens and remains readable.",
+                  "width": "fill",
+                  "height": 56
+                }
+              ]
+            }
+          ],
+          "fill": "#f0eefb"
+        },
+        {
+          "id": "f6-card3",
+          "kind": "frame",
+          "direction": "row",
+          "width": "fill",
+          "height": "hug",
+          "padding": 10,
+          "gap": 10,
+          "children": [
+            {
+              "id": "f6-icon3",
+              "kind": "rect",
+              "width": 28,
+              "height": 28,
+              "fill": "#7765ed"
+            },
+            {
+              "id": "f6-content3",
+              "kind": "frame",
+              "direction": "column",
+              "width": "fill",
+              "height": "hug",
+              "padding": 0,
+              "gap": 4,
+              "children": [
+                {
+                  "id": "f6-label3",
+                  "kind": "text",
+                  "text": "Project 4",
+                  "width": "fill",
+                  "height": 22
+                },
+                {
+                  "id": "f6-body3",
+                  "kind": "text",
+                  "text": "Editable responsive text wraps across smaller screens and remains readable.",
+                  "width": "fill",
+                  "height": 56
+                }
+              ]
+            }
+          ],
+          "fill": "#f0eefb"
+        }
+      ],
+      "fill": "#ffffff",
+      "x": 828,
+      "y": 664
+    },
+    {
+      "id": "f7-root",
+      "kind": "frame",
+      "direction": "column",
+      "width": 390,
+      "height": 640,
+      "padding": 12,
+      "gap": 10,
+      "children": [
+        {
+          "id": "f7-title",
+          "kind": "text",
+          "text": "Workspace 8",
+          "width": "fill",
+          "height": 22
+        },
+        {
+          "id": "f7-nav",
+          "kind": "frame",
+          "direction": "row",
+          "width": "fill",
+          "height": 28,
+          "padding": 0,
+          "gap": 8,
+          "children": [
+            {
+              "id": "f7-nav-icon",
+              "kind": "rect",
+              "width": 28,
+              "height": 28,
+              "fill": "#7765ed"
+            },
+            {
+              "id": "f7-nav-track",
+              "kind": "rect",
+              "width": "fill",
+              "height": 28,
+              "fill": "#dcd8fa"
+            }
+          ]
+        },
+        {
+          "id": "f7-card0",
+          "kind": "frame",
+          "direction": "row",
+          "width": "fill",
+          "height": "hug",
+          "padding": 10,
+          "gap": 10,
+          "children": [
+            {
+              "id": "f7-icon0",
+              "kind": "rect",
+              "width": 28,
+              "height": 28,
+              "fill": "#7765ed"
+            },
+            {
+              "id": "f7-content0",
+              "kind": "frame",
+              "direction": "column",
+              "width": "fill",
+              "height": "hug",
+              "padding": 0,
+              "gap": 4,
+              "children": [
+                {
+                  "id": "f7-label0",
+                  "kind": "text",
+                  "text": "Project 1",
+                  "width": "fill",
+                  "height": 22
+                },
+                {
+                  "id": "f7-body0",
+                  "kind": "text",
+                  "text": "Editable responsive text wraps across smaller screens and remains readable.",
+                  "width": "fill",
+                  "height": 56
+                }
+              ]
+            }
+          ],
+          "fill": "#f0eefb"
+        },
+        {
+          "id": "f7-card1",
+          "kind": "frame",
+          "direction": "row",
+          "width": "fill",
+          "height": "hug",
+          "padding": 10,
+          "gap": 10,
+          "children": [
+            {
+              "id": "f7-icon1",
+              "kind": "rect",
+              "width": 28,
+              "height": 28,
+              "fill": "#7765ed"
+            },
+            {
+              "id": "f7-content1",
+              "kind": "frame",
+              "direction": "column",
+              "width": "fill",
+              "height": "hug",
+              "padding": 0,
+              "gap": 4,
+              "children": [
+                {
+                  "id": "f7-label1",
+                  "kind": "text",
+                  "text": "Project 2",
+                  "width": "fill",
+                  "height": 22
+                },
+                {
+                  "id": "f7-body1",
+                  "kind": "text",
+                  "text": "Editable responsive text wraps across smaller screens and remains readable.",
+                  "width": "fill",
+                  "height": 56
+                }
+              ]
+            }
+          ],
+          "fill": "#f0eefb"
+        },
+        {
+          "id": "f7-card2",
+          "kind": "frame",
+          "direction": "row",
+          "width": "fill",
+          "height": "hug",
+          "padding": 10,
+          "gap": 10,
+          "children": [
+            {
+              "id": "f7-icon2",
+              "kind": "rect",
+              "width": 28,
+              "height": 28,
+              "fill": "#7765ed"
+            },
+            {
+              "id": "f7-content2",
+              "kind": "frame",
+              "direction": "column",
+              "width": "fill",
+              "height": "hug",
+              "padding": 0,
+              "gap": 4,
+              "children": [
+                {
+                  "id": "f7-label2",
+                  "kind": "text",
+                  "text": "Project 3",
+                  "width": "fill",
+                  "height": 22
+                },
+                {
+                  "id": "f7-body2",
+                  "kind": "text",
+                  "text": "Editable responsive text wraps across smaller screens and remains readable.",
+                  "width": "fill",
+                  "height": 56
+                }
+              ]
+            }
+          ],
+          "fill": "#f0eefb"
+        },
+        {
+          "id": "f7-card3",
+          "kind": "frame",
+          "direction": "row",
+          "width": "fill",
+          "height": "hug",
+          "padding": 10,
+          "gap": 10,
+          "children": [
+            {
+              "id": "f7-icon3",
+              "kind": "rect",
+              "width": 28,
+              "height": 28,
+              "fill": "#7765ed"
+            },
+            {
+              "id": "f7-content3",
+              "kind": "frame",
+              "direction": "column",
+              "width": "fill",
+              "height": "hug",
+              "padding": 0,
+              "gap": 4,
+              "children": [
+                {
+                  "id": "f7-label3",
+                  "kind": "text",
+                  "text": "Project 4",
+                  "width": "fill",
+                  "height": 22
+                },
+                {
+                  "id": "f7-body3",
+                  "kind": "text",
+                  "text": "Editable responsive text wraps across smaller screens and remains readable.",
+                  "width": "fill",
+                  "height": 56
+                }
+              ]
+            }
+          ],
+          "fill": "#f0eefb"
+        }
+      ],
+      "fill": "#ffffff",
+      "x": 1242,
+      "y": 664
+    },
+    {
+      "id": "f8-root",
+      "kind": "frame",
+      "direction": "column",
+      "width": 390,
+      "height": 640,
+      "padding": 12,
+      "gap": 10,
+      "children": [
+        {
+          "id": "f8-title",
+          "kind": "text",
+          "text": "Workspace 9",
+          "width": "fill",
+          "height": 22
+        },
+        {
+          "id": "f8-nav",
+          "kind": "frame",
+          "direction": "row",
+          "width": "fill",
+          "height": 28,
+          "padding": 0,
+          "gap": 8,
+          "children": [
+            {
+              "id": "f8-nav-icon",
+              "kind": "rect",
+              "width": 28,
+              "height": 28,
+              "fill": "#7765ed"
+            },
+            {
+              "id": "f8-nav-track",
+              "kind": "rect",
+              "width": "fill",
+              "height": 28,
+              "fill": "#dcd8fa"
+            }
+          ]
+        },
+        {
+          "id": "f8-card0",
+          "kind": "frame",
+          "direction": "row",
+          "width": "fill",
+          "height": "hug",
+          "padding": 10,
+          "gap": 10,
+          "children": [
+            {
+              "id": "f8-icon0",
+              "kind": "rect",
+              "width": 28,
+              "height": 28,
+              "fill": "#7765ed"
+            },
+            {
+              "id": "f8-content0",
+              "kind": "frame",
+              "direction": "column",
+              "width": "fill",
+              "height": "hug",
+              "padding": 0,
+              "gap": 4,
+              "children": [
+                {
+                  "id": "f8-label0",
+                  "kind": "text",
+                  "text": "Project 1",
+                  "width": "fill",
+                  "height": 22
+                },
+                {
+                  "id": "f8-body0",
+                  "kind": "text",
+                  "text": "Editable responsive text wraps across smaller screens and remains readable.",
+                  "width": "fill",
+                  "height": 56
+                }
+              ]
+            }
+          ],
+          "fill": "#f0eefb"
+        },
+        {
+          "id": "f8-card1",
+          "kind": "frame",
+          "direction": "row",
+          "width": "fill",
+          "height": "hug",
+          "padding": 10,
+          "gap": 10,
+          "children": [
+            {
+              "id": "f8-icon1",
+              "kind": "rect",
+              "width": 28,
+              "height": 28,
+              "fill": "#7765ed"
+            },
+            {
+              "id": "f8-content1",
+              "kind": "frame",
+              "direction": "column",
+              "width": "fill",
+              "height": "hug",
+              "padding": 0,
+              "gap": 4,
+              "children": [
+                {
+                  "id": "f8-label1",
+                  "kind": "text",
+                  "text": "Project 2",
+                  "width": "fill",
+                  "height": 22
+                },
+                {
+                  "id": "f8-body1",
+                  "kind": "text",
+                  "text": "Editable responsive text wraps across smaller screens and remains readable.",
+                  "width": "fill",
+                  "height": 56
+                }
+              ]
+            }
+          ],
+          "fill": "#f0eefb"
+        },
+        {
+          "id": "f8-card2",
+          "kind": "frame",
+          "direction": "row",
+          "width": "fill",
+          "height": "hug",
+          "padding": 10,
+          "gap": 10,
+          "children": [
+            {
+              "id": "f8-icon2",
+              "kind": "rect",
+              "width": 28,
+              "height": 28,
+              "fill": "#7765ed"
+            },
+            {
+              "id": "f8-content2",
+              "kind": "frame",
+              "direction": "column",
+              "width": "fill",
+              "height": "hug",
+              "padding": 0,
+              "gap": 4,
+              "children": [
+                {
+                  "id": "f8-label2",
+                  "kind": "text",
+                  "text": "Project 3",
+                  "width": "fill",
+                  "height": 22
+                },
+                {
+                  "id": "f8-body2",
+                  "kind": "text",
+                  "text": "Editable responsive text wraps across smaller screens and remains readable.",
+                  "width": "fill",
+                  "height": 56
+                }
+              ]
+            }
+          ],
+          "fill": "#f0eefb"
+        },
+        {
+          "id": "f8-card3",
+          "kind": "frame",
+          "direction": "row",
+          "width": "fill",
+          "height": "hug",
+          "padding": 10,
+          "gap": 10,
+          "children": [
+            {
+              "id": "f8-icon3",
+              "kind": "rect",
+              "width": 28,
+              "height": 28,
+              "fill": "#7765ed"
+            },
+            {
+              "id": "f8-content3",
+              "kind": "frame",
+              "direction": "column",
+              "width": "fill",
+              "height": "hug",
+              "padding": 0,
+              "gap": 4,
+              "children": [
+                {
+                  "id": "f8-label3",
+                  "kind": "text",
+                  "text": "Project 4",
+                  "width": "fill",
+                  "height": 22
+                },
+                {
+                  "id": "f8-body3",
+                  "kind": "text",
+                  "text": "Editable responsive text wraps across smaller screens and remains readable.",
+                  "width": "fill",
+                  "height": 56
+                }
+              ]
+            }
+          ],
+          "fill": "#f0eefb"
+        }
+      ],
+      "fill": "#ffffff",
+      "x": 0,
+      "y": 1328
+    },
+    {
+      "id": "f9-root",
+      "kind": "frame",
+      "direction": "column",
+      "width": 390,
+      "height": 640,
+      "padding": 12,
+      "gap": 10,
+      "children": [
+        {
+          "id": "f9-title",
+          "kind": "text",
+          "text": "Workspace 10",
+          "width": "fill",
+          "height": 22
+        },
+        {
+          "id": "f9-nav",
+          "kind": "frame",
+          "direction": "row",
+          "width": "fill",
+          "height": 28,
+          "padding": 0,
+          "gap": 8,
+          "children": [
+            {
+              "id": "f9-nav-icon",
+              "kind": "rect",
+              "width": 28,
+              "height": 28,
+              "fill": "#7765ed"
+            },
+            {
+              "id": "f9-nav-track",
+              "kind": "rect",
+              "width": "fill",
+              "height": 28,
+              "fill": "#dcd8fa"
+            }
+          ]
+        },
+        {
+          "id": "f9-card0",
+          "kind": "frame",
+          "direction": "row",
+          "width": "fill",
+          "height": "hug",
+          "padding": 10,
+          "gap": 10,
+          "children": [
+            {
+              "id": "f9-icon0",
+              "kind": "rect",
+              "width": 28,
+              "height": 28,
+              "fill": "#7765ed"
+            },
+            {
+              "id": "f9-content0",
+              "kind": "frame",
+              "direction": "column",
+              "width": "fill",
+              "height": "hug",
+              "padding": 0,
+              "gap": 4,
+              "children": [
+                {
+                  "id": "f9-label0",
+                  "kind": "text",
+                  "text": "Project 1",
+                  "width": "fill",
+                  "height": 22
+                },
+                {
+                  "id": "f9-body0",
+                  "kind": "text",
+                  "text": "Editable responsive text wraps across smaller screens and remains readable.",
+                  "width": "fill",
+                  "height": 56
+                }
+              ]
+            }
+          ],
+          "fill": "#f0eefb"
+        },
+        {
+          "id": "f9-card1",
+          "kind": "frame",
+          "direction": "row",
+          "width": "fill",
+          "height": "hug",
+          "padding": 10,
+          "gap": 10,
+          "children": [
+            {
+              "id": "f9-icon1",
+              "kind": "rect",
+              "width": 28,
+              "height": 28,
+              "fill": "#7765ed"
+            },
+            {
+              "id": "f9-content1",
+              "kind": "frame",
+              "direction": "column",
+              "width": "fill",
+              "height": "hug",
+              "padding": 0,
+              "gap": 4,
+              "children": [
+                {
+                  "id": "f9-label1",
+                  "kind": "text",
+                  "text": "Project 2",
+                  "width": "fill",
+                  "height": 22
+                },
+                {
+                  "id": "f9-body1",
+                  "kind": "text",
+                  "text": "Editable responsive text wraps across smaller screens and remains readable.",
+                  "width": "fill",
+                  "height": 56
+                }
+              ]
+            }
+          ],
+          "fill": "#f0eefb"
+        },
+        {
+          "id": "f9-card2",
+          "kind": "frame",
+          "direction": "row",
+          "width": "fill",
+          "height": "hug",
+          "padding": 10,
+          "gap": 10,
+          "children": [
+            {
+              "id": "f9-icon2",
+              "kind": "rect",
+              "width": 28,
+              "height": 28,
+              "fill": "#7765ed"
+            },
+            {
+              "id": "f9-content2",
+              "kind": "frame",
+              "direction": "column",
+              "width": "fill",
+              "height": "hug",
+              "padding": 0,
+              "gap": 4,
+              "children": [
+                {
+                  "id": "f9-label2",
+                  "kind": "text",
+                  "text": "Project 3",
+                  "width": "fill",
+                  "height": 22
+                },
+                {
+                  "id": "f9-body2",
+                  "kind": "text",
+                  "text": "Editable responsive text wraps across smaller screens and remains readable.",
+                  "width": "fill",
+                  "height": 56
+                }
+              ]
+            }
+          ],
+          "fill": "#f0eefb"
+        },
+        {
+          "id": "f9-card3",
+          "kind": "frame",
+          "direction": "row",
+          "width": "fill",
+          "height": "hug",
+          "padding": 10,
+          "gap": 10,
+          "children": [
+            {
+              "id": "f9-icon3",
+              "kind": "rect",
+              "width": 28,
+              "height": 28,
+              "fill": "#7765ed"
+            },
+            {
+              "id": "f9-content3",
+              "kind": "frame",
+              "direction": "column",
+              "width": "fill",
+              "height": "hug",
+              "padding": 0,
+              "gap": 4,
+              "children": [
+                {
+                  "id": "f9-label3",
+                  "kind": "text",
+                  "text": "Project 4",
+                  "width": "fill",
+                  "height": 22
+                },
+                {
+                  "id": "f9-body3",
+                  "kind": "text",
+                  "text": "Editable responsive text wraps across smaller screens and remains readable.",
+                  "width": "fill",
+                  "height": 56
+                }
+              ]
+            }
+          ],
+          "fill": "#f0eefb"
+        }
+      ],
+      "fill": "#ffffff",
+      "x": 414,
+      "y": 1328
+    },
+    {
+      "id": "f10-root",
+      "kind": "frame",
+      "direction": "column",
+      "width": 390,
+      "height": 640,
+      "padding": 12,
+      "gap": 10,
+      "children": [
+        {
+          "id": "f10-title",
+          "kind": "text",
+          "text": "Workspace 11",
+          "width": "fill",
+          "height": 22
+        },
+        {
+          "id": "f10-nav",
+          "kind": "frame",
+          "direction": "row",
+          "width": "fill",
+          "height": 28,
+          "padding": 0,
+          "gap": 8,
+          "children": [
+            {
+              "id": "f10-nav-icon",
+              "kind": "rect",
+              "width": 28,
+              "height": 28,
+              "fill": "#7765ed"
+            },
+            {
+              "id": "f10-nav-track",
+              "kind": "rect",
+              "width": "fill",
+              "height": 28,
+              "fill": "#dcd8fa"
+            }
+          ]
+        },
+        {
+          "id": "f10-card0",
+          "kind": "frame",
+          "direction": "row",
+          "width": "fill",
+          "height": "hug",
+          "padding": 10,
+          "gap": 10,
+          "children": [
+            {
+              "id": "f10-icon0",
+              "kind": "rect",
+              "width": 28,
+              "height": 28,
+              "fill": "#7765ed"
+            },
+            {
+              "id": "f10-content0",
+              "kind": "frame",
+              "direction": "column",
+              "width": "fill",
+              "height": "hug",
+              "padding": 0,
+              "gap": 4,
+              "children": [
+                {
+                  "id": "f10-label0",
+                  "kind": "text",
+                  "text": "Project 1",
+                  "width": "fill",
+                  "height": 22
+                },
+                {
+                  "id": "f10-body0",
+                  "kind": "text",
+                  "text": "Editable responsive text wraps across smaller screens and remains readable.",
+                  "width": "fill",
+                  "height": 56
+                }
+              ]
+            }
+          ],
+          "fill": "#f0eefb"
+        },
+        {
+          "id": "f10-card1",
+          "kind": "frame",
+          "direction": "row",
+          "width": "fill",
+          "height": "hug",
+          "padding": 10,
+          "gap": 10,
+          "children": [
+            {
+              "id": "f10-icon1",
+              "kind": "rect",
+              "width": 28,
+              "height": 28,
+              "fill": "#7765ed"
+            },
+            {
+              "id": "f10-content1",
+              "kind": "frame",
+              "direction": "column",
+              "width": "fill",
+              "height": "hug",
+              "padding": 0,
+              "gap": 4,
+              "children": [
+                {
+                  "id": "f10-label1",
+                  "kind": "text",
+                  "text": "Project 2",
+                  "width": "fill",
+                  "height": 22
+                },
+                {
+                  "id": "f10-body1",
+                  "kind": "text",
+                  "text": "Editable responsive text wraps across smaller screens and remains readable.",
+                  "width": "fill",
+                  "height": 56
+                }
+              ]
+            }
+          ],
+          "fill": "#f0eefb"
+        },
+        {
+          "id": "f10-card2",
+          "kind": "frame",
+          "direction": "row",
+          "width": "fill",
+          "height": "hug",
+          "padding": 10,
+          "gap": 10,
+          "children": [
+            {
+              "id": "f10-icon2",
+              "kind": "rect",
+              "width": 28,
+              "height": 28,
+              "fill": "#7765ed"
+            },
+            {
+              "id": "f10-content2",
+              "kind": "frame",
+              "direction": "column",
+              "width": "fill",
+              "height": "hug",
+              "padding": 0,
+              "gap": 4,
+              "children": [
+                {
+                  "id": "f10-label2",
+                  "kind": "text",
+                  "text": "Project 3",
+                  "width": "fill",
+                  "height": 22
+                },
+                {
+                  "id": "f10-body2",
+                  "kind": "text",
+                  "text": "Editable responsive text wraps across smaller screens and remains readable.",
+                  "width": "fill",
+                  "height": 56
+                }
+              ]
+            }
+          ],
+          "fill": "#f0eefb"
+        },
+        {
+          "id": "f10-card3",
+          "kind": "frame",
+          "direction": "row",
+          "width": "fill",
+          "height": "hug",
+          "padding": 10,
+          "gap": 10,
+          "children": [
+            {
+              "id": "f10-icon3",
+              "kind": "rect",
+              "width": 28,
+              "height": 28,
+              "fill": "#7765ed"
+            },
+            {
+              "id": "f10-content3",
+              "kind": "frame",
+              "direction": "column",
+              "width": "fill",
+              "height": "hug",
+              "padding": 0,
+              "gap": 4,
+              "children": [
+                {
+                  "id": "f10-label3",
+                  "kind": "text",
+                  "text": "Project 4",
+                  "width": "fill",
+                  "height": 22
+                },
+                {
+                  "id": "f10-body3",
+                  "kind": "text",
+                  "text": "Editable responsive text wraps across smaller screens and remains readable.",
+                  "width": "fill",
+                  "height": 56
+                }
+              ]
+            }
+          ],
+          "fill": "#f0eefb"
+        }
+      ],
+      "fill": "#ffffff",
+      "x": 828,
+      "y": 1328
+    },
+    {
+      "id": "f11-root",
+      "kind": "frame",
+      "direction": "column",
+      "width": 390,
+      "height": 640,
+      "padding": 12,
+      "gap": 10,
+      "children": [
+        {
+          "id": "f11-title",
+          "kind": "text",
+          "text": "Workspace 12",
+          "width": "fill",
+          "height": 22
+        },
+        {
+          "id": "f11-nav",
+          "kind": "frame",
+          "direction": "row",
+          "width": "fill",
+          "height": 28,
+          "padding": 0,
+          "gap": 8,
+          "children": [
+            {
+              "id": "f11-nav-icon",
+              "kind": "rect",
+              "width": 28,
+              "height": 28,
+              "fill": "#7765ed"
+            },
+            {
+              "id": "f11-nav-track",
+              "kind": "rect",
+              "width": "fill",
+              "height": 28,
+              "fill": "#dcd8fa"
+            }
+          ]
+        },
+        {
+          "id": "f11-card0",
+          "kind": "frame",
+          "direction": "row",
+          "width": "fill",
+          "height": "hug",
+          "padding": 10,
+          "gap": 10,
+          "children": [
+            {
+              "id": "f11-icon0",
+              "kind": "rect",
+              "width": 28,
+              "height": 28,
+              "fill": "#7765ed"
+            },
+            {
+              "id": "f11-content0",
+              "kind": "frame",
+              "direction": "column",
+              "width": "fill",
+              "height": "hug",
+              "padding": 0,
+              "gap": 4,
+              "children": [
+                {
+                  "id": "f11-label0",
+                  "kind": "text",
+                  "text": "Project 1",
+                  "width": "fill",
+                  "height": 22
+                },
+                {
+                  "id": "f11-body0",
+                  "kind": "text",
+                  "text": "Editable responsive text wraps across smaller screens and remains readable.",
+                  "width": "fill",
+                  "height": 56
+                }
+              ]
+            }
+          ],
+          "fill": "#f0eefb"
+        },
+        {
+          "id": "f11-card1",
+          "kind": "frame",
+          "direction": "row",
+          "width": "fill",
+          "height": "hug",
+          "padding": 10,
+          "gap": 10,
+          "children": [
+            {
+              "id": "f11-icon1",
+              "kind": "rect",
+              "width": 28,
+              "height": 28,
+              "fill": "#7765ed"
+            },
+            {
+              "id": "f11-content1",
+              "kind": "frame",
+              "direction": "column",
+              "width": "fill",
+              "height": "hug",
+              "padding": 0,
+              "gap": 4,
+              "children": [
+                {
+                  "id": "f11-label1",
+                  "kind": "text",
+                  "text": "Project 2",
+                  "width": "fill",
+                  "height": 22
+                },
+                {
+                  "id": "f11-body1",
+                  "kind": "text",
+                  "text": "Editable responsive text wraps across smaller screens and remains readable.",
+                  "width": "fill",
+                  "height": 56
+                }
+              ]
+            }
+          ],
+          "fill": "#f0eefb"
+        },
+        {
+          "id": "f11-card2",
+          "kind": "frame",
+          "direction": "row",
+          "width": "fill",
+          "height": "hug",
+          "padding": 10,
+          "gap": 10,
+          "children": [
+            {
+              "id": "f11-icon2",
+              "kind": "rect",
+              "width": 28,
+              "height": 28,
+              "fill": "#7765ed"
+            },
+            {
+              "id": "f11-content2",
+              "kind": "frame",
+              "direction": "column",
+              "width": "fill",
+              "height": "hug",
+              "padding": 0,
+              "gap": 4,
+              "children": [
+                {
+                  "id": "f11-label2",
+                  "kind": "text",
+                  "text": "Project 3",
+                  "width": "fill",
+                  "height": 22
+                },
+                {
+                  "id": "f11-body2",
+                  "kind": "text",
+                  "text": "Editable responsive text wraps across smaller screens and remains readable.",
+                  "width": "fill",
+                  "height": 56
+                }
+              ]
+            }
+          ],
+          "fill": "#f0eefb"
+        },
+        {
+          "id": "f11-card3",
+          "kind": "frame",
+          "direction": "row",
+          "width": "fill",
+          "height": "hug",
+          "padding": 10,
+          "gap": 10,
+          "children": [
+            {
+              "id": "f11-icon3",
+              "kind": "rect",
+              "width": 28,
+              "height": 28,
+              "fill": "#7765ed"
+            },
+            {
+              "id": "f11-content3",
+              "kind": "frame",
+              "direction": "column",
+              "width": "fill",
+              "height": "hug",
+              "padding": 0,
+              "gap": 4,
+              "children": [
+                {
+                  "id": "f11-label3",
+                  "kind": "text",
+                  "text": "Project 4",
+                  "width": "fill",
+                  "height": 22
+                },
+                {
+                  "id": "f11-body3",
+                  "kind": "text",
+                  "text": "Editable responsive text wraps across smaller screens and remains readable.",
+                  "width": "fill",
+                  "height": 56
+                }
+              ]
+            }
+          ],
+          "fill": "#f0eefb"
+        }
+      ],
+      "fill": "#ffffff",
+      "x": 1242,
+      "y": 1328
+    },
+    {
+      "id": "f12-root",
+      "kind": "frame",
+      "direction": "column",
+      "width": 390,
+      "height": 640,
+      "padding": 12,
+      "gap": 10,
+      "children": [
+        {
+          "id": "f12-title",
+          "kind": "text",
+          "text": "Workspace 13",
+          "width": "fill",
+          "height": 22
+        },
+        {
+          "id": "f12-nav",
+          "kind": "frame",
+          "direction": "row",
+          "width": "fill",
+          "height": 28,
+          "padding": 0,
+          "gap": 8,
+          "children": [
+            {
+              "id": "f12-nav-icon",
+              "kind": "rect",
+              "width": 28,
+              "height": 28,
+              "fill": "#7765ed"
+            },
+            {
+              "id": "f12-nav-track",
+              "kind": "rect",
+              "width": "fill",
+              "height": 28,
+              "fill": "#dcd8fa"
+            }
+          ]
+        },
+        {
+          "id": "f12-card0",
+          "kind": "frame",
+          "direction": "row",
+          "width": "fill",
+          "height": "hug",
+          "padding": 10,
+          "gap": 10,
+          "children": [
+            {
+              "id": "f12-icon0",
+              "kind": "rect",
+              "width": 28,
+              "height": 28,
+              "fill": "#7765ed"
+            },
+            {
+              "id": "f12-content0",
+              "kind": "frame",
+              "direction": "column",
+              "width": "fill",
+              "height": "hug",
+              "padding": 0,
+              "gap": 4,
+              "children": [
+                {
+                  "id": "f12-label0",
+                  "kind": "text",
+                  "text": "Project 1",
+                  "width": "fill",
+                  "height": 22
+                },
+                {
+                  "id": "f12-body0",
+                  "kind": "text",
+                  "text": "Editable responsive text wraps across smaller screens and remains readable.",
+                  "width": "fill",
+                  "height": 56
+                }
+              ]
+            }
+          ],
+          "fill": "#f0eefb"
+        },
+        {
+          "id": "f12-card1",
+          "kind": "frame",
+          "direction": "row",
+          "width": "fill",
+          "height": "hug",
+          "padding": 10,
+          "gap": 10,
+          "children": [
+            {
+              "id": "f12-icon1",
+              "kind": "rect",
+              "width": 28,
+              "height": 28,
+              "fill": "#7765ed"
+            },
+            {
+              "id": "f12-content1",
+              "kind": "frame",
+              "direction": "column",
+              "width": "fill",
+              "height": "hug",
+              "padding": 0,
+              "gap": 4,
+              "children": [
+                {
+                  "id": "f12-label1",
+                  "kind": "text",
+                  "text": "Project 2",
+                  "width": "fill",
+                  "height": 22
+                },
+                {
+                  "id": "f12-body1",
+                  "kind": "text",
+                  "text": "Editable responsive text wraps across smaller screens and remains readable.",
+                  "width": "fill",
+                  "height": 56
+                }
+              ]
+            }
+          ],
+          "fill": "#f0eefb"
+        },
+        {
+          "id": "f12-card2",
+          "kind": "frame",
+          "direction": "row",
+          "width": "fill",
+          "height": "hug",
+          "padding": 10,
+          "gap": 10,
+          "children": [
+            {
+              "id": "f12-icon2",
+              "kind": "rect",
+              "width": 28,
+              "height": 28,
+              "fill": "#7765ed"
+            },
+            {
+              "id": "f12-content2",
+              "kind": "frame",
+              "direction": "column",
+              "width": "fill",
+              "height": "hug",
+              "padding": 0,
+              "gap": 4,
+              "children": [
+                {
+                  "id": "f12-label2",
+                  "kind": "text",
+                  "text": "Project 3",
+                  "width": "fill",
+                  "height": 22
+                },
+                {
+                  "id": "f12-body2",
+                  "kind": "text",
+                  "text": "Editable responsive text wraps across smaller screens and remains readable.",
+                  "width": "fill",
+                  "height": 56
+                }
+              ]
+            }
+          ],
+          "fill": "#f0eefb"
+        },
+        {
+          "id": "f12-card3",
+          "kind": "frame",
+          "direction": "row",
+          "width": "fill",
+          "height": "hug",
+          "padding": 10,
+          "gap": 10,
+          "children": [
+            {
+              "id": "f12-icon3",
+              "kind": "rect",
+              "width": 28,
+              "height": 28,
+              "fill": "#7765ed"
+            },
+            {
+              "id": "f12-content3",
+              "kind": "frame",
+              "direction": "column",
+              "width": "fill",
+              "height": "hug",
+              "padding": 0,
+              "gap": 4,
+              "children": [
+                {
+                  "id": "f12-label3",
+                  "kind": "text",
+                  "text": "Project 4",
+                  "width": "fill",
+                  "height": 22
+                },
+                {
+                  "id": "f12-body3",
+                  "kind": "text",
+                  "text": "Editable responsive text wraps across smaller screens and remains readable.",
+                  "width": "fill",
+                  "height": 56
+                }
+              ]
+            }
+          ],
+          "fill": "#f0eefb"
+        }
+      ],
+      "fill": "#ffffff",
+      "x": 0,
+      "y": 1992
+    },
+    {
+      "id": "f13-root",
+      "kind": "frame",
+      "direction": "column",
+      "width": 390,
+      "height": 640,
+      "padding": 12,
+      "gap": 10,
+      "children": [
+        {
+          "id": "f13-title",
+          "kind": "text",
+          "text": "Workspace 14",
+          "width": "fill",
+          "height": 22
+        },
+        {
+          "id": "f13-nav",
+          "kind": "frame",
+          "direction": "row",
+          "width": "fill",
+          "height": 28,
+          "padding": 0,
+          "gap": 8,
+          "children": [
+            {
+              "id": "f13-nav-icon",
+              "kind": "rect",
+              "width": 28,
+              "height": 28,
+              "fill": "#7765ed"
+            },
+            {
+              "id": "f13-nav-track",
+              "kind": "rect",
+              "width": "fill",
+              "height": 28,
+              "fill": "#dcd8fa"
+            }
+          ]
+        },
+        {
+          "id": "f13-card0",
+          "kind": "frame",
+          "direction": "row",
+          "width": "fill",
+          "height": "hug",
+          "padding": 10,
+          "gap": 10,
+          "children": [
+            {
+              "id": "f13-icon0",
+              "kind": "rect",
+              "width": 28,
+              "height": 28,
+              "fill": "#7765ed"
+            },
+            {
+              "id": "f13-content0",
+              "kind": "frame",
+              "direction": "column",
+              "width": "fill",
+              "height": "hug",
+              "padding": 0,
+              "gap": 4,
+              "children": [
+                {
+                  "id": "f13-label0",
+                  "kind": "text",
+                  "text": "Project 1",
+                  "width": "fill",
+                  "height": 22
+                },
+                {
+                  "id": "f13-body0",
+                  "kind": "text",
+                  "text": "Editable responsive text wraps across smaller screens and remains readable.",
+                  "width": "fill",
+                  "height": 56
+                }
+              ]
+            }
+          ],
+          "fill": "#f0eefb"
+        },
+        {
+          "id": "f13-card1",
+          "kind": "frame",
+          "direction": "row",
+          "width": "fill",
+          "height": "hug",
+          "padding": 10,
+          "gap": 10,
+          "children": [
+            {
+              "id": "f13-icon1",
+              "kind": "rect",
+              "width": 28,
+              "height": 28,
+              "fill": "#7765ed"
+            },
+            {
+              "id": "f13-content1",
+              "kind": "frame",
+              "direction": "column",
+              "width": "fill",
+              "height": "hug",
+              "padding": 0,
+              "gap": 4,
+              "children": [
+                {
+                  "id": "f13-label1",
+                  "kind": "text",
+                  "text": "Project 2",
+                  "width": "fill",
+                  "height": 22
+                },
+                {
+                  "id": "f13-body1",
+                  "kind": "text",
+                  "text": "Editable responsive text wraps across smaller screens and remains readable.",
+                  "width": "fill",
+                  "height": 56
+                }
+              ]
+            }
+          ],
+          "fill": "#f0eefb"
+        },
+        {
+          "id": "f13-card2",
+          "kind": "frame",
+          "direction": "row",
+          "width": "fill",
+          "height": "hug",
+          "padding": 10,
+          "gap": 10,
+          "children": [
+            {
+              "id": "f13-icon2",
+              "kind": "rect",
+              "width": 28,
+              "height": 28,
+              "fill": "#7765ed"
+            },
+            {
+              "id": "f13-content2",
+              "kind": "frame",
+              "direction": "column",
+              "width": "fill",
+              "height": "hug",
+              "padding": 0,
+              "gap": 4,
+              "children": [
+                {
+                  "id": "f13-label2",
+                  "kind": "text",
+                  "text": "Project 3",
+                  "width": "fill",
+                  "height": 22
+                },
+                {
+                  "id": "f13-body2",
+                  "kind": "text",
+                  "text": "Editable responsive text wraps across smaller screens and remains readable.",
+                  "width": "fill",
+                  "height": 56
+                }
+              ]
+            }
+          ],
+          "fill": "#f0eefb"
+        },
+        {
+          "id": "f13-card3",
+          "kind": "frame",
+          "direction": "row",
+          "width": "fill",
+          "height": "hug",
+          "padding": 10,
+          "gap": 10,
+          "children": [
+            {
+              "id": "f13-icon3",
+              "kind": "rect",
+              "width": 28,
+              "height": 28,
+              "fill": "#7765ed"
+            },
+            {
+              "id": "f13-content3",
+              "kind": "frame",
+              "direction": "column",
+              "width": "fill",
+              "height": "hug",
+              "padding": 0,
+              "gap": 4,
+              "children": [
+                {
+                  "id": "f13-label3",
+                  "kind": "text",
+                  "text": "Project 4",
+                  "width": "fill",
+                  "height": 22
+                },
+                {
+                  "id": "f13-body3",
+                  "kind": "text",
+                  "text": "Editable responsive text wraps across smaller screens and remains readable.",
+                  "width": "fill",
+                  "height": 56
+                }
+              ]
+            }
+          ],
+          "fill": "#f0eefb"
+        }
+      ],
+      "fill": "#ffffff",
+      "x": 414,
+      "y": 1992
+    },
+    {
+      "id": "f14-root",
+      "kind": "frame",
+      "direction": "column",
+      "width": 390,
+      "height": 640,
+      "padding": 12,
+      "gap": 10,
+      "children": [
+        {
+          "id": "f14-title",
+          "kind": "text",
+          "text": "Workspace 15",
+          "width": "fill",
+          "height": 22
+        },
+        {
+          "id": "f14-nav",
+          "kind": "frame",
+          "direction": "row",
+          "width": "fill",
+          "height": 28,
+          "padding": 0,
+          "gap": 8,
+          "children": [
+            {
+              "id": "f14-nav-icon",
+              "kind": "rect",
+              "width": 28,
+              "height": 28,
+              "fill": "#7765ed"
+            },
+            {
+              "id": "f14-nav-track",
+              "kind": "rect",
+              "width": "fill",
+              "height": 28,
+              "fill": "#dcd8fa"
+            }
+          ]
+        },
+        {
+          "id": "f14-card0",
+          "kind": "frame",
+          "direction": "row",
+          "width": "fill",
+          "height": "hug",
+          "padding": 10,
+          "gap": 10,
+          "children": [
+            {
+              "id": "f14-icon0",
+              "kind": "rect",
+              "width": 28,
+              "height": 28,
+              "fill": "#7765ed"
+            },
+            {
+              "id": "f14-content0",
+              "kind": "frame",
+              "direction": "column",
+              "width": "fill",
+              "height": "hug",
+              "padding": 0,
+              "gap": 4,
+              "children": [
+                {
+                  "id": "f14-label0",
+                  "kind": "text",
+                  "text": "Project 1",
+                  "width": "fill",
+                  "height": 22
+                },
+                {
+                  "id": "f14-body0",
+                  "kind": "text",
+                  "text": "Editable responsive text wraps across smaller screens and remains readable.",
+                  "width": "fill",
+                  "height": 56
+                }
+              ]
+            }
+          ],
+          "fill": "#f0eefb"
+        },
+        {
+          "id": "f14-card1",
+          "kind": "frame",
+          "direction": "row",
+          "width": "fill",
+          "height": "hug",
+          "padding": 10,
+          "gap": 10,
+          "children": [
+            {
+              "id": "f14-icon1",
+              "kind": "rect",
+              "width": 28,
+              "height": 28,
+              "fill": "#7765ed"
+            },
+            {
+              "id": "f14-content1",
+              "kind": "frame",
+              "direction": "column",
+              "width": "fill",
+              "height": "hug",
+              "padding": 0,
+              "gap": 4,
+              "children": [
+                {
+                  "id": "f14-label1",
+                  "kind": "text",
+                  "text": "Project 2",
+                  "width": "fill",
+                  "height": 22
+                },
+                {
+                  "id": "f14-body1",
+                  "kind": "text",
+                  "text": "Editable responsive text wraps across smaller screens and remains readable.",
+                  "width": "fill",
+                  "height": 56
+                }
+              ]
+            }
+          ],
+          "fill": "#f0eefb"
+        },
+        {
+          "id": "f14-card2",
+          "kind": "frame",
+          "direction": "row",
+          "width": "fill",
+          "height": "hug",
+          "padding": 10,
+          "gap": 10,
+          "children": [
+            {
+              "id": "f14-icon2",
+              "kind": "rect",
+              "width": 28,
+              "height": 28,
+              "fill": "#7765ed"
+            },
+            {
+              "id": "f14-content2",
+              "kind": "frame",
+              "direction": "column",
+              "width": "fill",
+              "height": "hug",
+              "padding": 0,
+              "gap": 4,
+              "children": [
+                {
+                  "id": "f14-label2",
+                  "kind": "text",
+                  "text": "Project 3",
+                  "width": "fill",
+                  "height": 22
+                },
+                {
+                  "id": "f14-body2",
+                  "kind": "text",
+                  "text": "Editable responsive text wraps across smaller screens and remains readable.",
+                  "width": "fill",
+                  "height": 56
+                }
+              ]
+            }
+          ],
+          "fill": "#f0eefb"
+        },
+        {
+          "id": "f14-card3",
+          "kind": "frame",
+          "direction": "row",
+          "width": "fill",
+          "height": "hug",
+          "padding": 10,
+          "gap": 10,
+          "children": [
+            {
+              "id": "f14-icon3",
+              "kind": "rect",
+              "width": 28,
+              "height": 28,
+              "fill": "#7765ed"
+            },
+            {
+              "id": "f14-content3",
+              "kind": "frame",
+              "direction": "column",
+              "width": "fill",
+              "height": "hug",
+              "padding": 0,
+              "gap": 4,
+              "children": [
+                {
+                  "id": "f14-label3",
+                  "kind": "text",
+                  "text": "Project 4",
+                  "width": "fill",
+                  "height": 22
+                },
+                {
+                  "id": "f14-body3",
+                  "kind": "text",
+                  "text": "Editable responsive text wraps across smaller screens and remains readable.",
+                  "width": "fill",
+                  "height": 56
+                }
+              ]
+            }
+          ],
+          "fill": "#f0eefb"
+        }
+      ],
+      "fill": "#ffffff",
+      "x": 828,
+      "y": 1992
+    },
+    {
+      "id": "f15-root",
+      "kind": "frame",
+      "direction": "column",
+      "width": 390,
+      "height": 640,
+      "padding": 12,
+      "gap": 10,
+      "children": [
+        {
+          "id": "f15-title",
+          "kind": "text",
+          "text": "Workspace 16",
+          "width": "fill",
+          "height": 22
+        },
+        {
+          "id": "f15-nav",
+          "kind": "frame",
+          "direction": "row",
+          "width": "fill",
+          "height": 28,
+          "padding": 0,
+          "gap": 8,
+          "children": [
+            {
+              "id": "f15-nav-icon",
+              "kind": "rect",
+              "width": 28,
+              "height": 28,
+              "fill": "#7765ed"
+            },
+            {
+              "id": "f15-nav-track",
+              "kind": "rect",
+              "width": "fill",
+              "height": 28,
+              "fill": "#dcd8fa"
+            }
+          ]
+        },
+        {
+          "id": "f15-card0",
+          "kind": "frame",
+          "direction": "row",
+          "width": "fill",
+          "height": "hug",
+          "padding": 10,
+          "gap": 10,
+          "children": [
+            {
+              "id": "f15-icon0",
+              "kind": "rect",
+              "width": 28,
+              "height": 28,
+              "fill": "#7765ed"
+            },
+            {
+              "id": "f15-content0",
+              "kind": "frame",
+              "direction": "column",
+              "width": "fill",
+              "height": "hug",
+              "padding": 0,
+              "gap": 4,
+              "children": [
+                {
+                  "id": "f15-label0",
+                  "kind": "text",
+                  "text": "Project 1",
+                  "width": "fill",
+                  "height": 22
+                },
+                {
+                  "id": "f15-body0",
+                  "kind": "text",
+                  "text": "Editable responsive text wraps across smaller screens and remains readable.",
+                  "width": "fill",
+                  "height": 56
+                }
+              ]
+            }
+          ],
+          "fill": "#f0eefb"
+        },
+        {
+          "id": "f15-card1",
+          "kind": "frame",
+          "direction": "row",
+          "width": "fill",
+          "height": "hug",
+          "padding": 10,
+          "gap": 10,
+          "children": [
+            {
+              "id": "f15-icon1",
+              "kind": "rect",
+              "width": 28,
+              "height": 28,
+              "fill": "#7765ed"
+            },
+            {
+              "id": "f15-content1",
+              "kind": "frame",
+              "direction": "column",
+              "width": "fill",
+              "height": "hug",
+              "padding": 0,
+              "gap": 4,
+              "children": [
+                {
+                  "id": "f15-label1",
+                  "kind": "text",
+                  "text": "Project 2",
+                  "width": "fill",
+                  "height": 22
+                },
+                {
+                  "id": "f15-body1",
+                  "kind": "text",
+                  "text": "Editable responsive text wraps across smaller screens and remains readable.",
+                  "width": "fill",
+                  "height": 56
+                }
+              ]
+            }
+          ],
+          "fill": "#f0eefb"
+        },
+        {
+          "id": "f15-card2",
+          "kind": "frame",
+          "direction": "row",
+          "width": "fill",
+          "height": "hug",
+          "padding": 10,
+          "gap": 10,
+          "children": [
+            {
+              "id": "f15-icon2",
+              "kind": "rect",
+              "width": 28,
+              "height": 28,
+              "fill": "#7765ed"
+            },
+            {
+              "id": "f15-content2",
+              "kind": "frame",
+              "direction": "column",
+              "width": "fill",
+              "height": "hug",
+              "padding": 0,
+              "gap": 4,
+              "children": [
+                {
+                  "id": "f15-label2",
+                  "kind": "text",
+                  "text": "Project 3",
+                  "width": "fill",
+                  "height": 22
+                },
+                {
+                  "id": "f15-body2",
+                  "kind": "text",
+                  "text": "Editable responsive text wraps across smaller screens and remains readable.",
+                  "width": "fill",
+                  "height": 56
+                }
+              ]
+            }
+          ],
+          "fill": "#f0eefb"
+        },
+        {
+          "id": "f15-card3",
+          "kind": "frame",
+          "direction": "row",
+          "width": "fill",
+          "height": "hug",
+          "padding": 10,
+          "gap": 10,
+          "children": [
+            {
+              "id": "f15-icon3",
+              "kind": "rect",
+              "width": 28,
+              "height": 28,
+              "fill": "#7765ed"
+            },
+            {
+              "id": "f15-content3",
+              "kind": "frame",
+              "direction": "column",
+              "width": "fill",
+              "height": "hug",
+              "padding": 0,
+              "gap": 4,
+              "children": [
+                {
+                  "id": "f15-label3",
+                  "kind": "text",
+                  "text": "Project 4",
+                  "width": "fill",
+                  "height": 22
+                },
+                {
+                  "id": "f15-body3",
+                  "kind": "text",
+                  "text": "Editable responsive text wraps across smaller screens and remains readable.",
+                  "width": "fill",
+                  "height": 56
+                }
+              ]
+            }
+          ],
+          "fill": "#f0eefb"
+        }
+      ],
+      "fill": "#ffffff",
+      "x": 1242,
+      "y": 1992
+    },
+    {
+      "id": "f16-root",
+      "kind": "frame",
+      "direction": "column",
+      "width": 390,
+      "height": 640,
+      "padding": 12,
+      "gap": 10,
+      "children": [
+        {
+          "id": "f16-title",
+          "kind": "text",
+          "text": "Workspace 17",
+          "width": "fill",
+          "height": 22
+        },
+        {
+          "id": "f16-nav",
+          "kind": "frame",
+          "direction": "row",
+          "width": "fill",
+          "height": 28,
+          "padding": 0,
+          "gap": 8,
+          "children": [
+            {
+              "id": "f16-nav-icon",
+              "kind": "rect",
+              "width": 28,
+              "height": 28,
+              "fill": "#7765ed"
+            },
+            {
+              "id": "f16-nav-track",
+              "kind": "rect",
+              "width": "fill",
+              "height": 28,
+              "fill": "#dcd8fa"
+            }
+          ]
+        },
+        {
+          "id": "f16-card0",
+          "kind": "frame",
+          "direction": "row",
+          "width": "fill",
+          "height": "hug",
+          "padding": 10,
+          "gap": 10,
+          "children": [
+            {
+              "id": "f16-icon0",
+              "kind": "rect",
+              "width": 28,
+              "height": 28,
+              "fill": "#7765ed"
+            },
+            {
+              "id": "f16-content0",
+              "kind": "frame",
+              "direction": "column",
+              "width": "fill",
+              "height": "hug",
+              "padding": 0,
+              "gap": 4,
+              "children": [
+                {
+                  "id": "f16-label0",
+                  "kind": "text",
+                  "text": "Project 1",
+                  "width": "fill",
+                  "height": 22
+                },
+                {
+                  "id": "f16-body0",
+                  "kind": "text",
+                  "text": "Editable responsive text wraps across smaller screens and remains readable.",
+                  "width": "fill",
+                  "height": 56
+                }
+              ]
+            }
+          ],
+          "fill": "#f0eefb"
+        },
+        {
+          "id": "f16-card1",
+          "kind": "frame",
+          "direction": "row",
+          "width": "fill",
+          "height": "hug",
+          "padding": 10,
+          "gap": 10,
+          "children": [
+            {
+              "id": "f16-icon1",
+              "kind": "rect",
+              "width": 28,
+              "height": 28,
+              "fill": "#7765ed"
+            },
+            {
+              "id": "f16-content1",
+              "kind": "frame",
+              "direction": "column",
+              "width": "fill",
+              "height": "hug",
+              "padding": 0,
+              "gap": 4,
+              "children": [
+                {
+                  "id": "f16-label1",
+                  "kind": "text",
+                  "text": "Project 2",
+                  "width": "fill",
+                  "height": 22
+                },
+                {
+                  "id": "f16-body1",
+                  "kind": "text",
+                  "text": "Editable responsive text wraps across smaller screens and remains readable.",
+                  "width": "fill",
+                  "height": 56
+                }
+              ]
+            }
+          ],
+          "fill": "#f0eefb"
+        },
+        {
+          "id": "f16-card2",
+          "kind": "frame",
+          "direction": "row",
+          "width": "fill",
+          "height": "hug",
+          "padding": 10,
+          "gap": 10,
+          "children": [
+            {
+              "id": "f16-icon2",
+              "kind": "rect",
+              "width": 28,
+              "height": 28,
+              "fill": "#7765ed"
+            },
+            {
+              "id": "f16-content2",
+              "kind": "frame",
+              "direction": "column",
+              "width": "fill",
+              "height": "hug",
+              "padding": 0,
+              "gap": 4,
+              "children": [
+                {
+                  "id": "f16-label2",
+                  "kind": "text",
+                  "text": "Project 3",
+                  "width": "fill",
+                  "height": 22
+                },
+                {
+                  "id": "f16-body2",
+                  "kind": "text",
+                  "text": "Editable responsive text wraps across smaller screens and remains readable.",
+                  "width": "fill",
+                  "height": 56
+                }
+              ]
+            }
+          ],
+          "fill": "#f0eefb"
+        },
+        {
+          "id": "f16-card3",
+          "kind": "frame",
+          "direction": "row",
+          "width": "fill",
+          "height": "hug",
+          "padding": 10,
+          "gap": 10,
+          "children": [
+            {
+              "id": "f16-icon3",
+              "kind": "rect",
+              "width": 28,
+              "height": 28,
+              "fill": "#7765ed"
+            },
+            {
+              "id": "f16-content3",
+              "kind": "frame",
+              "direction": "column",
+              "width": "fill",
+              "height": "hug",
+              "padding": 0,
+              "gap": 4,
+              "children": [
+                {
+                  "id": "f16-label3",
+                  "kind": "text",
+                  "text": "Project 4",
+                  "width": "fill",
+                  "height": 22
+                },
+                {
+                  "id": "f16-body3",
+                  "kind": "text",
+                  "text": "Editable responsive text wraps across smaller screens and remains readable.",
+                  "width": "fill",
+                  "height": 56
+                }
+              ]
+            }
+          ],
+          "fill": "#f0eefb"
+        }
+      ],
+      "fill": "#ffffff",
+      "x": 0,
+      "y": 2656
+    },
+    {
+      "id": "f17-root",
+      "kind": "frame",
+      "direction": "column",
+      "width": 390,
+      "height": 640,
+      "padding": 12,
+      "gap": 10,
+      "children": [
+        {
+          "id": "f17-title",
+          "kind": "text",
+          "text": "Workspace 18",
+          "width": "fill",
+          "height": 22
+        },
+        {
+          "id": "f17-nav",
+          "kind": "frame",
+          "direction": "row",
+          "width": "fill",
+          "height": 28,
+          "padding": 0,
+          "gap": 8,
+          "children": [
+            {
+              "id": "f17-nav-icon",
+              "kind": "rect",
+              "width": 28,
+              "height": 28,
+              "fill": "#7765ed"
+            },
+            {
+              "id": "f17-nav-track",
+              "kind": "rect",
+              "width": "fill",
+              "height": 28,
+              "fill": "#dcd8fa"
+            }
+          ]
+        },
+        {
+          "id": "f17-card0",
+          "kind": "frame",
+          "direction": "row",
+          "width": "fill",
+          "height": "hug",
+          "padding": 10,
+          "gap": 10,
+          "children": [
+            {
+              "id": "f17-icon0",
+              "kind": "rect",
+              "width": 28,
+              "height": 28,
+              "fill": "#7765ed"
+            },
+            {
+              "id": "f17-content0",
+              "kind": "frame",
+              "direction": "column",
+              "width": "fill",
+              "height": "hug",
+              "padding": 0,
+              "gap": 4,
+              "children": [
+                {
+                  "id": "f17-label0",
+                  "kind": "text",
+                  "text": "Project 1",
+                  "width": "fill",
+                  "height": 22
+                },
+                {
+                  "id": "f17-body0",
+                  "kind": "text",
+                  "text": "Editable responsive text wraps across smaller screens and remains readable.",
+                  "width": "fill",
+                  "height": 56
+                }
+              ]
+            }
+          ],
+          "fill": "#f0eefb"
+        },
+        {
+          "id": "f17-card1",
+          "kind": "frame",
+          "direction": "row",
+          "width": "fill",
+          "height": "hug",
+          "padding": 10,
+          "gap": 10,
+          "children": [
+            {
+              "id": "f17-icon1",
+              "kind": "rect",
+              "width": 28,
+              "height": 28,
+              "fill": "#7765ed"
+            },
+            {
+              "id": "f17-content1",
+              "kind": "frame",
+              "direction": "column",
+              "width": "fill",
+              "height": "hug",
+              "padding": 0,
+              "gap": 4,
+              "children": [
+                {
+                  "id": "f17-label1",
+                  "kind": "text",
+                  "text": "Project 2",
+                  "width": "fill",
+                  "height": 22
+                },
+                {
+                  "id": "f17-body1",
+                  "kind": "text",
+                  "text": "Editable responsive text wraps across smaller screens and remains readable.",
+                  "width": "fill",
+                  "height": 56
+                }
+              ]
+            }
+          ],
+          "fill": "#f0eefb"
+        },
+        {
+          "id": "f17-card2",
+          "kind": "frame",
+          "direction": "row",
+          "width": "fill",
+          "height": "hug",
+          "padding": 10,
+          "gap": 10,
+          "children": [
+            {
+              "id": "f17-icon2",
+              "kind": "rect",
+              "width": 28,
+              "height": 28,
+              "fill": "#7765ed"
+            },
+            {
+              "id": "f17-content2",
+              "kind": "frame",
+              "direction": "column",
+              "width": "fill",
+              "height": "hug",
+              "padding": 0,
+              "gap": 4,
+              "children": [
+                {
+                  "id": "f17-label2",
+                  "kind": "text",
+                  "text": "Project 3",
+                  "width": "fill",
+                  "height": 22
+                },
+                {
+                  "id": "f17-body2",
+                  "kind": "text",
+                  "text": "Editable responsive text wraps across smaller screens and remains readable.",
+                  "width": "fill",
+                  "height": 56
+                }
+              ]
+            }
+          ],
+          "fill": "#f0eefb"
+        },
+        {
+          "id": "f17-card3",
+          "kind": "frame",
+          "direction": "row",
+          "width": "fill",
+          "height": "hug",
+          "padding": 10,
+          "gap": 10,
+          "children": [
+            {
+              "id": "f17-icon3",
+              "kind": "rect",
+              "width": 28,
+              "height": 28,
+              "fill": "#7765ed"
+            },
+            {
+              "id": "f17-content3",
+              "kind": "frame",
+              "direction": "column",
+              "width": "fill",
+              "height": "hug",
+              "padding": 0,
+              "gap": 4,
+              "children": [
+                {
+                  "id": "f17-label3",
+                  "kind": "text",
+                  "text": "Project 4",
+                  "width": "fill",
+                  "height": 22
+                },
+                {
+                  "id": "f17-body3",
+                  "kind": "text",
+                  "text": "Editable responsive text wraps across smaller screens and remains readable.",
+                  "width": "fill",
+                  "height": 56
+                }
+              ]
+            }
+          ],
+          "fill": "#f0eefb"
+        }
+      ],
+      "fill": "#ffffff",
+      "x": 414,
+      "y": 2656
+    },
+    {
+      "id": "f18-root",
+      "kind": "frame",
+      "direction": "column",
+      "width": 390,
+      "height": 640,
+      "padding": 12,
+      "gap": 10,
+      "children": [
+        {
+          "id": "f18-title",
+          "kind": "text",
+          "text": "Workspace 19",
+          "width": "fill",
+          "height": 22
+        },
+        {
+          "id": "f18-nav",
+          "kind": "frame",
+          "direction": "row",
+          "width": "fill",
+          "height": 28,
+          "padding": 0,
+          "gap": 8,
+          "children": [
+            {
+              "id": "f18-nav-icon",
+              "kind": "rect",
+              "width": 28,
+              "height": 28,
+              "fill": "#7765ed"
+            },
+            {
+              "id": "f18-nav-track",
+              "kind": "rect",
+              "width": "fill",
+              "height": 28,
+              "fill": "#dcd8fa"
+            }
+          ]
+        },
+        {
+          "id": "f18-card0",
+          "kind": "frame",
+          "direction": "row",
+          "width": "fill",
+          "height": "hug",
+          "padding": 10,
+          "gap": 10,
+          "children": [
+            {
+              "id": "f18-icon0",
+              "kind": "rect",
+              "width": 28,
+              "height": 28,
+              "fill": "#7765ed"
+            },
+            {
+              "id": "f18-content0",
+              "kind": "frame",
+              "direction": "column",
+              "width": "fill",
+              "height": "hug",
+              "padding": 0,
+              "gap": 4,
+              "children": [
+                {
+                  "id": "f18-label0",
+                  "kind": "text",
+                  "text": "Project 1",
+                  "width": "fill",
+                  "height": 22
+                },
+                {
+                  "id": "f18-body0",
+                  "kind": "text",
+                  "text": "Editable responsive text wraps across smaller screens and remains readable.",
+                  "width": "fill",
+                  "height": 56
+                }
+              ]
+            }
+          ],
+          "fill": "#f0eefb"
+        },
+        {
+          "id": "f18-card1",
+          "kind": "frame",
+          "direction": "row",
+          "width": "fill",
+          "height": "hug",
+          "padding": 10,
+          "gap": 10,
+          "children": [
+            {
+              "id": "f18-icon1",
+              "kind": "rect",
+              "width": 28,
+              "height": 28,
+              "fill": "#7765ed"
+            },
+            {
+              "id": "f18-content1",
+              "kind": "frame",
+              "direction": "column",
+              "width": "fill",
+              "height": "hug",
+              "padding": 0,
+              "gap": 4,
+              "children": [
+                {
+                  "id": "f18-label1",
+                  "kind": "text",
+                  "text": "Project 2",
+                  "width": "fill",
+                  "height": 22
+                },
+                {
+                  "id": "f18-body1",
+                  "kind": "text",
+                  "text": "Editable responsive text wraps across smaller screens and remains readable.",
+                  "width": "fill",
+                  "height": 56
+                }
+              ]
+            }
+          ],
+          "fill": "#f0eefb"
+        },
+        {
+          "id": "f18-card2",
+          "kind": "frame",
+          "direction": "row",
+          "width": "fill",
+          "height": "hug",
+          "padding": 10,
+          "gap": 10,
+          "children": [
+            {
+              "id": "f18-icon2",
+              "kind": "rect",
+              "width": 28,
+              "height": 28,
+              "fill": "#7765ed"
+            },
+            {
+              "id": "f18-content2",
+              "kind": "frame",
+              "direction": "column",
+              "width": "fill",
+              "height": "hug",
+              "padding": 0,
+              "gap": 4,
+              "children": [
+                {
+                  "id": "f18-label2",
+                  "kind": "text",
+                  "text": "Project 3",
+                  "width": "fill",
+                  "height": 22
+                },
+                {
+                  "id": "f18-body2",
+                  "kind": "text",
+                  "text": "Editable responsive text wraps across smaller screens and remains readable.",
+                  "width": "fill",
+                  "height": 56
+                }
+              ]
+            }
+          ],
+          "fill": "#f0eefb"
+        },
+        {
+          "id": "f18-card3",
+          "kind": "frame",
+          "direction": "row",
+          "width": "fill",
+          "height": "hug",
+          "padding": 10,
+          "gap": 10,
+          "children": [
+            {
+              "id": "f18-icon3",
+              "kind": "rect",
+              "width": 28,
+              "height": 28,
+              "fill": "#7765ed"
+            },
+            {
+              "id": "f18-content3",
+              "kind": "frame",
+              "direction": "column",
+              "width": "fill",
+              "height": "hug",
+              "padding": 0,
+              "gap": 4,
+              "children": [
+                {
+                  "id": "f18-label3",
+                  "kind": "text",
+                  "text": "Project 4",
+                  "width": "fill",
+                  "height": 22
+                },
+                {
+                  "id": "f18-body3",
+                  "kind": "text",
+                  "text": "Editable responsive text wraps across smaller screens and remains readable.",
+                  "width": "fill",
+                  "height": 56
+                }
+              ]
+            }
+          ],
+          "fill": "#f0eefb"
+        }
+      ],
+      "fill": "#ffffff",
+      "x": 828,
+      "y": 2656
+    },
+    {
+      "id": "f19-root",
+      "kind": "frame",
+      "direction": "column",
+      "width": 390,
+      "height": 640,
+      "padding": 12,
+      "gap": 10,
+      "children": [
+        {
+          "id": "f19-title",
+          "kind": "text",
+          "text": "Workspace 20",
+          "width": "fill",
+          "height": 22
+        },
+        {
+          "id": "f19-nav",
+          "kind": "frame",
+          "direction": "row",
+          "width": "fill",
+          "height": 28,
+          "padding": 0,
+          "gap": 8,
+          "children": [
+            {
+              "id": "f19-nav-icon",
+              "kind": "rect",
+              "width": 28,
+              "height": 28,
+              "fill": "#7765ed"
+            },
+            {
+              "id": "f19-nav-track",
+              "kind": "rect",
+              "width": "fill",
+              "height": 28,
+              "fill": "#dcd8fa"
+            }
+          ]
+        },
+        {
+          "id": "f19-card0",
+          "kind": "frame",
+          "direction": "row",
+          "width": "fill",
+          "height": "hug",
+          "padding": 10,
+          "gap": 10,
+          "children": [
+            {
+              "id": "f19-icon0",
+              "kind": "rect",
+              "width": 28,
+              "height": 28,
+              "fill": "#7765ed"
+            },
+            {
+              "id": "f19-content0",
+              "kind": "frame",
+              "direction": "column",
+              "width": "fill",
+              "height": "hug",
+              "padding": 0,
+              "gap": 4,
+              "children": [
+                {
+                  "id": "f19-label0",
+                  "kind": "text",
+                  "text": "Project 1",
+                  "width": "fill",
+                  "height": 22
+                },
+                {
+                  "id": "f19-body0",
+                  "kind": "text",
+                  "text": "Editable responsive text wraps across smaller screens and remains readable.",
+                  "width": "fill",
+                  "height": 56
+                }
+              ]
+            }
+          ],
+          "fill": "#f0eefb"
+        },
+        {
+          "id": "f19-card1",
+          "kind": "frame",
+          "direction": "row",
+          "width": "fill",
+          "height": "hug",
+          "padding": 10,
+          "gap": 10,
+          "children": [
+            {
+              "id": "f19-icon1",
+              "kind": "rect",
+              "width": 28,
+              "height": 28,
+              "fill": "#7765ed"
+            },
+            {
+              "id": "f19-content1",
+              "kind": "frame",
+              "direction": "column",
+              "width": "fill",
+              "height": "hug",
+              "padding": 0,
+              "gap": 4,
+              "children": [
+                {
+                  "id": "f19-label1",
+                  "kind": "text",
+                  "text": "Project 2",
+                  "width": "fill",
+                  "height": 22
+                },
+                {
+                  "id": "f19-body1",
+                  "kind": "text",
+                  "text": "Editable responsive text wraps across smaller screens and remains readable.",
+                  "width": "fill",
+                  "height": 56
+                }
+              ]
+            }
+          ],
+          "fill": "#f0eefb"
+        },
+        {
+          "id": "f19-card2",
+          "kind": "frame",
+          "direction": "row",
+          "width": "fill",
+          "height": "hug",
+          "padding": 10,
+          "gap": 10,
+          "children": [
+            {
+              "id": "f19-icon2",
+              "kind": "rect",
+              "width": 28,
+              "height": 28,
+              "fill": "#7765ed"
+            },
+            {
+              "id": "f19-content2",
+              "kind": "frame",
+              "direction": "column",
+              "width": "fill",
+              "height": "hug",
+              "padding": 0,
+              "gap": 4,
+              "children": [
+                {
+                  "id": "f19-label2",
+                  "kind": "text",
+                  "text": "Project 3",
+                  "width": "fill",
+                  "height": 22
+                },
+                {
+                  "id": "f19-body2",
+                  "kind": "text",
+                  "text": "Editable responsive text wraps across smaller screens and remains readable.",
+                  "width": "fill",
+                  "height": 56
+                }
+              ]
+            }
+          ],
+          "fill": "#f0eefb"
+        },
+        {
+          "id": "f19-card3",
+          "kind": "frame",
+          "direction": "row",
+          "width": "fill",
+          "height": "hug",
+          "padding": 10,
+          "gap": 10,
+          "children": [
+            {
+              "id": "f19-icon3",
+              "kind": "rect",
+              "width": 28,
+              "height": 28,
+              "fill": "#7765ed"
+            },
+            {
+              "id": "f19-content3",
+              "kind": "frame",
+              "direction": "column",
+              "width": "fill",
+              "height": "hug",
+              "padding": 0,
+              "gap": 4,
+              "children": [
+                {
+                  "id": "f19-label3",
+                  "kind": "text",
+                  "text": "Project 4",
+                  "width": "fill",
+                  "height": 22
+                },
+                {
+                  "id": "f19-body3",
+                  "kind": "text",
+                  "text": "Editable responsive text wraps across smaller screens and remains readable.",
+                  "width": "fill",
+                  "height": 56
+                }
+              ]
+            }
+          ],
+          "fill": "#f0eefb"
+        }
+      ],
+      "fill": "#ffffff",
+      "x": 1242,
+      "y": 2656
+    }
+  ]
+}

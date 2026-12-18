@@ -1,11 +1,11 @@
 import * as React from "react";
-import { Outlet, useLocation } from "react-router-dom";
+import { matchPath, Outlet, useLocation } from "react-router-dom";
 import { Header } from "./Header";
-import { Sidebar } from "./Sidebar";
+import { ProjectNavigation, Sidebar } from "./Sidebar";
 import { Drawer } from "./Drawer";
 
 interface ShellProps {
-  project: { name: string; branch: string };
+  project: { id?: string; name: string; branch: string };
   theme: "light" | "dark";
   onThemeToggle: () => void;
   onProjectChange?: (projectId: string) => void;
@@ -20,34 +20,44 @@ export const Shell: React.FC<ShellProps> = ({
   children,
 }) => {
   const location = useLocation();
+  const projectId = matchPath("/p/:projectId/*", location.pathname)?.params.projectId;
+  const activeProject = projectId ? { ...project, id: projectId } : project;
   const isProjects = location.pathname === "/projects" || location.pathname === "/projects/new";
   const [sidebarOpen, setSidebarOpen] = React.useState(false);
+  const mobileMenuRef = React.useRef<HTMLButtonElement>(null);
+  const drawerId = "mobile-drawer";
+  const closeSidebar = React.useCallback(() => setSidebarOpen(false), []);
 
   return (
     <div className="lh-shell">
       {!isProjects && (
         <Header
-          project={project}
+          project={activeProject}
           theme={theme}
           onThemeToggle={onThemeToggle}
           onProjectChange={onProjectChange}
           onOpenSidebar={() => setSidebarOpen(true)}
+          mobileMenuRef={mobileMenuRef}
+          drawerId={drawerId}
+          isSidebarOpen={sidebarOpen}
         />
       )}
       <div className="lh-body">
         {!isProjects && (
-          <Sidebar onClose={() => setSidebarOpen(false)} />
+          <Sidebar />
         )}
         <main className="lh-main" id="main" tabIndex={-1} data-testid="shell-main">
-          {children ?? <Outlet context={{ project }} />}
+          {children ?? <Outlet context={{ project: activeProject }} />}
         </main>
       </div>
       <Drawer
         isOpen={sidebarOpen && !isProjects}
-        onClose={() => setSidebarOpen(false)}
+        onClose={closeSidebar}
         title="Projects"
+        triggerRef={mobileMenuRef}
+        drawerId={drawerId}
       >
-        <p className="visually-hidden">Use the sidebar to navigate between projects.</p>
+        <ProjectNavigation onNavigate={closeSidebar} />
       </Drawer>
     </div>
   );
