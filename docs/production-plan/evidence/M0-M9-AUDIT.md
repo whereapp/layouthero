@@ -1,9 +1,9 @@
 # Evidence audit M0–M9 — `fix/recovery-ci` at `178e4e9`
 
-**Date:** 2026-12-18  
-**Scope:** 60 production tasks M0–M9 in `docs/production-plan/backlog.json` / `BACKLOG.md`  
-**Repository state:** `fix/recovery-ci` at `178e4e9ed04b9e31df2f87fa6d922cb5d75a9e03`; `main` at `6ea007c`; branch is 12 commits ahead of `main`.  
-**Inputs read:** `AGENTS.md`, `PROJECT-TRACKER.md`, cached tracker #2 body/comments (not edited), all three backlogs, `docs/production-plan/v4/README.md` and `ED/PF/RS/DS/AI/CL/SE/GO.md`, `design/master-design-v4/README.md`, evidence READMEs, and relevant code/tests.  
+**Date:** 2026-12-18
+**Scope:** 60 production tasks M0–M9 in `docs/production-plan/backlog.json` / `BACKLOG.md`
+**Repository state:** `fix/recovery-ci` at `178e4e9ed04b9e31df2f87fa6d922cb5d75a9e03`; `main` at `6ea007c`; branch is 12 commits ahead of `main`.
+**Inputs read:** `AGENTS.md`, `PROJECT-TRACKER.md`, cached tracker #2 body/comments (not edited), all three backlogs, `docs/production-plan/v4/README.md` and `ED/PF/RS/DS/AI/CL/SE/GO.md`, `design/master-design-v4/README.md`, evidence READMEs, and relevant code/tests.
 **Constraints:** review only; no code changes, no roadmap/spec expansion, no push/deploy/publish/paid services/subagents, no remote tracker edits. One local commit contains only this matrix. The two pre-existing dirty parity files are preserved and not committed.
 
 ## Status legend
@@ -33,6 +33,16 @@
 - **Dirty parity files preserved:** `docs/competitive/evidence/C1-04/parity.json` and `docs/production-plan/evidence/M1-04/parity.json` remain modified with timing-only diffs (blob hashes `732bd0b` and `577eb2c`). They are not staged or committed.
 - **M5–M9 and the docs-only diff:** `git diff --stat 78b544e..6ea007c` shows 36 files, 1838 insertions, all under `docs/production-plan`; zero non-doc files. M5 has 5 tasks, M6 12, M7 2, M8 2, M9 2 = 23 tasks. M5 code/tests predate that diff (commits `8b1f40f`, `ccca2a7`, `a140259`, `beb0d15`, `c2097aa`, `78b544e`). M6–M9 have no runtime code in that diff; they are docs-only specs. Pre-existing adjacent code is noted in the rows (plugin actor kind, snapping, responsive shell/drawers, provider/proposal/export/handoff packages); there is no path editing/boolean ops, desktop shell, collaboration/presence/comments, extension SDK, or website adaptation code.
 - **Tracker #2:** body still shows 12/60 checked (`M0-04`, `M1-01`…`M1-11`), `M1-12`/`C1-06` open, `M2+` unchecked, `C2-01`/`C2-04` in progress. Some comments claim M4–M9 complete; that conflicts with the docs-only evidence and the partial package implementations below. Tracker was not edited.
+
+## Follow-up: local full-suite regression fix (2026-12-18, after `0ff2da0`)
+
+Row statuses and the original audit facts above remain the `178e4e9` baseline; the matrix was not re-audited.
+
+- **Router regression:** `HistoryDialog` called `useNavigate()` directly, so controlled `Design` consumers with an `editor` outside a Router crashed. Navigation ownership is now route-bound: `HistoryDialog` accepts optional `onOpenCopyProject`, `ProjectDesign` owns `useNavigate()` and passes the `/p/:projectId/design/:pageId` navigation callback, and `Design`/`EditorChrome` thread it through. The existing route copy test in `editor.test.tsx` remains, and `canvas.test.tsx` adds a controlled-`Design` test that opens history outside Router and verifies the copy callback.
+- **Timeout diagnosis:** `components.test.tsx` passed 3/3 alone. Pinning it to one CPU core with 8 busy-loop processes reproduced `supports Screen 47 & 48...` timing out at 5000 ms (5824 ms measured). The test rendered the full `Shell` + `Design` DOM, used document-wide role queries, and triggered the default `fetch("/lh_adapter.wasm")` path; under contention that pushed the first test past 5000 ms.
+- **Timeout fix:** removed the unnecessary `Shell`/`MemoryRouter` wrapper (the test still renders `Design`), passed a deterministic rejecting `loadRenderer` flushed with `act`, and scoped queries to the library section, layers tree, inspector, and component library. All assertions remain and no timeout was increased. Under the same one-core/8-hog run the first test passed at 4114 ms and all 3 tests passed.
+- **Checks after fix:** `pnpm run typecheck` exit 0; `pnpm --filter web run build` exit 0 (existing chunk-size warning); `pnpm test` exit 0 with `apps/web` 217 passed / 15 files (one new test) and other packages 379 passed (596 total); two additional `apps/web` `pnpm exec vitest run` repetitions each passed 217/217. `node docs/production-plan/evidence/RS04/playwright.mjs` and `node docs/production-plan/evidence/M1-12/playwright.mjs` both exited 0 with `ok: true`; regenerated evidence files were reverted because they contain nondeterministic IDs/timestamps, so they were not committed.
+- **Scope/limits:** local checks pass; no push or CI run. K11/M1-12 remains open/`BLOCKED` and was not marked done. The timeout is still CPU-sensitive near 5000 ms under extreme synthetic contention (4114 ms in the 8-hog reproduction), so this is local evidence, not a CI guarantee. The two pre-existing parity files remain untouched.
 
 ## 60-row evidence matrix
 
