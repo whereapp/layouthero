@@ -3,6 +3,8 @@ export {
   DEFAULT_BROADCAST_CHANNEL,
   DEFAULT_DB_NAME,
   DEFAULT_MAX_CHECKPOINTS,
+  DEFAULT_MAX_HISTORY_ENTRIES,
+  DOCUMENT_HISTORY_SCHEMA_VERSION,
   RECOVERY_BUNDLE_TYPE,
   RECOVERY_BUNDLE_VERSION,
   ASSET_RECORD_SCHEMA_VERSION,
@@ -42,6 +44,8 @@ export {
   type RejectedAsset,
   type StoredAssetRecord,
   type StoredCheckpointRecord,
+  type StoredHistoryEntry,
+  type StoredHistoryRecord,
   type StoredProjectRecord,
 } from "./types.ts";
 
@@ -51,8 +55,10 @@ export {
   buildRecoveryBundle,
   createBlankDocument,
   deserializeAndValidateDocument,
+  deserializeDocumentHistory,
   generateTabId,
   parseRecoveryBundle,
+  serializeDocumentHistory,
   storageErr,
   storageOk,
   utf8ByteLength,

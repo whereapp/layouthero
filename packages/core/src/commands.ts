@@ -36,6 +36,7 @@ import {
 export type Revision = number;
 export type UndoRef = number | null;
 export type IdempotencyKey = string;
+export const DEFAULT_MAX_HISTORY_ENTRIES = 50;
 
 export type ActorKind = "owner" | "editor" | "viewer" | "ai_agent" | "mcp_tool" | "plugin";
 export type PermissionScope = "preview" | "write" | "undo_redo";
@@ -397,11 +398,33 @@ interface ContainerLoc {
   index: number;
 }
 
-interface HistoryEntry {
+export interface DocumentHistoryEntry {
   document: Document;
   target_revision: Revision;
   changed_ids: Id[];
   idempotency_key?: string;
+}
+
+export interface DocumentHistorySnapshot {
+  past: DocumentHistoryEntry[];
+  future: DocumentHistoryEntry[];
+}
+
+function isHistoryEntry(raw: unknown): raw is DocumentHistoryEntry {
+  if (!raw || typeof raw !== "object") return false;
+  const entry = raw as Partial<DocumentHistoryEntry>;
+  if (!Number.isSafeInteger(entry.target_revision) || (entry.target_revision ?? 0) < 1) return false;
+  if (!Array.isArray(entry.changed_ids)) return false;
+  if (!entry.changed_ids.every((id) => typeof id?.value === "string" && id.value.length > 0)) return false;
+  if (entry.idempotency_key !== undefined && typeof entry.idempotency_key !== "string") return false;
+  if (!entry.document || typeof entry.document !== "object") return false;
+  return entry.document.manifest?.revision === entry.target_revision;
+}
+
+function cloneHistoryEntries(raw: unknown, maxEntries: number): DocumentHistoryEntry[] {
+  if (!Array.isArray(raw) || maxEntries <= 0) return [];
+  const valid = raw.filter(isHistoryEntry).map((entry) => deepClone(entry));
+  return valid.slice(-maxEntries);
 }
 
 interface IdempotencyEntry {
@@ -719,6 +742,8 @@ function collectTargetIds(operations: Operation[]): Id[] {
 
 export interface DocumentStoreOptions {
   document: Document;
+  history?: DocumentHistorySnapshot;
+  maxHistoryEntries?: number;
   defaultActor?: Actor;
   permissionHook?: PermissionHook;
 }
@@ -738,8 +763,9 @@ export interface RestoreOptions {
 export class DocumentStore {
   private currentDoc: Document;
   private revision: Revision;
-  private past: HistoryEntry[];
-  private future: HistoryEntry[];
+  private past: DocumentHistoryEntry[];
+  private future: DocumentHistoryEntry[];
+  private readonly maxHistoryEntries: number;
   private idempotent: Map<string, IdempotencyEntry>;
   private deletedIds: Set<string>;
   private consumedApprovals: Set<string>;
@@ -756,10 +782,18 @@ export class DocumentStore {
         validation.error.details
       );
     }
+    const maxHistory = options.maxHistoryEntries ?? DEFAULT_MAX_HISTORY_ENTRIES;
+    if (!Number.isInteger(maxHistory) || maxHistory < 0) {
+      throw commandError(
+        "VALIDATION",
+        `maxHistoryEntries must be a non-negative integer, got ${String(options.maxHistoryEntries)}`
+      );
+    }
     this.currentDoc = initial;
     this.revision = initial.manifest.revision;
-    this.past = [];
-    this.future = [];
+    this.maxHistoryEntries = maxHistory;
+    this.past = cloneHistoryEntries(options.history?.past, maxHistory);
+    this.future = cloneHistoryEntries(options.history?.future, maxHistory);
     this.idempotent = new Map();
     this.deletedIds = new Set();
     this.consumedApprovals = new Set();
@@ -787,6 +821,11 @@ export class DocumentStore {
 
   setDefaultActor(actor: Actor): void {
     this.defaultActor = deepClone(actor);
+  }
+
+  /// Export the bounded undo/redo cursor for persistence, with no shared references.
+  exportHistory(): DocumentHistorySnapshot {
+    return deepClone({ past: this.past, future: this.future });
   }
 
   /// Apply a validated batch atomically.
@@ -927,6 +966,7 @@ export class DocumentStore {
       changed_ids: deepClone(changedIds),
       idempotency_key: cacheKey,
     });
+    this.trimPast();
     this.future = [];
     this.currentDoc = next;
     this.revision = newRevision;
@@ -1087,6 +1127,7 @@ export class DocumentStore {
       changed_ids: deepClone(entry.changed_ids),
       idempotency_key: entry.idempotency_key,
     });
+    this.trimFuture();
     this.currentDoc = next;
     this.revision = newRevision;
 
@@ -1178,6 +1219,7 @@ export class DocumentStore {
       changed_ids: deepClone(entry.changed_ids),
       idempotency_key: entry.idempotency_key,
     });
+    this.trimPast();
     this.currentDoc = next;
     this.revision = newRevision;
 
@@ -1281,6 +1323,7 @@ export class DocumentStore {
       target_revision: priorRevision,
       changed_ids: deepClone(changedIds),
     });
+    this.trimPast();
     this.future = [];
     this.currentDoc = next;
     this.revision = newRevision;
@@ -1295,7 +1338,15 @@ export class DocumentStore {
     };
   }
 
-  private findHistorySnapshot(target: Revision): HistoryEntry | null {
+  private trimPast(): void {
+    this.past = this.maxHistoryEntries === 0 ? [] : this.past.slice(-this.maxHistoryEntries);
+  }
+
+  private trimFuture(): void {
+    this.future = this.maxHistoryEntries === 0 ? [] : this.future.slice(-this.maxHistoryEntries);
+  }
+
+  private findHistorySnapshot(target: Revision): DocumentHistoryEntry | null {
     for (let i = this.past.length - 1; i >= 0; i -= 1) {
       const entry = this.past[i];
       if (entry?.target_revision === target) return entry;

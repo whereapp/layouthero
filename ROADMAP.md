@@ -15,4 +15,4 @@ Canonical execution plan: [Production Master Plan](docs/production-plan/README.m
 | M8 | Tablet and mobile | Viewer/review, then touch and simple editing |
 | M9 | Extensions | Sandbox/SDK, optional website adaptation |
 
-Scope boundaries and gates: see production plan. M1-12 has local technical evidence at [M1-12 evidence](docs/production-plan/evidence/M1-12/README.md); its K11 cohort or maintainer-waiver gate remains open. No full proprietary file-format compatibility claims, paid AI requirement or early marketplace. Deliver vertical slices first. Release requires maintainer authorization.
+Scope boundaries and gates: see production plan. M1-12 has local technical evidence at [M1-12 evidence](docs/production-plan/evidence/M1-12/README.md); its K11 cohort or maintainer-waiver gate remains open. RS03 persistent undo/redo across restart has separate local Chromium evidence at [RS03 evidence](docs/production-plan/evidence/RS03/README.md); it does not close M1-12. No full proprietary file-format compatibility claims, paid AI requirement or early marketplace. Deliver vertical slices first. Release requires maintainer authorization.

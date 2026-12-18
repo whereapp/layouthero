@@ -44,15 +44,27 @@ export function useEditorSession(
   session: ProjectStorageSession,
   setDocument: (document: Document) => void,
 ): EditorSession {
+  const initialHistoryRef = React.useRef<ReturnType<DocumentStore["exportHistory"]> | null>(null);
+  if (initialHistoryRef.current === null) {
+    initialHistoryRef.current = store.exportHistory();
+  }
+  const initialHistory = initialHistoryRef.current;
+
   const [storage, setStorage] = React.useState<ProjectSessionState | null>(() => session.getState());
   const [history, setHistory] = React.useState<SessionHistoryEntry[]>(() => openHistory(store.getDocument()));
   const [revision, setRevision] = React.useState(() => store.getRevision());
-  const [stacks, setStacks] = React.useState<StackSnapshot>({ undo: 0, redo: 0, undoTarget: null });
+  const [stacks, setStacks] = React.useState<StackSnapshot>(() => ({
+    undo: initialHistory.past.length,
+    redo: initialHistory.future.length,
+    undoTarget: initialHistory.past.at(-1)?.target_revision ?? null,
+  }));
   const [conflict, setConflict] = React.useState<string | null>(null);
   const [notice, setNotice] = React.useState<string | null>(null);
-  const [historyUnavailable] = React.useState(() => store.getRevision() > 1);
-  const undoTargets = React.useRef<number[]>([]);
-  const redoTargets = React.useRef<number[]>([]);
+  const [historyUnavailable] = React.useState(
+    () => store.getRevision() > 1 && initialHistory.past.length + initialHistory.future.length === 0,
+  );
+  const undoTargets = React.useRef<number[]>(initialHistory.past.map((entry) => entry.target_revision));
+  const redoTargets = React.useRef<number[]>(initialHistory.future.map((entry) => entry.target_revision));
   const historyRef = React.useRef(history);
   historyRef.current = history;
 
@@ -68,10 +80,10 @@ export function useEditorSession(
 
   const persist = React.useCallback(
     (document: Document) => {
-      session.markDirty(document);
+      session.markDirty(document, store.exportHistory());
       void session.save();
     },
-    [session],
+    [session, store],
   );
 
   const publishDocument = React.useCallback(

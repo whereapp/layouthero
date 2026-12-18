@@ -1,8 +1,11 @@
-import type { Document, FormatVersion } from "@layouthero/core";
+import type { Document, DocumentHistorySnapshot, FormatVersion, Id } from "@layouthero/core";
 
 export const STORAGE_SCHEMA_VERSION = 1 as const;
-/** Asset object records. The IndexedDB database itself moves from version 1 to 2. */
+/** Asset object records. IndexedDB version 2 added the assets store (database is now version 3). */
 export const ASSET_RECORD_SCHEMA_VERSION = 1 as const;
+/** Persistent undo/redo records. The IndexedDB database moves from version 2 to 3. */
+export const DOCUMENT_HISTORY_SCHEMA_VERSION = 1 as const;
+export const DEFAULT_MAX_HISTORY_ENTRIES = 50;
 export const RECOVERY_BUNDLE_VERSION = 1 as const;
 export const RECOVERY_BUNDLE_TYPE = "layouthero-recovery" as const;
 export const DEFAULT_DB_NAME = "layouthero-checkpoints";
@@ -73,6 +76,23 @@ export interface StoredCheckpointRecord {
   createdAt: string;
 }
 
+export interface StoredHistoryEntry {
+  targetRevision: number;
+  changedIds: Id[];
+  documentJson: string;
+  idempotencyKey: string | null;
+}
+
+export interface StoredHistoryRecord {
+  historyKey: string;
+  schemaVersion: typeof DOCUMENT_HISTORY_SCHEMA_VERSION;
+  projectId: string;
+  storageRevision: number;
+  past: StoredHistoryEntry[];
+  future: StoredHistoryEntry[];
+  updatedAt: string;
+}
+
 export interface LoadedProject {
   projectId: string;
   documentId: string;
@@ -85,6 +105,8 @@ export interface LoadedProject {
   updatedAt: string;
   migrated: boolean;
   migrationBackup: string | null;
+  /** Null for legacy records without saved history or when saved history is invalid. */
+  history: DocumentHistorySnapshot | null;
 }
 
 export interface RevisionInfo {
@@ -123,6 +145,11 @@ export interface CommitCheckpointInput {
   projectId: string;
   expectedRevision: number | null;
   document: Document;
+  /**
+   * Bounded undo/redo cursor saved atomically with the document.
+   * Omit or pass null to clear saved history for this commit.
+   */
+  history?: DocumentHistorySnapshot | null;
 }
 
 export interface CommitResult {
@@ -308,6 +335,7 @@ export interface IndexedDbRepositoryOptions {
   dbName?: string;
   tabId?: string;
   maxCheckpointsPerProject?: number;
+  maxHistoryEntries?: number;
   indexedDB?: IDBFactory;
   broadcastChannelName?: string | null;
   broadcastChannelFactory?: BroadcastChannelFactory;

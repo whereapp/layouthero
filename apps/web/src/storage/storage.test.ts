@@ -97,6 +97,7 @@ function createHarness() {
         byteLength: number;
         transaction: IDBTransaction;
       }) => void;
+      maxHistoryEntries?: number;
     } = {}
   ) =>
     createCheckpointRepository({
@@ -106,6 +107,7 @@ function createHarness() {
       broadcastChannelFactory: bus,
       now,
       onBeforeCommit: extra.onBeforeCommit,
+      maxHistoryEntries: extra.maxHistoryEntries,
     });
 
   return { idbEnv, createRepo };
@@ -1296,6 +1298,377 @@ async function seedVersion1Database(
   });
   db.close();
 }
+
+async function seedVersion2Database(
+  idbEnv: MockIndexedDbEnvironment,
+  dbName: string,
+  record: unknown,
+): Promise<void> {
+  const request = idbEnv.factory.open(dbName, 2);
+  const db = await new Promise<IDBDatabase>((resolve, reject) => {
+    request.onupgradeneeded = () => {
+      const database = request.result;
+      if (!database.objectStoreNames.contains("projects")) {
+        const projects = database.createObjectStore("projects", { keyPath: "projectId" });
+        projects.createIndex("updatedAt", "updatedAt", { unique: false });
+      }
+      if (!database.objectStoreNames.contains("checkpoints")) {
+        const checkpoints = database.createObjectStore("checkpoints", { keyPath: "checkpointKey" });
+        checkpoints.createIndex("projectId", "projectId", { unique: false });
+      }
+      if (!database.objectStoreNames.contains("assets")) {
+        const assets = database.createObjectStore("assets", { keyPath: "assetKey" });
+        assets.createIndex("projectId", "projectId", { unique: false });
+      }
+    };
+    request.onsuccess = () => resolve(request.result);
+    request.onerror = () => reject(request.error ?? new Error("open failed"));
+  });
+  await new Promise<void>((resolve, reject) => {
+    const tx = db.transaction("projects", "readwrite");
+    tx.objectStore("projects").put(record);
+    tx.oncomplete = () => resolve();
+    tx.onerror = () => reject(tx.error ?? new Error("seed failed"));
+    tx.onabort = () => reject(tx.error ?? new Error("seed aborted"));
+  });
+  db.close();
+}
+
+describe("IndexedDB persistent document history (RS03 / M1-10)", () => {
+  it("persists undo/redo stacks with the document and hydrates undo into a new revision", async () => {
+    const { idbEnv, createRepo } = createHarness();
+    const repo = createRepo("tab-history");
+    const projectId = "proj-history";
+    const created = await repo.createProject({
+      projectId,
+      documentId: "doc-history",
+      title: "History",
+    });
+    expect(created.ok).toBe(true);
+    if (!created.ok) return;
+    expect(created.value.history).toBeNull();
+
+    const store = new DocumentStore({
+      document: created.value.document,
+      defaultActor: createOwnerActor("local-owner"),
+    });
+    const edited = store.applyBatch({
+      expected_revision: 1,
+      operations: [{ kind: "CreateNode", node: makeRectNode("history-node", "History Node") }],
+    });
+    expect(edited.ok).toBe(true);
+    const saved = await repo.commit({
+      projectId,
+      expectedRevision: 1,
+      document: store.getDocument(),
+      history: store.exportHistory(),
+    });
+    expect(saved.ok).toBe(true);
+    if (!saved.ok) return;
+    expect(saved.value.revision).toBe(2);
+
+    await repo.close();
+    const reopenedRepo = createRepo("tab-history-reopened");
+    const reopened = await reopenedRepo.reopen(projectId);
+    expect(reopened.ok).toBe(true);
+    if (!reopened.ok) return;
+    expect(reopened.value.revision).toBe(2);
+    expect(reopened.value.history?.past).toHaveLength(1);
+    expect(reopened.value.history?.past[0]?.target_revision).toBe(1);
+    expect(reopened.value.history?.future).toEqual([]);
+
+    const hydrated = new DocumentStore({
+      document: reopened.value.document,
+      history: reopened.value.history ?? undefined,
+      defaultActor: createOwnerActor("local-owner"),
+    });
+    const undone = hydrated.undo();
+    expect(undone.ok).toBe(true);
+    const undoneSaved = await reopenedRepo.commit({
+      projectId,
+      expectedRevision: 2,
+      document: hydrated.getDocument(),
+      history: hydrated.exportHistory(),
+    });
+    expect(undoneSaved.ok).toBe(true);
+    if (!undoneSaved.ok) return;
+    expect(undoneSaved.value.revision).toBe(3);
+
+    const afterUndo = await reopenedRepo.reopen(projectId);
+    expect(afterUndo.ok).toBe(true);
+    if (!afterUndo.ok) return;
+    expect(afterUndo.value.document.manifest.revision).toBe(3);
+    expect(afterUndo.value.document.manifest.pages[0]!.nodes).toHaveLength(0);
+    expect(afterUndo.value.history?.past).toEqual([]);
+    expect(afterUndo.value.history?.future).toHaveLength(1);
+    expect(afterUndo.value.history?.future[0]?.target_revision).toBe(2);
+    expect(afterUndo.value.history?.future[0]?.document.manifest.revision).toBe(2);
+
+    const rawHistory = idbEnv.readRawRecord("layouthero-test-db", "history", projectId);
+    expect(rawHistory).toMatchObject({
+      historyKey: projectId,
+      projectId,
+      schemaVersion: 1,
+      storageRevision: 3,
+    });
+  });
+
+  it("keeps history atomic with the document on abort and clears or deletes it with the project", async () => {
+    const { idbEnv, createRepo } = createHarness();
+    let abortNext = false;
+    const repo = createRepo("tab-history-atomic", {
+      onBeforeCommit: ({ transaction }) => {
+        if (abortNext) {
+          abortNext = false;
+          transaction.abort();
+        }
+      },
+    });
+    const projectId = "proj-history-atomic";
+    const created = await repo.createProject({
+      projectId,
+      documentId: "doc-history-atomic",
+      title: "Atomic History",
+    });
+    expect(created.ok).toBe(true);
+    if (!created.ok) return;
+    const store = new DocumentStore({ document: created.value.document });
+    store.applyBatch({
+      expected_revision: 1,
+      operations: [{ kind: "CreateNode", node: makeRectNode("atomic-node", "Atomic Node") }],
+    });
+    const firstSave = await repo.commit({
+      projectId,
+      expectedRevision: 1,
+      document: store.getDocument(),
+      history: store.exportHistory(),
+    });
+    expect(firstSave.ok).toBe(true);
+    const beforeAbort = idbEnv.readRawRecord("layouthero-test-db", "history", projectId);
+
+    store.undo();
+    abortNext = true;
+    const aborted = await repo.commit({
+      projectId,
+      expectedRevision: 2,
+      document: store.getDocument(),
+      history: store.exportHistory(),
+    });
+    expect(aborted.ok).toBe(false);
+    if (!aborted.ok) expect(aborted.error.code).toBe("TRANSACTION_ABORTED");
+
+    const afterAbort = await repo.reopen(projectId);
+    expect(afterAbort.ok).toBe(true);
+    if (!afterAbort.ok) return;
+    expect(afterAbort.value.revision).toBe(2);
+    expect(afterAbort.value.document.manifest.pages[0]!.nodes).toHaveLength(1);
+    expect(afterAbort.value.history?.past).toHaveLength(1);
+    expect(afterAbort.value.history?.future).toEqual([]);
+    expect(idbEnv.readRawRecord("layouthero-test-db", "history", projectId)).toEqual(beforeAbort);
+
+    const cleared = await repo.commit({
+      projectId,
+      expectedRevision: 2,
+      document: afterAbort.value.document,
+    });
+    expect(cleared.ok).toBe(true);
+    const afterClear = await repo.reopen(projectId);
+    expect(afterClear.ok).toBe(true);
+    if (!afterClear.ok) return;
+    expect(afterClear.value.history).toBeNull();
+    expect(idbEnv.readRawStoreKeys("layouthero-test-db", "history")).not.toContain(projectId);
+
+    const other = await repo.createProject({
+      projectId: "proj-history-delete",
+      documentId: "doc-history-delete",
+      title: "Delete History",
+    });
+    expect(other.ok).toBe(true);
+    if (!other.ok) return;
+    const otherStore = new DocumentStore({ document: other.value.document });
+    otherStore.applyBatch({
+      expected_revision: 1,
+      operations: [{ kind: "CreateNode", node: makeRectNode("delete-node", "Delete Node") }],
+    });
+    const savedOther = await repo.commit({
+      projectId: "proj-history-delete",
+      expectedRevision: 1,
+      document: otherStore.getDocument(),
+      history: otherStore.exportHistory(),
+    });
+    expect(savedOther.ok).toBe(true);
+    expect(idbEnv.readRawStoreKeys("layouthero-test-db", "history")).toContain(
+      "proj-history-delete",
+    );
+    const deleted = await repo.deleteProject({
+      projectId: "proj-history-delete",
+      expectedRevision: 2,
+    });
+    expect(deleted.ok).toBe(true);
+    expect(idbEnv.readRawStoreKeys("layouthero-test-db", "history")).not.toContain(
+      "proj-history-delete",
+    );
+  });
+
+  it("bounds persisted history to the configured limit and rejects oversize history commits", async () => {
+    const { idbEnv, createRepo } = createHarness();
+    const repo = createRepo("tab-history-bound", { maxHistoryEntries: 2 });
+    const projectId = "proj-history-bound";
+    const created = await repo.createProject({
+      projectId,
+      documentId: "doc-history-bound",
+      title: "Bounded History",
+    });
+    expect(created.ok).toBe(true);
+    if (!created.ok) return;
+    const root = created.value.document.manifest.pages[0]!;
+    const node = makeRectNode("bound-node", "Bound Node");
+    root.nodes.push(node);
+    root.ordered_root_ids.push(node.id);
+    const store = new DocumentStore({ document: created.value.document });
+    for (const name of ["A", "B", "C", "D"]) {
+      const result = store.applyBatch({
+        expected_revision: store.getRevision(),
+        operations: [{ kind: "UpdateNode", id: node.id, patch: { name } }],
+      });
+      expect(result.ok).toBe(true);
+    }
+    expect(store.getRevision()).toBe(5);
+    expect(store.exportHistory().past).toHaveLength(4);
+    const saved = await repo.commit({
+      projectId,
+      expectedRevision: 1,
+      document: store.getDocument(),
+      history: store.exportHistory(),
+    });
+    expect(saved.ok).toBe(true);
+    if (!saved.ok) return;
+
+    const rawHistory = idbEnv.readRawRecord("layouthero-test-db", "history", projectId) as {
+      past: Array<{ targetRevision: number }>;
+    };
+    expect(rawHistory.past).toHaveLength(2);
+    expect(rawHistory.past.map((entry) => entry.targetRevision)).toEqual([3, 4]);
+
+    const reopened = await repo.reopen(projectId);
+    expect(reopened.ok).toBe(true);
+    if (!reopened.ok) return;
+    expect(reopened.value.history?.past.map((entry) => entry.target_revision)).toEqual([3, 4]);
+
+    const invalidHistory = store.exportHistory();
+    invalidHistory.past.push({ ...invalidHistory.past[0]!, target_revision: 999 });
+    const rejected = await repo.commit({
+      projectId,
+      expectedRevision: 2,
+      document: store.getDocument(),
+      history: invalidHistory,
+    });
+    expect(rejected.ok).toBe(false);
+    if (!rejected.ok) expect(rejected.error.code).toBe("VALIDATION");
+    const afterReject = await repo.reopen(projectId);
+    expect(afterReject.ok).toBe(true);
+    if (afterReject.ok) expect(afterReject.value.revision).toBe(2);
+  });
+
+  it("ignores missing, mismatched, corrupt, and future-version history records without blocking open", async () => {
+    const { idbEnv, createRepo } = createHarness();
+    const repo = createRepo("tab-history-invalid");
+    const projectId = "proj-history-invalid";
+    const created = await repo.createProject({
+      projectId,
+      documentId: "doc-history-invalid",
+      title: "Invalid History",
+    });
+    expect(created.ok).toBe(true);
+    if (!created.ok) return;
+    const store = new DocumentStore({ document: created.value.document });
+    store.applyBatch({
+      expected_revision: 1,
+      operations: [{ kind: "CreateNode", node: makeRectNode("invalid-node", "Invalid Node") }],
+    });
+    const saved = await repo.commit({
+      projectId,
+      expectedRevision: 1,
+      document: store.getDocument(),
+      history: store.exportHistory(),
+    });
+    expect(saved.ok).toBe(true);
+    const validHistory = idbEnv.readRawRecord(
+      "layouthero-test-db",
+      "history",
+      projectId,
+    ) as Record<string, unknown> & { past: Array<Record<string, unknown>> };
+
+    idbEnv.deleteRawStoreRecord("layouthero-test-db", "history", projectId);
+    const noHistoryRecord = await repo.open(projectId);
+    expect(noHistoryRecord.ok).toBe(true);
+    if (!noHistoryRecord.ok) return;
+    expect(noHistoryRecord.value.revision).toBe(2);
+    expect(noHistoryRecord.value.history).toBeNull();
+
+    idbEnv.corruptRawRecord("layouthero-test-db", "history", projectId, {
+      ...validHistory,
+      storageRevision: 1,
+    });
+    const mismatch = await repo.open(projectId);
+    expect(mismatch.ok).toBe(true);
+    if (mismatch.ok) expect(mismatch.value.history).toBeNull();
+
+    idbEnv.corruptRawRecord("layouthero-test-db", "history", projectId, {
+      ...validHistory,
+      past: [{ ...validHistory.past[0], documentJson: "{bad json" }],
+    });
+    const corrupt = await repo.open(projectId);
+    expect(corrupt.ok).toBe(true);
+    if (corrupt.ok) expect(corrupt.value.history).toBeNull();
+
+    idbEnv.corruptRawRecord("layouthero-test-db", "history", projectId, {
+      ...validHistory,
+      schemaVersion: 99,
+    });
+    const futureVersion = await repo.open(projectId);
+    expect(futureVersion.ok).toBe(true);
+    if (futureVersion.ok) {
+      expect(futureVersion.value.history).toBeNull();
+      expect(futureVersion.value.document.manifest.pages[0]!.nodes).toHaveLength(1);
+    }
+  });
+
+  it("opens an old version 2 database without a history store and keeps the document, with no history", async () => {
+    const { idbEnv, createRepo } = createHarness();
+    const projectId = "proj-legacy-v2";
+    const legacyDoc = makeValidDoc({
+      projectId,
+      documentId: "doc-legacy-v2",
+      title: "Legacy V2",
+      revision: 2,
+    });
+    await seedVersion2Database(idbEnv, "layouthero-test-db", {
+      schemaVersion: 1,
+      projectId,
+      documentId: "doc-legacy-v2",
+      title: "Legacy V2",
+      formatVersion: FORMAT_VERSION,
+      storageRevision: 2,
+      documentRevision: 2,
+      documentJson: toJson(legacyDoc),
+      writerTabId: "tab-legacy-v2",
+      createdAt: "2026-12-17T10:00:00.000Z",
+      updatedAt: "2026-12-17T10:00:00.000Z",
+    });
+    expect(idbEnv.readRawStoreKeys("layouthero-test-db", "history")).toEqual([]);
+
+    const repo = createRepo("tab-v3");
+    const opened = await repo.open(projectId);
+    expect(opened.ok).toBe(true);
+    if (!opened.ok) return;
+    expect(opened.value.revision).toBe(2);
+    expect(opened.value.document.manifest.title).toBe("Legacy V2");
+    expect(opened.value.document.manifest.revision).toBe(2);
+    expect(opened.value.document.manifest.pages[0]!.nodes).toHaveLength(1);
+    expect(opened.value.history).toBeNull();
+  });
+});
 
 describe("IndexedDB project assets (M2-02 / C2-04)", () => {
   it("stores sanitized SVG bytes with the project and reloads them after a new connection", async () => {

@@ -1,4 +1,4 @@
-import type { Document } from "@layouthero/core";
+import type { Document, DocumentHistorySnapshot } from "@layouthero/core";
 import type { IndexedDbCheckpointRepository } from "./indexedDbRepository.ts";
 import {
   DEFAULT_AUTOSAVE_DEBOUNCE_MS,
@@ -39,6 +39,7 @@ export class ProjectStorageSession {
   private readonly peerConflictListeners = new Set<(n: ConflictNotification) => void>();
 
   private state: ProjectSessionState | null = null;
+  private history: DocumentHistorySnapshot | null = null;
   private autosaveTimer: ReturnType<typeof setTimeout> | null = null;
   private operationQueue: Promise<void> = Promise.resolve();
   private activeSave: ActiveSaveHandle | null = null;
@@ -64,6 +65,9 @@ export class ProjectStorageSession {
     }
 
     if (options.initialProject) {
+      this.history = options.initialProject.history
+        ? structuredClone(options.initialProject.history)
+        : null;
       this.state = {
         projectId: options.initialProject.projectId,
         document: structuredClone(options.initialProject.document),
@@ -255,6 +259,7 @@ export class ProjectStorageSession {
     }
 
     this.clearAutosaveTimer();
+    this.history = res.value.history ? structuredClone(res.value.history) : null;
     this.state = {
       projectId: res.value.projectId,
       document: structuredClone(res.value.document),
@@ -269,9 +274,10 @@ export class ProjectStorageSession {
     return res;
   }
 
-  markDirty(nextDocument: Document): void {
+  markDirty(nextDocument: Document, history: DocumentHistorySnapshot | null = null): void {
     if (this.disposed) return;
     this.localEditSeq += 1;
+    this.history = history ? structuredClone(history) : null;
     const prevRevision = this.state?.revision ?? null;
     const prevSavedAt = this.state?.lastSavedAt ?? null;
     this.state = {
@@ -362,6 +368,7 @@ export class ProjectStorageSession {
     }
 
     const docSnapshot = structuredClone(this.state.document);
+    const historySnapshot = this.history ? structuredClone(this.history) : null;
     const expectedRevision = this.state.revision;
     const editSeqAtStart = this.localEditSeq;
 
@@ -395,6 +402,7 @@ export class ProjectStorageSession {
         projectId: this.projectId,
         expectedRevision,
         document: docSnapshot,
+        history: historySnapshot,
       });
 
       if (!res.ok) {
@@ -404,6 +412,9 @@ export class ProjectStorageSession {
 
       // Check whether markDirty happened again while the commit was in-flight.
       const stillDirty = this.localEditSeq !== editSeqAtStart;
+      if (!stillDirty) {
+        this.history = historySnapshot;
+      }
 
       this.state = {
         projectId: this.projectId,

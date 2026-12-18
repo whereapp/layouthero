@@ -2,14 +2,18 @@ import {
   FORMAT_VERSION,
   MAX_DOCUMENT_BYTES,
   createId,
+  isValidId,
   migrateWithBackup,
   parseDocumentJson,
   parseId,
   toJson,
   validateStrict,
   type Document,
+  type DocumentHistoryEntry,
+  type DocumentHistorySnapshot,
 } from "@layouthero/core";
 import {
+  DOCUMENT_HISTORY_SCHEMA_VERSION,
   RECOVERY_BUNDLE_TYPE,
   RECOVERY_BUNDLE_VERSION,
   StorageError,
@@ -17,6 +21,8 @@ import {
   type RecoveryBundleV1,
   type RecoveryCommittedFallback,
   type StorageResult,
+  type StoredHistoryEntry,
+  type StoredHistoryRecord,
 } from "./types.ts";
 
 // A bundle can hold two documents as JSON strings. Escaping their quotes and
@@ -470,4 +476,170 @@ export function parseRecoveryBundle(
     migrationBackup: decodedActive.value.backup,
     committedFallbackDocument,
   });
+}
+
+export function serializeDocumentHistory(
+  history: DocumentHistorySnapshot | null | undefined,
+  projectId: string,
+  maxEntries: number,
+): StorageResult<{ past: StoredHistoryEntry[]; future: StoredHistoryEntry[] } | null> {
+  if (history === null || history === undefined) {
+    return storageOk(null);
+  }
+  if (typeof history !== "object" || Array.isArray(history)) {
+    return storageErr("VALIDATION", "Document history must be an object");
+  }
+  if (!Array.isArray(history.past) || !Array.isArray(history.future)) {
+    return storageErr("VALIDATION", "Document history must contain past and future arrays");
+  }
+  if (!Number.isInteger(maxEntries) || maxEntries < 0) {
+    return storageErr("VALIDATION", "History entry limit must be a non-negative integer");
+  }
+  if (maxEntries === 0) {
+    return storageOk(null);
+  }
+
+  const encode = (
+    rawEntries: unknown[],
+    stack: "past" | "future",
+  ): StorageResult<StoredHistoryEntry[]> => {
+    const retained = rawEntries.slice(-maxEntries);
+    const encoded: StoredHistoryEntry[] = [];
+    for (const raw of retained) {
+      if (!raw || typeof raw !== "object") {
+        return storageErr("VALIDATION", `Invalid ${stack} history entry`);
+      }
+      const entry = raw as Partial<DocumentHistoryEntry>;
+      if (
+        !Number.isSafeInteger(entry.target_revision) ||
+        (entry.target_revision ?? 0) < 1 ||
+        !Array.isArray(entry.changed_ids) ||
+        !entry.document ||
+        typeof entry.document !== "object" ||
+        (entry.idempotency_key !== undefined && typeof entry.idempotency_key !== "string")
+      ) {
+        return storageErr("VALIDATION", `Invalid ${stack} history entry metadata`);
+      }
+      if (entry.idempotency_key !== undefined) {
+        const keySecret = assertNoSecretLeakage(entry.idempotency_key, "history.idempotencyKey");
+        if (keySecret) return { ok: false, error: keySecret };
+      }
+      const changedIds = [];
+      for (const id of entry.changed_ids) {
+        if (!id || typeof id.value !== "string" || !isValidId(id.value)) {
+          return storageErr("VALIDATION", `Invalid ${stack} history changed id`);
+        }
+        changedIds.push({ value: id.value });
+      }
+      const serialized = validateAndSerializeDocument(entry.document, projectId);
+      if (!serialized.ok) {
+        return storageErr(
+          "VALIDATION",
+          `Invalid ${stack} history document: ${serialized.error.message}`,
+          serialized.error.details,
+          serialized.error,
+        );
+      }
+      if (serialized.value.document.manifest.revision !== entry.target_revision) {
+        return storageErr(
+          "VALIDATION",
+          `History entry revision ${serialized.value.document.manifest.revision} does not match target ${entry.target_revision}`,
+        );
+      }
+      encoded.push({
+        targetRevision: entry.target_revision,
+        changedIds,
+        documentJson: serialized.value.json,
+        idempotencyKey: entry.idempotency_key ?? null,
+      });
+    }
+    return storageOk(encoded);
+  };
+
+  const past = encode(history.past, "past");
+  if (!past.ok) return past;
+  const future = encode(history.future, "future");
+  if (!future.ok) return future;
+  if (past.value.length === 0 && future.value.length === 0) {
+    return storageOk(null);
+  }
+  return storageOk({ past: past.value, future: future.value });
+}
+
+function isStoredHistoryEntry(raw: unknown): raw is StoredHistoryEntry {
+  if (!raw || typeof raw !== "object") return false;
+  const entry = raw as Partial<StoredHistoryEntry>;
+  return (
+    typeof entry.targetRevision === "number" &&
+    Number.isSafeInteger(entry.targetRevision) &&
+    entry.targetRevision >= 1 &&
+    typeof entry.documentJson === "string" &&
+    (entry.idempotencyKey === null || typeof entry.idempotencyKey === "string") &&
+    Array.isArray(entry.changedIds) &&
+    entry.changedIds.every((id) => id && typeof id.value === "string" && isValidId(id.value))
+  );
+}
+
+function isStoredHistoryRecord(raw: unknown): raw is StoredHistoryRecord {
+  if (!raw || typeof raw !== "object") return false;
+  const record = raw as Partial<StoredHistoryRecord>;
+  return (
+    record.schemaVersion === DOCUMENT_HISTORY_SCHEMA_VERSION &&
+    typeof record.historyKey === "string" &&
+    typeof record.projectId === "string" &&
+    typeof record.storageRevision === "number" &&
+    Number.isSafeInteger(record.storageRevision) &&
+    record.storageRevision >= 1 &&
+    typeof record.updatedAt === "string" &&
+    Array.isArray(record.past) &&
+    record.past.every(isStoredHistoryEntry) &&
+    Array.isArray(record.future) &&
+    record.future.every(isStoredHistoryEntry)
+  );
+}
+
+/**
+ * Decode saved history only when its version and cursor match the stored document.
+ * Missing, corrupt, future-version, or mismatched history is ignored so the document
+ * still opens and the caller can show the explicit undo boundary.
+ */
+export function deserializeDocumentHistory(
+  raw: unknown,
+  projectId: string,
+  storageRevision: number,
+  maxEntries: number,
+): DocumentHistorySnapshot | null {
+  if (!isStoredHistoryRecord(raw)) return null;
+  if (
+    raw.historyKey !== raw.projectId ||
+    raw.projectId !== projectId ||
+    raw.storageRevision !== storageRevision
+  ) {
+    return null;
+  }
+  const limit = Number.isInteger(maxEntries) && maxEntries >= 0 ? maxEntries : 0;
+  if (limit === 0) return null;
+
+  const decode = (entries: StoredHistoryEntry[]): DocumentHistoryEntry[] | null => {
+    const decodedEntries: DocumentHistoryEntry[] = [];
+    for (const entry of entries.slice(-limit)) {
+      const decoded = deserializeAndValidateDocument(entry.documentJson, projectId);
+      if (!decoded.ok) return null;
+      const document = decoded.value.document;
+      if (document.manifest.revision !== entry.targetRevision) return null;
+      decodedEntries.push({
+        document,
+        target_revision: entry.targetRevision,
+        changed_ids: entry.changedIds.map((id) => ({ value: id.value })),
+        ...(entry.idempotencyKey !== null ? { idempotency_key: entry.idempotencyKey } : {}),
+      });
+    }
+    return decodedEntries;
+  };
+
+  const past = decode(raw.past);
+  if (!past) return null;
+  const future = decode(raw.future);
+  if (!future) return null;
+  return { past, future };
 }

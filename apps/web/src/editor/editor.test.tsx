@@ -121,6 +121,8 @@ describe("editor command search and history plans", () => {
 });
 
 interface Harness {
+  idbEnv: MockIndexedDbEnvironment;
+  dbName: string;
   repository: IndexedDbCheckpointRepository;
   other: IndexedDbCheckpointRepository;
   session: ProjectStorageSession;
@@ -131,18 +133,19 @@ interface Harness {
 
 async function renderProject(): Promise<Harness> {
   const idbEnv = new MockIndexedDbEnvironment();
+  const dbName = "layouthero-m1-10";
   const bus = createMockBroadcastChannelBus();
   let tick = 0;
   const now = () => new Date(Date.UTC(2026, 11, 17, 12, 0, tick++));
   const repository = createCheckpointRepository({
-    dbName: "layouthero-m1-10",
+    dbName,
     tabId: "tab-editor",
     indexedDB: idbEnv.factory,
     broadcastChannelFactory: bus,
     now,
   });
   const other = createCheckpointRepository({
-    dbName: "layouthero-m1-10",
+    dbName,
     tabId: "tab-other",
     indexedDB: idbEnv.factory,
     broadcastChannelFactory: bus,
@@ -168,7 +171,16 @@ async function renderProject(): Promise<Harness> {
     </LocalProjectContext.Provider>,
   );
   await screen.findByRole("application", { name: "Design canvas" });
-  return { repository, other, session, commands, created: created.value, unmount: view.unmount };
+  return {
+    idbEnv,
+    dbName,
+    repository,
+    other,
+    session,
+    commands,
+    created: created.value,
+    unmount: view.unmount,
+  };
 }
 
 async function createWithTool(label: string) {
@@ -216,9 +228,16 @@ describe("project route history, shortcuts and conflicts", () => {
       const reopened = await harness.repository.open(harness.created.projectId);
       expect(reopened.ok).toBe(true);
       if (!reopened.ok) return;
-      const fresh = new DocumentStore({ document: reopened.value.document });
+      expect(reopened.value.history).not.toBeNull();
+      const fresh = new DocumentStore({
+        document: reopened.value.document,
+        history: reopened.value.history ?? undefined,
+      });
       expect(fresh.getRevision()).toBe(5);
       expect(fresh.undo().ok).toBe(false);
+      const redone = fresh.redo();
+      expect(redone.ok).toBe(true);
+      expect(fresh.getRevision()).toBe(6);
       expect(fresh.getDocument().manifest.format_version).toBe(FORMAT_VERSION);
     } finally {
       harness.unmount();
@@ -228,7 +247,96 @@ describe("project route history, shortcuts and conflicts", () => {
     }
   });
 
-  it("tells the user that history from before reload is unavailable", async () => {
+  it("undoes and redoes saved history after reopening the normal editor route", async () => {
+    const harness = await renderProject();
+    let firstMounted = true;
+    let remounted: { unmount: () => void; session: ProjectStorageSession } | null = null;
+    try {
+      await createWithTool("Frame (F)");
+      await screen.findByRole("treeitem", { name: /Frame 1, frame/i });
+      await waitFor(async () => {
+        const saved = await harness.repository.open(harness.created.projectId);
+        expect(saved.ok).toBe(true);
+        if (!saved.ok) return;
+        expect(saved.value.document.manifest.revision).toBe(2);
+        expect(saved.value.history?.past).toHaveLength(1);
+      });
+
+      harness.unmount();
+      firstMounted = false;
+      harness.session.dispose();
+      const reopened = await harness.repository.reopen(harness.created.projectId);
+      expect(reopened.ok).toBe(true);
+      if (!reopened.ok) return;
+      expect(reopened.value.history?.past).toHaveLength(1);
+
+      const commands = new DocumentStore({
+        document: reopened.value.document,
+        history: reopened.value.history ?? undefined,
+      });
+      const session = createProjectSession({
+        repository: harness.repository,
+        projectId: reopened.value.projectId,
+        initialProject: reopened.value,
+        autosaveDebounceMs: null,
+      });
+      const pageId = reopened.value.document.manifest.pages[0]!.id.value;
+      const view = render(
+        <LocalProjectContext.Provider value={{ opened: reopened.value, commands, session }}>
+          <MemoryRouter initialEntries={[`/p/${reopened.value.projectId}/design/${pageId}`]}>
+            <Routes>
+              <Route path="/p/:projectId/design/:pageId" element={<ProjectDesign />} />
+            </Routes>
+          </MemoryRouter>
+        </LocalProjectContext.Provider>,
+      );
+      remounted = { unmount: view.unmount, session };
+      await screen.findByRole("application", { name: "Design canvas" });
+      expect(screen.getByText("Revision 2")).toBeInTheDocument();
+      expect(screen.getByRole("treeitem", { name: /Frame 1, frame/i })).toBeInTheDocument();
+      expect(screen.getByRole("button", { name: "Ponów" })).toBeDisabled();
+      expect(screen.getByRole("button", { name: "Cofnij" })).toBeEnabled();
+
+      fireEvent.click(screen.getByRole("button", { name: "Historia" }));
+      expect(screen.queryByText(/Historia sprzed ponownego otwarcia/)).not.toBeInTheDocument();
+      fireEvent.click(screen.getByRole("button", { name: "Zamknij historię" }));
+
+      fireEvent.click(screen.getByRole("button", { name: "Cofnij" }));
+      expect(await screen.findByText("Cofnięto. Nowa rewizja 3.")).toBeInTheDocument();
+      expect(screen.queryByRole("treeitem", { name: /Frame 1, frame/i })).not.toBeInTheDocument();
+      await waitFor(async () => {
+        const saved = await harness.repository.open(harness.created.projectId);
+        expect(saved.ok).toBe(true);
+        if (!saved.ok) return;
+        expect(saved.value.document.manifest.revision).toBe(3);
+        expect(saved.value.document.manifest.pages[0]!.nodes).toHaveLength(0);
+        expect(saved.value.history?.future).toHaveLength(1);
+        expect(remounted?.session.getState()?.status).toBe("clean");
+      });
+
+      fireEvent.click(screen.getByRole("button", { name: "Ponów" }));
+      expect(await screen.findByText("Ponowiono. Nowa rewizja 4.")).toBeInTheDocument();
+      expect(await screen.findByRole("treeitem", { name: /Frame 1, frame/i })).toBeInTheDocument();
+      await waitFor(async () => {
+        const saved = await harness.repository.open(harness.created.projectId);
+        expect(saved.ok).toBe(true);
+        if (!saved.ok) return;
+        expect(saved.value.document.manifest.revision).toBe(4);
+        expect(saved.value.document.manifest.pages[0]!.nodes).toHaveLength(1);
+        expect(saved.value.history?.past).toHaveLength(1);
+        expect(saved.value.history?.future).toHaveLength(0);
+      });
+    } finally {
+      remounted?.unmount();
+      remounted?.session.dispose();
+      if (firstMounted) harness.unmount();
+      harness.session.dispose();
+      await harness.repository.close();
+      await harness.other.close();
+    }
+  });
+
+  it("shows the explicit undo boundary for legacy data without saved history", async () => {
     const harness = await renderProject();
     let firstMounted = true;
     let reloaded: { unmount: () => void; session: ProjectStorageSession } | null = null;
@@ -240,14 +348,25 @@ describe("project route history, shortcuts and conflicts", () => {
         expect(saved.ok).toBe(true);
         if (!saved.ok) return;
         expect(saved.value.document.manifest.revision).toBe(2);
+        expect(saved.value.history).not.toBeNull();
       });
       harness.unmount();
       firstMounted = false;
       harness.session.dispose();
+      // Simulate a legacy project record that has no persisted history entry.
+      harness.idbEnv.deleteRawStoreRecord(
+        harness.dbName,
+        "history",
+        harness.created.projectId,
+      );
       const reopened = await harness.repository.open(harness.created.projectId);
       expect(reopened.ok).toBe(true);
       if (!reopened.ok) return;
-      const commands = new DocumentStore({ document: reopened.value.document });
+      expect(reopened.value.history).toBeNull();
+      const commands = new DocumentStore({
+        document: reopened.value.document,
+        history: reopened.value.history ?? undefined,
+      });
       const session = createProjectSession({
         repository: harness.repository,
         projectId: reopened.value.projectId,

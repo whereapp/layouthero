@@ -51,7 +51,17 @@ function Workspace({ theme, onThemeToggle, onOpenHelp }: {
           initialProject: opened,
           autosaveDebounceMs: null,
         });
-        setLoad({ id, value: { opened, commands: new DocumentStore({ document: opened.document }), session } });
+        setLoad({
+          id,
+          value: {
+            opened,
+            commands: new DocumentStore({
+              document: opened.document,
+              history: opened.history ?? undefined,
+            }),
+            session,
+          },
+        });
       } else {
         setLoad({
           id,

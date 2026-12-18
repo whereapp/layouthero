@@ -324,6 +324,83 @@ describe("DocumentStore commands (M1-03)", () => {
     if (!err.ok) expect(err.error.code).toBe(ERROR_CODES.NOTHING_TO_REDO);
   });
 
+  it("exports bounded history and hydrates undo/redo across stores", () => {
+    const root = makeRect("root");
+    const page = makePage("page-1", [root], ["root"]);
+    const store = new DocumentStore({ document: makeDocument([page]), maxHistoryEntries: 2 });
+    for (const name of ["a", "b", "c"]) {
+      const result = store.applyBatch({
+        expected_revision: store.getRevision(),
+        operations: [{ kind: "UpdateNode", id: root.id, patch: { name } }],
+      });
+      expect(result.ok).toBe(true);
+    }
+    expect(store.getRevision()).toBe(4);
+    const snapshot = store.exportHistory();
+    expect(snapshot.past.map((entry) => entry.target_revision)).toEqual([2, 3]);
+    expect(snapshot.future).toEqual([]);
+
+    const hydrated = new DocumentStore({
+      document: store.getDocument(),
+      history: snapshot,
+      maxHistoryEntries: 2,
+    });
+    const undone1 = hydrated.undo();
+    expect(undone1.ok).toBe(true);
+    expect(hydrated.getDocument().manifest.pages[0]!.nodes[0]!.name).toBe("b");
+    const undone2 = hydrated.undo();
+    expect(undone2.ok).toBe(true);
+    expect(hydrated.getDocument().manifest.pages[0]!.nodes[0]!.name).toBe("a");
+    const tooFar = hydrated.undo();
+    expect(tooFar.ok).toBe(false);
+    if (!tooFar.ok) expect(tooFar.error.code).toBe(ERROR_CODES.NOTHING_TO_UNDO);
+    const redone = hydrated.redo();
+    expect(redone.ok).toBe(true);
+    expect(hydrated.getDocument().manifest.pages[0]!.nodes[0]!.name).toBe("b");
+    expect(hydrated.getRevision()).toBe(7);
+    expect(hydrated.exportHistory().future).toHaveLength(1);
+  });
+
+  it("ignores invalid hydrated history entries and enforces bounded history options", () => {
+    const root = makeRect("root");
+    const page = makePage("page-1", [root], ["root"]);
+    const store = makeStore([page]);
+    expect(
+      store.applyBatch({
+        expected_revision: 1,
+        operations: [{ kind: "UpdateNode", id: root.id, patch: { name: "a" } }],
+      }).ok,
+    ).toBe(true);
+    const snapshot = store.exportHistory();
+    snapshot.past.push({ ...snapshot.past[0]!, target_revision: 999 });
+    snapshot.future.push({ ...snapshot.past[0]!, target_revision: 999 });
+
+    const hydrated = new DocumentStore({
+      document: store.getDocument(),
+      history: snapshot,
+    });
+    expect(hydrated.exportHistory().past).toHaveLength(1);
+    expect(hydrated.exportHistory().future).toHaveLength(0);
+    expect(hydrated.undo().ok).toBe(true);
+
+    const noHistory = new DocumentStore({
+      document: makeDocument([page]),
+      maxHistoryEntries: 0,
+    });
+    expect(
+      noHistory.applyBatch({
+        expected_revision: 1,
+        operations: [{ kind: "UpdateNode", id: root.id, patch: { name: "x" } }],
+      }).ok,
+    ).toBe(true);
+    expect(noHistory.exportHistory()).toEqual({ past: [], future: [] });
+    expect(noHistory.undo().ok).toBe(false);
+
+    expect(
+      () => new DocumentStore({ document: makeDocument([page]), maxHistoryEntries: -1 }),
+    ).toThrow(/maxHistoryEntries/);
+  });
+
   it("updateNode changes node fields", () => {
     const root = makeRect("root");
     const page = makePage("page-1", [root], ["root"]);

@@ -18,8 +18,10 @@ import {
   buildRecoveryBundle,
   createBlankDocument,
   deserializeAndValidateDocument,
+  deserializeDocumentHistory,
   generateTabId,
   parseRecoveryBundle,
+  serializeDocumentHistory,
   storageErr,
   storageOk,
   utf8ByteLength,
@@ -30,6 +32,8 @@ import {
   DEFAULT_BROADCAST_CHANNEL,
   DEFAULT_DB_NAME,
   DEFAULT_MAX_CHECKPOINTS,
+  DEFAULT_MAX_HISTORY_ENTRIES,
+  DOCUMENT_HISTORY_SCHEMA_VERSION,
   STORAGE_SCHEMA_VERSION,
   StorageError,
   type BeforeCommitHookContext,
@@ -60,15 +64,18 @@ import {
   type StorageResult,
   type StoredAssetRecord,
   type StoredCheckpointRecord,
+  type StoredHistoryRecord,
   type StoredProjectRecord,
 } from "./types.ts";
 
-// Version 2 adds the per-project `assets` store. Version 1 project and checkpoint
-// records stay readable; the upgrade only creates the missing object store.
-const IDB_VERSION = 2;
+// Version 2 adds the per-project `assets` store. Version 3 adds the per-project
+// `history` store. Older project, checkpoint and asset records stay readable;
+// each upgrade only creates the missing object store.
+const IDB_VERSION = 3;
 const STORE_PROJECTS = "projects";
 const STORE_CHECKPOINTS = "checkpoints";
 const STORE_ASSETS = "assets";
+const STORE_HISTORY = "history";
 const INDEX_PROJECTS_UPDATED_AT = "updatedAt";
 const INDEX_CHECKPOINTS_PROJECT_ID = "projectId";
 const INDEX_ASSETS_PROJECT_ID = "projectId";
@@ -187,6 +194,7 @@ export class IndexedDbCheckpointRepository {
   private readonly dbName: string;
   private readonly tabId: string;
   private readonly maxCheckpointsPerProject: number;
+  private readonly maxHistoryEntriesPerProject: number;
   private readonly idbFactory: IDBFactory | undefined;
   private readonly broadcastChannelName: string | null;
   private readonly broadcastChannelFactory: BroadcastChannelFactory;
@@ -204,6 +212,11 @@ export class IndexedDbCheckpointRepository {
     this.tabId = options.tabId ?? generateTabId();
     this.maxCheckpointsPerProject =
       options.maxCheckpointsPerProject ?? DEFAULT_MAX_CHECKPOINTS;
+    const maxHistory = options.maxHistoryEntries ?? DEFAULT_MAX_HISTORY_ENTRIES;
+    this.maxHistoryEntriesPerProject =
+      Number.isInteger(maxHistory) && maxHistory >= 0
+        ? maxHistory
+        : DEFAULT_MAX_HISTORY_ENTRIES;
     this.idbFactory = options.indexedDB ?? resolveDefaultIndexedDb();
     this.broadcastChannelName =
       options.broadcastChannelName === undefined
@@ -330,6 +343,11 @@ export class IndexedDbCheckpointRepository {
           });
           assetsStore.createIndex(INDEX_ASSETS_PROJECT_ID, "projectId", {
             unique: false,
+          });
+        }
+        if (!db.objectStoreNames.contains(STORE_HISTORY)) {
+          db.createObjectStore(STORE_HISTORY, {
+            keyPath: "historyKey",
           });
         }
       };
@@ -567,6 +585,7 @@ export class IndexedDbCheckpointRepository {
       updatedAt: commitRes.value.updatedAt,
       migrated: false,
       migrationBackup: null,
+      history: null,
     });
   }
 
@@ -575,8 +594,11 @@ export class IndexedDbCheckpointRepository {
       return storageErr("VALIDATION", `Invalid projectId "${projectId}"`);
     }
 
-    const txRes = await this.withTransaction<StoredProjectRecord | undefined>(
-      [STORE_PROJECTS],
+    const txRes = await this.withTransaction<{
+      project: StoredProjectRecord;
+      history: unknown;
+    } | undefined>(
+      [STORE_PROJECTS, STORE_HISTORY],
       "readonly",
       async (tx) => {
         const store = tx.objectStore(STORE_PROJECTS);
@@ -590,7 +612,10 @@ export class IndexedDbCheckpointRepository {
             `Stored project record for "${projectId}" has invalid metadata`
           );
         }
-        return storageOk(record);
+        const history = await requestToPromise<unknown>(
+          tx.objectStore(STORE_HISTORY).get(projectId)
+        );
+        return storageOk({ project: record, history });
       }
     );
 
@@ -601,7 +626,7 @@ export class IndexedDbCheckpointRepository {
       return storageErr("NOT_FOUND", `Project "${projectId}" was not found`, { projectId });
     }
 
-    return this.recordToLoadedProject(txRes.value);
+    return this.recordToLoadedProject(txRes.value.project, txRes.value.history);
   }
 
   async reopen(projectId: string): Promise<StorageResult<LoadedProject>> {
@@ -625,11 +650,20 @@ export class IndexedDbCheckpointRepository {
     }
   }
 
-  private recordToLoadedProject(record: StoredProjectRecord): StorageResult<LoadedProject> {
+  private recordToLoadedProject(
+    record: StoredProjectRecord,
+    rawHistory: unknown = undefined,
+  ): StorageResult<LoadedProject> {
     const decoded = deserializeAndValidateDocument(record.documentJson, record.projectId);
     if (!decoded.ok) {
       return decoded;
     }
+    const history = deserializeDocumentHistory(
+      rawHistory,
+      record.projectId,
+      record.storageRevision,
+      this.maxHistoryEntriesPerProject,
+    );
     return storageOk({
       projectId: record.projectId,
       documentId: decoded.value.document.manifest.document_id.value,
@@ -642,6 +676,7 @@ export class IndexedDbCheckpointRepository {
       updatedAt: record.updatedAt,
       migrated: decoded.value.migrated,
       migrationBackup: decoded.value.backup,
+      history,
     });
   }
 
@@ -704,6 +739,15 @@ export class IndexedDbCheckpointRepository {
     }
 
     const { document: validDoc, json: documentJson, byteLength } = serialized.value;
+    const serializedHistory = serializeDocumentHistory(
+      input.history,
+      input.projectId,
+      this.maxHistoryEntriesPerProject,
+    );
+    if (!serializedHistory.ok) {
+      return serializedHistory;
+    }
+    const historyToStore = serializedHistory.value;
     const nowIso = this.now().toISOString();
 
     const assetBatch = preparedAssets ?? [];
@@ -718,8 +762,8 @@ export class IndexedDbCheckpointRepository {
 
     const storeNames =
       assetBatch.length > 0
-        ? [STORE_PROJECTS, STORE_CHECKPOINTS, STORE_ASSETS]
-        : [STORE_PROJECTS, STORE_CHECKPOINTS];
+        ? [STORE_PROJECTS, STORE_CHECKPOINTS, STORE_HISTORY, STORE_ASSETS]
+        : [STORE_PROJECTS, STORE_CHECKPOINTS, STORE_HISTORY];
 
     const txRes = await this.withTransaction<CommitResult>(
       storeNames,
@@ -727,6 +771,7 @@ export class IndexedDbCheckpointRepository {
       async (tx) => {
         const projectsStore = tx.objectStore(STORE_PROJECTS);
         const checkpointsStore = tx.objectStore(STORE_CHECKPOINTS);
+        const historyStore = tx.objectStore(STORE_HISTORY);
 
         const rawExisting = await requestToPromise<unknown>(projectsStore.get(input.projectId));
 
@@ -836,6 +881,20 @@ export class IndexedDbCheckpointRepository {
 
         await requestToPromise(projectsStore.put(nextRecord));
         await requestToPromise(checkpointsStore.put(checkpointRecord));
+        if (historyToStore) {
+          const historyRecord: StoredHistoryRecord = {
+            historyKey: input.projectId,
+            schemaVersion: DOCUMENT_HISTORY_SCHEMA_VERSION,
+            projectId: input.projectId,
+            storageRevision: nextStorageRevision,
+            past: historyToStore.past,
+            future: historyToStore.future,
+            updatedAt: nowIso,
+          };
+          await requestToPromise(historyStore.put(historyRecord));
+        } else {
+          await requestToPromise(historyStore.delete(input.projectId));
+        }
         if (assetBatch.length > 0) {
           await writePreparedAssets(tx, assetBatch, nowIso);
         }
@@ -969,6 +1028,7 @@ export class IndexedDbCheckpointRepository {
       updatedAt: commitRes.value.updatedAt,
       migrated: current.value.migrated,
       migrationBackup: current.value.migrationBackup,
+      history: null,
     });
   }
 
@@ -978,12 +1038,13 @@ export class IndexedDbCheckpointRepository {
     }
 
     const txRes = await this.withTransaction<DeleteProjectResult>(
-      [STORE_PROJECTS, STORE_CHECKPOINTS, STORE_ASSETS],
+      [STORE_PROJECTS, STORE_CHECKPOINTS, STORE_ASSETS, STORE_HISTORY],
       "readwrite",
       async (tx) => {
         const projectsStore = tx.objectStore(STORE_PROJECTS);
         const checkpointsStore = tx.objectStore(STORE_CHECKPOINTS);
         const assetsStore = tx.objectStore(STORE_ASSETS);
+        const historyStore = tx.objectStore(STORE_HISTORY);
 
         const rawExisting = await requestToPromise<unknown>(projectsStore.get(input.projectId));
         if (rawExisting === undefined) {
@@ -1020,6 +1081,7 @@ export class IndexedDbCheckpointRepository {
         }
 
         await requestToPromise(projectsStore.delete(input.projectId));
+        await requestToPromise(historyStore.delete(input.projectId));
         const checkpointsIndex = checkpointsStore.index(INDEX_CHECKPOINTS_PROJECT_ID);
         const checkpoints = await requestToPromise<StoredCheckpointRecord[]>(
           checkpointsIndex.getAll(input.projectId)
@@ -1066,7 +1128,8 @@ export class IndexedDbCheckpointRepository {
     const txRes = await this.withTransaction<{
       projectRecord: unknown;
       checkpoints: StoredCheckpointRecord[];
-    }>([STORE_PROJECTS, STORE_CHECKPOINTS], "readonly", async (tx) => {
+      history: unknown;
+    }>([STORE_PROJECTS, STORE_CHECKPOINTS, STORE_HISTORY], "readonly", async (tx) => {
       const projectsStore = tx.objectStore(STORE_PROJECTS);
       const checkpointsStore = tx.objectStore(STORE_CHECKPOINTS);
       const checkpointsIndex = checkpointsStore.index(INDEX_CHECKPOINTS_PROJECT_ID);
@@ -1075,7 +1138,10 @@ export class IndexedDbCheckpointRepository {
       const checkpoints = await requestToPromise<StoredCheckpointRecord[]>(
         checkpointsIndex.getAll(projectId)
       );
-      return storageOk({ projectRecord, checkpoints });
+      const history = await requestToPromise<unknown>(
+        tx.objectStore(STORE_HISTORY).get(projectId)
+      );
+      return storageOk({ projectRecord, checkpoints, history });
     });
 
     if (!txRes.ok) {
@@ -1083,10 +1149,10 @@ export class IndexedDbCheckpointRepository {
     }
 
     const discardedCorruptedRevisions: number[] = [];
-    const { projectRecord, checkpoints } = txRes.value;
+    const { projectRecord, checkpoints, history } = txRes.value;
 
     if (isValidStoredProjectRecord(projectRecord)) {
-      const loaded = this.recordToLoadedProject(projectRecord);
+      const loaded = this.recordToLoadedProject(projectRecord, history);
       if (loaded.ok) {
         return storageOk({
           project: loaded.value,
@@ -1121,6 +1187,7 @@ export class IndexedDbCheckpointRepository {
             updatedAt: cp.createdAt,
             migrated: decoded.value.migrated,
             migrationBackup: decoded.value.backup,
+            history: null,
           },
           recoveredFromCheckpoint: true,
           discardedCorruptedRevisions,
@@ -1295,6 +1362,7 @@ export class IndexedDbCheckpointRepository {
         updatedAt: commitRes.value.updatedAt,
         migrated: parsed.value.migrated,
         migrationBackup: parsed.value.migrationBackup,
+        history: null,
       });
     }
 
@@ -1341,6 +1409,7 @@ export class IndexedDbCheckpointRepository {
       updatedAt: commitRes.value.updatedAt,
       migrated: parsed.value.migrated,
       migrationBackup: parsed.value.migrationBackup,
+      history: null,
     });
   }
 
