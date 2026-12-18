@@ -5,6 +5,7 @@ import { LocalProjectContext, type LocalProject } from "../components/LocalProje
 import { Button } from "../components/Button";
 import { storageStatusText } from "../editor/messages";
 import { useEditorSession } from "../editor/useEditorSession";
+import type { ConflictNodeDifference } from "../storage/index.ts";
 import { Design, type DesignAssetPersistence } from "./Design";
 
 export function ProjectDesign() {
@@ -36,6 +37,8 @@ function ProjectCanvas({ project }: { project: LocalProject }) {
   const saving = storageState?.status === "saving";
   const failed = storageState?.status === "error" || storageState?.status === "conflict";
   const status = storageStatusText(storageState);
+  const comparison =
+    storageState?.status === "conflict" ? storageState.conflictComparison : null;
 
   return (
     <>
@@ -52,6 +55,33 @@ function ProjectCanvas({ project }: { project: LocalProject }) {
           </Button>
         )}
       </div>
+      {storageState?.status === "conflict" && (
+        <section className="lh-conflict-compare" aria-label="Porównanie z wersją aktywną">
+          {comparison ? (
+            <>
+              <p>
+                Aktywna wersja: rewizja zapisu {comparison.durable.storageRevision}, rewizja dokumentu{" "}
+                {comparison.durable.documentRevision}. Twoja kopia: baza{" "}
+                {comparison.local.baseStorageRevision ?? "brak"}, rewizja dokumentu{" "}
+                {comparison.local.documentRevision}.
+              </p>
+              <p>Tylko w aktywnej wersji: {formatConflictNodes(comparison.durableOnlyNodes)}</p>
+              <p>Tylko w Twojej kopii: {formatConflictNodes(comparison.localOnlyNodes)}</p>
+              {comparison.changedNodes.length > 0 && (
+                <p>Zmienione w obu: {formatConflictNodes(comparison.changedNodes)}</p>
+              )}
+              {comparison.titleChanged && (
+                <p>
+                  Tytuł: aktywna wersja „{comparison.durable.title}”, Twoja kopia „
+                  {comparison.local.title}”.
+                </p>
+              )}
+            </>
+          ) : (
+            <p role="status">Porównuję z aktywną wersją…</p>
+          )}
+        </section>
+      )}
       {recoveryError && <p role="alert">Nie udało się przygotować kopii odzyskiwania.</p>}
       <Design
         key={page.id.value}
@@ -81,6 +111,10 @@ function ProjectCanvas({ project }: { project: LocalProject }) {
       />
     </>
   );
+}
+
+function formatConflictNodes(nodes: readonly ConflictNodeDifference[]): string {
+  return nodes.length > 0 ? nodes.map((node) => node.name).join(", ") : "brak";
 }
 
 async function downloadRecovery(session: LocalProject["session"], projectId: string): Promise<boolean> {

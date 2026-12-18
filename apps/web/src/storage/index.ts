@@ -20,7 +20,9 @@ export {
   type BroadcastChannelLike,
   type CommitCheckpointInput,
   type CommitResult,
+  type ConflictComparison,
   type ConflictListener,
+  type ConflictNodeDifference,
   type ConflictNotification,
   type CopyNamedPointInput,
   type CopyNamedPointResult,
@@ -85,6 +87,11 @@ export {
   IndexedDbCheckpointRepository,
   createCheckpointRepository,
 } from "./indexedDbRepository.ts";
+
+export {
+  compareConflictDocuments,
+  type CompareConflictDocumentsInput,
+} from "./conflict.ts";
 
 export {
   buildJournalEntry,

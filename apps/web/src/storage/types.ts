@@ -445,6 +445,36 @@ export interface IndexedDbRepositoryOptions {
 
 export type SessionSaveStatus = "clean" | "dirty" | "saving" | "conflict" | "error";
 
+export interface ConflictNodeDifference {
+  id: string;
+  name: string;
+  kind: string;
+  pageName: string;
+}
+
+export interface ConflictComparison {
+  projectId: string;
+  checkedAt: string;
+  local: {
+    baseStorageRevision: number | null;
+    documentRevision: number;
+    title: string;
+    nodeCount: number;
+  };
+  durable: {
+    storageRevision: number;
+    documentRevision: number;
+    title: string;
+    nodeCount: number;
+    writerTabId: string;
+    updatedAt: string;
+  };
+  localOnlyNodes: ConflictNodeDifference[];
+  durableOnlyNodes: ConflictNodeDifference[];
+  changedNodes: ConflictNodeDifference[];
+  titleChanged: boolean;
+}
+
 export interface ProjectSessionLoadOptions {
   /**
    * Explicitly discard pre-existing unsaved in-memory edits before loading from IndexedDB.
@@ -462,4 +492,6 @@ export interface ProjectSessionState {
   dirty: boolean;
   lastSavedAt: string | null;
   lastError: StorageError | null;
+  /** Difference from the current durable version when status is "conflict". */
+  conflictComparison: ConflictComparison | null;
 }

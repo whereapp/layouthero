@@ -16,6 +16,7 @@ import {
   IndexedDbCheckpointRepository,
   ProjectStorageSession,
   buildRecoveryBundle,
+  compareConflictDocuments,
   createBlankDocument,
   createCheckpointRepository,
   createProjectSession,
@@ -2815,6 +2816,277 @@ describe("IndexedDB project assets (M2-02 / C2-04)", () => {
     if (!listed.ok) return;
     expect(listed.value.assets).toEqual([]);
     expect(listed.value.rejected[0]?.reason).toMatch(/SHA-256|size/i);
+  });
+});
+
+describe("conflict comparison and stale-tab recovery (RS06)", () => {
+  it("compares local-only, durable-only and changed nodes without mutating either document", () => {
+    const durable = makeValidDoc({
+      projectId: "proj-rs06-compare",
+      title: "Durable title",
+      revision: 2,
+      nodes: [
+        makeRectNode("node-durable", "Frame 1"),
+        makeRectNode("node-shared", "Shared durable"),
+      ],
+    });
+    const local = makeValidDoc({
+      projectId: "proj-rs06-compare",
+      title: "Local title",
+      revision: 2,
+      nodes: [
+        makeRectNode("node-shared", "Shared local"),
+        makeRectNode("node-local", "Tekst 1"),
+      ],
+    });
+    const durableBefore = toJson(durable);
+    const localBefore = toJson(local);
+
+    const comparison = compareConflictDocuments({
+      projectId: "proj-rs06-compare",
+      localDocument: local,
+      baseStorageRevision: 1,
+      durableDocument: durable,
+      durableStorageRevision: 2,
+      durableWriterTabId: "tab-winner",
+      durableUpdatedAt: "2026-12-18T10:00:00.000Z",
+      checkedAt: "2026-12-18T10:00:01.000Z",
+    });
+
+    expect(comparison.local).toMatchObject({
+      baseStorageRevision: 1,
+      documentRevision: 2,
+      title: "Local title",
+      nodeCount: 2,
+    });
+    expect(comparison.durable).toMatchObject({
+      storageRevision: 2,
+      documentRevision: 2,
+      title: "Durable title",
+      nodeCount: 2,
+      writerTabId: "tab-winner",
+    });
+    expect(comparison.durableOnlyNodes.map((node) => node.name)).toEqual(["Frame 1"]);
+    expect(comparison.localOnlyNodes.map((node) => node.name)).toEqual(["Tekst 1"]);
+    expect(comparison.changedNodes.map((node) => node.name)).toEqual(["Shared local"]);
+    expect(comparison.titleChanged).toBe(true);
+    expect(toJson(durable)).toBe(durableBefore);
+    expect(toJson(local)).toBe(localBefore);
+  });
+
+  it("rejects a stale tab without notification, preserves the durable winner and exports the stale tab copy", async () => {
+    const { idbEnv, createRepo } = createHarness();
+    const projectId = "proj-rs06-two-tabs";
+    const tabA = createRepo("tab-rs06-winner");
+    const tabB = createCheckpointRepository({
+      dbName: "layouthero-test-db",
+      tabId: "tab-rs06-stale",
+      indexedDB: idbEnv.factory,
+      // A suspended/background tab can miss BroadcastChannel notifications.
+      broadcastChannelFactory: () => null,
+      now: () => new Date(Date.UTC(2026, 11, 18, 12, 0, 0)),
+    });
+
+    const created = await tabA.createProject({
+      projectId,
+      documentId: "doc-rs06-two-tabs",
+      title: "RS06 Two Tabs",
+    });
+    expect(created.ok).toBe(true);
+    if (!created.ok) return;
+
+    const openedB = await tabB.open(projectId);
+    expect(openedB.ok).toBe(true);
+    if (!openedB.ok) return;
+    expect(openedB.value.revision).toBe(1);
+
+    // Winner tab saves the same base revision with history, a named point and a journal batch.
+    const winnerOperations: Operation[] = [
+      { kind: "CreateNode", node: makeRectNode("frame-rs06", "Frame 1") },
+    ];
+    const winnerStore = new DocumentStore({
+      document: created.value.document,
+      defaultActor: createOwnerActor("local-owner"),
+    });
+    expect(
+      winnerStore.applyBatch({ expected_revision: 1, operations: winnerOperations }).ok,
+    ).toBe(true);
+    const winnerDoc = winnerStore.getDocument();
+    const winnerPoint: NamedPointSnapshot = {
+      id: "point-2",
+      name: "Winner",
+      revision: 2,
+      document: structuredClone(winnerDoc),
+      createdAt: "2026-12-18T10:00:00.000Z",
+    };
+    const winnerSaved = await tabA.commit({
+      projectId,
+      expectedRevision: 1,
+      document: winnerDoc,
+      history: winnerStore.exportHistory(),
+      namedPoints: [winnerPoint],
+      journal: [
+        {
+          baseRevision: 1,
+          operations: structuredClone(winnerOperations),
+          idempotencyKey: "create-frame-rs06",
+          updatedAt: winnerDoc.manifest.updated_at,
+        },
+      ],
+    });
+    expect(winnerSaved.ok).toBe(true);
+    if (!winnerSaved.ok) return;
+    expect(winnerSaved.value.revision).toBe(2);
+
+    const durableBefore = {
+      project: idbEnv.readRawRecord("layouthero-test-db", "projects", projectId),
+      history: idbEnv.readRawRecord("layouthero-test-db", "history", projectId),
+      journal: idbEnv.readRawRecord("layouthero-test-db", "journal", projectId),
+      checkpoints: idbEnv
+        .readRawStoreKeys("layouthero-test-db", "checkpoints")
+        .filter((key) => key.startsWith(`${projectId}:`))
+        .sort(),
+    };
+    expect(durableBefore.checkpoints).toEqual([`${projectId}:1`, `${projectId}:2`]);
+
+    const sessionB = createProjectSession({
+      repository: tabB,
+      projectId,
+      initialProject: openedB.value,
+      autosaveDebounceMs: null,
+    });
+    const localOperations: Operation[] = [
+      { kind: "CreateNode", node: makeRectNode("text-rs06", "Tekst 1") },
+    ];
+    const localStore = new DocumentStore({
+      document: openedB.value.document,
+      defaultActor: createOwnerActor("local-owner"),
+    });
+    expect(
+      localStore.applyBatch({ expected_revision: 1, operations: localOperations }).ok,
+    ).toBe(true);
+    const localDoc = localStore.getDocument();
+    const localPoint: NamedPointSnapshot = {
+      id: "point-2",
+      name: "Local stale",
+      revision: 2,
+      document: structuredClone(localDoc),
+      createdAt: "2026-12-18T10:01:00.000Z",
+    };
+    sessionB.markDirty(localDoc, localStore.exportHistory(), [localPoint], {
+      baseRevision: 1,
+      operations: localOperations,
+      idempotencyKey: "create-text-rs06",
+      updatedAt: localDoc.manifest.updated_at,
+    });
+    expect(sessionB.getState()?.revision).toBe(1);
+
+    const failed = await sessionB.save();
+    expect(failed.ok).toBe(false);
+    if (!failed.ok) {
+      expect(failed.error.code).toBe("TAB_CONFLICT");
+      expect(failed.error.details).toMatchObject({
+        expectedRevision: 1,
+        currentRevision: 2,
+        currentWriterTabId: "tab-rs06-winner",
+        localTabId: "tab-rs06-stale",
+      });
+    }
+    const conflictState = sessionB.getState();
+    expect(conflictState?.status).toBe("conflict");
+    expect(conflictState?.dirty).toBe(true);
+    expect(conflictState?.revision).toBe(1);
+    expect(conflictState?.lastError?.code).toBe("TAB_CONFLICT");
+    expect(conflictState?.document.manifest.pages[0]!.nodes.map((node) => node.name)).toEqual([
+      "Tekst 1",
+    ]);
+    expect(conflictState?.conflictComparison).toMatchObject({
+      projectId,
+      local: { baseStorageRevision: 1, documentRevision: 2, nodeCount: 1 },
+      durable: {
+        storageRevision: 2,
+        documentRevision: 2,
+        writerTabId: "tab-rs06-winner",
+        nodeCount: 1,
+      },
+      titleChanged: false,
+    });
+    expect(
+      conflictState?.conflictComparison?.durableOnlyNodes.map((node) => node.name),
+    ).toEqual(["Frame 1"]);
+    expect(
+      conflictState?.conflictComparison?.localOnlyNodes.map((node) => node.name),
+    ).toEqual(["Tekst 1"]);
+    expect(conflictState?.conflictComparison?.changedNodes).toEqual([]);
+
+    // Retrying the stale save must still fail and must not modify durable storage.
+    const retried = await sessionB.save();
+    expect(retried.ok).toBe(false);
+    if (!retried.ok) expect(retried.error.code).toBe("TAB_CONFLICT");
+
+    const durableAfter = {
+      project: idbEnv.readRawRecord("layouthero-test-db", "projects", projectId),
+      history: idbEnv.readRawRecord("layouthero-test-db", "history", projectId),
+      journal: idbEnv.readRawRecord("layouthero-test-db", "journal", projectId),
+      checkpoints: idbEnv
+        .readRawStoreKeys("layouthero-test-db", "checkpoints")
+        .filter((key) => key.startsWith(`${projectId}:`))
+        .sort(),
+    };
+    expect(durableAfter).toEqual(durableBefore);
+
+    const reopened = await tabA.reopen(projectId);
+    expect(reopened.ok).toBe(true);
+    if (!reopened.ok) return;
+    expect(reopened.value.revision).toBe(2);
+    expect(reopened.value.documentRevision).toBe(2);
+    expect(reopened.value.title).toBe("RS06 Two Tabs");
+    expect(reopened.value.document.manifest.pages[0]!.nodes.map((node) => node.name)).toEqual([
+      "Frame 1",
+    ]);
+    expect(reopened.value.history?.past).toHaveLength(1);
+    expect(reopened.value.namedPoints.map((point) => point.name)).toEqual(["Winner"]);
+    expect(reopened.value.journal).toMatchObject({
+      baseDocumentRevision: 1,
+      baseStorageRevision: 1,
+      entryCount: 1,
+      discardedEntries: 0,
+      replayed: true,
+      lastOrder: 1,
+    });
+
+    // The stale tab can still export its own unsaved copy with the durable fallback.
+    const backup = await sessionB.exportRecovery("conflict");
+    expect(backup.ok).toBe(true);
+    if (!backup.ok) return;
+    expect(backup.value.bundle.projectId).toBe(projectId);
+    expect(backup.value.bundle.baseRevision).toBe(1);
+    expect(backup.value.bundle.activeSnapshot.source).toBe("unsaved");
+    expect(backup.value.bundle.activeSnapshot.documentRevision).toBe(2);
+    expect(backup.value.bundle.activeSnapshot.documentJson).toContain("Tekst 1");
+    expect(backup.value.bundle.activeSnapshot.documentJson).not.toContain("Frame 1");
+    expect(backup.value.bundle.committedFallback).toMatchObject({
+      storageRevision: 2,
+      documentRevision: 2,
+    });
+    expect(backup.value.bundle.committedFallback?.documentJson).toContain("Frame 1");
+    expect(backup.value.bundle.committedFallback?.documentJson).not.toContain("Tekst 1");
+    const parsed = parseRecoveryBundle(backup.value.json);
+    expect(parsed.ok).toBe(true);
+    if (!parsed.ok) return;
+    expect(parsed.value.activeDocument.manifest.pages[0]!.nodes.map((node) => node.name)).toEqual([
+      "Tekst 1",
+    ]);
+    expect(
+      parsed.value.committedFallbackDocument?.manifest.pages[0]!.nodes.map((node) => node.name),
+    ).toEqual(["Frame 1"]);
+    expect(sessionB.getState()?.document.manifest.pages[0]!.nodes.map((node) => node.name)).toEqual([
+      "Tekst 1",
+    ]);
+
+    sessionB.dispose();
+    await tabA.close();
+    await tabB.close();
   });
 });
 

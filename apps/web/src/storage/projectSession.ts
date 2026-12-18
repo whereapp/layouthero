@@ -1,4 +1,5 @@
 import type { Document, DocumentHistorySnapshot } from "@layouthero/core";
+import { compareConflictDocuments } from "./conflict.ts";
 import type { IndexedDbCheckpointRepository } from "./indexedDbRepository.ts";
 import {
   DEFAULT_AUTOSAVE_DEBOUNCE_MS,
@@ -59,6 +60,7 @@ export class ProjectStorageSession {
   private queuedLoadCount = 0;
   private unsubscribeBroadcast: (() => void) | null = null;
   private localEditSeq = 0;
+  private conflictCompareSeq = 0;
   private disposed = false;
 
   constructor(options: ProjectSessionOptions) {
@@ -94,6 +96,7 @@ export class ProjectStorageSession {
         dirty: false,
         lastSavedAt: options.initialProject.updatedAt,
         lastError: null,
+        conflictComparison: null,
       };
     }
 
@@ -103,8 +106,10 @@ export class ProjectStorageSession {
         this.state = {
           ...this.state,
           status: "conflict",
+          conflictComparison: null,
         };
         this.emitState();
+        void this.refreshConflictComparison();
       }
       for (const listener of [...this.peerConflictListeners]) {
         if (this.disposed) return;
@@ -293,6 +298,7 @@ export class ProjectStorageSession {
     this.pendingJournal = [];
     this.journalEpoch += 1;
     this.journalBarrier = false;
+    this.conflictCompareSeq += 1;
     this.state = {
       projectId: res.value.projectId,
       document: structuredClone(res.value.document),
@@ -302,6 +308,7 @@ export class ProjectStorageSession {
       dirty: false,
       lastSavedAt: res.value.updatedAt,
       lastError: null,
+      conflictComparison: null,
     };
     this.emitState();
     return res;
@@ -347,6 +354,7 @@ export class ProjectStorageSession {
       dirty: true,
       lastSavedAt: prevSavedAt,
       lastError: null,
+      conflictComparison: null,
     };
     this.emitState();
 
@@ -453,6 +461,7 @@ export class ProjectStorageSession {
       ...this.state,
       status: "saving",
       lastError: null,
+      conflictComparison: null,
     };
     this.emitState();
 
@@ -480,7 +489,12 @@ export class ProjectStorageSession {
       });
 
       if (!res.ok) {
+        const isConflict =
+          res.error.code === "TAB_CONFLICT" || res.error.code === "REVISION_CONFLICT";
         this.applySaveFailure(res.error);
+        if (isConflict) {
+          await this.refreshConflictComparison();
+        }
         return res;
       }
 
@@ -512,6 +526,7 @@ export class ProjectStorageSession {
         dirty: stillDirty,
         lastSavedAt: res.value.updatedAt,
         lastError: null,
+        conflictComparison: null,
       };
       this.emitState();
       return res;
@@ -530,7 +545,38 @@ export class ProjectStorageSession {
       status: isConflict ? "conflict" : "error",
       dirty: true,
       lastError: error,
+      conflictComparison: null,
     };
+    this.emitState();
+  }
+
+  private async refreshConflictComparison(): Promise<void> {
+    if (this.disposed || !this.state) return;
+    const seq = ++this.conflictCompareSeq;
+    const editSeqAtStart = this.localEditSeq;
+    const localDocument = structuredClone(this.state.document);
+    const baseStorageRevision = this.state.revision;
+    const res = await this.repository.open(this.projectId);
+    if (this.disposed || seq !== this.conflictCompareSeq) return;
+    if (!this.state || this.state.status !== "conflict") return;
+    if (this.localEditSeq !== editSeqAtStart) return;
+    if (!res.ok) {
+      if (this.state.conflictComparison !== null) {
+        this.state = { ...this.state, conflictComparison: null };
+        this.emitState();
+      }
+      return;
+    }
+    const comparison = compareConflictDocuments({
+      projectId: this.projectId,
+      localDocument,
+      baseStorageRevision,
+      durableDocument: res.value.document,
+      durableStorageRevision: res.value.revision,
+      durableWriterTabId: res.value.writerTabId,
+      durableUpdatedAt: res.value.updatedAt,
+    });
+    this.state = { ...this.state, conflictComparison: comparison };
     this.emitState();
   }
 
@@ -615,6 +661,9 @@ function cloneSessionState(state: ProjectSessionState): ProjectSessionState {
     ...state,
     document: structuredClone(state.document),
     lastError: state.lastError,
+    conflictComparison: state.conflictComparison
+      ? structuredClone(state.conflictComparison)
+      : null,
   };
 }
 

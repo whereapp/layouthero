@@ -1,7 +1,15 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { MemoryRouter, Route, Routes, useLocation } from "react-router-dom";
-import { DocumentStore, FORMAT_VERSION, toJson, type Document } from "@layouthero/core";
+import {
+  DocumentStore,
+  FORMAT_VERSION,
+  createOwnerActor,
+  parseId,
+  toJson,
+  type Document,
+  type Node,
+} from "@layouthero/core";
 import { LocalProjectContext } from "../components/LocalProjectContext.ts";
 import { ProjectDesign } from "../routes/ProjectDesign.tsx";
 import {
@@ -281,6 +289,28 @@ async function renderProject(
 async function createWithTool(label: string) {
   fireEvent.click(screen.getByRole("button", { name: label, exact: true }));
   fireEvent.keyDown(screen.getByRole("application", { name: "Design canvas" }), { key: "Enter" });
+}
+
+function testRectNode(id: string, name: string): Node {
+  return {
+    id: parseId(id),
+    kind: "rect",
+    name,
+    parent_id: null,
+    children: [],
+    visible: true,
+    locked: false,
+    geometry: { x: 10, y: 20, width: 120, height: 80, rotation: 0 },
+    layout: { kind: "none" },
+    size_mode: ["fixed", "fixed"],
+    min: [0, 0],
+    max: [1000, 1000],
+    paint: { kind: "solid", r: 45, g: 120, b: 240, a: 255 },
+    asset_ref: null,
+    component_ref: null,
+    overrides: {},
+    semantic_role: null,
+  };
 }
 
 describe("project route history, shortcuts and conflicts", () => {
@@ -917,6 +947,60 @@ describe("project route history, shortcuts and conflicts", () => {
       ).toBeInTheDocument();
       const layers = screen.getByRole("tree", { name: "Layers" });
       expect(within(layers).getByRole("treeitem", { name: /Frame 1, frame/i })).toBeInTheDocument();
+    } finally {
+      harness.unmount();
+      harness.session.dispose();
+      await harness.repository.close();
+      await harness.other.close();
+    }
+  });
+
+  it("shows differences from the current durable version and offers recovery download in a two-tab conflict", async () => {
+    const harness = await renderProject(undefined, null);
+    try {
+      const winnerStore = new DocumentStore({
+        document: harness.created.document,
+        defaultActor: createOwnerActor("other-tab"),
+      });
+      expect(
+        winnerStore.applyBatch({
+          expected_revision: 1,
+          operations: [{ kind: "CreateNode", node: testRectNode("frame-winner", "Frame 1") }],
+        }).ok,
+      ).toBe(true);
+      const committed = await harness.other.commit({
+        projectId: harness.created.projectId,
+        expectedRevision: harness.created.revision,
+        document: winnerStore.getDocument(),
+        history: winnerStore.exportHistory(),
+      });
+      expect(committed.ok).toBe(true);
+
+      await createWithTool("Text (T)");
+      await screen.findByRole("treeitem", { name: /Tekst 1, text/i });
+      fireEvent.click(screen.getByRole("button", { name: "Zapisz" }));
+      const comparison = await screen.findByRole("region", {
+        name: "Porównanie z wersją aktywną",
+      });
+      expect(
+        await within(comparison).findByText("Tylko w aktywnej wersji: Frame 1"),
+      ).toBeInTheDocument();
+      expect(
+        within(comparison).getByText("Tylko w Twojej kopii: Tekst 1"),
+      ).toBeInTheDocument();
+      expect(
+        within(comparison).getByText(/Aktywna wersja: rewizja zapisu 2, rewizja dokumentu 2/),
+      ).toBeInTheDocument();
+      expect(
+        within(comparison).getByText(/Twoja kopia: baza 1, rewizja dokumentu 2/),
+      ).toBeInTheDocument();
+      expect(
+        screen.getByRole("button", { name: "Pobierz kopię odzyskiwania" }),
+      ).toBeInTheDocument();
+      expect(screen.getByRole("treeitem", { name: /Tekst 1, text/i })).toBeInTheDocument();
+      expect(screen.queryByRole("treeitem", { name: /Frame 1, frame/i })).not.toBeInTheDocument();
+      expect(harness.session.getState()?.status).toBe("conflict");
+      expect(harness.session.getState()?.conflictComparison).not.toBeNull();
     } finally {
       harness.unmount();
       harness.session.dispose();

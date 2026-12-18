@@ -832,6 +832,23 @@ body.dark .lh-drawer-backdrop { background: rgba(24, 27, 37, 0.6); }
   color: var(--muted);
 }
 
+.lh-conflict-compare {
+  margin: 0 0 var(--space-2);
+  padding: var(--space-2) var(--space-3);
+  border: 1px solid var(--danger);
+  border-radius: var(--radius-card);
+  color: var(--text);
+  font-size: var(--type-label-size);
+}
+
+.lh-conflict-compare p {
+  margin: 0 0 var(--space-1);
+}
+
+.lh-conflict-compare p:last-child {
+  margin-bottom: 0;
+}
+
 .lh-editor-alert,
 .lh-editor-note {
   flex-basis: 100%;

@@ -1,0 +1,424 @@
+{
+  "ok": true,
+  "task": "RS06 / M1-06 two-tab conflict: same base, winning durable edit, stale tab cannot overwrite without notification, visible diff vs durable version and own recovery copy download",
+  "route": "/projects -> /projects/new -> /p/:projectId/plan -> /p/:projectId/design/:pageId; second tab on the same editor route with BroadcastChannel unavailable",
+  "account": "none (local project, no account or AI)",
+  "database": "layouthero-checkpoints",
+  "chromium": "140.0.7339.16",
+  "steps": [
+    {
+      "name": "chromium-launch",
+      "ok": true,
+      "version": "140.0.7339.16"
+    },
+    {
+      "name": "two-tabs-same-base",
+      "ok": true,
+      "expected": "two tabs open the same project on the normal editor route at base revision 1; stale tab has no BroadcastChannel",
+      "result": {
+        "designUrl": "http://127.0.0.1:36287/p/aabc9424-a019-41ec-8305-862c32f388a6/design/overview",
+        "projectId": "aabc9424-a019-41ec-8305-862c32f388a6",
+        "tabARevision": 1,
+        "tabBRevision": 1,
+        "broadcastChannelInTabB": "undefined"
+      }
+    },
+    {
+      "name": "winner-durable-edit",
+      "ok": true,
+      "expected": "winner tab autosaves Frame 1 at storage revision 2 with history and journal entry",
+      "result": {
+        "dbVersion": 4,
+        "stores": [
+          "assets",
+          "checkpoints",
+          "history",
+          "journal",
+          "projects"
+        ],
+        "projectId": "aabc9424-a019-41ec-8305-862c32f388a6",
+        "documentId": "bb405501-29fe-45d9-85c8-1105ebd0946f",
+        "title": "RS06 Two Tabs",
+        "storageRevision": 2,
+        "documentRevision": 2,
+        "nodeNames": [
+          "Frame 1"
+        ],
+        "nodeIds": [
+          "712f7b41-afd6-49ec-834c-6c43e50324bc"
+        ],
+        "pageId": "376982c6-dfba-40fc-804d-0ffe29f471b4",
+        "writerTabId": "tab-b3ae3807-93fa-470c-9b45-38ed9e495270",
+        "checkpoints": [
+          {
+            "storageRevision": 1,
+            "documentRevision": 1,
+            "writerTabId": "tab-dc9ce301-3e95-40bd-a339-f35d1f6e6dbb"
+          },
+          {
+            "storageRevision": 2,
+            "documentRevision": 2,
+            "writerTabId": "tab-b3ae3807-93fa-470c-9b45-38ed9e495270"
+          }
+        ],
+        "history": {
+          "schemaVersion": 1,
+          "storageRevision": 2,
+          "past": [
+            {
+              "targetRevision": 1,
+              "documentRevision": 1,
+              "changedIds": 1
+            }
+          ],
+          "future": [],
+          "namedPoints": []
+        },
+        "journal": {
+          "schemaVersion": 1,
+          "storageRevision": 2,
+          "baseStorageRevision": 1,
+          "baseDocumentRevision": 1,
+          "entryCount": 1,
+          "orders": [
+            1
+          ],
+          "checksums": [
+            "6d4bf09a939defaf64f4e220f5174cb52ef58284ca7a035b468b91e7ae0fa617"
+          ]
+        }
+      }
+    },
+    {
+      "name": "durable-winner-snapshot",
+      "ok": true,
+      "expected": "winner storage has Frame 1, named point Winner and one intact journal entry before stale tab attempts save",
+      "result": {
+        "dbVersion": 4,
+        "stores": [
+          "assets",
+          "checkpoints",
+          "history",
+          "journal",
+          "projects"
+        ],
+        "projectId": "aabc9424-a019-41ec-8305-862c32f388a6",
+        "documentId": "bb405501-29fe-45d9-85c8-1105ebd0946f",
+        "title": "RS06 Two Tabs",
+        "storageRevision": 3,
+        "documentRevision": 2,
+        "nodeNames": [
+          "Frame 1"
+        ],
+        "nodeIds": [
+          "712f7b41-afd6-49ec-834c-6c43e50324bc"
+        ],
+        "pageId": "376982c6-dfba-40fc-804d-0ffe29f471b4",
+        "writerTabId": "tab-b3ae3807-93fa-470c-9b45-38ed9e495270",
+        "checkpoints": [
+          {
+            "storageRevision": 1,
+            "documentRevision": 1,
+            "writerTabId": "tab-dc9ce301-3e95-40bd-a339-f35d1f6e6dbb"
+          },
+          {
+            "storageRevision": 2,
+            "documentRevision": 2,
+            "writerTabId": "tab-b3ae3807-93fa-470c-9b45-38ed9e495270"
+          },
+          {
+            "storageRevision": 3,
+            "documentRevision": 2,
+            "writerTabId": "tab-b3ae3807-93fa-470c-9b45-38ed9e495270"
+          }
+        ],
+        "history": {
+          "schemaVersion": 1,
+          "storageRevision": 3,
+          "past": [
+            {
+              "targetRevision": 1,
+              "documentRevision": 1,
+              "changedIds": 1
+            }
+          ],
+          "future": [],
+          "namedPoints": [
+            {
+              "pointId": "point-2",
+              "name": "Winner",
+              "revision": 2,
+              "documentRevision": 2,
+              "nodeNames": [
+                "Frame 1"
+              ],
+              "nodeIds": [
+                "712f7b41-afd6-49ec-834c-6c43e50324bc"
+              ]
+            }
+          ]
+        },
+        "journal": {
+          "schemaVersion": 1,
+          "storageRevision": 3,
+          "baseStorageRevision": 1,
+          "baseDocumentRevision": 1,
+          "entryCount": 1,
+          "orders": [
+            1
+          ],
+          "checksums": [
+            "6d4bf09a939defaf64f4e220f5174cb52ef58284ca7a035b468b91e7ae0fa617"
+          ]
+        }
+      }
+    },
+    {
+      "name": "stale-tab-conflict-diff",
+      "ok": true,
+      "expected": "stale tab save is rejected with TAB_CONFLICT, local Tekst 1 remains, and visible comparison shows durable Frame 1 vs local Tekst 1",
+      "result": {
+        "alert": "Konflikt kart: inna karta zapisała ten projekt. Lokalne zmiany są nadal otwarte.",
+        "comparisonText": "Aktywna wersja: rewizja zapisu 3, rewizja dokumentu 2. Twoja kopia: baza 1, rewizja dokumentu 2.\n\nTylko w aktywnej wersji: Frame 1\n\nTylko w Twojej kopii: Tekst 1",
+        "staleTabRevision": 2,
+        "staleTabNodes": [
+          "Tekst 1"
+        ],
+        "durableNodes": [
+          "Frame 1"
+        ],
+        "base": 1,
+        "durableStorageRevision": 3
+      }
+    },
+    {
+      "name": "durable-winner-preserved",
+      "ok": true,
+      "expected": "failed stale save leaves project, checkpoints, named points and journal unchanged",
+      "result": {
+        "dbVersion": 4,
+        "stores": [
+          "assets",
+          "checkpoints",
+          "history",
+          "journal",
+          "projects"
+        ],
+        "projectId": "aabc9424-a019-41ec-8305-862c32f388a6",
+        "documentId": "bb405501-29fe-45d9-85c8-1105ebd0946f",
+        "title": "RS06 Two Tabs",
+        "storageRevision": 3,
+        "documentRevision": 2,
+        "nodeNames": [
+          "Frame 1"
+        ],
+        "nodeIds": [
+          "712f7b41-afd6-49ec-834c-6c43e50324bc"
+        ],
+        "pageId": "376982c6-dfba-40fc-804d-0ffe29f471b4",
+        "writerTabId": "tab-b3ae3807-93fa-470c-9b45-38ed9e495270",
+        "checkpoints": [
+          {
+            "storageRevision": 1,
+            "documentRevision": 1,
+            "writerTabId": "tab-dc9ce301-3e95-40bd-a339-f35d1f6e6dbb"
+          },
+          {
+            "storageRevision": 2,
+            "documentRevision": 2,
+            "writerTabId": "tab-b3ae3807-93fa-470c-9b45-38ed9e495270"
+          },
+          {
+            "storageRevision": 3,
+            "documentRevision": 2,
+            "writerTabId": "tab-b3ae3807-93fa-470c-9b45-38ed9e495270"
+          }
+        ],
+        "history": {
+          "schemaVersion": 1,
+          "storageRevision": 3,
+          "past": [
+            {
+              "targetRevision": 1,
+              "documentRevision": 1,
+              "changedIds": 1
+            }
+          ],
+          "future": [],
+          "namedPoints": [
+            {
+              "pointId": "point-2",
+              "name": "Winner",
+              "revision": 2,
+              "documentRevision": 2,
+              "nodeNames": [
+                "Frame 1"
+              ],
+              "nodeIds": [
+                "712f7b41-afd6-49ec-834c-6c43e50324bc"
+              ]
+            }
+          ]
+        },
+        "journal": {
+          "schemaVersion": 1,
+          "storageRevision": 3,
+          "baseStorageRevision": 1,
+          "baseDocumentRevision": 1,
+          "entryCount": 1,
+          "orders": [
+            1
+          ],
+          "checksums": [
+            "6d4bf09a939defaf64f4e220f5174cb52ef58284ca7a035b468b91e7ae0fa617"
+          ]
+        }
+      }
+    },
+    {
+      "name": "stale-tab-recovery-download",
+      "ok": true,
+      "expected": "stale tab downloads its own unsaved Tekst 1 copy with durable Frame 1 fallback; no durable state changes",
+      "result": {
+        "file": "rs06-recovery-export.json",
+        "suggestedFilename": "layouthero-recovery-aabc9424-a019-41ec-8305-862c32f388a6.json",
+        "bundleType": "layouthero-recovery",
+        "bundleVersion": 1,
+        "projectId": "aabc9424-a019-41ec-8305-862c32f388a6",
+        "baseRevision": 1,
+        "activeSnapshot": {
+          "source": "unsaved",
+          "documentRevision": 2,
+          "projectId": "aabc9424-a019-41ec-8305-862c32f388a6",
+          "documentId": "bb405501-29fe-45d9-85c8-1105ebd0946f",
+          "pageId": "376982c6-dfba-40fc-804d-0ffe29f471b4",
+          "title": "RS06 Two Tabs",
+          "nodeNames": [
+            "Tekst 1"
+          ],
+          "nodeIds": [
+            "3d1b5030-182f-41ec-8d95-943a53c1211c"
+          ]
+        },
+        "committedFallback": {
+          "storageRevision": 3,
+          "documentRevision": 2,
+          "projectId": "aabc9424-a019-41ec-8305-862c32f388a6",
+          "documentId": "bb405501-29fe-45d9-85c8-1105ebd0946f",
+          "pageId": "376982c6-dfba-40fc-804d-0ffe29f471b4",
+          "title": "RS06 Two Tabs",
+          "nodeNames": [
+            "Frame 1"
+          ],
+          "nodeIds": [
+            "712f7b41-afd6-49ec-834c-6c43e50324bc"
+          ]
+        }
+      }
+    },
+    {
+      "name": "stale-tab-retry-blocked",
+      "ok": true,
+      "expected": "manual retry on stale tab stays in conflict and durable project, history, named points and journal remain unchanged",
+      "result": {
+        "alertVisible": true,
+        "durableUnchanged": true,
+        "staleTabNodes": [
+          "Tekst 1"
+        ]
+      }
+    },
+    {
+      "name": "reload-opens-durable-winner",
+      "ok": true,
+      "expected": "reloading stale tab opens the durable winner (Frame 1), named point Winner stays available and journal remains intact",
+      "result": {
+        "revision": 2,
+        "nodeNames": [
+          "Frame 1"
+        ],
+        "namedPointOption": "Winner — rewizja 2 (1 węzłów)",
+        "durable": {
+          "dbVersion": 4,
+          "stores": [
+            "assets",
+            "checkpoints",
+            "history",
+            "journal",
+            "projects"
+          ],
+          "projectId": "aabc9424-a019-41ec-8305-862c32f388a6",
+          "documentId": "bb405501-29fe-45d9-85c8-1105ebd0946f",
+          "title": "RS06 Two Tabs",
+          "storageRevision": 3,
+          "documentRevision": 2,
+          "nodeNames": [
+            "Frame 1"
+          ],
+          "nodeIds": [
+            "712f7b41-afd6-49ec-834c-6c43e50324bc"
+          ],
+          "pageId": "376982c6-dfba-40fc-804d-0ffe29f471b4",
+          "writerTabId": "tab-b3ae3807-93fa-470c-9b45-38ed9e495270",
+          "checkpoints": [
+            {
+              "storageRevision": 1,
+              "documentRevision": 1,
+              "writerTabId": "tab-dc9ce301-3e95-40bd-a339-f35d1f6e6dbb"
+            },
+            {
+              "storageRevision": 2,
+              "documentRevision": 2,
+              "writerTabId": "tab-b3ae3807-93fa-470c-9b45-38ed9e495270"
+            },
+            {
+              "storageRevision": 3,
+              "documentRevision": 2,
+              "writerTabId": "tab-b3ae3807-93fa-470c-9b45-38ed9e495270"
+            }
+          ],
+          "history": {
+            "schemaVersion": 1,
+            "storageRevision": 3,
+            "past": [
+              {
+                "targetRevision": 1,
+                "documentRevision": 1,
+                "changedIds": 1
+              }
+            ],
+            "future": [],
+            "namedPoints": [
+              {
+                "pointId": "point-2",
+                "name": "Winner",
+                "revision": 2,
+                "documentRevision": 2,
+                "nodeNames": [
+                  "Frame 1"
+                ],
+                "nodeIds": [
+                  "712f7b41-afd6-49ec-834c-6c43e50324bc"
+                ]
+              }
+            ]
+          },
+          "journal": {
+            "schemaVersion": 1,
+            "storageRevision": 3,
+            "baseStorageRevision": 1,
+            "baseDocumentRevision": 1,
+            "entryCount": 1,
+            "orders": [
+              1
+            ],
+            "checksums": [
+              "6d4bf09a939defaf64f4e220f5174cb52ef58284ca7a035b468b91e7ae0fa617"
+            ]
+          }
+        }
+      }
+    }
+  ],
+  "error": null
+}
