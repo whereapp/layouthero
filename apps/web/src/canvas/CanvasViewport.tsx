@@ -1,10 +1,11 @@
 import * as React from "react";
-import type { ApplyResult, CommandResult, Document, PreviewResult } from "@layouthero/core";
-import { effectiveArtworkTheme, toJson } from "@layouthero/core";
+import type { ApplyResult, CommandResult, Document, PreviewResult, TextBody } from "@layouthero/core";
+import { PINNED_FONT_ID, effectiveArtworkTheme, toJson } from "@layouthero/core";
 import type { RendererScene, RustRenderer } from "@layouthero/renderer";
 import { fitBounds, normalizeRect, panBy, screenToWorld, worldToScreen, zoomAtPoint } from "./camera.ts";
 import "./canvas.css";
 import {
+  DEFAULT_TEXT_FONT_SIZE,
   createEllipseCommand,
   createFrameCommand,
   createRectCommand,
@@ -15,6 +16,7 @@ import {
   nextTextName,
   type NodeCommand,
 } from "./frameCommand.ts";
+import { InlineTextEditor } from "./InlineTextEditor.tsx";
 import { updateNodeCommand } from "./nodeCommand.ts";
 import {
   boundsForIds,
@@ -231,6 +233,8 @@ export const CanvasViewport: React.FC<CanvasViewportProps> = ({
   const [sceneError, setSceneError] = React.useState<string | null>(null);
   const [renderer, setRenderer] = React.useState<RustRenderer | null>(null);
   const [sceneState, setSceneState] = React.useState<SceneState | null>(null);
+  const [inlineEditNodeId, setInlineEditNodeId] = React.useState<string | null>(null);
+  const inlineEditNodeIdRef = React.useRef<string | null>(null);
   const statusId = React.useId();
 
   const wire = React.useMemo(() => toJson(document), [document]);
@@ -274,6 +278,103 @@ export const CanvasViewport: React.FC<CanvasViewportProps> = ({
     setSnapGuides([]);
   }, [setDraft]);
 
+  const closeInlineEditor = React.useCallback((focusCanvas: boolean) => {
+    inlineEditNodeIdRef.current = null;
+    setInlineEditNodeId(null);
+    if (focusCanvas) viewRef.current?.focus();
+  }, []);
+
+  const openInlineEditor = React.useCallback(
+    (nodeId: string) => {
+      if (!page) return;
+      const node = page.nodes.find((item) => item.id.value === nodeId);
+      if (!node) return;
+      if (node.kind !== "text") {
+        report("Only text layers can be edited inline.");
+        return;
+      }
+      const block = selectionBlock(page, nodeId);
+      if (!block.ok) {
+        report(describeSelectionBlock(page, nodeId, block.reason));
+        return;
+      }
+      cancelInteractions();
+      inlineEditNodeIdRef.current = nodeId;
+      setInlineEditNodeId(nodeId);
+      onSelectionChange([nodeId]);
+      report(`Editing ${node.name}. Press Escape to cancel or Control+Enter to commit.`);
+    },
+    [cancelInteractions, onSelectionChange, page, report],
+  );
+
+  const cancelInlineEdit = React.useCallback(() => {
+    const id = inlineEditNodeIdRef.current;
+    if (!id) return;
+    const node = page?.nodes.find((item) => item.id.value === id);
+    closeInlineEditor(true);
+    report(node ? `Cancelled editing ${node.name}.` : "Cancelled text editing.");
+  }, [closeInlineEditor, page, report]);
+
+  const commitInlineText = React.useCallback(
+    (nodeId: string, characters: string): boolean => {
+      if (!page || inlineEditNodeIdRef.current !== nodeId) return false;
+      const node = page.nodes.find((item) => item.id.value === nodeId);
+      if (!node || node.kind !== "text") {
+        report("The text layer is no longer on the active page.");
+        closeInlineEditor(true);
+        return false;
+      }
+      const block = selectionBlock(page, nodeId);
+      if (!block.ok) {
+        report(describeSelectionBlock(page, nodeId, block.reason));
+        return false;
+      }
+      const committed = node.text?.characters ?? "";
+      if (characters === committed) {
+        closeInlineEditor(true);
+        report(`No text changes for ${node.name}.`);
+        return true;
+      }
+      const textBody: TextBody = {
+        ...(node.text ?? {}),
+        characters,
+        font_size: node.text?.font_size ?? DEFAULT_TEXT_FONT_SIZE,
+        font_id:
+          node.text?.font_id && node.text.font_id.length > 0 ? node.text.font_id : PINNED_FONT_ID,
+      };
+      const built = updateNodeCommand({
+        document,
+        pageId,
+        id: nodeId,
+        patch: { text: textBody },
+      });
+      if (!built.ok) {
+        report(built.message);
+        return false;
+      }
+      if (built.batch.operations.length === 0) {
+        closeInlineEditor(true);
+        return true;
+      }
+      if (onPreview) {
+        const preview = onPreview(built.batch);
+        if (!preview.ok) {
+          report(preview.error.message);
+          return false;
+        }
+      }
+      const applied = onCommand(built.batch);
+      if (!applied.ok) {
+        report(applied.error.message);
+        return false;
+      }
+      closeInlineEditor(true);
+      report(`Updated text for ${node.name} at revision ${applied.value.revision}.`);
+      return true;
+    },
+    [closeInlineEditor, document, onCommand, onPreview, page, pageId, report],
+  );
+
   const getLiveViewSize = React.useCallback(() => {
     const view = viewRef.current;
     if (view) {
@@ -290,7 +391,18 @@ export const CanvasViewport: React.FC<CanvasViewportProps> = ({
   React.useEffect(() => {
     userMovedRef.current = false;
     cancelInteractions();
+    inlineEditNodeIdRef.current = null;
+    setInlineEditNodeId(null);
   }, [pageId, cancelInteractions]);
+
+  React.useEffect(() => {
+    if (!inlineEditNodeId) return;
+    const node = page?.nodes.find((item) => item.id.value === inlineEditNodeId);
+    if (!node || node.kind !== "text") {
+      inlineEditNodeIdRef.current = null;
+      setInlineEditNodeId(null);
+    }
+  }, [inlineEditNodeId, page]);
 
   const hasCanvasSurface = Boolean(page && surface);
 
@@ -433,6 +545,9 @@ export const CanvasViewport: React.FC<CanvasViewportProps> = ({
     const view = viewRef.current;
     if (!view) return;
     const onWheel = (event: WheelEvent) => {
+      if (event.target instanceof Element && event.target.closest("[data-inline-editor]")) {
+        return;
+      }
       event.preventDefault();
       if (!Number.isFinite(event.deltaX) || !Number.isFinite(event.deltaY)) return;
       userMovedRef.current = true;
@@ -600,6 +715,12 @@ export const CanvasViewport: React.FC<CanvasViewportProps> = ({
     selectionBoxes.push({ id, rect, interactive });
   }
 
+  const inlineNode =
+    inlineEditNodeId && page
+      ? page.nodes.find((item) => item.id.value === inlineEditNodeId) ?? null
+      : null;
+  const inlineRect = inlineNode ? boxForNode(inlineNode.id.value) : null;
+
   const draftRect = draft ? normalizeRect(draft.x0, draft.y0, draft.x1, draft.y1) : null;
   const marqueeRect = marquee ? normalizeRect(marquee.x0, marquee.y0, marquee.x1, marquee.y1) : null;
 
@@ -625,6 +746,11 @@ export const CanvasViewport: React.FC<CanvasViewportProps> = ({
 
   const onPointerDown = (event: React.PointerEvent<HTMLDivElement>) => {
     if (event.button !== 0) return;
+    if (event.target instanceof Element && event.target.closest("[data-inline-editor]")) return;
+    if (inlineEditNodeIdRef.current) {
+      cancelInlineEdit();
+      return;
+    }
     if (typeof event.currentTarget.setPointerCapture === "function") {
       event.currentTarget.setPointerCapture(event.pointerId);
     }
@@ -904,6 +1030,14 @@ export const CanvasViewport: React.FC<CanvasViewportProps> = ({
 
   const onKeyDown = (event: React.KeyboardEvent<HTMLDivElement>) => {
     if (event.target !== event.currentTarget) return;
+    if (inlineEditNodeIdRef.current) {
+      if (event.key === "Escape") {
+        event.preventDefault();
+        event.stopPropagation();
+        cancelInlineEdit();
+      }
+      return;
+    }
     if (event.nativeEvent.isComposing || event.keyCode === 229) return;
     const target = event.target as HTMLElement | null;
     if (
@@ -977,27 +1111,34 @@ export const CanvasViewport: React.FC<CanvasViewportProps> = ({
       const live = getLiveViewSize();
       userMovedRef.current = true;
       setCamera((current) => zoomAtPoint(current, live.width / 2, live.height / 2, current.zoom / 1.25));
-    } else if (
-      event.key === "Enter" &&
-      (tool === "frame" || tool === "rect" || tool === "ellipse" || tool === "text") &&
-      !draftRef.current
-    ) {
-      event.preventDefault();
-      event.stopPropagation();
-      const bounds = boundsForPage(page, activeScene?.nodes ?? null);
-      const origin =
-        page.ordered_root_ids.length === 0
-          ? { x: 24, y: 24 }
-          : { x: Math.round(bounds.x + bounds.width + 24), y: Math.round(bounds.y) };
-      const size =
-        tool === "frame"
-          ? { width: 160, height: 120 }
-          : tool === "rect"
-            ? { width: 120, height: 80 }
-            : tool === "ellipse"
-              ? { width: 96, height: 96 }
-              : { width: 160, height: 48 };
-      commitCreatedNode(tool, { ...origin, ...size });
+    } else if (event.key === "Enter" && !draftRef.current) {
+      if (tool === "select" && selection.length === 1) {
+        const selected = page.nodes.find((item) => item.id.value === selection[0]);
+        if (selected?.kind === "text") {
+          event.preventDefault();
+          event.stopPropagation();
+          openInlineEditor(selected.id.value);
+          return;
+        }
+      }
+      if (tool === "frame" || tool === "rect" || tool === "ellipse" || tool === "text") {
+        event.preventDefault();
+        event.stopPropagation();
+        const bounds = boundsForPage(page, activeScene?.nodes ?? null);
+        const origin =
+          page.ordered_root_ids.length === 0
+            ? { x: 24, y: 24 }
+            : { x: Math.round(bounds.x + bounds.width + 24), y: Math.round(bounds.y) };
+        const size =
+          tool === "frame"
+            ? { width: 160, height: 120 }
+            : tool === "rect"
+              ? { width: 120, height: 80 }
+              : tool === "ellipse"
+                ? { width: 96, height: 96 }
+                : { width: 160, height: 48 };
+        commitCreatedNode(tool, { ...origin, ...size });
+      }
     } else if (
       (key === "arrowup" || key === "arrowdown" || key === "arrowleft" || key === "arrowright") &&
       selection.length === 1
@@ -1039,6 +1180,28 @@ export const CanvasViewport: React.FC<CanvasViewportProps> = ({
       const next = widths[Number(key) - 1];
       setEffectivePreviewWidth(next);
       onPreviewWidthChange?.(next);
+    }
+  };
+
+  const onDoubleClick = (event: React.MouseEvent<HTMLDivElement>) => {
+    if (event.target instanceof Element && event.target.closest("[data-inline-editor]")) return;
+    if (tool !== "select" || panning) return;
+    if (!activeScene) {
+      report(sceneError ?? rendererError ?? "Renderer scene is unavailable. Use the layer tree to select.");
+      return;
+    }
+    const rect = event.currentTarget.getBoundingClientRect();
+    const world = screenToWorld(camera, event.clientX - rect.left, event.clientY - rect.top);
+    const hit = topmostSelectable(page, activeScene.nodes, world.x, world.y);
+    if (hit.id) {
+      const node = page.nodes.find((item) => item.id.value === hit.id);
+      if (node?.kind === "text") {
+        openInlineEditor(hit.id);
+      }
+      return;
+    }
+    if (hit.blockedId && hit.reason) {
+      report(describeSelectionBlock(page, hit.blockedId, hit.reason));
     }
   };
 
@@ -1106,6 +1269,7 @@ export const CanvasViewport: React.FC<CanvasViewportProps> = ({
         onPointerMove={onPointerMove}
         onPointerUp={onPointerUp}
         onPointerCancel={cancelInteractions}
+        onDoubleClick={onDoubleClick}
         onKeyDown={onKeyDown}
         onBlur={() => {
           spaceRef.current = false;
@@ -1217,6 +1381,20 @@ export const CanvasViewport: React.FC<CanvasViewportProps> = ({
               }}
             />
           ) : null}
+          {inlineNode && inlineRect ? (
+            <InlineTextEditor
+              key={`${pageId}:${inlineNode.id.value}`}
+              nodeId={inlineNode.id.value}
+              nodeName={inlineNode.name}
+              pageId={pageId}
+              initialText={inlineNode.text?.characters ?? ""}
+              fontSize={inlineNode.text?.font_size ?? DEFAULT_TEXT_FONT_SIZE}
+              rect={inlineRect}
+              camera={camera}
+              onCommit={(characters) => commitInlineText(inlineNode.id.value, characters)}
+              onCancel={cancelInlineEdit}
+            />
+          ) : null}
         </div>
       </div>
       <div className="lh-canvas-toolbar">
@@ -1251,7 +1429,7 @@ export const CanvasViewport: React.FC<CanvasViewportProps> = ({
       </div>
       <p id={statusId} className="lh-canvas-status" role="status">{status}</p>
       <p className="lh-canvas-note">
-        Create tools (Frame F, Prostokąt R, Elipsa O, Text T): drag on the canvas, or press Enter to create in view. Drag selected layers or handles to move/resize (Alt bypasses snap). Pan with Hand (H), Space+drag, or the wheel.
+        Create tools (Frame F, Prostokąt R, Elipsa O, Text T): drag on the canvas, or press Enter to create in view. Double-click an existing text layer, or select it and press Enter, to edit inline (Control+Enter commits, Escape cancels). Drag selected layers or handles to move/resize (Alt bypasses snap). Pan with Hand (H), Space+drag, or the wheel.
       </p>
       {rendererError ? <p className="lh-canvas-alert" role="alert">{rendererError}</p> : null}
       {sceneError ? <p className="lh-canvas-alert" role="alert">{sceneError}</p> : null}

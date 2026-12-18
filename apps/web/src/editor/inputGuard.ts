@@ -9,5 +9,6 @@ export function isIsolatedKeyEvent(event: {
   if (!(target instanceof HTMLElement)) return false;
   const tag = target.tagName;
   if (tag === "INPUT" || tag === "TEXTAREA" || tag === "SELECT") return true;
+  if (target.closest("[data-inline-editor]")) return true;
   return target.isContentEditable === true;
 }

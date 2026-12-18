@@ -8,6 +8,7 @@ import {
   CommandError,
   DocumentStore,
   fromJson,
+  toJson,
   PINNED_FONT_ID,
   type Document,
   type Page,
@@ -43,7 +44,7 @@ import {
 } from "./selection.ts";
 import { collectSnapTargets, snapMoveRect, snapResizeRect } from "./snap.ts";
 import type { EditorSession } from "../editor/useEditorSession.ts";
-import type { CanvasTool, SceneBox } from "./types.ts";
+import type { CanvasBatch, CanvasTool, SceneBox } from "./types.ts";
 
 const fixturePath = path.resolve(
   path.dirname(fileURLToPath(import.meta.url)),
@@ -2423,5 +2424,583 @@ describe("M1-09.01 layer filter and keyboard reorder", () => {
     expect(cardChildren(store)).toEqual(["leaf-alpha", "leaf-mid", "leaf-zeta"]);
     expect(screen.getByText("Alpha Match is under a locked ancestor.")).toBeInTheDocument();
     expect(tree).toHaveFocus();
+  });
+});
+
+describe("M1-09.03 inline text editing on canvas", () => {
+  function inlineDocument(): { document: Document; pageId: string; textId: string } {
+    const { document } = loadFixture();
+    const page = document.manifest.pages[0]!;
+    const textNode = node("inline-text", null, [], {
+      name: "Nagłówek",
+      kind: "text",
+      geometry: { x: 100, y: 80, width: 200, height: 60, rotation: 0 },
+    });
+    textNode.text = { characters: "Start", font_size: 20, font_id: PINNED_FONT_ID };
+    page.nodes.push(textNode);
+    page.ordered_root_ids.push({ value: "inline-text" });
+    return { document, pageId: page.id.value, textId: "inline-text" };
+  }
+
+  function makeInlineRenderer(): RustRenderer {
+    return {
+      project: () => {
+        throw new Error("use projectShapes");
+      },
+      projectWire: () => {
+        throw new Error("use projectShapes");
+      },
+      projectShapes: (doc, width, height) => {
+        const page = doc.manifest.pages[0]!;
+        const byId = new Map(page.nodes.map((n) => [n.id.value, n]));
+        const nodes = page.nodes.map((n) => {
+          let x = n.geometry.x;
+          let y = n.geometry.y;
+          if (n.parent_id) {
+            const p = byId.get(n.parent_id.value);
+            if (p && p.layout.kind === "none") {
+              x += p.geometry.x;
+              y += p.geometry.y;
+            }
+          }
+          return {
+            id: n.id.value,
+            kind: n.kind,
+            x,
+            y,
+            width: n.geometry.width,
+            height: n.geometry.height,
+            painted: n.visible && n.geometry.rotation === 0,
+          };
+        });
+        return {
+          revision: doc.manifest.revision,
+          width,
+          height,
+          layoutContentHash: `inline-${doc.manifest.revision}-${JSON.stringify(nodes)}`,
+          nodes,
+          diagnostics: [],
+          png: new Uint8Array(),
+          rgba: new Uint8Array(width * height * 4),
+        };
+      },
+      projectShapesWire: () => {
+        throw new Error("unused");
+      },
+      hitTest: () => null,
+      dispose: () => {},
+    };
+  }
+
+  function mockViewRect(element: HTMLElement, width = 800, height = 500) {
+    Object.defineProperty(element, "getBoundingClientRect", {
+      configurable: true,
+      value: () => ({
+        x: 0,
+        y: 0,
+        left: 0,
+        top: 0,
+        right: width,
+        bottom: height,
+        width,
+        height,
+        toJSON: () => ({}),
+      }),
+    });
+  }
+
+  function storeNode(store: DocumentStore, id: string): Node {
+    return store
+      .getDocument()
+      .manifest.pages[0]!.nodes.find((item) => item.id.value === id)!;
+  }
+
+  it("opens on pointer double-click with camera and active page, keeps IME and draft local, commits once, and preserves text across reopen and undo", async () => {
+    const { document, pageId, textId } = inlineDocument();
+    const store = new DocumentStore({ document });
+    const previews = vi.fn((batch: CanvasBatch) => previewCanvasCommand(store, batch));
+    const commands = vi.fn((batch: CanvasBatch) => applyCanvasCommand(store, batch));
+    const renderer = makeInlineRenderer();
+
+    function Harness() {
+      const [doc, setDoc] = React.useState(() => store.getDocument());
+      const [selection, setSelection] = React.useState<string[]>([]);
+      return (
+        <CanvasViewport
+          document={doc}
+          pageId={pageId}
+          tool="select"
+          onToolChange={() => {}}
+          selection={selection}
+          onSelectionChange={setSelection}
+          initialCamera={{ x: 20, y: 10, zoom: 2 }}
+          loadRenderer={async () => renderer}
+          onPreview={(batch) => previews(batch)}
+          onCommand={(batch) => {
+            const result = commands(batch);
+            if (result.ok) setDoc(store.getDocument());
+            return result;
+          }}
+        />
+      );
+    }
+
+    render(<Harness />);
+    await waitFor(() => expect(screen.getByText("Renderer ready.")).toBeInTheDocument());
+    const view = screen.getByRole("application", { name: "Design canvas" });
+    mockViewRect(view);
+
+    // World (150, 100) inside the text node maps to screen (260, 180) at camera (20, 10, zoom 2).
+    fireEvent.doubleClick(view, { clientX: 260, clientY: 180 });
+    const textarea = (await screen.findByLabelText(/Edytuj tekst: Nagłówek/)) as HTMLTextAreaElement;
+    expect(textarea.tagName).toBe("TEXTAREA");
+    expect(textarea).toHaveFocus();
+    expect(textarea).toHaveValue("Start");
+    const editor = textarea.closest("[data-inline-editor]") as HTMLElement;
+    expect(editor).toHaveAttribute("data-inline-editor-id", textId);
+    expect(editor).toHaveAttribute("data-inline-editor-page", pageId);
+    expect(editor).toHaveAttribute("data-inline-editor-world", "100,80,200,60");
+    expect(editor).toHaveAttribute("data-inline-editor-camera", "20,10,2");
+    expect(editor.style.left).toBe("160px");
+    expect(editor.style.top).toBe("140px");
+    expect(editor.style.width).toBe("400px");
+    expect(editor.style.minHeight).toBe("120px");
+    expect(textarea.style.fontSize).toBe("40px");
+
+    fireEvent.compositionStart(textarea);
+    fireEvent.change(textarea, { target: { value: "ni" } });
+    fireEvent.keyDown(textarea, { key: "Escape" });
+    expect(screen.getByLabelText(/Edytuj tekst: Nagłówek/)).toBeInTheDocument();
+    fireEvent.change(textarea, { target: { value: "nihon" } });
+    fireEvent.compositionEnd(textarea, { target: { value: "日本" } });
+    expect(textarea).toHaveValue("日本");
+    expect(previews).not.toHaveBeenCalled();
+    expect(commands).not.toHaveBeenCalled();
+    expect(store.getRevision()).toBe(7);
+
+    const finalText = "Zażółć gęślą jaźń\n😀\nDruga linia";
+    fireEvent.change(textarea, { target: { value: finalText } });
+    expect(textarea).toHaveValue(finalText);
+    expect(previews).not.toHaveBeenCalled();
+    expect(commands).not.toHaveBeenCalled();
+    expect(store.getRevision()).toBe(7);
+
+    fireEvent.click(screen.getByRole("button", { name: "Zatwierdź tekst" }));
+    expect(previews).toHaveBeenCalledTimes(1);
+    expect(commands).toHaveBeenCalledTimes(1);
+    const batch = commands.mock.calls[0]![0];
+    expect(batch.expected_revision).toBe(7);
+    expect(batch.operations).toEqual([
+      {
+        kind: "UpdateNode",
+        id: { value: textId },
+        patch: {
+          text: { characters: finalText, font_size: 20, font_id: PINNED_FONT_ID },
+        },
+      },
+    ]);
+    expect(store.getRevision()).toBe(8);
+    expect(storeNode(store, textId).text).toEqual({
+      characters: finalText,
+      font_size: 20,
+      font_id: PINNED_FONT_ID,
+    });
+    expect(storeNode(store, textId).name).toBe("Nagłówek");
+    expect(screen.queryByLabelText(/Edytuj tekst/)).not.toBeInTheDocument();
+    expect(view).toHaveFocus();
+    expect(screen.getByText(/Updated text for Nagłówek at revision 8/)).toBeInTheDocument();
+
+    const reopened = fromJson(toJson(store.getDocument()));
+    const reopenedNode = reopened.manifest.pages[0]!.nodes.find((item) => item.id.value === textId)!;
+    expect(reopenedNode.text?.characters).toBe(finalText);
+
+    const undo = store.undo({ expected_revision: store.getRevision() });
+    expect(undo.ok).toBe(true);
+    expect(storeNode(store, textId).text?.characters).toBe("Start");
+    const redo = store.redo({ expected_revision: store.getRevision() });
+    expect(redo.ok).toBe(true);
+    expect(storeNode(store, textId).text?.characters).toBe(finalText);
+  });
+
+  it("opens with Enter on a selected text layer, isolates shortcuts, cancels with Escape, and commits once with Control+Enter", async () => {
+    const { document, pageId, textId } = inlineDocument();
+    const store = new DocumentStore({ document });
+    const previews = vi.fn((batch: CanvasBatch) => previewCanvasCommand(store, batch));
+    const commands = vi.fn((batch: CanvasBatch) => applyCanvasCommand(store, batch));
+    const undoSpy = vi.fn();
+    const mockEditor: EditorSession = {
+      storage: null,
+      revision: store.getRevision(),
+      canUndo: false,
+      canRedo: false,
+      undoTarget: null,
+      historyUnavailable: false,
+      history: [],
+      namedPoints: [],
+      conflict: null,
+      notice: null,
+      apply: (batch) => commands(batch),
+      undo: () => undoSpy(),
+      redo: () => {},
+      save: () => {},
+      notify: () => {},
+      nameCheckpoint: () => null,
+      copyNamedPoint: async () => ({ ok: false, message: "not used" }),
+      restore: () => {},
+    };
+
+    function Harness() {
+      const [doc, setDoc] = React.useState(() => store.getDocument());
+      return (
+        <Design
+          document={doc}
+          pageId={pageId}
+          loadRenderer={missingWasm}
+          editor={mockEditor}
+          onPreview={(batch) => previews(batch)}
+          onCommand={(batch) => {
+            const result = commands(batch);
+            if (result.ok) setDoc(store.getDocument());
+            return result;
+          }}
+        />
+      );
+    }
+
+    render(<Harness />);
+    await waitFor(() => expect(screen.getByRole("alert")).toHaveTextContent(/WASM is unavailable/));
+    const tree = screen.getByRole("tree", { name: "Layers" });
+    fireEvent.click(within(tree).getByRole("treeitem", { name: /Nagłówek, text/ }));
+    const canvas = screen.getByRole("application", { name: "Design canvas" });
+    canvas.focus();
+    fireEvent.keyDown(canvas, { key: "Enter" });
+    const textarea = (await screen.findByLabelText(/Edytuj tekst: Nagłówek/)) as HTMLTextAreaElement;
+    expect(textarea).toHaveFocus();
+    expect(textarea).toHaveValue("Start");
+
+    for (const key of ["v", "f", "r", "o", "t", "h", "Delete", "Backspace", "ArrowRight", " "]) {
+      fireEvent.keyDown(textarea, { key });
+    }
+    expect(screen.getByRole("button", { name: "Select (V)" })).toHaveAttribute("aria-pressed", "true");
+    expect(store.getDocument().manifest.pages[0]!.nodes.some((item) => item.id.value === textId)).toBe(true);
+    expect(commands).not.toHaveBeenCalled();
+    const commitButton = screen.getByRole("button", { name: "Zatwierdź tekst" });
+    fireEvent.keyDown(commitButton, { key: "z", ctrlKey: true });
+    expect(undoSpy).not.toHaveBeenCalled();
+
+    fireEvent.change(textarea, { target: { value: "Do cofnięcia" } });
+    expect(previews).not.toHaveBeenCalled();
+    expect(commands).not.toHaveBeenCalled();
+    fireEvent.keyDown(textarea, { key: "Escape" });
+    expect(screen.queryByLabelText(/Edytuj tekst/)).not.toBeInTheDocument();
+    expect(canvas).toHaveFocus();
+    expect(store.getRevision()).toBe(7);
+    expect(storeNode(store, textId).text?.characters).toBe("Start");
+    expect(previews).not.toHaveBeenCalled();
+    expect(commands).not.toHaveBeenCalled();
+
+    fireEvent.keyDown(canvas, { key: "Enter" });
+    const reopened = (await screen.findByLabelText(/Edytuj tekst: Nagłówek/)) as HTMLTextAreaElement;
+    expect(reopened).toHaveValue("Start");
+    fireEvent.change(reopened, { target: { value: "Linia 1\nLinia 2" } });
+    fireEvent.keyDown(reopened, { key: "Enter", ctrlKey: true });
+    expect(previews).toHaveBeenCalledTimes(1);
+    expect(commands).toHaveBeenCalledTimes(1);
+    expect(store.getRevision()).toBe(8);
+    expect(storeNode(store, textId).text?.characters).toBe("Linia 1\nLinia 2");
+    expect(screen.queryByLabelText(/Edytuj tekst/)).not.toBeInTheDocument();
+    expect(canvas).toHaveFocus();
+  });
+
+  it("blocks opening and committing locked, hidden, and ancestor-protected text layers", async () => {
+    const { document, pageId } = inlineDocument();
+    const page = document.manifest.pages[0]!;
+    const lockedText = node("locked-text", null, [], {
+      name: "Locked Text",
+      kind: "text",
+      locked: true,
+      geometry: { x: 600, y: 400, width: 80, height: 30, rotation: 0 },
+    });
+    lockedText.text = { characters: "Locked", font_size: 16, font_id: PINNED_FONT_ID };
+    const hiddenText = node("hidden-text", null, [], {
+      name: "Hidden Text",
+      kind: "text",
+      visible: false,
+      geometry: { x: 10, y: 50, width: 80, height: 30, rotation: 0 },
+    });
+    hiddenText.text = { characters: "Hidden", font_size: 16, font_id: PINNED_FONT_ID };
+    const lockedFrame = node("locked-frame", null, ["child-text"], {
+      name: "Locked Frame",
+      kind: "frame",
+      locked: true,
+      geometry: { x: 200, y: 10, width: 120, height: 80, rotation: 0 },
+    });
+    const childText = node("child-text", "locked-frame", [], {
+      name: "Child Text",
+      kind: "text",
+      geometry: { x: 10, y: 10, width: 80, height: 30, rotation: 0 },
+    });
+    childText.text = { characters: "Child", font_size: 16, font_id: PINNED_FONT_ID };
+    const hiddenFrame = node("hidden-frame", null, ["hidden-child"], {
+      name: "Hidden Frame",
+      kind: "frame",
+      visible: false,
+      geometry: { x: 200, y: 110, width: 120, height: 80, rotation: 0 },
+    });
+    const hiddenChild = node("hidden-child", "hidden-frame", [], {
+      name: "Hidden Child",
+      kind: "text",
+      geometry: { x: 10, y: 10, width: 80, height: 30, rotation: 0 },
+    });
+    hiddenChild.text = { characters: "Hidden Child", font_size: 16, font_id: PINNED_FONT_ID };
+    page.nodes.push(lockedText, hiddenText, lockedFrame, childText, hiddenFrame, hiddenChild);
+    page.ordered_root_ids.push(
+      { value: "locked-text" },
+      { value: "hidden-text" },
+      { value: "locked-frame" },
+      { value: "hidden-frame" },
+    );
+
+    const cases = [
+      { id: "locked-text", message: "Locked Text is locked." },
+      { id: "hidden-text", message: "Hidden Text is hidden." },
+      { id: "child-text", message: "Child Text is under a locked ancestor." },
+      { id: "hidden-child", message: "Hidden Child is under a hidden ancestor." },
+    ];
+    for (const item of cases) {
+      const store = new DocumentStore({ document });
+      const previews = vi.fn((batch: CanvasBatch) => previewCanvasCommand(store, batch));
+      const commands = vi.fn((batch: CanvasBatch) => applyCanvasCommand(store, batch));
+      const { unmount } = render(
+        <CanvasViewport
+          document={store.getDocument()}
+          pageId={pageId}
+          tool="select"
+          onToolChange={() => {}}
+          selection={[item.id]}
+          onSelectionChange={() => {}}
+          loadRenderer={missingWasm}
+          onPreview={previews}
+          onCommand={commands}
+        />,
+      );
+      const canvas = screen.getByRole("application", { name: "Design canvas" });
+      canvas.focus();
+      fireEvent.keyDown(canvas, { key: "Enter" });
+      expect(screen.queryByLabelText(/Edytuj tekst/)).not.toBeInTheDocument();
+      expect(screen.getByRole("status")).toHaveTextContent(item.message);
+      expect(previews).not.toHaveBeenCalled();
+      expect(commands).not.toHaveBeenCalled();
+      unmount();
+    }
+
+    // Pointer double-click on a locked text layer is blocked too.
+    const pointerStore = new DocumentStore({ document });
+    const pointerPreviews = vi.fn((batch: CanvasBatch) => previewCanvasCommand(pointerStore, batch));
+    const pointerCommands = vi.fn((batch: CanvasBatch) => applyCanvasCommand(pointerStore, batch));
+    const pointerRender = render(
+      <CanvasViewport
+        document={pointerStore.getDocument()}
+        pageId={pageId}
+        tool="select"
+        onToolChange={() => {}}
+        selection={[]}
+        onSelectionChange={() => {}}
+        initialCamera={{ x: 0, y: 0, zoom: 1 }}
+        loadRenderer={async () => makeInlineRenderer()}
+        onPreview={pointerPreviews}
+        onCommand={pointerCommands}
+      />,
+    );
+    await waitFor(() => expect(screen.getByText("Renderer ready.")).toBeInTheDocument());
+    const pointerView = screen.getByRole("application", { name: "Design canvas" });
+    mockViewRect(pointerView);
+    fireEvent.doubleClick(pointerView, { clientX: 640, clientY: 415 });
+    expect(screen.queryByLabelText(/Edytuj tekst/)).not.toBeInTheDocument();
+    expect(screen.getByRole("status")).toHaveTextContent("Locked Text is locked.");
+    expect(pointerPreviews).not.toHaveBeenCalled();
+    expect(pointerCommands).not.toHaveBeenCalled();
+    pointerRender.unmount();
+
+    // A layer locked while editing cannot be committed.
+    const { document: editDocument, pageId: editPageId, textId } = inlineDocument();
+    const editStore = new DocumentStore({ document: editDocument });
+    const editPreviews = vi.fn((batch: CanvasBatch) => previewCanvasCommand(editStore, batch));
+    const editCommands = vi.fn((batch: CanvasBatch) => applyCanvasCommand(editStore, batch));
+    function EditHarness() {
+      const [doc, setDoc] = React.useState(() => editStore.getDocument());
+      return (
+        <>
+          <button
+            type="button"
+            onClick={() => {
+              const result = applyCanvasCommand(editStore, {
+                expected_revision: editStore.getRevision(),
+                operations: [
+                  { kind: "UpdateNode", id: { value: textId }, patch: { locked: true } },
+                ],
+              });
+              if (result.ok) setDoc(editStore.getDocument());
+            }}
+          >
+            Lock layer
+          </button>
+          <CanvasViewport
+            document={doc}
+            pageId={editPageId}
+            tool="select"
+            onToolChange={() => {}}
+            selection={[textId]}
+            onSelectionChange={() => {}}
+            loadRenderer={missingWasm}
+            onPreview={editPreviews}
+            onCommand={editCommands}
+          />
+        </>
+      );
+    }
+    render(<EditHarness />);
+    const editCanvas = screen.getByRole("application", { name: "Design canvas" });
+    editCanvas.focus();
+    fireEvent.keyDown(editCanvas, { key: "Enter" });
+    const editTextarea = (await screen.findByLabelText(/Edytuj tekst: Nagłówek/)) as HTMLTextAreaElement;
+    fireEvent.change(editTextarea, { target: { value: "Nie zapisuj" } });
+    fireEvent.click(screen.getByRole("button", { name: "Lock layer" }));
+    expect(editStore.getRevision()).toBe(8);
+    fireEvent.click(screen.getByRole("button", { name: "Zatwierdź tekst" }));
+    expect(editPreviews).not.toHaveBeenCalled();
+    expect(editCommands).not.toHaveBeenCalled();
+    expect(editStore.getRevision()).toBe(8);
+    expect(storeNode(editStore, textId).text?.characters).toBe("Start");
+    expect(screen.getByRole("status")).toHaveTextContent("Nagłówek is locked.");
+    expect(editTextarea).toHaveValue("Nie zapisuj");
+  });
+
+  it("keeps the local draft when preview or command fails and commits once after a retry", async () => {
+    const { document, pageId, textId } = inlineDocument();
+    const store = new DocumentStore({ document });
+    let failPreview = false;
+    let failCommand = false;
+    const previews = vi.fn((batch: CanvasBatch) => {
+      if (failPreview) {
+        return {
+          ok: false as const,
+          error: new CommandError("REVISION_CONFLICT", "Preview is stale."),
+        };
+      }
+      return previewCanvasCommand(store, batch);
+    });
+    const commands = vi.fn((batch: CanvasBatch) => {
+      if (failCommand) {
+        return {
+          ok: false as const,
+          error: new CommandError("REVISION_CONFLICT", "Command is stale."),
+        };
+      }
+      return applyCanvasCommand(store, batch);
+    });
+
+    function Harness() {
+      const [doc, setDoc] = React.useState(() => store.getDocument());
+      return (
+        <CanvasViewport
+          document={doc}
+          pageId={pageId}
+          tool="select"
+          onToolChange={() => {}}
+          selection={[textId]}
+          onSelectionChange={() => {}}
+          loadRenderer={missingWasm}
+          onPreview={(batch) => previews(batch)}
+          onCommand={(batch) => {
+            const result = commands(batch);
+            if (result.ok) setDoc(store.getDocument());
+            return result;
+          }}
+        />
+      );
+    }
+
+    render(<Harness />);
+    const canvas = screen.getByRole("application", { name: "Design canvas" });
+    canvas.focus();
+    fireEvent.keyDown(canvas, { key: "Enter" });
+    const textarea = (await screen.findByLabelText(/Edytuj tekst: Nagłówek/)) as HTMLTextAreaElement;
+    fireEvent.change(textarea, { target: { value: "Nowy tekst" } });
+
+    failPreview = true;
+    fireEvent.click(screen.getByRole("button", { name: "Zatwierdź tekst" }));
+    expect(previews).toHaveBeenCalledTimes(1);
+    expect(commands).not.toHaveBeenCalled();
+    expect(store.getRevision()).toBe(7);
+    expect(screen.getByRole("status")).toHaveTextContent("Preview is stale.");
+    expect(screen.getByLabelText(/Edytuj tekst: Nagłówek/)).toHaveValue("Nowy tekst");
+
+    failPreview = false;
+    failCommand = true;
+    fireEvent.click(screen.getByRole("button", { name: "Zatwierdź tekst" }));
+    expect(previews).toHaveBeenCalledTimes(2);
+    expect(commands).toHaveBeenCalledTimes(1);
+    expect(store.getRevision()).toBe(7);
+    expect(screen.getByRole("status")).toHaveTextContent("Command is stale.");
+    expect(screen.getByLabelText(/Edytuj tekst: Nagłówek/)).toHaveValue("Nowy tekst");
+
+    failCommand = false;
+    fireEvent.click(screen.getByRole("button", { name: "Zatwierdź tekst" }));
+    expect(previews).toHaveBeenCalledTimes(3);
+    expect(commands).toHaveBeenCalledTimes(2);
+    expect(store.getRevision()).toBe(8);
+    expect(storeNode(store, textId).text?.characters).toBe("Nowy tekst");
+    expect(screen.queryByLabelText(/Edytuj tekst/)).not.toBeInTheDocument();
+    expect(canvas).toHaveFocus();
+  });
+
+  it("closes the inline editor without writing when the active page changes", async () => {
+    const { document, pageId, textId } = inlineDocument();
+    const secondPage: Page = {
+      id: { value: "page-second" },
+      name: "Second",
+      nodes: [],
+      ordered_root_ids: [],
+    };
+    document.manifest.pages.push(secondPage);
+    const store = new DocumentStore({ document });
+    const previews = vi.fn((batch: CanvasBatch) => previewCanvasCommand(store, batch));
+    const commands = vi.fn((batch: CanvasBatch) => applyCanvasCommand(store, batch));
+
+    function Harness() {
+      const [activePageId, setActivePageId] = React.useState(pageId);
+      return (
+        <>
+          <button type="button" onClick={() => setActivePageId("page-second")}>
+            Go second
+          </button>
+          <CanvasViewport
+            document={store.getDocument()}
+            pageId={activePageId}
+            tool="select"
+            onToolChange={() => {}}
+            selection={[textId]}
+            onSelectionChange={() => {}}
+            loadRenderer={missingWasm}
+            onPreview={previews}
+            onCommand={commands}
+          />
+        </>
+      );
+    }
+
+    render(<Harness />);
+    const canvas = screen.getByRole("application", { name: "Design canvas" });
+    canvas.focus();
+    fireEvent.keyDown(canvas, { key: "Enter" });
+    const textarea = (await screen.findByLabelText(/Edytuj tekst: Nagłówek/)) as HTMLTextAreaElement;
+    fireEvent.change(textarea, { target: { value: "Stara strona" } });
+    fireEvent.click(screen.getByRole("button", { name: "Go second" }));
+    expect(screen.queryByLabelText(/Edytuj tekst/)).not.toBeInTheDocument();
+    expect(previews).not.toHaveBeenCalled();
+    expect(commands).not.toHaveBeenCalled();
+    expect(store.getRevision()).toBe(7);
+    expect(storeNode(store, textId).text?.characters).toBe("Start");
   });
 });

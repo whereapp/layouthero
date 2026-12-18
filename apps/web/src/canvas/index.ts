@@ -1,6 +1,7 @@
 import "./canvas.css";
 
 export { CanvasViewport, type CanvasViewportProps } from "./CanvasViewport.tsx";
+export { InlineTextEditor, type InlineTextEditorProps } from "./InlineTextEditor.tsx";
 export { LayerTree, type LayerTreeProps } from "./LayerTree.tsx";
 export { InspectorPanel, type InspectorPanelProps } from "./InspectorPanel.tsx";
 export {

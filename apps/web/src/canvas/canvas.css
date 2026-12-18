@@ -121,6 +121,55 @@
   pointer-events: auto;
 }
 
+.lh-canvas-inline-editor {
+  position: absolute;
+  z-index: 5;
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  box-sizing: border-box;
+  padding: 4px;
+  background: var(--panel, #fff);
+  border: 2px solid var(--accent, #5849d5);
+  border-radius: var(--radius-control, 8px);
+  box-shadow: 0 6px 20px rgba(0, 0, 0, 0.18);
+  pointer-events: auto;
+  user-select: text;
+  touch-action: auto;
+  cursor: text;
+}
+
+.lh-canvas-inline-label {
+  color: var(--muted, #58637b);
+  font-size: 11px;
+  line-height: 14px;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.lh-canvas-inline-textarea {
+  flex: 1 1 auto;
+  width: 100%;
+  box-sizing: border-box;
+  resize: none;
+  padding: 2px 4px;
+  border: 1px solid var(--line, #dfe3ed);
+  border-radius: 4px;
+  color: var(--text, #20243b);
+  background: var(--panel, #fff);
+  font-family: inherit;
+  white-space: pre-wrap;
+  user-select: text;
+  touch-action: auto;
+}
+
+.lh-canvas-inline-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px;
+}
+
 .lh-canvas-handle--nw { top: -4px; left: -4px; cursor: nwse-resize; }
 .lh-canvas-handle--n { top: -4px; left: calc(50% - 4px); cursor: ns-resize; }
 .lh-canvas-handle--ne { top: -4px; right: -4px; cursor: nesw-resize; }

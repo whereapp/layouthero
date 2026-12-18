@@ -202,8 +202,13 @@ describe("editor command search and history plans", () => {
     const input = document.createElement("input");
     const field = document.createElement("textarea");
     const plain = document.createElement("div");
+    const inlineRoot = document.createElement("div");
+    inlineRoot.setAttribute("data-inline-editor", "true");
+    const inlineButton = document.createElement("button");
+    inlineRoot.appendChild(inlineButton);
     expect(isIsolatedKeyEvent({ target: input, isComposing: false, keyCode: 0 })).toBe(true);
     expect(isIsolatedKeyEvent({ target: field, isComposing: false, keyCode: 0 })).toBe(true);
+    expect(isIsolatedKeyEvent({ target: inlineButton, isComposing: false, keyCode: 0 })).toBe(true);
     expect(isIsolatedKeyEvent({ target: plain, isComposing: true, keyCode: 0 })).toBe(true);
     expect(isIsolatedKeyEvent({ target: plain, isComposing: false, keyCode: 229 })).toBe(true);
     expect(isIsolatedKeyEvent({ target: plain, isComposing: false, keyCode: 0 })).toBe(false);
