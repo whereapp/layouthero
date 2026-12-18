@@ -832,6 +832,14 @@ body.dark .lh-drawer-backdrop { background: rgba(24, 27, 37, 0.6); }
   color: var(--muted);
 }
 
+.lh-storage-facts {
+  display: flex;
+  flex-wrap: wrap;
+  flex-basis: 100%;
+  gap: var(--space-1) var(--space-3);
+  font-size: var(--type-label-size);
+}
+
 .lh-conflict-compare {
   margin: 0 0 var(--space-2);
   padding: var(--space-2) var(--space-3);

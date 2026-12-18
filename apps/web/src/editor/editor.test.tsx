@@ -1050,4 +1050,202 @@ describe("project route history, shortcuts and conflicts", () => {
       await harness.other.close();
     }
   });
+
+  it("keeps quota-failed edits when recovery download fails and retries the same edit after space is freed", async () => {
+    const originalStorage = Object.getOwnPropertyDescriptor(window.navigator, "storage");
+    const originalCreateObjectUrl = Object.getOwnPropertyDescriptor(URL, "createObjectURL");
+    const originalRevokeObjectUrl = Object.getOwnPropertyDescriptor(URL, "revokeObjectURL");
+    Object.defineProperty(window.navigator, "storage", {
+      configurable: true,
+      value: {
+        estimate: vi.fn().mockResolvedValue({
+          usage: 2 * 1024 * 1024,
+          quota: 100 * 1024 * 1024,
+        }),
+      },
+    });
+    Object.defineProperty(URL, "createObjectURL", {
+      configurable: true,
+      value: vi.fn(() => {
+        throw new Error("download blocked");
+      }),
+    });
+    Object.defineProperty(URL, "revokeObjectURL", {
+      configurable: true,
+      value: vi.fn(),
+    });
+    let harness: Harness | null = null;
+    let clickSpy: ReturnType<typeof vi.spyOn> | null = null;
+    try {
+      harness = await renderProject(undefined, null);
+      expect(
+        await screen.findByText("Szacowane użycie magazynu: 2 MB z 100 MB (2%)."),
+      ).toBeInTheDocument();
+      expect(screen.getByText("Ostatnia trwała rewizja: 1")).toBeInTheDocument();
+      await createWithTool("Frame (F)");
+      expect(await screen.findByRole("treeitem", { name: /Frame 1, frame/i })).toBeInTheDocument();
+
+      harness.idbEnv.maxBytes = 1;
+      fireEvent.click(screen.getByRole("button", { name: "Historia" }));
+      fireEvent.change(screen.getByLabelText("Nazwa punktu"), {
+        target: { value: "Punkt RS12" },
+      });
+      fireEvent.click(screen.getByRole("button", { name: "Nazwij bieżący punkt" }));
+      expect(
+        await screen.findByText(/Brak miejsca w magazynie lokalnym/),
+      ).toBeInTheDocument();
+      fireEvent.click(screen.getByRole("button", { name: "Zamknij historię" }));
+      await waitFor(() => {
+        expect(harness!.session.getState()).toMatchObject({
+          status: "error",
+          dirty: true,
+          revision: 1,
+          documentRevision: 2,
+        });
+        expect(harness!.session.getState()?.lastError?.code).toBe("QUOTA_EXCEEDED");
+      });
+      expect(screen.getByRole("button", { name: "Ponów zapis" })).toBeEnabled();
+      expect(screen.getByRole("treeitem", { name: /Frame 1, frame/i })).toBeInTheDocument();
+      expect(screen.getByText("Ostatnia trwała rewizja: 1")).toBeInTheDocument();
+      expect(harness.session.getNamedPoints().map((point) => point.name)).toEqual(["Punkt RS12"]);
+      const rawProjectBefore = harness.idbEnv.readRawRecord(
+        harness.dbName,
+        "projects",
+        harness.created.projectId,
+      ) as { storageRevision: number };
+      expect(rawProjectBefore.storageRevision).toBe(1);
+      expect(
+        harness.idbEnv.readRawRecord(harness.dbName, "journal", harness.created.projectId),
+      ).toBeUndefined();
+
+      fireEvent.click(screen.getByRole("button", { name: "Pobierz kopię odzyskiwania" }));
+      expect(
+        await screen.findByText(
+          "Nie udało się pobrać kopii odzyskiwania. Niezapisane zmiany pozostają w edytorze.",
+        ),
+      ).toBeInTheDocument();
+      expect(harness.session.getState()).toMatchObject({
+        status: "error",
+        dirty: true,
+        revision: 1,
+        documentRevision: 2,
+      });
+      expect(screen.getByRole("treeitem", { name: /Frame 1, frame/i })).toBeInTheDocument();
+
+      // A non-throwing download (for example canceled by the user) must also leave edits open.
+      Object.defineProperty(URL, "createObjectURL", {
+        configurable: true,
+        value: vi.fn(() => "blob:rs12-recovery"),
+      });
+      clickSpy = vi.spyOn(HTMLAnchorElement.prototype, "click").mockImplementation(() => undefined);
+      fireEvent.click(screen.getByRole("button", { name: "Pobierz kopię odzyskiwania" }));
+      await waitFor(() => {
+        expect(
+          screen.queryByText(
+            "Nie udało się pobrać kopii odzyskiwania. Niezapisane zmiany pozostają w edytorze.",
+          ),
+        ).not.toBeInTheDocument();
+      });
+      expect(clickSpy).toHaveBeenCalledTimes(1);
+      expect(harness.session.getState()?.dirty).toBe(true);
+      expect(screen.getByRole("treeitem", { name: /Frame 1, frame/i })).toBeInTheDocument();
+      clickSpy.mockRestore();
+      clickSpy = null;
+
+      harness.idbEnv.maxBytes = null;
+      fireEvent.click(screen.getByRole("button", { name: "Ponów zapis" }));
+      await waitFor(() => {
+        expect(harness!.session.getState()).toMatchObject({
+          status: "clean",
+          dirty: false,
+          revision: 2,
+          documentRevision: 2,
+          lastError: null,
+        });
+      });
+      expect(await screen.findByText("Ostatnia trwała rewizja: 2")).toBeInTheDocument();
+      expect(await screen.findByText("Zapisano lokalnie")).toBeInTheDocument();
+      expect(
+        await screen.findByText("Szacowane użycie magazynu: 2 MB z 100 MB (2%)."),
+      ).toBeInTheDocument();
+      expect(screen.getByRole("treeitem", { name: /Frame 1, frame/i })).toBeInTheDocument();
+      expect(harness.commands.getRevision()).toBe(2);
+
+      const saved = await harness.repository.open(harness.created.projectId);
+      expect(saved.ok).toBe(true);
+      if (!saved.ok) return;
+      expect(saved.value.revision).toBe(2);
+      expect(saved.value.documentRevision).toBe(2);
+      expect(saved.value.document.manifest.pages[0]!.nodes.map((node) => node.name)).toEqual([
+        "Frame 1",
+      ]);
+      expect(saved.value.history?.past).toHaveLength(1);
+      expect(saved.value.namedPoints?.map((point) => point.name)).toEqual(["Punkt RS12"]);
+      expect(saved.value.journal).toMatchObject({
+        entryCount: 1,
+        discardedEntries: 0,
+        replayed: true,
+      });
+      const rawJournal = harness.idbEnv.readRawRecord(
+        harness.dbName,
+        "journal",
+        harness.created.projectId,
+      );
+      const replayed = await replayJournalRecord(rawJournal, harness.created.projectId);
+      expect(replayed.ok).toBe(true);
+      if (!replayed.ok) return;
+      expect(replayed.value.record.entries[0]?.checksum).toMatch(/^[0-9a-f]{64}$/);
+      expect(toJson(replayed.value.document)).toBe(toJson(saved.value.document));
+    } finally {
+      clickSpy?.mockRestore();
+      if (harness) {
+        harness.idbEnv.maxBytes = null;
+        harness.unmount();
+        harness.session.dispose();
+        await harness.repository.close();
+        await harness.other.close();
+      }
+      if (originalStorage) {
+        Object.defineProperty(window.navigator, "storage", originalStorage);
+      } else {
+        Reflect.deleteProperty(window.navigator, "storage");
+      }
+      if (originalCreateObjectUrl) {
+        Object.defineProperty(URL, "createObjectURL", originalCreateObjectUrl);
+      } else {
+        Reflect.deleteProperty(URL, "createObjectURL");
+      }
+      if (originalRevokeObjectUrl) {
+        Object.defineProperty(URL, "revokeObjectURL", originalRevokeObjectUrl);
+      } else {
+        Reflect.deleteProperty(URL, "revokeObjectURL");
+      }
+    }
+  });
+
+  it("shows unavailable storage estimate cleanly when the browser API is missing", async () => {
+    const originalStorage = Object.getOwnPropertyDescriptor(window.navigator, "storage");
+    Object.defineProperty(window.navigator, "storage", { configurable: true, value: undefined });
+    const harness = await renderProject(undefined, null);
+    try {
+      expect(
+        await screen.findByText(
+          "Szacowane użycie magazynu jest niedostępne w tej przeglądarce.",
+        ),
+      ).toBeInTheDocument();
+      expect(screen.getByText("Ostatnia trwała rewizja: 1")).toBeInTheDocument();
+      expect(screen.getByRole("application", { name: "Design canvas" })).toBeInTheDocument();
+      expect(harness.session.getState()?.status).toBe("clean");
+    } finally {
+      harness.unmount();
+      harness.session.dispose();
+      await harness.repository.close();
+      await harness.other.close();
+      if (originalStorage) {
+        Object.defineProperty(window.navigator, "storage", originalStorage);
+      } else {
+        Reflect.deleteProperty(window.navigator, "storage");
+      }
+    }
+  });
 });

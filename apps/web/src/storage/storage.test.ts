@@ -527,6 +527,144 @@ describe("IndexedDbCheckpointRepository (M1-06)", () => {
     session.dispose();
   });
 
+  it("keeps journal, history, named points and unsaved edits through quota failure, then retries the same edit after space is freed", async () => {
+    const { idbEnv, createRepo } = createHarness();
+    const repo = createRepo("tab-rs12-quota");
+    const projectId = "proj-rs12-quota";
+    const created = await repo.createProject({
+      projectId,
+      documentId: "doc-rs12-quota",
+      title: "Quota Retry",
+    });
+    expect(created.ok).toBe(true);
+    if (!created.ok) return;
+    const session = createProjectSession({
+      repository: repo,
+      projectId,
+      initialProject: created.value,
+      autosaveDebounceMs: null,
+    });
+    const store = new DocumentStore({
+      document: created.value.document,
+      defaultActor: createOwnerActor("local-owner"),
+    });
+    const node = makeRectNode("rs12-quota-frame", "Frame 1");
+    const baseRevision = store.getRevision();
+    const operations: Operation[] = [{ kind: "CreateNode", node }];
+    expect(store.applyBatch({ expected_revision: baseRevision, operations }).ok).toBe(true);
+    const namedPoints: NamedPointSnapshot[] = [
+      {
+        id: "point-2",
+        name: "Punkt RS12",
+        revision: 2,
+        document: structuredClone(store.getDocument()),
+        createdAt: "2026-12-18T10:00:00.000Z",
+      },
+    ];
+    session.markDirty(store.getDocument(), store.exportHistory(), namedPoints, {
+      baseRevision,
+      operations,
+      idempotencyKey: "rs12-quota-edit",
+      updatedAt: store.getDocument().manifest.updated_at,
+    });
+
+    const rawProjectBefore = idbEnv.readRawRecord("layouthero-test-db", "projects", projectId);
+    expect(idbEnv.readRawRecord("layouthero-test-db", "journal", projectId)).toBeUndefined();
+    expect(idbEnv.readRawRecord("layouthero-test-db", "history", projectId)).toBeUndefined();
+
+    // Persistent quota condition: every write fails until the condition is lifted.
+    idbEnv.maxBytes = 1;
+    const failed = await session.save();
+    expect(failed.ok).toBe(false);
+    if (!failed.ok) expect(failed.error.code).toBe("QUOTA_EXCEEDED");
+    const failedState = session.getState();
+    expect(failedState).toMatchObject({
+      status: "error",
+      dirty: true,
+      revision: 1,
+      documentRevision: 2,
+    });
+    expect(failedState?.lastError?.code).toBe("QUOTA_EXCEEDED");
+    expect(failedState?.document.manifest.pages[0]!.nodes.map((item) => item.name)).toEqual([
+      "Frame 1",
+    ]);
+    expect(session.getNamedPoints().map((point) => point.name)).toEqual(["Punkt RS12"]);
+    expect(session.getNamedPoints()[0]).toMatchObject({ id: "point-2", revision: 2 });
+    expect(idbEnv.readRawRecord("layouthero-test-db", "projects", projectId)).toEqual(
+      rawProjectBefore,
+    );
+    expect(idbEnv.readRawRecord("layouthero-test-db", "journal", projectId)).toBeUndefined();
+    expect(idbEnv.readRawRecord("layouthero-test-db", "history", projectId)).toBeUndefined();
+
+    const recovery = await session.exportRecovery("quota-exceeded");
+    expect(recovery.ok).toBe(true);
+    if (!recovery.ok) return;
+    expect(recovery.value.bundle.activeSnapshot.source).toBe("unsaved");
+    expect(JSON.parse(recovery.value.bundle.activeSnapshot.documentJson).manifest.pages[0].nodes[0].name).toBe(
+      "Frame 1",
+    );
+    expect(recovery.value.bundle.committedFallback).toMatchObject({
+      storageRevision: 1,
+      documentRevision: 1,
+    });
+    expect(session.getState()?.document.manifest.pages[0]!.nodes[0]!.name).toBe("Frame 1");
+
+    // Lift the quota condition and retry without reissuing the edit.
+    idbEnv.maxBytes = null;
+    const retried = await session.save();
+    expect(retried.ok).toBe(true);
+    if (!retried.ok) return;
+    expect(retried.value.revision).toBe(2);
+    expect(retried.value.documentRevision).toBe(2);
+    expect(session.getState()).toMatchObject({
+      status: "clean",
+      dirty: false,
+      revision: 2,
+      documentRevision: 2,
+      lastError: null,
+    });
+    expect(session.getNamedPoints().map((point) => point.name)).toEqual(["Punkt RS12"]);
+
+    const rawJournal = idbEnv.readRawRecord("layouthero-test-db", "journal", projectId) as {
+      entries: Array<{ order: number; baseRevision: number; resultRevision: number; checksum: string }>;
+    };
+    expect(rawJournal.entries).toHaveLength(1);
+    expect(rawJournal.entries[0]).toMatchObject({
+      order: 1,
+      baseRevision: 1,
+      resultRevision: 2,
+    });
+    expect(rawJournal.entries[0]?.checksum).toMatch(/^[0-9a-f]{64}$/);
+    const replayed = await replayJournalRecord(rawJournal, projectId);
+    expect(replayed.ok).toBe(true);
+    if (!replayed.ok) return;
+    expect(replayed.value.corruptTail).toBe(false);
+    expect(replayed.value.validEntries).toBe(1);
+
+    const reopened = await repo.open(projectId);
+    expect(reopened.ok).toBe(true);
+    if (!reopened.ok) return;
+    expect(reopened.value.revision).toBe(2);
+    expect(reopened.value.documentRevision).toBe(2);
+    expect(reopened.value.document.manifest.pages[0]!.nodes.map((item) => item.name)).toEqual([
+      "Frame 1",
+    ]);
+    expect(reopened.value.history?.past).toHaveLength(1);
+    expect(reopened.value.namedPoints).toMatchObject([
+      { id: "point-2", name: "Punkt RS12", revision: 2 },
+    ]);
+    expect(
+      reopened.value.namedPoints?.[0]?.document.manifest.pages[0]?.nodes.map((item) => item.name),
+    ).toEqual(["Frame 1"]);
+    expect(reopened.value.journal).toMatchObject({
+      entryCount: 1,
+      discardedEntries: 0,
+      replayed: true,
+    });
+    expect(toJson(replayed.value.document)).toBe(toJson(reopened.value.document));
+    session.dispose();
+  });
+
   it("recovers from an earlier valid checkpoint if the primary project record is corrupted and migrates legacy v0 records", async () => {
     const { idbEnv, createRepo } = createHarness();
     const repo = createRepo("tab-recover");

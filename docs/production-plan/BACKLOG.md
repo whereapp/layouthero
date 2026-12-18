@@ -12,7 +12,7 @@
 | M1-03 | Atomic commands and revision history | M1-02 | Batch atomicity, undo/redo, conflict, idempotency and fuzz tests pass. | — |
 | M1-04 | Renderer/layout adapter and headless rendering | M1-03 | Render same fixture in browser and headless with documented tolerances. | — |
 | M1-05 | Cloud Studio shell and base component stories | M1-01 | Five-stage shell, theme, accessible controls, responsive drawers, screenshot states; no fake routes. | — |
-| M1-06 | Local storage and recovery | M1-03 | Save/reopen/export recovery on simulated error, quota and two-tab conflict. [RS01 autosave-boundary evidence](evidence/RS01/README.md); [RS02 operation-journal replay/corrupt-tail evidence](evidence/RS02/README.md); [RS06 two-tab stale-copy evidence](evidence/RS06/README.md). | — |
+| M1-06 | Local storage and recovery | M1-03 | Save/reopen/export recovery on simulated error, quota and two-tab conflict. [RS01 autosave-boundary evidence](evidence/RS01/README.md); [RS02 operation-journal replay/corrupt-tail evidence](evidence/RS02/README.md); [RS06 two-tab stale-copy evidence](evidence/RS06/README.md); [RS12 quota/recovery/retry evidence](evidence/RS12/README.md). | — |
 | M1-07 | Projects and local onboarding | M1-05, M1-06 | Create blank project offline, skip AI, recent/open/rename/delete with recovery. | 1, 2, 3, 4, 7, 8, 10, 11 |
 | M1-08 | Canvas, viewport and selection | M1-04, M1-05 | Pan/zoom, create frame, selection handles, fit and keyboard accessible tree. | 18 |
 | M1-09 | Layers, text, shapes and inspector | M1-08, M1-03 | Create/edit/reorder/lock/hide text, frames, rect/ellipse, undo and keyboard alternatives; advanced pen deferred. | 19, 22, 23 |

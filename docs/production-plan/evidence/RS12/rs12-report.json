@@ -1,0 +1,463 @@
+{
+  "ok": true,
+  "task": "RS12 / M1-06 quota recovery: available storage estimate, last durable revision, quota alert, recovery download surviving cancel/failure, retry without reissuing edit, durable journal/history/named point after browser reopen",
+  "route": "/projects -> /projects/new -> /p/:projectId/plan -> /p/:projectId/design/:pageId; normal editor route",
+  "account": "none (local project, no account or AI)",
+  "database": "layouthero-checkpoints",
+  "chromium": "140.0.7339.16",
+  "steps": [
+    {
+      "name": "chromium-launch",
+      "ok": true,
+      "version": "140.0.7339.16"
+    },
+    {
+      "name": "baseline-durable-frame",
+      "ok": true,
+      "expected": "Frame 1 autosaved as storageRevision 2/documentRevision 2 with history past=1 and journal entries=1",
+      "result": {
+        "dbVersion": 4,
+        "stores": [
+          "assets",
+          "checkpoints",
+          "history",
+          "journal",
+          "projects"
+        ],
+        "projectId": "1f6b4bd0-fd7e-457b-8d08-18cb501ee07a",
+        "documentId": "121a5bc1-401b-443a-8177-9195bb90c99a",
+        "title": "RS12 Quota Recovery",
+        "storageRevision": 2,
+        "documentRevision": 2,
+        "nodeNames": [
+          "Frame 1"
+        ],
+        "nodeIds": [
+          "d8855faa-d76c-4c03-8d3e-f77c9cd1814e"
+        ],
+        "pageId": "ff8099ae-d7cc-4d8a-846b-03ed99dc119f",
+        "writerTabId": "tab-e2d9924a-e667-4188-b057-b0283d229a50",
+        "checkpoints": [
+          {
+            "storageRevision": 1,
+            "documentRevision": 1,
+            "writerTabId": "tab-76152c1f-d46d-4e85-b491-daa210a300a9"
+          },
+          {
+            "storageRevision": 2,
+            "documentRevision": 2,
+            "writerTabId": "tab-e2d9924a-e667-4188-b057-b0283d229a50"
+          }
+        ],
+        "history": {
+          "schemaVersion": 1,
+          "storageRevision": 2,
+          "past": [
+            {
+              "targetRevision": 1,
+              "documentRevision": 1,
+              "changedIds": 1
+            }
+          ],
+          "future": [],
+          "namedPoints": []
+        },
+        "journal": {
+          "schemaVersion": 1,
+          "storageRevision": 2,
+          "baseStorageRevision": 1,
+          "baseDocumentRevision": 1,
+          "entryCount": 1,
+          "orders": [
+            1
+          ],
+          "checksums": [
+            "3422c8cb071f07648f2522b3b7d8e91cb894027a262300604c4349248f8460bb"
+          ]
+        }
+      }
+    },
+    {
+      "name": "quota-exceeded-keeps-memory",
+      "ok": true,
+      "expected": "QuotaExceededError aborts save; Tekst 1, history and named point stay in memory; durable state remains baseline revision 2; estimate and last durable revision visible",
+      "result": {
+        "alert": "Brak miejsca w magazynie lokalnym. Zmiany nadal są w edytorze i nie zostały zapisane. Pobierz kopię odzyskiwania lub zwolnij miejsce i ponów zapis.",
+        "lastDurableLabel": "Ostatnia trwała rewizja: 2",
+        "uiRevision": 3,
+        "estimate": {
+          "native": {
+            "supported": true,
+            "usage": 17296,
+            "quota": 7362013593
+          },
+          "uiLine": "Szacowane użycie magazynu: 16,9 KB z 6,86 GB (<1%)."
+        },
+        "durableUnchanged": true,
+        "durable": {
+          "dbVersion": 4,
+          "stores": [
+            "assets",
+            "checkpoints",
+            "history",
+            "journal",
+            "projects"
+          ],
+          "projectId": "1f6b4bd0-fd7e-457b-8d08-18cb501ee07a",
+          "documentId": "121a5bc1-401b-443a-8177-9195bb90c99a",
+          "title": "RS12 Quota Recovery",
+          "storageRevision": 2,
+          "documentRevision": 2,
+          "nodeNames": [
+            "Frame 1"
+          ],
+          "nodeIds": [
+            "d8855faa-d76c-4c03-8d3e-f77c9cd1814e"
+          ],
+          "pageId": "ff8099ae-d7cc-4d8a-846b-03ed99dc119f",
+          "writerTabId": "tab-e2d9924a-e667-4188-b057-b0283d229a50",
+          "checkpoints": [
+            {
+              "storageRevision": 1,
+              "documentRevision": 1,
+              "writerTabId": "tab-76152c1f-d46d-4e85-b491-daa210a300a9"
+            },
+            {
+              "storageRevision": 2,
+              "documentRevision": 2,
+              "writerTabId": "tab-e2d9924a-e667-4188-b057-b0283d229a50"
+            }
+          ],
+          "history": {
+            "schemaVersion": 1,
+            "storageRevision": 2,
+            "past": [
+              {
+                "targetRevision": 1,
+                "documentRevision": 1,
+                "changedIds": 1
+              }
+            ],
+            "future": [],
+            "namedPoints": []
+          },
+          "journal": {
+            "schemaVersion": 1,
+            "storageRevision": 2,
+            "baseStorageRevision": 1,
+            "baseDocumentRevision": 1,
+            "entryCount": 1,
+            "orders": [
+              1
+            ],
+            "checksums": [
+              "3422c8cb071f07648f2522b3b7d8e91cb894027a262300604c4349248f8460bb"
+            ]
+          }
+        }
+      }
+    },
+    {
+      "name": "recovery-download-canceled",
+      "ok": true,
+      "expected": "a canceled recovery download (anchor click intercepted before browser starts download, click returns normally) keeps Tekst 1 and named point in memory, keeps quota alert and leaves durable state unchanged",
+      "result": {
+        "suggestedFilename": "layouthero-recovery-1f6b4bd0-fd7e-457b-8d08-18cb501ee07a.json",
+        "nativeDownloadStarted": false,
+        "recoveryErrorVisible": false,
+        "nodes": [
+          "Frame 1",
+          "Tekst 1"
+        ],
+        "lastDurableRevision": 2,
+        "durableUnchanged": true
+      }
+    },
+    {
+      "name": "recovery-download-failed",
+      "ok": true,
+      "expected": "failing URL.createObjectURL shows a recovery error without clearing unsaved edits, history, named points or durable bytes",
+      "result": {
+        "alert": "Nie udało się pobrać kopii odzyskiwania. Niezapisane zmiany pozostają w edytorze.",
+        "nodes": [
+          "Frame 1",
+          "Tekst 1"
+        ],
+        "uiRevision": 3,
+        "lastDurableRevision": 2,
+        "durableUnchanged": true
+      }
+    },
+    {
+      "name": "recovery-download-saved",
+      "ok": true,
+      "expected": "recovery download contains unsaved revision 3 (Frame 1, Tekst 1) and committed revision 2 fallback (Frame 1) without changing durable state",
+      "result": {
+        "file": "rs12-recovery-export.json",
+        "suggestedFilename": "layouthero-recovery-1f6b4bd0-fd7e-457b-8d08-18cb501ee07a.json",
+        "bundleType": "layouthero-recovery",
+        "bundleVersion": 1,
+        "baseRevision": 2,
+        "activeSnapshot": {
+          "source": "unsaved",
+          "documentRevision": 3,
+          "projectId": "1f6b4bd0-fd7e-457b-8d08-18cb501ee07a",
+          "documentId": "121a5bc1-401b-443a-8177-9195bb90c99a",
+          "pageId": "ff8099ae-d7cc-4d8a-846b-03ed99dc119f",
+          "title": "RS12 Quota Recovery",
+          "nodeNames": [
+            "Frame 1",
+            "Tekst 1"
+          ],
+          "nodeIds": [
+            "d8855faa-d76c-4c03-8d3e-f77c9cd1814e",
+            "ceb040ed-3a9a-4996-8e56-8813ca0297aa"
+          ]
+        },
+        "committedFallback": {
+          "storageRevision": 2,
+          "documentRevision": 2,
+          "projectId": "1f6b4bd0-fd7e-457b-8d08-18cb501ee07a",
+          "documentId": "121a5bc1-401b-443a-8177-9195bb90c99a",
+          "pageId": "ff8099ae-d7cc-4d8a-846b-03ed99dc119f",
+          "title": "RS12 Quota Recovery",
+          "nodeNames": [
+            "Frame 1"
+          ],
+          "nodeIds": [
+            "d8855faa-d76c-4c03-8d3e-f77c9cd1814e"
+          ]
+        },
+        "durableUnchanged": true
+      }
+    },
+    {
+      "name": "retry-without-reissue",
+      "ok": true,
+      "expected": "after lifting quota, Ponów zapis alone commits the same revision 3 with 2 nodes, history past=2, named point Punkt RS12 (rev 3), journal entries 1..2, no duplicate edit",
+      "result": {
+        "uiRevision": 3,
+        "lastDurableLabel": "Ostatnia trwała rewizja: 3",
+        "status": "Zapisano lokalnie",
+        "namedPointOption": "Punkt RS12 — rewizja 3 (2 węzłów)",
+        "estimate": {
+          "native": {
+            "supported": true,
+            "usage": 32846,
+            "quota": 7362013593
+          },
+          "uiLine": "Szacowane użycie magazynu: 32,1 KB z 6,86 GB (<1%)."
+        },
+        "stored": {
+          "dbVersion": 4,
+          "stores": [
+            "assets",
+            "checkpoints",
+            "history",
+            "journal",
+            "projects"
+          ],
+          "projectId": "1f6b4bd0-fd7e-457b-8d08-18cb501ee07a",
+          "documentId": "121a5bc1-401b-443a-8177-9195bb90c99a",
+          "title": "RS12 Quota Recovery",
+          "storageRevision": 3,
+          "documentRevision": 3,
+          "nodeNames": [
+            "Frame 1",
+            "Tekst 1"
+          ],
+          "nodeIds": [
+            "d8855faa-d76c-4c03-8d3e-f77c9cd1814e",
+            "ceb040ed-3a9a-4996-8e56-8813ca0297aa"
+          ],
+          "pageId": "ff8099ae-d7cc-4d8a-846b-03ed99dc119f",
+          "writerTabId": "tab-e2d9924a-e667-4188-b057-b0283d229a50",
+          "checkpoints": [
+            {
+              "storageRevision": 1,
+              "documentRevision": 1,
+              "writerTabId": "tab-76152c1f-d46d-4e85-b491-daa210a300a9"
+            },
+            {
+              "storageRevision": 2,
+              "documentRevision": 2,
+              "writerTabId": "tab-e2d9924a-e667-4188-b057-b0283d229a50"
+            },
+            {
+              "storageRevision": 3,
+              "documentRevision": 3,
+              "writerTabId": "tab-e2d9924a-e667-4188-b057-b0283d229a50"
+            }
+          ],
+          "history": {
+            "schemaVersion": 1,
+            "storageRevision": 3,
+            "past": [
+              {
+                "targetRevision": 1,
+                "documentRevision": 1,
+                "changedIds": 1
+              },
+              {
+                "targetRevision": 2,
+                "documentRevision": 2,
+                "changedIds": 1
+              }
+            ],
+            "future": [],
+            "namedPoints": [
+              {
+                "pointId": "point-3",
+                "name": "Punkt RS12",
+                "revision": 3,
+                "documentRevision": 3,
+                "nodeNames": [
+                  "Frame 1",
+                  "Tekst 1"
+                ],
+                "nodeIds": [
+                  "d8855faa-d76c-4c03-8d3e-f77c9cd1814e",
+                  "ceb040ed-3a9a-4996-8e56-8813ca0297aa"
+                ]
+              }
+            ]
+          },
+          "journal": {
+            "schemaVersion": 1,
+            "storageRevision": 3,
+            "baseStorageRevision": 1,
+            "baseDocumentRevision": 1,
+            "entryCount": 2,
+            "orders": [
+              1,
+              2
+            ],
+            "checksums": [
+              "3422c8cb071f07648f2522b3b7d8e91cb894027a262300604c4349248f8460bb",
+              "361e891c7bbb02b34c657ccfe6266f96d7581bf8e3d495d8dfc4ceef1e97cc63"
+            ]
+          }
+        }
+      }
+    },
+    {
+      "name": "browser-close",
+      "ok": true,
+      "expected": "persistent Chromium context closes and ends the first browser process",
+      "result": {
+        "firstProcessConnected": false,
+        "profileReused": true
+      }
+    },
+    {
+      "name": "reopen-durable-state",
+      "ok": true,
+      "expected": "after closing and relaunching Chromium on the same profile, the route opens revision 3 with Frame 1, Tekst 1, named point, history and journal intact",
+      "result": {
+        "uiRevision": 3,
+        "lastDurableLabel": "Ostatnia trwała rewizja: 3",
+        "status": "Zapisano lokalnie",
+        "namedPointOption": "Punkt RS12 — rewizja 3 (2 węzłów)",
+        "estimate": {
+          "native": {
+            "supported": true,
+            "usage": 33204,
+            "quota": 7362013593
+          },
+          "uiLine": "Szacowane użycie magazynu: 32,4 KB z 6,86 GB (<1%)."
+        },
+        "durable": {
+          "dbVersion": 4,
+          "stores": [
+            "assets",
+            "checkpoints",
+            "history",
+            "journal",
+            "projects"
+          ],
+          "projectId": "1f6b4bd0-fd7e-457b-8d08-18cb501ee07a",
+          "documentId": "121a5bc1-401b-443a-8177-9195bb90c99a",
+          "title": "RS12 Quota Recovery",
+          "storageRevision": 3,
+          "documentRevision": 3,
+          "nodeNames": [
+            "Frame 1",
+            "Tekst 1"
+          ],
+          "nodeIds": [
+            "d8855faa-d76c-4c03-8d3e-f77c9cd1814e",
+            "ceb040ed-3a9a-4996-8e56-8813ca0297aa"
+          ],
+          "pageId": "ff8099ae-d7cc-4d8a-846b-03ed99dc119f",
+          "writerTabId": "tab-e2d9924a-e667-4188-b057-b0283d229a50",
+          "checkpoints": [
+            {
+              "storageRevision": 1,
+              "documentRevision": 1,
+              "writerTabId": "tab-76152c1f-d46d-4e85-b491-daa210a300a9"
+            },
+            {
+              "storageRevision": 2,
+              "documentRevision": 2,
+              "writerTabId": "tab-e2d9924a-e667-4188-b057-b0283d229a50"
+            },
+            {
+              "storageRevision": 3,
+              "documentRevision": 3,
+              "writerTabId": "tab-e2d9924a-e667-4188-b057-b0283d229a50"
+            }
+          ],
+          "history": {
+            "schemaVersion": 1,
+            "storageRevision": 3,
+            "past": [
+              {
+                "targetRevision": 1,
+                "documentRevision": 1,
+                "changedIds": 1
+              },
+              {
+                "targetRevision": 2,
+                "documentRevision": 2,
+                "changedIds": 1
+              }
+            ],
+            "future": [],
+            "namedPoints": [
+              {
+                "pointId": "point-3",
+                "name": "Punkt RS12",
+                "revision": 3,
+                "documentRevision": 3,
+                "nodeNames": [
+                  "Frame 1",
+                  "Tekst 1"
+                ],
+                "nodeIds": [
+                  "d8855faa-d76c-4c03-8d3e-f77c9cd1814e",
+                  "ceb040ed-3a9a-4996-8e56-8813ca0297aa"
+                ]
+              }
+            ]
+          },
+          "journal": {
+            "schemaVersion": 1,
+            "storageRevision": 3,
+            "baseStorageRevision": 1,
+            "baseDocumentRevision": 1,
+            "entryCount": 2,
+            "orders": [
+              1,
+              2
+            ],
+            "checksums": [
+              "3422c8cb071f07648f2522b3b7d8e91cb894027a262300604c4349248f8460bb",
+              "361e891c7bbb02b34c657ccfe6266f96d7581bf8e3d495d8dfc4ceef1e97cc63"
+            ]
+          }
+        }
+      }
+    }
+  ],
+  "error": null
+}

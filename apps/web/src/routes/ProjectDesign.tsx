@@ -6,6 +6,11 @@ import { Button } from "../components/Button";
 import { storageStatusText } from "../editor/messages";
 import { useEditorSession } from "../editor/useEditorSession";
 import type { ConflictNodeDifference } from "../storage/index.ts";
+import {
+  readStorageEstimate,
+  storageEstimateText,
+  type StorageEstimateSnapshot,
+} from "../storage/storageEstimate.ts";
 import { Design, type DesignAssetPersistence } from "./Design";
 
 export function ProjectDesign() {
@@ -19,7 +24,22 @@ function ProjectCanvas({ project }: { project: LocalProject }) {
   const [document, setDocument] = React.useState(() => commands.getDocument());
   const editor = useEditorSession(commands, session, setDocument);
   const storageState = editor.storage;
+  const durableRevision = storageState?.revision ?? null;
   const [recoveryError, setRecoveryError] = React.useState(false);
+  const [storageEstimate, setStorageEstimate] = React.useState<StorageEstimateSnapshot>({
+    status: "loading",
+  });
+
+  React.useEffect(() => {
+    let cancelled = false;
+    setStorageEstimate({ status: "loading" });
+    void readStorageEstimate().then((snapshot) => {
+      if (!cancelled) setStorageEstimate(snapshot);
+    });
+    return () => {
+      cancelled = true;
+    };
+  }, [durableRevision]);
 
   const assetPersistence = React.useMemo<DesignAssetPersistence>(() => ({
     load: () => session.listAssets(),
@@ -37,6 +57,7 @@ function ProjectCanvas({ project }: { project: LocalProject }) {
   const saving = storageState?.status === "saving";
   const failed = storageState?.status === "error" || storageState?.status === "conflict";
   const status = storageStatusText(storageState);
+  const storageEstimateLabel = storageEstimateText(storageEstimate);
   const comparison =
     storageState?.status === "conflict" ? storageState.conflictComparison : null;
 
@@ -47,6 +68,11 @@ function ProjectCanvas({ project }: { project: LocalProject }) {
         <Button size="compact" variant="ghost" disabled={!dirty || saving} onClick={() => editor.save()}>
           Zapisz
         </Button>
+        {storageState?.status === "error" && dirty && (
+          <Button size="compact" variant="primary" disabled={saving} onClick={() => editor.save()}>
+            Ponów zapis
+          </Button>
+        )}
         {failed && dirty && (
           <Button size="compact" variant="ghost" onClick={async () => {
             setRecoveryError(!await downloadRecovery(session, project.opened.projectId));
@@ -54,6 +80,10 @@ function ProjectCanvas({ project }: { project: LocalProject }) {
             Pobierz kopię odzyskiwania
           </Button>
         )}
+        <span className="lh-storage-facts">
+          <span>Ostatnia trwała rewizja: {durableRevision ?? "brak"}</span>
+          <span>{storageEstimateLabel}</span>
+        </span>
       </div>
       {storageState?.status === "conflict" && (
         <section className="lh-conflict-compare" aria-label="Porównanie z wersją aktywną">
@@ -82,7 +112,11 @@ function ProjectCanvas({ project }: { project: LocalProject }) {
           )}
         </section>
       )}
-      {recoveryError && <p role="alert">Nie udało się przygotować kopii odzyskiwania.</p>}
+      {recoveryError && (
+        <p role="alert">
+          Nie udało się pobrać kopii odzyskiwania. Niezapisane zmiany pozostają w edytorze.
+        </p>
+      )}
       <Design
         key={page.id.value}
         document={document}
@@ -118,13 +152,28 @@ function formatConflictNodes(nodes: readonly ConflictNodeDifference[]): string {
 }
 
 async function downloadRecovery(session: LocalProject["session"], projectId: string): Promise<boolean> {
-  const result = await session.exportRecovery();
-  if (!result.ok) return false;
-  const url = URL.createObjectURL(new Blob([result.value.json], { type: "application/json" }));
-  const link = window.document.createElement("a");
-  link.href = url;
-  link.download = `layouthero-recovery-${encodeURIComponent(projectId)}.json`;
-  link.click();
-  setTimeout(() => URL.revokeObjectURL(url), 0);
-  return true;
+  let url: string | null = null;
+  try {
+    const result = await session.exportRecovery();
+    if (!result.ok) return false;
+    url = URL.createObjectURL(new Blob([result.value.json], { type: "application/json" }));
+    const link = window.document.createElement("a");
+    link.href = url;
+    link.download = `layouthero-recovery-${encodeURIComponent(projectId)}.json`;
+    link.click();
+    return true;
+  } catch {
+    return false;
+  } finally {
+    if (url !== null) {
+      const objectUrl = url;
+      setTimeout(() => {
+        try {
+          URL.revokeObjectURL(objectUrl);
+        } catch {
+          // The download already started or failed; revoking is best-effort cleanup.
+        }
+      }, 0);
+    }
+  }
 }
