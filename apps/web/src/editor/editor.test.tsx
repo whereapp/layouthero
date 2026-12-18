@@ -221,7 +221,10 @@ function RouteLocationProbe() {
   );
 }
 
-async function renderProject(maxHistoryEntries?: number): Promise<Harness> {
+async function renderProject(
+  maxHistoryEntries?: number,
+  autosaveDebounceMs: number | null = 0,
+): Promise<Harness> {
   const idbEnv = new MockIndexedDbEnvironment();
   const dbName = "layouthero-m1-10";
   const bus = createMockBroadcastChannelBus();
@@ -247,7 +250,7 @@ async function renderProject(maxHistoryEntries?: number): Promise<Harness> {
     repository,
     projectId: created.value.projectId,
     initialProject: created.value,
-    autosaveDebounceMs: null,
+    autosaveDebounceMs,
   });
   const commands = new DocumentStore({ document: created.value.document, ...(maxHistoryEntries === undefined ? {} : { maxHistoryEntries }) });
   const pageId = created.value.document.manifest.pages[0]!.id.value;
@@ -388,7 +391,7 @@ describe("project route history, shortcuts and conflicts", () => {
         repository: harness.repository,
         projectId: reopened.value.projectId,
         initialProject: reopened.value,
-        autosaveDebounceMs: null,
+        autosaveDebounceMs: 0,
       });
       const pageId = reopened.value.document.manifest.pages[0]!.id.value;
       const view = render(
@@ -481,7 +484,7 @@ describe("project route history, shortcuts and conflicts", () => {
         repository: harness.repository,
         projectId: reopened.value.projectId,
         initialProject: reopened.value,
-        autosaveDebounceMs: null,
+        autosaveDebounceMs: 0,
       });
       const pageId = reopened.value.document.manifest.pages[0]!.id.value;
       const view = render(
@@ -627,7 +630,7 @@ describe("project route history, shortcuts and conflicts", () => {
         repository: harness.repository,
         projectId: reopened.value.projectId,
         initialProject: reopened.value,
-        autosaveDebounceMs: null,
+        autosaveDebounceMs: 0,
       });
       const pageId = reopened.value.document.manifest.pages[0]!.id.value;
       const view = render(
@@ -849,6 +852,43 @@ describe("project route history, shortcuts and conflicts", () => {
       expect(screen.getByText("Revision 2")).toBeInTheDocument();
       expect(screen.queryByRole("dialog")).not.toBeInTheDocument();
       expect(screen.getByRole("treeitem", { name: /Tekst 1, text/i })).toBeInTheDocument();
+    } finally {
+      harness.unmount();
+      harness.session.dispose();
+      await harness.repository.close();
+      await harness.other.close();
+    }
+  });
+
+  it("does not save immediately after an edit and flushes explicit manual save when autosave is disabled", async () => {
+    const harness = await renderProject(undefined, null);
+    try {
+      await createWithTool("Frame (F)");
+      await screen.findByRole("treeitem", { name: /Frame 1, frame/i });
+      expect(harness.session.getState()?.status).toBe("dirty");
+      expect(harness.session.getState()?.dirty).toBe(true);
+      const beforeManual = await harness.repository.open(harness.created.projectId);
+      expect(beforeManual.ok).toBe(true);
+      if (!beforeManual.ok) return;
+      expect(beforeManual.value.revision).toBe(1);
+      expect(beforeManual.value.document.manifest.pages[0]!.nodes).toHaveLength(0);
+
+      const saveButton = screen.getByRole("button", { name: "Zapisz" });
+      expect(saveButton).toBeEnabled();
+      fireEvent.click(saveButton);
+      await waitFor(async () => {
+        const saved = await harness.repository.open(harness.created.projectId);
+        expect(saved.ok).toBe(true);
+        if (!saved.ok) return;
+        expect(saved.value.revision).toBe(2);
+        expect(saved.value.document.manifest.revision).toBe(2);
+        expect(saved.value.document.manifest.pages[0]!.nodes.map((node) => node.name)).toEqual(["Frame 1"]);
+        expect(saved.value.history?.past).toHaveLength(1);
+      });
+      await waitFor(() => {
+        expect(harness.session.getState()?.status).toBe("clean");
+        expect(harness.session.getState()?.dirty).toBe(false);
+      });
     } finally {
       harness.unmount();
       harness.session.dispose();

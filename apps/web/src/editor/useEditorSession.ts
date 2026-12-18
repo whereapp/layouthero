@@ -110,13 +110,17 @@ export function useEditorSession(
   }, []);
 
   const persist = React.useCallback(
-    (document: Document, points: NamedPointSnapshot[] = namedPointsRef.current) => {
+    (
+      document: Document,
+      points: NamedPointSnapshot[] = namedPointsRef.current,
+      immediate = false,
+    ) => {
       const snapshot = store.exportHistory();
       undoTargets.current = snapshot.past.map((entry) => entry.target_revision);
       redoTargets.current = snapshot.future.map((entry) => entry.target_revision);
       publishStacks();
       session.markDirty(document, snapshot, points);
-      void session.save();
+      if (immediate) void session.save();
     },
     [publishStacks, session, store],
   );
@@ -268,7 +272,7 @@ export function useEditorSession(
       setNamedPoints(pointResult.points);
       setConflict(null);
       setNotice(`Nazwano punkt „${result.name}” przy rewizji ${revision}.`);
-      persist(store.getDocument(), pointResult.points);
+      persist(store.getDocument(), pointResult.points, true);
       return null;
     },
     [persist, store],

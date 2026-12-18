@@ -10,6 +10,8 @@ import {
 } from "@layouthero/core";
 import { describe, expect, it, vi } from "vitest";
 import {
+  DEFAULT_AUTOSAVE_DEBOUNCE_MS,
+  DEFAULT_AUTOSAVE_MAX_WAIT_MS,
   IndexedDbCheckpointRepository,
   ProjectStorageSession,
   buildRecoveryBundle,
@@ -1244,6 +1246,320 @@ describe("ProjectStorageSession serialization, reopen safety, and listener isola
     expect(observedStatuses).toEqual(["dirty", "saving", "clean", "dirty", "saving", "error"]);
 
     session.dispose();
+  });
+});
+
+describe("ProjectStorageSession autosave boundary (RS01)", () => {
+  async function setupTimerSession(tabId: string) {
+    const { idbEnv, createRepo } = createHarness();
+    const repo = createRepo(tabId);
+    const projectId = "proj-rs01";
+    const documentId = "doc-rs01";
+    const created = await repo.createProject({
+      projectId,
+      documentId,
+      title: "RS01 V1",
+    });
+    if (!created.ok) throw created.error;
+    const session = createProjectSession({
+      repository: repo,
+      projectId,
+      initialProject: created.value,
+    });
+    return { idbEnv, createRepo, repo, projectId, documentId, created, session };
+  }
+
+  it("uses the default 500 ms idle debounce and resets it on each edit", async () => {
+    vi.useFakeTimers();
+    try {
+      expect(DEFAULT_AUTOSAVE_DEBOUNCE_MS).toBe(500);
+      expect(DEFAULT_AUTOSAVE_MAX_WAIT_MS).toBe(5000);
+      const { repo, projectId, documentId, session } = await setupTimerSession("tab-rs01-idle");
+      const commits: Array<{ at: number; title: string; expectedRevision: number | null }> = [];
+      const origCommit = repo.commit.bind(repo);
+      vi.spyOn(repo, "commit").mockImplementation(async (input) => {
+        commits.push({
+          at: Date.now(),
+          title: input.document.manifest.title,
+          expectedRevision: input.expectedRevision,
+        });
+        return origCommit(input);
+      });
+
+      const start = Date.now();
+      session.markDirty(
+        makeValidDoc({ projectId, documentId, title: "Idle V2", revision: 2 }),
+      );
+      await vi.advanceTimersByTimeAsync(499);
+      expect(commits).toHaveLength(0);
+      expect(session.getState()?.status).toBe("dirty");
+
+      await vi.advanceTimersByTimeAsync(1);
+      expect(commits).toEqual([
+        { at: start + 500, title: "Idle V2", expectedRevision: 1 },
+      ]);
+      expect(session.getState()?.status).toBe("clean");
+      expect(session.getState()?.revision).toBe(2);
+
+      // A second edit before the debounce deadline must move the attempt to 500 ms after the last edit.
+      const editStart = Date.now();
+      session.markDirty(
+        makeValidDoc({ projectId, documentId, title: "Idle V3", revision: 3 }),
+      );
+      await vi.advanceTimersByTimeAsync(400);
+      session.markDirty(
+        makeValidDoc({ projectId, documentId, title: "Idle V4", revision: 4 }),
+      );
+      await vi.advanceTimersByTimeAsync(499);
+      expect(commits).toHaveLength(1);
+      await vi.advanceTimersByTimeAsync(1);
+      expect(commits).toEqual([
+        { at: start + 500, title: "Idle V2", expectedRevision: 1 },
+        { at: editStart + 400 + 500, title: "Idle V4", expectedRevision: 2 },
+      ]);
+      expect(session.getState()?.status).toBe("clean");
+      expect(session.getState()?.revision).toBe(3);
+
+      const reopened = await repo.reopen(projectId);
+      expect(reopened.ok).toBe(true);
+      if (reopened.ok) {
+        expect(reopened.value.revision).toBe(3);
+        expect(reopened.value.title).toBe("Idle V4");
+      }
+      session.dispose();
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  it("attempts autosave at 5000 ms of continuous edits even while the 500 ms debounce keeps resetting", async () => {
+    vi.useFakeTimers();
+    try {
+      const { repo, projectId, documentId, session } = await setupTimerSession("tab-rs01-continuous");
+      const commits: Array<{ at: number; title: string; expectedRevision: number | null }> = [];
+      const origCommit = repo.commit.bind(repo);
+      vi.spyOn(repo, "commit").mockImplementation(async (input) => {
+        commits.push({
+          at: Date.now(),
+          title: input.document.manifest.title,
+          expectedRevision: input.expectedRevision,
+        });
+        return origCommit(input);
+      });
+
+      const start = Date.now();
+      for (let index = 0; index <= 12; index += 1) {
+        session.markDirty(
+          makeValidDoc({
+            projectId,
+            documentId,
+            title: `Continuous ${index + 1}`,
+            revision: index + 2,
+          }),
+        );
+        if (index < 12) {
+          await vi.advanceTimersByTimeAsync(400);
+        }
+      }
+      // Last edit at 4800 ms: debounce is due at 5300 ms, but max wait is due at 5000 ms.
+      expect(commits).toHaveLength(0);
+      expect(session.getState()?.status).toBe("dirty");
+      await vi.advanceTimersByTimeAsync(199);
+      expect(commits).toHaveLength(0);
+      await vi.advanceTimersByTimeAsync(1);
+      expect(commits).toEqual([
+        { at: start + 5000, title: "Continuous 13", expectedRevision: 1 },
+      ]);
+      expect(session.getState()?.status).toBe("clean");
+      expect(session.getState()?.revision).toBe(2);
+      expect(session.getState()?.document.manifest.revision).toBe(14);
+
+      // The reset debounce deadline must not trigger a duplicate save after the max-wait save.
+      await vi.advanceTimersByTimeAsync(400);
+      expect(commits).toHaveLength(1);
+      session.dispose();
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  it("keeps newer dirty edits when a slow in-flight commit completes, bounds queued saves, and keeps named points coherent", async () => {
+    vi.useFakeTimers();
+    try {
+      const { repo, projectId, documentId, session } = await setupTimerSession("tab-rs01-slow");
+      const gates = [createDeferred<void>(), createDeferred<void>()];
+      const entered = [createDeferred<void>(), createDeferred<void>()];
+      const commits: Array<{
+        at: number;
+        title: string;
+        expectedRevision: number | null;
+        namedPointNames: string[];
+      }> = [];
+      const origCommit = repo.commit.bind(repo);
+      vi.spyOn(repo, "commit").mockImplementation(async (input) => {
+        const index = commits.length;
+        commits.push({
+          at: Date.now(),
+          title: input.document.manifest.title,
+          expectedRevision: input.expectedRevision,
+          namedPointNames: (input.namedPoints ?? []).map((point) => point.name),
+        });
+        entered[index]?.resolve();
+        await gates[index]?.promise;
+        return origCommit(input);
+      });
+
+      const docV2 = makeValidDoc({ projectId, documentId, title: "Slow V2", revision: 2 });
+      const docV3 = makeValidDoc({ projectId, documentId, title: "Slow V3", revision: 3 });
+      const docV4 = makeValidDoc({ projectId, documentId, title: "Slow V4", revision: 4 });
+      const docV5 = makeValidDoc({ projectId, documentId, title: "Slow V5", revision: 5 });
+      const pointB: NamedPointSnapshot = {
+        id: "point-2",
+        name: "B",
+        revision: 2,
+        document: docV2,
+        createdAt: "2026-12-18T10:00:00.000Z",
+      };
+      const pointC: NamedPointSnapshot = {
+        id: "point-3",
+        name: "C",
+        revision: 3,
+        document: docV3,
+        createdAt: "2026-12-18T10:00:01.000Z",
+      };
+
+      const start = Date.now();
+      session.markDirty(docV2, null, [pointB]);
+      await vi.advanceTimersByTimeAsync(500);
+      await entered[0].promise;
+      expect(commits).toEqual([
+        { at: start + 500, title: "Slow V2", expectedRevision: 1, namedPointNames: ["B"] },
+      ]);
+      expect(session.getState()?.status).toBe("saving");
+      expect(session.getState()?.dirty).toBe(true);
+
+      // New edit arrives while commit #1 is still in flight.
+      session.markDirty(docV3, null, [pointB, pointC]);
+      expect(session.getState()?.status).toBe("dirty");
+      await vi.advanceTimersByTimeAsync(500);
+      // Autosave queued behind the in-flight transaction; no parallel commit starts.
+      expect(commits).toHaveLength(1);
+
+      // Additional edits while one pending save is queued coalesce instead of growing the queue.
+      session.markDirty(docV4, null, [pointB, pointC]);
+      await vi.advanceTimersByTimeAsync(200);
+      session.markDirty(docV5, null, [pointB, pointC]);
+      await vi.advanceTimersByTimeAsync(500);
+      expect(commits).toHaveLength(1);
+
+      gates[0].resolve();
+      await entered[1].promise;
+      expect(commits).toEqual([
+        { at: start + 500, title: "Slow V2", expectedRevision: 1, namedPointNames: ["B"] },
+        { at: start + 1700, title: "Slow V5", expectedRevision: 2, namedPointNames: ["B", "C"] },
+      ]);
+      // Stale completion of commit #1 must not label the newer local document clean.
+      expect(session.getState()?.dirty).toBe(true);
+      expect(session.getState()?.status).not.toBe("clean");
+      expect(session.getState()?.revision).toBe(2);
+      expect(session.getState()?.document.manifest.title).toBe("Slow V5");
+      expect(session.getState()?.documentRevision).toBe(5);
+      expect(session.getNamedPoints().map((point) => point.name)).toEqual(["B", "C"]);
+
+      gates[1].resolve();
+      await vi.advanceTimersByTimeAsync(0);
+      expect(commits).toHaveLength(2);
+      expect(session.getState()?.status).toBe("clean");
+      expect(session.getState()?.dirty).toBe(false);
+      expect(session.getState()?.revision).toBe(3);
+      expect(session.getState()?.document.manifest.title).toBe("Slow V5");
+      expect(session.getState()?.documentRevision).toBe(5);
+      expect(session.getNamedPoints().map((point) => point.name)).toEqual(["B", "C"]);
+
+      const reopened = await repo.reopen(projectId);
+      expect(reopened.ok).toBe(true);
+      if (reopened.ok) {
+        expect(reopened.value.revision).toBe(3);
+        expect(reopened.value.title).toBe("Slow V5");
+        expect(reopened.value.namedPoints.map((point) => point.name)).toEqual(["B", "C"]);
+        expect(reopened.value.namedPoints[0]?.document.manifest.title).toBe("Slow V2");
+        expect(reopened.value.namedPoints[1]?.document.manifest.title).toBe("Slow V3");
+      }
+      session.dispose();
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  it("retains local data after timer-triggered save error and conflict, and manual retry still saves", async () => {
+    vi.useFakeTimers();
+    try {
+      const { idbEnv, createRepo, repo, projectId, documentId, session } =
+        await setupTimerSession("tab-rs01-failure");
+
+      const docV2 = makeValidDoc({
+        projectId,
+        documentId,
+        title: "Timer Quota V2",
+        revision: 2,
+      });
+      session.markDirty(docV2);
+      idbEnv.failNextPutWithQuota = true;
+      await vi.advanceTimersByTimeAsync(500);
+      expect(session.getState()?.status).toBe("error");
+      expect(session.getState()?.dirty).toBe(true);
+      expect(session.getState()?.revision).toBe(1);
+      expect(session.getState()?.lastError?.code).toBe("QUOTA_EXCEEDED");
+      expect(session.getState()?.document.manifest.title).toBe("Timer Quota V2");
+
+      const retry = await session.save();
+      expect(retry.ok).toBe(true);
+      if (retry.ok) expect(retry.value.revision).toBe(2);
+      expect(session.getState()?.status).toBe("clean");
+      expect(session.getState()?.revision).toBe(2);
+
+      // Another tab commits a newer revision while this tab is clean.
+      const other = createRepo("tab-rs01-other");
+      const rival = await other.commit({
+        projectId,
+        expectedRevision: 2,
+        document: makeValidDoc({
+          projectId,
+          documentId,
+          title: "Other Tab V3",
+          revision: 3,
+        }),
+      });
+      expect(rival.ok).toBe(true);
+
+      const localV4 = makeValidDoc({
+        projectId,
+        documentId,
+        title: "Local After Conflict V4",
+        revision: 4,
+      });
+      session.markDirty(localV4);
+      await vi.advanceTimersByTimeAsync(500);
+      await vi.advanceTimersByTimeAsync(0);
+      expect(session.getState()?.status).toBe("conflict");
+      expect(session.getState()?.dirty).toBe(true);
+      expect(session.getState()?.revision).toBe(2);
+      expect(session.getState()?.lastError?.code).toBe("TAB_CONFLICT");
+      expect(session.getState()?.document.manifest.title).toBe("Local After Conflict V4");
+
+      const backup = await session.exportRecovery("conflict");
+      expect(backup.ok).toBe(true);
+      if (backup.ok) {
+        expect(backup.value.bundle.activeSnapshot.source).toBe("unsaved");
+        expect(backup.value.bundle.activeSnapshot.documentRevision).toBe(4);
+        expect(backup.value.bundle.committedFallback?.documentRevision).toBe(3);
+      }
+
+      session.dispose();
+      await other.close();
+    } finally {
+      vi.useRealTimers();
+    }
   });
 });
 

@@ -14,6 +14,7 @@ export const DEFAULT_DB_NAME = "layouthero-checkpoints";
 export const DEFAULT_BROADCAST_CHANNEL = "layouthero-checkpoints-sync";
 export const DEFAULT_MAX_CHECKPOINTS = 5;
 export const DEFAULT_AUTOSAVE_DEBOUNCE_MS = 500;
+export const DEFAULT_AUTOSAVE_MAX_WAIT_MS = 5000;
 
 export type StorageErrorCode =
   | "VALIDATION"

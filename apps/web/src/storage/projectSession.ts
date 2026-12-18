@@ -2,6 +2,7 @@ import type { Document, DocumentHistorySnapshot } from "@layouthero/core";
 import type { IndexedDbCheckpointRepository } from "./indexedDbRepository.ts";
 import {
   DEFAULT_AUTOSAVE_DEBOUNCE_MS,
+  DEFAULT_AUTOSAVE_MAX_WAIT_MS,
   StorageError,
   type CommitResult,
   type ConflictNotification,
@@ -29,6 +30,8 @@ export interface ProjectSessionOptions {
   projectId: string;
   initialProject?: LoadedProject;
   autosaveDebounceMs?: number | null;
+  /** Upper bound for continuous edits before an autosave attempt. Ignored when autosave is disabled. */
+  autosaveMaxWaitMs?: number | null;
   onStateChange?: (state: ProjectSessionState) => void;
   onPeerConflict?: (notification: ConflictNotification) => void;
 }
@@ -37,6 +40,7 @@ export class ProjectStorageSession {
   private readonly repository: IndexedDbCheckpointRepository;
   private readonly projectId: string;
   private readonly autosaveDebounceMs: number | null;
+  private readonly autosaveMaxWaitMs: number | null;
   private readonly listeners = new Set<(state: ProjectSessionState) => void>();
   private readonly peerConflictListeners = new Set<(n: ConflictNotification) => void>();
 
@@ -44,6 +48,7 @@ export class ProjectStorageSession {
   private history: DocumentHistorySnapshot | null = null;
   private namedPoints: NamedPointSnapshot[] = [];
   private autosaveTimer: ReturnType<typeof setTimeout> | null = null;
+  private autosaveMaxWaitTimer: ReturnType<typeof setTimeout> | null = null;
   private operationQueue: Promise<void> = Promise.resolve();
   private activeSave: ActiveSaveHandle | null = null;
   private pendingSave: Promise<StorageResult<CommitResult>> | null = null;
@@ -59,6 +64,10 @@ export class ProjectStorageSession {
       options.autosaveDebounceMs === undefined
         ? DEFAULT_AUTOSAVE_DEBOUNCE_MS
         : options.autosaveDebounceMs;
+    this.autosaveMaxWaitMs =
+      options.autosaveMaxWaitMs === undefined
+        ? DEFAULT_AUTOSAVE_MAX_WAIT_MS
+        : options.autosaveMaxWaitMs;
 
     if (options.onStateChange) {
       this.listeners.add(options.onStateChange);
@@ -132,10 +141,18 @@ export class ProjectStorageSession {
     }
   }
 
-  private clearAutosaveTimer(): void {
+  private clearAutosaveDebounceTimer(): void {
     if (this.autosaveTimer !== null) {
       clearTimeout(this.autosaveTimer);
       this.autosaveTimer = null;
+    }
+  }
+
+  private clearAutosaveTimer(): void {
+    this.clearAutosaveDebounceTimer();
+    if (this.autosaveMaxWaitTimer !== null) {
+      clearTimeout(this.autosaveMaxWaitTimer);
+      this.autosaveMaxWaitTimer = null;
     }
   }
 
@@ -309,11 +326,21 @@ export class ProjectStorageSession {
     this.emitState();
 
     if (this.autosaveDebounceMs !== null && this.autosaveDebounceMs >= 0) {
-      this.clearAutosaveTimer();
+      this.clearAutosaveDebounceTimer();
       this.autosaveTimer = setTimeout(() => {
         this.autosaveTimer = null;
         void this.save();
       }, this.autosaveDebounceMs);
+      if (
+        this.autosaveMaxWaitTimer === null &&
+        this.autosaveMaxWaitMs !== null &&
+        this.autosaveMaxWaitMs >= 0
+      ) {
+        this.autosaveMaxWaitTimer = setTimeout(() => {
+          this.autosaveMaxWaitTimer = null;
+          void this.save();
+        }, this.autosaveMaxWaitMs);
+      }
     }
   }
 

@@ -49,7 +49,6 @@ function Workspace({ theme, onThemeToggle, onOpenHelp }: {
           repository,
           projectId: id,
           initialProject: opened,
-          autosaveDebounceMs: null,
         });
         setLoad({
           id,
