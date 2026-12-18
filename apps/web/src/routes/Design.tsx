@@ -62,6 +62,7 @@ export interface DesignProps {
   previewWidth?: number;
   assetPersistence?: DesignAssetPersistence;
   onImportLhproj?: (document: Document, assets: LoadedAsset[]) => void;
+  onOpenCopyProject?: (projectId: string, pageId: string) => void;
 }
 
 export const Design: React.FC<DesignProps> = ({
@@ -74,6 +75,7 @@ export const Design: React.FC<DesignProps> = ({
   previewWidth = 1440,
   assetPersistence,
   onImportLhproj,
+  onOpenCopyProject,
 }) => {
   const [activePanel, setActivePanel] = React.useState<Panel | null>(null);
   const [leftTab, setLeftTab] = React.useState<LeftTab>("layers");
@@ -510,6 +512,7 @@ export const Design: React.FC<DesignProps> = ({
             tool={tool}
             onTool={setTool}
             canvasActions={canvasActions}
+            onOpenCopyProject={onOpenCopyProject}
           />
         ) : null}
         {canEdit && document ? (

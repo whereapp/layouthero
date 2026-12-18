@@ -1,5 +1,5 @@
 import * as React from "react";
-import { useParams } from "react-router-dom";
+import { useNavigate, useParams } from "react-router-dom";
 import { previewCanvasCommand } from "../canvas/connectCanvas";
 import { LocalProjectContext, type LocalProject } from "../components/LocalProjectContext";
 import { Button } from "../components/Button";
@@ -20,6 +20,7 @@ export function ProjectDesign() {
 
 function ProjectCanvas({ project }: { project: LocalProject }) {
   const { pageId: routePage } = useParams();
+  const navigate = useNavigate();
   const { commands, session } = project;
   const [document, setDocument] = React.useState(() => commands.getDocument());
   const editor = useEditorSession(commands, session, setDocument);
@@ -125,6 +126,7 @@ function ProjectCanvas({ project }: { project: LocalProject }) {
         onCommand={editor.apply}
         editor={editor}
         assetPersistence={assetPersistence}
+        onOpenCopyProject={(projectId, pageId) => navigate(`/p/${projectId}/design/${pageId}`)}
         onImportLhproj={async (importedDocument, importedAssets) => {
           setDocument(importedDocument);
           for (const asset of importedAssets) {

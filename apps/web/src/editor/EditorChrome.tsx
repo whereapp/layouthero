@@ -22,6 +22,7 @@ export interface EditorChromeProps {
   tool: CanvasTool;
   onTool: (tool: CanvasTool) => void;
   canvasActions: React.RefObject<CanvasActions | null>;
+  onOpenCopyProject?: (projectId: string, pageId: string) => void;
 }
 
 function focusLayers() {
@@ -44,6 +45,7 @@ export const EditorChrome: React.FC<EditorChromeProps> = ({
   tool,
   onTool,
   canvasActions,
+  onOpenCopyProject,
 }) => {
   const [paletteOpen, setPaletteOpen] = React.useState(false);
   const [historyOpen, setHistoryOpen] = React.useState(false);
@@ -152,7 +154,12 @@ export const EditorChrome: React.FC<EditorChromeProps> = ({
         <p className="lh-editor-note" role="status">{editor.notice}</p>
       ) : null}
       <CommandPalette open={paletteOpen} commands={commands} onClose={() => setPaletteOpen(false)} />
-      <HistoryDialog open={historyOpen} editor={editor} onClose={() => setHistoryOpen(false)} />
+      <HistoryDialog
+        open={historyOpen}
+        editor={editor}
+        onClose={() => setHistoryOpen(false)}
+        onOpenCopyProject={onOpenCopyProject}
+      />
     </>
   );
 };

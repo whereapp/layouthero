@@ -1,5 +1,4 @@
 import * as React from "react";
-import { useNavigate } from "react-router-dom";
 import { compareRevisions, countNodes } from "./history.ts";
 import type { EditorSession } from "./useEditorSession.ts";
 import { EditorDialog } from "./EditorDialog.tsx";
@@ -8,10 +7,15 @@ export interface HistoryDialogProps {
   open: boolean;
   editor: EditorSession;
   onClose: () => void;
+  onOpenCopyProject?: (projectId: string, pageId: string) => void;
 }
 
-export const HistoryDialog: React.FC<HistoryDialogProps> = ({ open, editor, onClose }) => {
-  const navigate = useNavigate();
+export const HistoryDialog: React.FC<HistoryDialogProps> = ({
+  open,
+  editor,
+  onClose,
+  onOpenCopyProject,
+}) => {
   const [selectedId, setSelectedId] = React.useState<string | null>(null);
   const [name, setName] = React.useState("");
   const [nameError, setNameError] = React.useState<string | null>(null);
@@ -52,7 +56,7 @@ export const HistoryDialog: React.FC<HistoryDialogProps> = ({ open, editor, onCl
       return;
     }
     onClose();
-    navigate(`/p/${result.projectId}/design/${result.pageId}`);
+    onOpenCopyProject?.(result.projectId, result.pageId);
   };
 
   return (

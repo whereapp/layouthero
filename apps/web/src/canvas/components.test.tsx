@@ -1,7 +1,6 @@
 import * as React from "react";
 import { describe, expect, it } from "vitest";
-import { fireEvent, render, screen, within } from "@testing-library/react";
-import { MemoryRouter } from "react-router-dom";
+import { act, fireEvent, render, screen, within } from "@testing-library/react";
 import {
   DocumentStore,
   PINNED_FONT_ID,
@@ -12,7 +11,10 @@ import {
   type Node,
 } from "@layouthero/core";
 import { Design } from "../routes/Design";
-import { Shell } from "../components/Shell";
+
+async function missingWasm(): Promise<never> {
+  throw new Error("Rust renderer WASM is unavailable (test)");
+}
 
 function makeUiComponentDoc(): Document {
   const tplBtnRoot: Node = {
@@ -191,89 +193,89 @@ function Harness({ initialDoc }: { initialDoc: Document }) {
   }, []);
 
   return (
-    <MemoryRouter initialEntries={["/p/proj-ui-comp/design/page-1"]}>
-      <Shell
-        project={{ id: "proj-ui-comp", name: "UI Component Test", branch: "main" }}
-        theme="light"
-        onThemeToggle={() => {}}
-      >
-        <Design
-          document={doc}
-          pageId="page-1"
-          onCommand={onCommand}
-          onPreview={onPreview}
-        />
-      </Shell>
-    </MemoryRouter>
+    <Design
+      document={doc}
+      pageId="page-1"
+      loadRenderer={missingWasm}
+      onCommand={onCommand}
+      onPreview={onPreview}
+    />
   );
 }
 
 describe("M2-04 UI: Screens 24, 47, 48 (Component Library, Variants, Instance Inspector)", () => {
-  it("supports Screen 47 & 48: search/filter components, inspect usage, add missing variant combinations, and insert instance", () => {
-    render(<Harness initialDoc={makeUiComponentDoc()} />);
+  it("supports Screen 47 & 48: search/filter components, inspect usage, add missing variant combinations, and insert instance", async () => {
+    const { container } = render(<Harness initialDoc={makeUiComponentDoc()} />);
+    await act(async () => {});
 
-    fireEvent.click(screen.getByRole("tab", { name: "Library" }));
-    fireEvent.click(screen.getByRole("tab", { name: "Components" }));
+    fireEvent.click(within(container).getByRole("tab", { name: "Library" }));
+    const library = within(screen.getByTestId("library-panel"));
+    fireEvent.click(library.getByRole("tab", { name: "Components" }));
 
-    const list = screen.getByTestId("component-library-list");
+    const section = within(screen.getByTestId("component-library-section"));
+    const list = section.getByTestId("component-library-list");
     expect(within(list).getByText("ActionButton")).toBeInTheDocument();
     expect(within(list).getByText("StatusBadge")).toBeInTheDocument();
 
     // Filter by search
-    fireEvent.change(screen.getByLabelText("Szukaj komponentów"), { target: { value: "Badge" } });
+    fireEvent.change(section.getByLabelText("Szukaj komponentów"), { target: { value: "Badge" } });
     expect(within(list).queryByText("ActionButton")).not.toBeInTheDocument();
     expect(within(list).getByText("StatusBadge")).toBeInTheDocument();
 
     // Empty search feedback
-    fireEvent.change(screen.getByLabelText("Szukaj komponentów"), { target: { value: "NonExistent" } });
-    expect(screen.getByTestId("component-library-empty")).toHaveTextContent(
+    fireEvent.change(section.getByLabelText("Szukaj komponentów"), { target: { value: "NonExistent" } });
+    expect(section.getByTestId("component-library-empty")).toHaveTextContent(
       "Brak komponentów spełniających kryteria",
     );
 
     // Clear search and verify missing variant combinations alert + auto-fill (Screen 48)
-    fireEvent.change(screen.getByLabelText("Szukaj komponentów"), { target: { value: "" } });
-    const refreshedList = screen.getByTestId("component-library-list");
+    fireEvent.change(section.getByLabelText("Szukaj komponentów"), { target: { value: "" } });
+    const refreshedList = section.getByTestId("component-library-list");
     fireEvent.click(within(refreshedList).getByText("ActionButton").closest("button")!);
-    expect(screen.getByTestId("missing-combinations-alert")).toHaveTextContent("Brakujące kombinacje wariantów (2)");
-    fireEvent.click(screen.getByRole("button", { name: "Dodaj brakujące kombinacje" }));
-    expect(screen.queryByTestId("missing-combinations-alert")).not.toBeInTheDocument();
+    expect(section.getByTestId("missing-combinations-alert")).toHaveTextContent("Brakujące kombinacje wariantów (2)");
+    fireEvent.click(section.getByRole("button", { name: "Dodaj brakujące kombinacje" }));
+    expect(section.queryByTestId("missing-combinations-alert")).not.toBeInTheDocument();
 
     // Insert instance selects new instance and updates usage count
-    const insertButtons = screen.getAllByRole("button", { name: "Wstaw instancję" });
+    const insertButtons = section.getAllByRole("button", { name: "Wstaw instancję" });
     fireEvent.click(insertButtons[0]!);
-    expect(screen.getByTestId("instance-inspector")).toBeInTheDocument();
-    expect(screen.getByTestId("instance-source-info")).toHaveTextContent("2 instancji");
+    const inspector = within(container.querySelector<HTMLElement>('aside[aria-label="Inspector"]')!);
+    expect(inspector.getByTestId("instance-inspector")).toBeInTheDocument();
+    expect(inspector.getByTestId("instance-source-info")).toHaveTextContent("2 instancji");
   });
 
-  it("supports Screen 24: variant switch preserving whitelisted overrides, edit/reset overrides, and detach instance", () => {
-    render(<Harness initialDoc={makeUiComponentDoc()} />);
+  it("supports Screen 24: variant switch preserving whitelisted overrides, edit/reset overrides, and detach instance", async () => {
+    const { container } = render(<Harness initialDoc={makeUiComponentDoc()} />);
+    await act(async () => {});
 
     // Select inst-btn-1 from LayerTree
-    fireEvent.click(screen.getByRole("treeitem", { name: /Primary CTA/i }));
-    expect(screen.getByTestId("instance-inspector")).toBeInTheDocument();
+    const layers = within(within(container).getByRole("tree", { name: "Layers" }));
+    fireEvent.click(layers.getByRole("treeitem", { name: /Primary CTA/i }));
+    const inspector = within(container.querySelector<HTMLElement>('aside[aria-label="Inspector"]')!);
+    expect(inspector.getByTestId("instance-inspector")).toBeInTheDocument();
 
     // Verify override input reflects "Continue"
-    const labelOverrideInput = screen.getByLabelText(/tpl-btn-label\.text\.characters/);
+    const labelOverrideInput = inspector.getByLabelText(/tpl-btn-label\.text\.characters/);
     expect(labelOverrideInput).toHaveValue("Continue");
 
     // Switch tone variant to "secondary" -> override "Continue" is preserved!
-    fireEvent.change(screen.getByLabelText("tone"), { target: { value: "secondary" } });
-    expect(screen.getByLabelText(/tpl-btn-label\.text\.characters/)).toHaveValue("Continue");
+    fireEvent.change(inspector.getByLabelText("tone"), { target: { value: "secondary" } });
+    expect(inspector.getByLabelText(/tpl-btn-label\.text\.characters/)).toHaveValue("Continue");
 
     // Edit text override -> updates value
-    fireEvent.change(screen.getByLabelText(/tpl-btn-label\.text\.characters/), {
+    fireEvent.change(inspector.getByLabelText(/tpl-btn-label\.text\.characters/), {
       target: { value: "Checkout" },
     });
-    expect(screen.getByLabelText(/tpl-btn-label\.text\.characters/)).toHaveValue("Checkout");
+    expect(inspector.getByLabelText(/tpl-btn-label\.text\.characters/)).toHaveValue("Checkout");
 
     // Reset override -> clears override back to inherited
-    fireEvent.click(screen.getByRole("button", { name: "Resetuj tpl-btn-label.text.characters" }));
-    expect(screen.getByLabelText(/tpl-btn-label\.text\.characters/)).toHaveValue("");
+    fireEvent.click(inspector.getByRole("button", { name: "Resetuj tpl-btn-label.text.characters" }));
+    expect(inspector.getByLabelText(/tpl-btn-label\.text\.characters/)).toHaveValue("");
 
     // Detach instance -> converts to concrete frame nodes
-    fireEvent.click(screen.getByRole("button", { name: "Odłącz instancję" }));
-    expect(screen.queryByTestId("instance-inspector")).not.toBeInTheDocument();
-    expect(screen.getByRole("treeitem", { name: /Button Label/i })).toBeInTheDocument();
+    fireEvent.click(inspector.getByRole("button", { name: "Odłącz instancję" }));
+    expect(inspector.queryByTestId("instance-inspector")).not.toBeInTheDocument();
+    expect(layers.getByRole("treeitem", { name: /Button Label/i })).toBeInTheDocument();
   });
 
   it("preserves resolved instance propagation across master/token edits", () => {

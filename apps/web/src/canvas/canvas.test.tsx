@@ -1302,20 +1302,24 @@ describe("C1-02 snap, drag, resize, marquee, synthetic trackpad wheel, stale bou
     const store = new DocumentStore({ document });
     const commands = vi.fn((batch: CanvasBatch) => applyCanvasCommand(store, batch));
     const mockEditor: EditorSession = {
-      apply: (batch) => commands(batch),
-      undo: () => ({ ok: true as const, value: { revision: store.getRevision(), document: store.getDocument(), undone: null } } as never),
-      redo: () => ({ ok: true as const, value: { revision: store.getRevision(), document: store.getDocument(), redone: null } } as never),
-      save: async () => ({ ok: true as const } as never),
-      restore: async () => ({ ok: true as const } as never),
-      notify: () => {},
+      storage: null,
+      revision: store.getRevision(),
       canUndo: false,
       canRedo: false,
-      undoCount: 0,
-      redoCount: 0,
+      undoTarget: null,
+      historyUnavailable: false,
       history: [],
-      storage: null,
+      namedPoints: [],
       conflict: null,
       notice: null,
+      apply: (batch) => commands(batch),
+      undo: () => {},
+      redo: () => {},
+      save: () => {},
+      notify: () => {},
+      nameCheckpoint: () => null,
+      copyNamedPoint: async () => ({ ok: false, message: "not used" }),
+      restore: () => {},
     };
 
     function Harness() {
@@ -1362,6 +1366,62 @@ describe("C1-02 snap, drag, resize, marquee, synthetic trackpad wheel, stale bou
     canvas.focus();
     fireEvent.keyDown(canvas, { key: "Delete" });
     expect(commands).toHaveBeenCalledTimes(1);
+  });
+
+  it("opens controlled Design history outside Router and delegates copy navigation to the route owner", async () => {
+    const { document } = loadFixture();
+    const store = new DocumentStore({ document });
+    const onOpenCopyProject = vi.fn();
+    const mockEditor: EditorSession = {
+      storage: null,
+      revision: store.getRevision(),
+      canUndo: false,
+      canRedo: false,
+      undoTarget: null,
+      historyUnavailable: false,
+      history: [],
+      namedPoints: [
+        {
+          id: "point-7",
+          name: "Start",
+          revision: 7,
+          document,
+          createdAt: "2026-12-18T00:00:00.000Z",
+        },
+      ],
+      conflict: null,
+      notice: null,
+      apply: (batch) => applyCanvasCommand(store, batch),
+      undo: () => {},
+      redo: () => {},
+      save: () => {},
+      notify: () => {},
+      nameCheckpoint: () => null,
+      copyNamedPoint: async () => ({
+        ok: true,
+        projectId: "proj-copy",
+        pageId: "page-copy",
+        title: "Copy",
+        copiedAssetHashes: [],
+      }),
+      restore: () => {},
+    };
+
+    render(
+      <Design
+        document={document}
+        pageId={document.manifest.pages[0]!.id.value}
+        loadRenderer={missingWasm}
+        editor={mockEditor}
+        onOpenCopyProject={onOpenCopyProject}
+        onCommand={(batch) => applyCanvasCommand(store, batch)}
+      />,
+    );
+    fireEvent.click(screen.getByRole("button", { name: "Historia" }));
+    expect(screen.getByRole("dialog", { name: "Historia" })).toBeInTheDocument();
+    fireEvent.click(screen.getByRole("button", { name: "Otwórz jako kopię projektu" }));
+    await waitFor(() => expect(onOpenCopyProject).toHaveBeenCalledWith("proj-copy", "page-copy"));
+    expect(screen.queryByRole("dialog", { name: "Historia" })).not.toBeInTheDocument();
   });
 
   it("marqueeSelectable matches painted unlocked non-clipped bounds", () => {
