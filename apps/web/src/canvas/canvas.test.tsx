@@ -1827,3 +1827,211 @@ describe("C1-02 snap, drag, resize, marquee, synthetic trackpad wheel, stale bou
     expect(screen.getByText("Selected Card (rect).")).toBeInTheDocument();
   });
 });
+
+describe("M1-09.01 layer filter and keyboard reorder", () => {
+  function addNestedLeaves() {
+    const { document } = loadFixture();
+    const page = document.manifest.pages[0]!;
+    const card = page.nodes.find((item) => item.id.value === "card")!;
+    card.kind = "frame";
+    const alpha = node("leaf-alpha", "card", [], { name: "Alpha Match" });
+    const middle = node("leaf-mid", "card", [], { name: "Ukryty Środek" });
+    const zeta = node("leaf-zeta", "card", [], { name: "Zeta Match" });
+    card.children = [{ value: "leaf-alpha" }, { value: "leaf-mid" }, { value: "leaf-zeta" }];
+    page.nodes.push(alpha, middle, zeta);
+    return document;
+  }
+
+  function treeRowIds(): string[] {
+    const tree = screen.getByRole("tree", { name: "Layers" });
+    return Array.from(tree.querySelectorAll<HTMLElement>('[role="treeitem"]')).map(
+      (item) => item.dataset.nodeId ?? "",
+    );
+  }
+
+  function cardChildren(store: DocumentStore): string[] {
+    const card = store
+      .getDocument()
+      .manifest.pages[0]!.nodes.find((item) => item.id.value === "card")!;
+    return card.children.map((item) => item.value);
+  }
+
+  it("filters the active page with visible ancestors and keeps keyboard focus", async () => {
+    const { document } = loadFixture();
+    const store = new DocumentStore({ document });
+    function Harness() {
+      const [doc, setDoc] = React.useState(() => store.getDocument());
+      return (
+        <Design
+          document={doc}
+          pageId={doc.manifest.pages[0]!.id.value}
+          loadRenderer={missingWasm}
+          onPreview={(batch) => previewCanvasCommand(store, batch)}
+          onCommand={(batch) => {
+            const result = applyCanvasCommand(store, batch);
+            if (result.ok) setDoc(store.getDocument());
+            return result;
+          }}
+        />
+      );
+    }
+    render(<Harness />);
+    await waitFor(() => expect(screen.getByRole("alert")).toHaveTextContent(/WASM is unavailable/));
+
+    const filter = screen.getByLabelText("Filtruj warstwy");
+    filter.focus();
+    fireEvent.change(filter, { target: { value: "card" } });
+    expect(filter).toHaveFocus();
+    expect(treeRowIds()).toEqual(["canvas", "card"]);
+    const canvasRow = screen.getByRole("treeitem", { name: /Canvas/ });
+    const cardRow = screen.getByRole("treeitem", { name: /Card/ });
+    expect(canvasRow).toHaveAttribute("data-filter-context", "true");
+    expect(canvasRow).toHaveAttribute("aria-label", expect.stringContaining("context"));
+    expect(cardRow).not.toHaveAttribute("data-filter-context");
+    expect(screen.queryByRole("treeitem", { name: /Badge/ })).not.toBeInTheDocument();
+    expect(screen.getByText("Pokazano 2 z 6 warstw")).toBeInTheDocument();
+
+    const tree = screen.getByRole("tree", { name: "Layers" });
+    tree.focus();
+    fireEvent.keyDown(tree, { key: "ArrowDown" });
+    expect(tree).toHaveAttribute("aria-activedescendant", cardRow.id);
+    expect(tree).toHaveFocus();
+
+    fireEvent.keyDown(tree, { key: "End" });
+    expect(tree).toHaveAttribute("aria-activedescendant", screen.getByRole("treeitem", { name: /Card/ }).id);
+    filter.focus();
+    fireEvent.keyDown(filter, { key: "Escape" });
+    expect(filter).toHaveValue("");
+    expect(filter).toHaveFocus();
+    expect(treeRowIds()).toEqual(["canvas", "card", "badge", "orbit", "turned", "ghost"]);
+
+    fireEvent.change(filter, { target: { value: "nie-ma-takiej" } });
+    expect(screen.queryByRole("tree", { name: "Layers" })).not.toBeInTheDocument();
+    expect(screen.getByText("Brak warstw pasujących do filtra.")).toBeInTheDocument();
+    expect(filter).toHaveFocus();
+    fireEvent.click(screen.getByRole("button", { name: "Wyczyść filtr" }));
+    expect(filter).toHaveFocus();
+    expect(treeRowIds()).toEqual(["canvas", "card", "badge", "orbit", "turned", "ghost"]);
+  });
+
+  it("reorders a nested child in canonical sibling order while filtered and preserves hidden siblings", async () => {
+    const document = addNestedLeaves();
+    const store = new DocumentStore({ document });
+    const previews: CanvasBatch[] = [];
+    const commands: CanvasBatch[] = [];
+    function Harness() {
+      const [doc, setDoc] = React.useState(() => store.getDocument());
+      return (
+        <Design
+          document={doc}
+          pageId={doc.manifest.pages[0]!.id.value}
+          loadRenderer={missingWasm}
+          onPreview={(batch) => {
+            previews.push(batch);
+            return previewCanvasCommand(store, batch);
+          }}
+          onCommand={(batch) => {
+            commands.push(batch);
+            const result = applyCanvasCommand(store, batch);
+            if (result.ok) setDoc(store.getDocument());
+            return result;
+          }}
+        />
+      );
+    }
+    render(<Harness />);
+    await waitFor(() => expect(screen.getByRole("alert")).toHaveTextContent(/WASM is unavailable/));
+
+    const filter = screen.getByLabelText("Filtruj warstwy");
+    fireEvent.change(filter, { target: { value: "MATCH" } });
+    expect(treeRowIds()).toEqual(["canvas", "card", "leaf-alpha", "leaf-zeta"]);
+    expect(screen.queryByRole("treeitem", { name: /Ukryty Środek/ })).not.toBeInTheDocument();
+
+    const tree = screen.getByRole("tree", { name: "Layers" });
+    tree.focus();
+    fireEvent.keyDown(tree, { key: "ArrowDown" });
+    fireEvent.keyDown(tree, { key: "ArrowDown" });
+    const alphaRow = screen.getByRole("treeitem", { name: /Alpha Match/ });
+    expect(tree).toHaveAttribute("aria-activedescendant", alphaRow.id);
+
+    const beforeRevision = store.getRevision();
+    fireEvent.keyDown(tree, { key: "ArrowDown", altKey: true });
+    expect(store.getRevision()).toBe(beforeRevision + 1);
+    expect(previews).toHaveLength(1);
+    expect(commands).toHaveLength(1);
+    expect(commands[0]!.operations).toEqual([
+      { kind: "MoveNode", id: { value: "leaf-alpha" }, parent_id: { value: "card" }, index: 1 },
+    ]);
+    expect(cardChildren(store)).toEqual(["leaf-mid", "leaf-alpha", "leaf-zeta"]);
+    expect(tree).toHaveFocus();
+    expect(tree).toHaveAttribute("aria-activedescendant", alphaRow.id);
+    expect(screen.getByText("Moved Alpha Match forward.")).toBeInTheDocument();
+    expect(treeRowIds()).toEqual(["canvas", "card", "leaf-alpha", "leaf-zeta"]);
+
+    fireEvent.click(screen.getByRole("button", { name: "Wyczyść filtr" }));
+    expect(treeRowIds()).toEqual([
+      "canvas",
+      "card",
+      "leaf-mid",
+      "leaf-alpha",
+      "leaf-zeta",
+      "badge",
+      "orbit",
+      "turned",
+      "ghost",
+    ]);
+    expect(cardChildren(store)).toEqual(["leaf-mid", "leaf-alpha", "leaf-zeta"]);
+
+    expect(store.undo({ expected_revision: store.getRevision() }).ok).toBe(true);
+    expect(cardChildren(store)).toEqual(["leaf-alpha", "leaf-mid", "leaf-zeta"]);
+    expect(store.redo({ expected_revision: store.getRevision() }).ok).toBe(true);
+    expect(cardChildren(store)).toEqual(["leaf-mid", "leaf-alpha", "leaf-zeta"]);
+  });
+
+  it("blocks filtered keyboard reorder under a locked ancestor without a command", async () => {
+    const document = addNestedLeaves();
+    const page = document.manifest.pages[0]!;
+    page.nodes.find((item) => item.id.value === "canvas")!.locked = true;
+    const store = new DocumentStore({ document });
+    const onCommand = vi.fn((batch: CanvasBatch) => applyCanvasCommand(store, batch));
+    const onPreview = vi.fn((batch: CanvasBatch) => previewCanvasCommand(store, batch));
+    function Harness() {
+      const [doc, setDoc] = React.useState(() => store.getDocument());
+      return (
+        <Design
+          document={doc}
+          pageId={doc.manifest.pages[0]!.id.value}
+          loadRenderer={missingWasm}
+          onPreview={onPreview}
+          onCommand={(batch) => {
+            const result = onCommand(batch);
+            if (result.ok) setDoc(store.getDocument());
+            return result;
+          }}
+        />
+      );
+    }
+    render(<Harness />);
+    await waitFor(() => expect(screen.getByRole("alert")).toHaveTextContent(/WASM is unavailable/));
+
+    const filter = screen.getByLabelText("Filtruj warstwy");
+    fireEvent.change(filter, { target: { value: "match" } });
+    expect(treeRowIds()).toEqual(["canvas", "card", "leaf-alpha", "leaf-zeta"]);
+    const tree = screen.getByRole("tree", { name: "Layers" });
+    tree.focus();
+    fireEvent.keyDown(tree, { key: "ArrowDown" });
+    fireEvent.keyDown(tree, { key: "ArrowDown" });
+    const alphaRow = screen.getByRole("treeitem", { name: /Alpha Match/ });
+    expect(alphaRow).toHaveAttribute("aria-disabled", "true");
+    expect(tree).toHaveAttribute("aria-activedescendant", alphaRow.id);
+
+    const beforeRevision = store.getRevision();
+    fireEvent.keyDown(tree, { key: "ArrowUp", altKey: true });
+    expect(store.getRevision()).toBe(beforeRevision);
+    expect(onPreview).not.toHaveBeenCalled();
+    expect(onCommand).not.toHaveBeenCalled();
+    expect(cardChildren(store)).toEqual(["leaf-alpha", "leaf-mid", "leaf-zeta"]);
+    expect(screen.getByText("Alpha Match is under a locked ancestor.")).toBeInTheDocument();
+    expect(tree).toHaveFocus();
+  });
+});

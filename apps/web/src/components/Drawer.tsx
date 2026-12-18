@@ -32,7 +32,8 @@ export const Drawer: React.FC<DrawerProps> = ({
         !element.closest("[hidden], [inert]"));
 
     const frame = requestAnimationFrame(() => {
-      const firstInContent = contentRef.current && getFocusable(contentRef.current)[0];
+      const preferred = contentRef.current?.querySelector<HTMLElement>("[data-autofocus]");
+      const firstInContent = preferred ?? (contentRef.current && getFocusable(contentRef.current)[0]);
       (firstInContent || getFocusable(drawer)[0] || drawer).focus();
     });
 

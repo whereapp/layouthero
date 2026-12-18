@@ -439,6 +439,8 @@ export const Design: React.FC<DesignProps> = ({
       pageId={pageId}
       selection={selection}
       onSelectionChange={setSelection}
+      onCommand={onCommand}
+      onPreview={onPreview}
     />
   ) : null;
 
@@ -743,6 +745,8 @@ export const Design: React.FC<DesignProps> = ({
               pageId={pageId!}
               selection={selection}
               onSelectionChange={setSelection}
+              onCommand={onCommand}
+              onPreview={onPreview}
             />
           ) : activePanel === "library" && hasPage && onCommand ? (
             <LibraryPanel

@@ -1,0 +1,137 @@
+{
+  "ok": true,
+  "route": "/projects -> /projects/new -> /p/:projectId/design/:pageId",
+  "chromium": "160.0.8195.19",
+  "wasmBytes": 6388521,
+  "projectTitle": "M1-09.01 Layers",
+  "fixture": "Mobile Companion Flow starter kit (synthetic local fixture)",
+  "steps": [
+    {
+      "name": "open-design-route",
+      "ok": true,
+      "pathname": "/p/83b22a73-0fbc-4cdf-8ecc-aca67af70dc7/design/overview",
+      "order": [
+        "Mobile Screen",
+        "Welcome Card",
+        "Device Illustration",
+        "Welcome Title",
+        "Feature Highlights",
+        "Feature Item",
+        "Get Started CTA"
+      ]
+    },
+    {
+      "name": "filter-active-page-with-ancestry",
+      "ok": true,
+      "query": "Title",
+      "rows": [
+        "Mobile Screen",
+        "Welcome Card",
+        "Welcome Title"
+      ],
+      "contextRows": [
+        "Mobile Screen",
+        "Welcome Card"
+      ],
+      "filterFocused": true
+    },
+    {
+      "name": "keyboard-reorder-while-filtered",
+      "ok": true,
+      "key": "Alt+ArrowUp",
+      "rowsVisible": [
+        "Mobile Screen",
+        "Welcome Card",
+        "Welcome Title"
+      ],
+      "activeDescendant": "_r_4_-4a0ddccf-f6b0-413d-8516-720e4fea5bab",
+      "focused": true,
+      "status": "Moved Welcome Title backward."
+    },
+    {
+      "name": "clear-filter-preserves-canonical-order-and-hidden-sibling",
+      "ok": true,
+      "order": [
+        "Mobile Screen",
+        "Welcome Card",
+        "Welcome Title",
+        "Device Illustration",
+        "Feature Highlights",
+        "Feature Item",
+        "Get Started CTA"
+      ],
+      "cardChildren": [
+        "Welcome Title",
+        "Device Illustration"
+      ],
+      "preservedSibling": "Device Illustration",
+      "countLabel": "Warstwy: 7"
+    },
+    {
+      "name": "undo-redo-reorder",
+      "ok": true,
+      "orderAfterUndo": [
+        "Mobile Screen",
+        "Welcome Card",
+        "Device Illustration",
+        "Welcome Title",
+        "Feature Highlights",
+        "Feature Item",
+        "Get Started CTA"
+      ],
+      "orderAfterRedo": [
+        "Mobile Screen",
+        "Welcome Card",
+        "Welcome Title",
+        "Device Illustration",
+        "Feature Highlights",
+        "Feature Item",
+        "Get Started CTA"
+      ]
+    },
+    {
+      "name": "blocked-reorder-under-locked-parent",
+      "ok": true,
+      "key": "Alt+ArrowDown",
+      "lockedParent": "Welcome Card",
+      "rowDisabled": true,
+      "status": "Welcome Title is under a locked ancestor.",
+      "order": [
+        "Mobile Screen",
+        "Welcome Card",
+        "Welcome Title",
+        "Device Illustration",
+        "Feature Highlights",
+        "Feature Item",
+        "Get Started CTA"
+      ],
+      "focused": true
+    },
+    {
+      "name": "save-reopen-order-and-lock",
+      "ok": true,
+      "pathname": "/p/83b22a73-0fbc-4cdf-8ecc-aca67af70dc7/design/overview",
+      "order": [
+        "Mobile Screen",
+        "Welcome Card",
+        "Welcome Title",
+        "Device Illustration",
+        "Feature Highlights",
+        "Feature Item",
+        "Get Started CTA"
+      ],
+      "lockedParent": "Welcome Card",
+      "lockedFlagVisible": true
+    },
+    {
+      "name": "screenshots",
+      "ok": true,
+      "files": [
+        "docs/production-plan/evidence/M1-09.01/chromium-layer-filter.png",
+        "docs/production-plan/evidence/M1-09.01/chromium-layer-reopened.png"
+      ]
+    }
+  ],
+  "error": null,
+  "projectId": "83b22a73-0fbc-4cdf-8ecc-aca67af70dc7"
+}
