@@ -471,28 +471,41 @@ mod tests {
         root.children = vec![Id::parse("wrap-1").unwrap(), Id::parse("grid-1").unwrap()];
         page.nodes[0] = root;
 
-        let make_box = |id: &str, parent: &str, w: f32, h: f32, layout: Layout, sm: (SizeMode, SizeMode)| Node {
-            id: Id::parse(id).unwrap(),
-            kind: if matches!(layout, Layout::None) { NodeKind::Rect } else { NodeKind::Frame },
-            name: id.to_string(),
-            parent_id: Some(Id::parse(parent).unwrap()),
-            children: vec![],
-            visible: true,
-            locked: false,
-            geometry: Geometry { x: 0.0, y: 0.0, width: w, height: h, rotation: 0.0 },
-            layout,
-            size_mode: sm,
-            min: (0.0, 0.0),
-            max: (10000.0, 10000.0),
-            paint: Paint::None,
-            asset_ref: None,
-            component_ref: None,
-            overrides: Default::default(),
-            semantic_role: None,
-            text: None,
-            token_bindings: None,
-            variant: None,
-        };
+        let make_box =
+            |id: &str, parent: &str, w: f32, h: f32, layout: Layout, sm: (SizeMode, SizeMode)| {
+                Node {
+                    id: Id::parse(id).unwrap(),
+                    kind: if matches!(layout, Layout::None) {
+                        NodeKind::Rect
+                    } else {
+                        NodeKind::Frame
+                    },
+                    name: id.to_string(),
+                    parent_id: Some(Id::parse(parent).unwrap()),
+                    children: vec![],
+                    visible: true,
+                    locked: false,
+                    geometry: Geometry {
+                        x: 0.0,
+                        y: 0.0,
+                        width: w,
+                        height: h,
+                        rotation: 0.0,
+                    },
+                    layout,
+                    size_mode: sm,
+                    min: (0.0, 0.0),
+                    max: (10000.0, 10000.0),
+                    paint: Paint::None,
+                    asset_ref: None,
+                    component_ref: None,
+                    overrides: Default::default(),
+                    semantic_role: None,
+                    text: None,
+                    token_bindings: None,
+                    variant: None,
+                }
+            };
 
         let mut wrap = make_box(
             "wrap-1",
@@ -512,9 +525,30 @@ mod tests {
             Id::parse("w2").unwrap(),
             Id::parse("w3").unwrap(),
         ];
-        let w1 = make_box("w1", "wrap-1", 180.0, 20.0, Layout::None, (SizeMode::Fixed, SizeMode::Fixed));
-        let w2 = make_box("w2", "wrap-1", 180.0, 20.0, Layout::None, (SizeMode::Fixed, SizeMode::Fixed));
-        let w3 = make_box("w3", "wrap-1", 180.0, 20.0, Layout::None, (SizeMode::Fixed, SizeMode::Fixed));
+        let w1 = make_box(
+            "w1",
+            "wrap-1",
+            180.0,
+            20.0,
+            Layout::None,
+            (SizeMode::Fixed, SizeMode::Fixed),
+        );
+        let w2 = make_box(
+            "w2",
+            "wrap-1",
+            180.0,
+            20.0,
+            Layout::None,
+            (SizeMode::Fixed, SizeMode::Fixed),
+        );
+        let w3 = make_box(
+            "w3",
+            "wrap-1",
+            180.0,
+            20.0,
+            Layout::None,
+            (SizeMode::Fixed, SizeMode::Fixed),
+        );
 
         let mut grid = make_box(
             "grid-1",
@@ -531,8 +565,22 @@ mod tests {
             (SizeMode::Fill, SizeMode::Hug),
         );
         grid.children = vec![Id::parse("g1").unwrap(), Id::parse("g2").unwrap()];
-        let g1 = make_box("g1", "grid-1", 40.0, 24.0, Layout::None, (SizeMode::Fixed, SizeMode::Fixed));
-        let g2 = make_box("g2", "grid-1", 40.0, 24.0, Layout::None, (SizeMode::Fixed, SizeMode::Fixed));
+        let g1 = make_box(
+            "g1",
+            "grid-1",
+            40.0,
+            24.0,
+            Layout::None,
+            (SizeMode::Fixed, SizeMode::Fixed),
+        );
+        let g2 = make_box(
+            "g2",
+            "grid-1",
+            40.0,
+            24.0,
+            Layout::None,
+            (SizeMode::Fixed, SizeMode::Fixed),
+        );
 
         page.nodes.extend([wrap, w1, w2, w3, grid, g1, g2]);
 
@@ -553,12 +601,10 @@ mod tests {
 
     #[test]
     fn c2_01_fixture_matches_independent_expected_oracle_incremental_and_overflow() {
-        let fixture_raw = include_str!(
-            "../../../../docs/competitive/evidence/C2-01/layout-oracle-fixture.json"
-        );
-        let expected_raw = include_str!(
-            "../../../../docs/competitive/evidence/C2-01/layout-oracle.expected.json"
-        );
+        let fixture_raw =
+            include_str!("../../../../docs/competitive/evidence/C2-01/layout-oracle-fixture.json");
+        let expected_raw =
+            include_str!("../../../../docs/competitive/evidence/C2-01/layout-oracle.expected.json");
         let doc: Document = lh_core::from_json(fixture_raw).unwrap();
         lh_core::validate(&doc).unwrap();
         let expected: serde_json::Value = serde_json::from_str(expected_raw).unwrap();

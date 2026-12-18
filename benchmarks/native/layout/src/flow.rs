@@ -5,7 +5,7 @@
 //! the main `gap`. `row_gap` stays authored. There is no align-content, span,
 //! auto-fit, or column wrap.
 
-use lh_core::{Alignment, Layout, SizeMode, MAX_GRID_COLUMNS};
+use lh_core::{Alignment, Layout, MAX_GRID_COLUMNS, SizeMode};
 
 use super::{Constraint, Id, LayoutEngine, LayoutNode};
 
@@ -40,9 +40,7 @@ impl LayoutEngine {
             let (min_w, max_w, _, _) = axis_bounds(&child);
             let width = match child.size_mode.0 {
                 SizeMode::Fixed => super::clamp_f32(child.geometry.width, min_w, max_w),
-                SizeMode::Hug => {
-                    super::clamp_f32(self.measure_node(child_id).width, min_w, max_w)
-                }
+                SizeMode::Hug => super::clamp_f32(self.measure_node(child_id).width, min_w, max_w),
                 SizeMode::Fill => min_w,
             };
             let height = self.child_block_height(&child, width);
@@ -355,7 +353,13 @@ impl LayoutEngine {
 
     fn grid_child_width(&mut self, child: &LayoutNode, layout: &Layout, track: f32) -> f32 {
         let (min_w, max_w, _, _) = axis_bounds(child);
-        if matches!(layout, Layout::Grid { align: Alignment::Justify, .. }) {
+        if matches!(
+            layout,
+            Layout::Grid {
+                align: Alignment::Justify,
+                ..
+            }
+        ) {
             return super::clamp_f32(track, min_w, max_w);
         }
         match child.size_mode.0 {
@@ -379,9 +383,8 @@ fn definite_inner_width(node: &LayoutNode, available_outer: Option<f32>) -> Opti
         SizeMode::Fixed => {
             Some((super::clamp_f32(node.geometry.width, node.min.0, max_w) - pl - pr).max(0.0))
         }
-        SizeMode::Fill => available_outer.map(|outer| {
-            (super::clamp_f32(outer, node.min.0, max_w) - pl - pr).max(0.0)
-        }),
+        SizeMode::Fill => available_outer
+            .map(|outer| (super::clamp_f32(outer, node.min.0, max_w) - pl - pr).max(0.0)),
         SizeMode::Hug => None,
     }
 }

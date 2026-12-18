@@ -4649,7 +4649,10 @@ mod tests {
         store.undo().unwrap();
         assert_eq!(store.current.manifest.pages[0].nodes[0].layout, wrap);
         store.undo().unwrap();
-        assert_eq!(store.current.manifest.pages[0].nodes[0].layout, Layout::None);
+        assert_eq!(
+            store.current.manifest.pages[0].nodes[0].layout,
+            Layout::None
+        );
         store.redo().unwrap();
         assert_eq!(store.current.manifest.pages[0].nodes[0].layout, wrap);
     }

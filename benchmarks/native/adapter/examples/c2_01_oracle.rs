@@ -565,8 +565,8 @@ fn main() {
     let doc = build_oracle_document();
     validate(&doc).expect("C2-01 oracle document must pass strict lh_core validation");
 
-    let out_dir = PathBuf::from(env!("CARGO_MANIFEST_DIR"))
-        .join("../../../docs/competitive/evidence/C2-01");
+    let out_dir =
+        PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../../../docs/competitive/evidence/C2-01");
     let expected_path = out_dir.join("layout-oracle.expected.json");
     let expected_raw = fs::read_to_string(&expected_path)
         .unwrap_or_else(|e| panic!("failed to read {}: {e}", expected_path.display()));
@@ -611,7 +611,8 @@ fn main() {
         );
         assert!(side_a_inc.affected_count < full.affected_count);
 
-        let side_a_exp = &expected_json["incrementalEdits"]["sideAWidth64"][width.to_string()]["side-a"];
+        let side_a_exp =
+            &expected_json["incrementalEdits"]["sideAWidth64"][width.to_string()]["side-a"];
         let side_a_box = side_a_inc.nodes[&edited_side_a.id].box_;
         assert!((side_a_box.x - side_a_exp["x"].as_f64().unwrap() as f32).abs() <= 0.01);
         assert!((side_a_box.width - side_a_exp["width"].as_f64().unwrap() as f32).abs() <= 0.01);
@@ -658,16 +659,32 @@ fn main() {
         for (nid, patch) in tag_a_exp {
             let b = tag_a_inc.nodes[&Id::parse(nid).unwrap()].box_;
             if let Some(ex) = patch.get("x").and_then(Value::as_f64) {
-                assert!((b.x - ex as f32).abs() <= 0.01, "width {width} {nid}.x mismatch: {} vs {ex}", b.x);
+                assert!(
+                    (b.x - ex as f32).abs() <= 0.01,
+                    "width {width} {nid}.x mismatch: {} vs {ex}",
+                    b.x
+                );
             }
             if let Some(ey) = patch.get("y").and_then(Value::as_f64) {
-                assert!((b.y - ey as f32).abs() <= 0.01, "width {width} {nid}.y mismatch: {} vs {ey}", b.y);
+                assert!(
+                    (b.y - ey as f32).abs() <= 0.01,
+                    "width {width} {nid}.y mismatch: {} vs {ey}",
+                    b.y
+                );
             }
             if let Some(ew) = patch.get("width").and_then(Value::as_f64) {
-                assert!((b.width - ew as f32).abs() <= 0.01, "width {width} {nid}.width mismatch: {} vs {ew}", b.width);
+                assert!(
+                    (b.width - ew as f32).abs() <= 0.01,
+                    "width {width} {nid}.width mismatch: {} vs {ew}",
+                    b.width
+                );
             }
             if let Some(eh) = patch.get("height").and_then(Value::as_f64) {
-                assert!((b.height - eh as f32).abs() <= 0.01, "width {width} {nid}.height mismatch: {} vs {eh}", b.height);
+                assert!(
+                    (b.height - eh as f32).abs() <= 0.01,
+                    "width {width} {nid}.height mismatch: {} vs {eh}",
+                    b.height
+                );
             }
         }
 
@@ -753,5 +770,8 @@ fn main() {
     )
     .unwrap();
 
-    println!("Wrote and verified C2-01 evidence against independent expected oracle in {}", out_dir.display());
+    println!(
+        "Wrote and verified C2-01 evidence against independent expected oracle in {}",
+        out_dir.display()
+    );
 }

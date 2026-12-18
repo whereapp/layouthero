@@ -234,12 +234,11 @@ impl LayoutEngine {
                 let (_pt, pr, _pb, pl) = padding_of(&node.layout);
                 let max_w = node.max.0.max(node.min.0);
                 let definite_inner = match node.size_mode.0 {
-                    SizeMode::Fixed => Some(
-                        (clamp_f32(node.geometry.width, node.min.0, max_w) - pl - pr).max(0.0),
-                    ),
-                    SizeMode::Fill => available_outer.map(|outer| {
-                        (clamp_f32(outer, node.min.0, max_w) - pl - pr).max(0.0)
-                    }),
+                    SizeMode::Fixed => {
+                        Some((clamp_f32(node.geometry.width, node.min.0, max_w) - pl - pr).max(0.0))
+                    }
+                    SizeMode::Fill => available_outer
+                        .map(|outer| (clamp_f32(outer, node.min.0, max_w) - pl - pr).max(0.0)),
                     SizeMode::Hug => None,
                 };
                 let count = node.children.len();
@@ -301,12 +300,11 @@ impl LayoutEngine {
                 let (_pt, pr, _pb, pl) = padding_of(&node.layout);
                 let max_w = node.max.0.max(node.min.0);
                 let definite_inner = match node.size_mode.0 {
-                    SizeMode::Fixed => Some(
-                        (clamp_f32(node.geometry.width, node.min.0, max_w) - pl - pr).max(0.0),
-                    ),
-                    SizeMode::Fill => available_outer.map(|outer| {
-                        (clamp_f32(outer, node.min.0, max_w) - pl - pr).max(0.0)
-                    }),
+                    SizeMode::Fixed => {
+                        Some((clamp_f32(node.geometry.width, node.min.0, max_w) - pl - pr).max(0.0))
+                    }
+                    SizeMode::Fill => available_outer
+                        .map(|outer| (clamp_f32(outer, node.min.0, max_w) - pl - pr).max(0.0)),
                     SizeMode::Hug => None,
                 };
                 let mut cw = 0.0;
@@ -1491,8 +1489,16 @@ mod tests {
         let wrap_box = result.nodes[&wrap.id].box_;
         assert!((col_box.width - 200.0).abs() < 0.01);
         assert!((wrap_box.width - 200.0).abs() < 0.01);
-        assert!((wrap_box.height - 50.0).abs() < 0.01, "wrap h {}", wrap_box.height);
-        assert!((col_box.height - 50.0).abs() < 0.01, "col h {}", col_box.height);
+        assert!(
+            (wrap_box.height - 50.0).abs() < 0.01,
+            "wrap h {}",
+            wrap_box.height
+        );
+        assert!(
+            (col_box.height - 50.0).abs() < 0.01,
+            "col h {}",
+            col_box.height
+        );
         let ab = result.nodes[&a.id].box_;
         let bb = result.nodes[&b.id].box_;
         let cb = result.nodes[&c.id].box_;
@@ -1571,7 +1577,11 @@ mod tests {
             let outsider = rect("outsider", 0.0, 400.0, 10.0, 10.0);
             responsive.add_node(&root, None);
             responsive.add_node(&outsider, None);
-            let full = run_layout(&mut responsive, &[root.id.clone(), outsider.id.clone()], None);
+            let full = run_layout(
+                &mut responsive,
+                &[root.id.clone(), outsider.id.clone()],
+                None,
+            );
             assert_eq!(full.affected_count, 5);
             let y0 = full.nodes[&ids[0]].box_.y;
             let y1 = full.nodes[&ids[1]].box_.y;
@@ -1692,7 +1702,11 @@ mod tests {
         let mut fill_tall = rect("ft", 0.0, 0.0, 60.0, 10.0);
         fill_tall.size_mode = (SizeMode::Fixed, SizeMode::Fill);
         fill_tall.min = (0.0, 50.0);
-        wrap.children = vec![fixed_item.id.clone(), fill_small.id.clone(), fill_tall.id.clone()];
+        wrap.children = vec![
+            fixed_item.id.clone(),
+            fill_small.id.clone(),
+            fill_tall.id.clone(),
+        ];
         engine.add_node(&wrap, None);
         engine.add_node(&fixed_item, Some(wrap.id.clone()));
         engine.add_node(&fill_small, Some(wrap.id.clone()));

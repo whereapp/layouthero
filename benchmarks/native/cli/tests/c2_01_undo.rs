@@ -6,9 +6,8 @@ use lh_core::{Alignment, Geometry, Id, Layout, Padding, SizeMode, from_json};
 
 #[test]
 fn c2_01_wrap_grid_mutations_overflow_and_undo_restore_exact_oracle() {
-    let fixture_raw = include_str!(
-        "../../../../docs/competitive/evidence/C2-01/layout-oracle-fixture.json"
-    );
+    let fixture_raw =
+        include_str!("../../../../docs/competitive/evidence/C2-01/layout-oracle-fixture.json");
     let base_doc = from_json(fixture_raw).unwrap();
     let baseline_oracle = run_responsive_oracle(&base_doc).unwrap();
     let mut store = DocumentStore::new(base_doc).unwrap();
@@ -108,10 +107,26 @@ fn c2_01_wrap_grid_mutations_overflow_and_undo_restore_exact_oracle() {
         .unwrap();
 
     let after_grid_oracle = run_responsive_oracle(&store.current).unwrap();
-    assert!(after_grid_oracle.overflow_summaries[&320].both.contains(&grid_id));
-    assert!(after_grid_oracle.overflow_summaries[&390].vertical.contains(&grid_id));
-    assert!(!after_grid_oracle.overflow_summaries[&768].vertical.contains(&grid_id));
-    assert!(!after_grid_oracle.overflow_summaries[&1440].vertical.contains(&grid_id));
+    assert!(
+        after_grid_oracle.overflow_summaries[&320]
+            .both
+            .contains(&grid_id)
+    );
+    assert!(
+        after_grid_oracle.overflow_summaries[&390]
+            .vertical
+            .contains(&grid_id)
+    );
+    assert!(
+        !after_grid_oracle.overflow_summaries[&768]
+            .vertical
+            .contains(&grid_id)
+    );
+    assert!(
+        !after_grid_oracle.overflow_summaries[&1440]
+            .vertical
+            .contains(&grid_id)
+    );
 
     // 4. Reject invalid Grid columns = 0 without changing revision.
     let rev_before_invalid = store.revision();
@@ -135,23 +150,32 @@ fn c2_01_wrap_grid_mutations_overflow_and_undo_restore_exact_oracle() {
     // 5. Undo all 3 batches step-by-step and verify exact oracle parity at all 4 widths.
     store.undo().unwrap();
     assert_eq!(
-        run_responsive_oracle(&store.current).unwrap().content_hashes,
+        run_responsive_oracle(&store.current)
+            .unwrap()
+            .content_hashes,
         after_wrap_oracle.content_hashes
     );
     store.undo().unwrap();
     assert_eq!(
-        run_responsive_oracle(&store.current).unwrap().content_hashes,
+        run_responsive_oracle(&store.current)
+            .unwrap()
+            .content_hashes,
         after_tag_oracle.content_hashes
     );
     store.undo().unwrap();
     let undone_oracle = run_responsive_oracle(&store.current).unwrap();
     assert_eq!(undone_oracle.content_hashes, baseline_oracle.content_hashes);
-    assert_eq!(undone_oracle.overflow_summaries, baseline_oracle.overflow_summaries);
+    assert_eq!(
+        undone_oracle.overflow_summaries,
+        baseline_oracle.overflow_summaries
+    );
 
     // 6. Redo restores first edit cleanly.
     store.redo().unwrap();
     assert_eq!(
-        run_responsive_oracle(&store.current).unwrap().content_hashes,
+        run_responsive_oracle(&store.current)
+            .unwrap()
+            .content_hashes,
         after_tag_oracle.content_hashes
     );
 }
