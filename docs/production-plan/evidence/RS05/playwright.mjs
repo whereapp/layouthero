@@ -372,8 +372,8 @@ async function run() {
     assert.equal(seeded.ok, true, JSON.stringify(seeded));
     expectedAssetSha = seeded.sha;
     const sourceBeforeUi = await readStoredState(page, seeded.projectId, `${seeded.projectId}:${seeded.sha}`);
-    assert.equal(sourceBeforeUi.version, 4);
-    assert.deepEqual(sourceBeforeUi.stores, ["assets", "checkpoints", "history", "journal", "projects"]);
+    assert.equal(sourceBeforeUi.version, 5);
+    assert.deepEqual(sourceBeforeUi.stores, ["assets", "checkpoints", "history", "journal", "projects", "trash"]);
     assert.equal(seeded.storageRevision, 3);
     assert.equal(seeded.documentRevision, 6);
     assert.ok(Buffer.byteLength(JSON.stringify(sourceBeforeUi.history), "utf8") <= MAX_HISTORY_BYTES);
@@ -632,7 +632,7 @@ async function run() {
     await page.getByText(/^Revision 1$/).waitFor();
 
     const copyState = await readStoredState(page, copyProjectId, `${copyProjectId}:${seeded.sha}`);
-    assert.equal(copyState.version, 4);
+    assert.equal(copyState.version, 5);
     assert.equal(copyState.history, null);
     assert.equal(copyState.project.documentRevision, 1);
     assert.equal(copyState.project.storageRevision, 1);

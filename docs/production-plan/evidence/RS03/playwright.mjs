@@ -462,16 +462,17 @@ async function run() {
       .waitFor();
     const legacyStoredRaw = await readStoredState(launched.page, legacy.projectId);
     const legacyStored = summarizeStoredState(legacyStoredRaw);
-    assert.equal(legacyStoredRaw.version, 4);
+    assert.equal(legacyStoredRaw.version, 5);
     assert.ok(legacyStoredRaw.stores.includes("history"));
     assert.ok(legacyStoredRaw.stores.includes("journal"));
+    assert.ok(legacyStoredRaw.stores.includes("trash"));
     assert.equal(legacyStored.storageRevision, 2);
     assert.equal(legacyStored.documentRevision, 2);
     assert.ok(legacyStored.nodeNames.includes("Frame 1"));
     assert.equal(legacyStored.history, null);
     recordStep("legacy-open-after-restart", {
       ok: true,
-      expected: "old v2 project opens after DB upgrade to v4 without history: revision 2 and Frame 1 stay intact, Cofnij/Ponów disabled, explicit boundary shown, history record stays null, journal store present",
+      expected: "old v2 project opens after DB upgrade to v5 without history: revision 2 and Frame 1 stay intact, Cofnij/Ponów disabled, explicit boundary shown, history record stays null, journal and trash stores present",
       result: {
         revision: await revision(launched.page),
         undoDisabled: await launched.page.getByRole("button", { name: "Cofnij", exact: true }).isDisabled(),
