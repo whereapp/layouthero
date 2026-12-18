@@ -162,3 +162,41 @@ fn render_will_not_replace_its_input_or_write_partial_outputs_after_preflight() 
     assert_eq!(after, saved);
     assert!(!partial);
 }
+
+#[test]
+fn render_page_selection_preserves_root_isolation() {
+    let parent = temp_dir();
+    let root = parent.join("workspace");
+    fs::create_dir_all(&root).unwrap();
+    let init = run_in(&root, &["init", "document.json"]);
+    assert!(init.status.success());
+    let doc: serde_json::Value =
+        serde_json::from_slice(&fs::read(root.join("document.json")).unwrap()).unwrap();
+    let page_id = doc["manifest"]["pages"][0]["id"].as_str().unwrap();
+    let escape_name = format!("escape-page-{}.png", uuid::Uuid::new_v4());
+    let out = run_in(
+        &root,
+        &[
+            "--root",
+            root.to_str().unwrap(),
+            "--json",
+            "render",
+            "document.json",
+            "--width",
+            "10",
+            "--height",
+            "10",
+            "--page",
+            page_id,
+            "--png",
+            &format!("../{escape_name}"),
+        ],
+    );
+    assert!(!out.status.success());
+    let body: serde_json::Value = serde_json::from_slice(&out.stderr).unwrap();
+    assert_eq!(body["error"]["code"], "NOT_FOUND");
+    let escape = parent.join(&escape_name);
+    assert!(!escape.exists());
+    let _ = fs::remove_file(&escape);
+    fs::remove_dir_all(parent).unwrap();
+}

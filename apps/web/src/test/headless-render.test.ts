@@ -3,6 +3,7 @@ import { mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
+import { fromJson, toJson } from "@layouthero/core";
 import { openRustRenderer } from "@layouthero/renderer";
 import { expect, it } from "vitest";
 import { parseRecoveryBundle } from "../storage/serialization.ts";
@@ -44,6 +45,48 @@ it("renders the actual browser recovery export identically in native CLI and WAS
       pngBytes: nativePng.length,
       nativeAndWasmPngByteIdentical: true,
     }, null, 2) + "\n");
+  } finally {
+    renderer.dispose();
+    rmSync(scratch, { recursive: true, force: true });
+  }
+});
+
+it("selects the same single page in native CLI --page and the web projection view", async () => {
+  const document = fromJson(
+    readFileSync(join(repo, "benchmarks/native/cli/fixtures/two-pages-overlap.json"), "utf8"),
+  );
+  const scratch = mkdtempSync(join(tmpdir(), "layouthero-page-selection-"));
+  const wasm = readFileSync(join(repo, "apps/web/dist/lh_adapter.wasm"));
+  const renderer = await openRustRenderer(wasm);
+  try {
+    const width = 64;
+    const height = 48;
+    writeFileSync(join(scratch, "two-pages.json"), toJson(document));
+    const nativePngs: Buffer[] = [];
+    for (const page of document.manifest.pages) {
+      const pageId = page.id.value;
+      const pageView = { ...document, manifest: { ...document.manifest, pages: [page] } };
+      const webScene = renderer.projectShapes(pageView, width, height);
+      execFileSync(join(repo, "target/release/lh-cli"), [
+        "--root", scratch, "--json", "render", "two-pages.json",
+        "--width", String(width), "--height", String(height),
+        "--page", pageId,
+        "--png", `native-${pageId}.png`,
+        "--scene", `native-${pageId}.scene.json`,
+      ], { cwd: scratch });
+      const nativePng = readFileSync(join(scratch, `native-${pageId}.png`));
+      const nativeScene = JSON.parse(
+        readFileSync(join(scratch, `native-${pageId}.scene.json`), "utf8"),
+      );
+      expect(nativePng.equals(Buffer.from(webScene.png))).toBe(true);
+      expect(nativeScene.nodes).toEqual(webScene.nodes);
+      expect(nativeScene.nodes.map((node: { id: string }) => node.id)).toContain(
+        pageId === "page-1" ? "root-1" : "root-2",
+      );
+      nativePngs.push(nativePng);
+    }
+    expect(nativePngs).toHaveLength(2);
+    expect(nativePngs[0]!.equals(nativePngs[1]!)).toBe(false);
   } finally {
     renderer.dispose();
     rmSync(scratch, { recursive: true, force: true });

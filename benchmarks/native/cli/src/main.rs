@@ -747,6 +747,7 @@ fn cmd_render(
     let mut png: Option<String> = None;
     let mut rgba: Option<String> = None;
     let mut scene: Option<String> = None;
+    let mut page: Option<String> = None;
     while i < args.len() {
         match args[i].as_str() {
             "--width" => width = Some(parse_css_px(next_val(args, &mut i, "--width")?)?),
@@ -754,6 +755,12 @@ fn cmd_render(
             "--png" => png = Some(next_val(args, &mut i, "--png")?),
             "--rgba" => rgba = Some(next_val(args, &mut i, "--rgba")?),
             "--scene" => scene = Some(next_val(args, &mut i, "--scene")?),
+            "--page" | "--page-id" => {
+                if page.is_some() {
+                    return Err(CliError::invalid_input("duplicate --page argument"));
+                }
+                page = Some(next_val(args, &mut i, "--page")?);
+            }
             _ => {
                 return Err(CliError::invalid_input(format!(
                     "unknown render argument: {}",
@@ -766,8 +773,16 @@ fn cmd_render(
     let height = height.ok_or_else(|| CliError::invalid_input("missing --height"))?;
     let target = resolve_in_root(Path::new(&path), root)?;
     let json_text = read_json_file(&target)?;
-    let session = ProjectionSession::open_wire(&json_text, width, height)
-        .map_err(|e| CliError::new(adapter_error_code(&e), format!("render: {e}")))?;
+    let session = if let Some(page_id) = page.as_deref() {
+        let document = lh_core::parse_and_validate_json(&json_text)
+            .map_err(|e| CliError::new(validation_error_code(&e), format!("render: {e}")))?;
+        let view = single_page_view(&document, page_id)?;
+        ProjectionSession::open(&view, width, height)
+            .map_err(|e| CliError::new(adapter_error_code(&e), format!("render: {e}")))?
+    } else {
+        ProjectionSession::open_wire(&json_text, width, height)
+            .map_err(|e| CliError::new(adapter_error_code(&e), format!("render: {e}")))?
+    };
     let scene_rev = session
         .scene()
         .map_err(|e| CliError::new(adapter_error_code(&e), format!("render scene: {e}")))?
@@ -819,18 +834,19 @@ fn cmd_render(
     }
     staged.publish(overwrite)?;
     if json {
-        let out = json!({
-            "ok": true,
-            "render": {
-                "path": target.to_string_lossy(),
-                "width": width as u32,
-                "height": height as u32,
-                "revision": scene_rev,
-                "png": png.as_ref().map(|p| p.to_string()),
-                "rgba": rgba.as_ref().map(|p| p.to_string()),
-                "scene": scene.as_ref().map(|p| p.to_string()),
-            }
+        let mut render = json!({
+            "path": target.to_string_lossy(),
+            "width": width as u32,
+            "height": height as u32,
+            "revision": scene_rev,
+            "png": png.as_ref().map(|p| p.to_string()),
+            "rgba": rgba.as_ref().map(|p| p.to_string()),
+            "scene": scene.as_ref().map(|p| p.to_string()),
         });
+        if let Some(page_id) = page.as_deref() {
+            render["page"] = json!(page_id);
+        }
+        let out = json!({"ok": true, "render": render});
         println!("{}", serde_json::to_string(&out).expect("json"));
     } else {
         let mut parts = vec![format!(
@@ -840,6 +856,9 @@ fn cmd_render(
             height as u32,
             scene_rev
         )];
+        if let Some(page_id) = page.as_deref() {
+            parts.push(format!("page={page_id}"));
+        }
         if let Some(p) = png {
             parts.push(format!("png={p}"));
         }
@@ -852,6 +871,31 @@ fn cmd_render(
         println!("{}", parts.join(" "));
     }
     Ok(())
+}
+
+fn single_page_view(
+    document: &lh_core::Document,
+    page_id: &str,
+) -> Result<lh_core::Document, CliError> {
+    let id = Id::parse(page_id)
+        .map_err(|e| CliError::invalid_input(format!("invalid page id {page_id:?}: {e}")))?;
+    let page = document
+        .manifest
+        .pages
+        .iter()
+        .find(|page| page.id == id)
+        .cloned()
+        .ok_or_else(|| CliError::not_found(format!("page not found: {page_id}")))?;
+    let mut view = document.clone();
+    view.manifest.pages = vec![page];
+    Ok(view)
+}
+
+fn validation_error_code(error: &ValidationError) -> &'static str {
+    match error {
+        ValidationError::Oversized(_) | ValidationError::DepthExceeded(_) => "LIMIT_EXCEEDED",
+        _ => "INVALID_INPUT",
+    }
 }
 
 fn parse_css_px(value: String) -> Result<f32, CliError> {
@@ -887,7 +931,7 @@ fn next_val(args: &[String], i: &mut usize, flag: &str) -> Result<String, CliErr
 fn usage() {
     eprintln!(
         "usage: lh-cli [--root DIR] [--json] [--overwrite] <init|inspect|apply|render|undo|redo> ...\n\
-         \ninit   <path>\ninspect <path>\napply  <path> [--expected N] [--batch FILE] [--dry-run]\nrender <path> --width N --height M [--png FILE] [--rgba FILE] [--scene FILE]\nundo   <path>\nredo   <path>"
+         \ninit   <path>\ninspect <path>\napply  <path> [--expected N] [--batch FILE] [--dry-run]\nrender <path> --width N --height M [--page ID] [--png FILE] [--rgba FILE] [--scene FILE]\nundo   <path>\nredo   <path>"
     );
 }
 

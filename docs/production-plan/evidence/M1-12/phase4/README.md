@@ -36,7 +36,7 @@ Skrypt serwuje `apps/web/dist` lokalnie na `127.0.0.1` z losowym portem, tworzy 
 ## Ograniczenia między silnikami
 
 - Rust `lh-commands` nie ma operacji `CreatePage`/`RenamePage`; edytor korzysta z kanonicznej warstwy TS. Nie ma tu pełnej zgodności komend Rust/TS dla stron.
-- Rust `render_document`/`project_shapes` maluje korzenie ze wszystkich stron przekazanego dokumentu (test `render_complex_fixture_two_pages`). Dlatego web przekazuje do renderera pochodny widok tylko aktywnej strony. Nagłówek/CLI renderujący wielostronicowy dokument nadal rysuje wszystkie strony; nie jest to objęte tym dowodem ani deklaracją zgodności.
+- Rust `render_document`/`project_shapes` maluje korzenie ze wszystkich stron przekazanego dokumentu (test `render_complex_fixture_two_pages`). Dlatego web przekazuje do renderera pochodny widok tylko aktywnej strony. CLI `lh-cli render` bez `--page` nadal rysuje wszystkie strony; jawne `--page ID` waliduje cały dokument i przekazuje pochodny widok jednej strony do istniejącej ścieżki projekcji ([dowód](../../../../native-engine/evidence/cli-page-selection.md)).
 - `packages/proposal` w izolowanym `applyOperationToDoc` nadal nie obsługuje `CreatePage`/`RenamePage` (zwraca `Unsupported operation kind`). UI edytora nie tworzy takich propozycji; ewentualne propozycje stron wymagają osobnej implementacji.
 
 ## Walidacja lokalna
