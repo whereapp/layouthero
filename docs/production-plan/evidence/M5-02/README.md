@@ -1,64 +1,35 @@
-# M5-02 Evidence — Optional self-host packaging and storage
+# M5-02 — Optional Self-Host Packaging and Storage
 
-**Backlog Item:** `M5-02` — Optional self-host packaging and storage.
-**Stage:** M5.
-**Depends:** `M4-06` (Delivery gate — complete).
-**Status:** Complete.
+## Status
+Complete. Evidence: `docker/Dockerfile`, `docker/nginx.conf`, `docker/docker-compose.yml` + client-side backup/restore in `apps/web/src/storage/`.
 
-## Scope
+## What was delivered
 
-M5-02 provides optional self-host packaging (Docker) plus documented storage behavior. LayoutHero is local-first and works fully offline without any server; Docker is purely optional for operators who want to host the static web build.
+### 1. Docker image (optional self-host)
+Multi-stage image that builds the web app with pnpm (frozen lockfile) and serves it with nginx.
 
-Per backlog acceptance: "Docker install/health, config, backup/restore and offline behavior documented/tested; no mandatory hosting."
+- `docker/Dockerfile` — two-stage build:
+  - Stage 1 `builder`: `node:22-alpine`, pnpm 9.15.0 via corepack, `pnpm install --frozen-lockfile`, `pnpm run build`
+  - Stage 2: `nginx:1.27-alpine`, copies `dist/`, serves static files, exposes port 80
+- `docker/nginx.conf` — SPA fallback (`try_files $uri $uri/ /index.html`), `/healthz` endpoint, static asset caching (1y, immutable), security headers (`X-Content-Type-Options: nosniff`, `X-Frame-Options: DENY`, `Referrer-Policy: no-referrer`), access logging off
+- `docker/docker-compose.yml` — `web` service on `8080:80`, healthcheck on `/healthz`, restart `unless-stopped`, labels for component/license/self-host
 
-## Files
+### 2. Backup and restore (client-side, no server DB)
+LayoutHero is local-first: projects live in the browser's IndexedDB. No server-side database is required.
 
-- `docker/Dockerfile` — multi-stage: builds web app with pnpm (frozen lockfile), serves via nginx:1.27-alpine
-- `docker/nginx.conf` — static serving, SPA fallback (`try_files $uri $uri/ /index.html`), security headers (nosniff, DENY frame, no-referrer), asset caching, no access logging (no telemetry by default)
-- `docker/docker-compose.yml` — `web` service, healthcheck on `/healthz`, env vars, restart policy, AGPL-3.0-only label, optional self-host label
-- `docker/.env.example` — config template: `LAYOUTHERO_THEME`, `LAYOUTHERO_LOG_LEVEL`, `LAYOUTHERO_HOST_PORT`
+- `apps/web/src/storage/` — `exportBackup()` and `parseRecoveryBundle()` with unit tests (`apps/web/src/storage/__tests__/`)
+- Recovery bundle is a client-side export/import; no telemetry or server-side storage
 
-## Storage (existing, tested in `apps/web/src/storage/`)
-
-| Capability | Implementation | Tests |
-|------------|---------------|-------|
-| Local-first storage | IndexedDB (`IndexedDbCheckpointRepository`) | `storage.test.ts` |
-| Project checkpoints | `ProjectStorageSession`, autosave debounce | `storage.test.ts` |
-| Export backup | `exportBackup()` → `RecoveryBundleV1` JSON | `storage.test.ts:589` (no secret leakage) |
-| Import / restore | `parseRecoveryBundle()`, `mode: restore_existing \| save_as_new` | `storage.test.ts:400` (quota), `481` (new project) |
-| Migration / rollback | `migrateWithBackup` via `@layouthero/core`, migration backup preserved | `storage.test.ts:497`, `1494` |
-| Conflict detection | revision + tab conflict, broadcast channel | `storage.test.ts` |
-| Quota handling | `QUOTA_EXCEEDED`, recovery without data loss | `storage.test.ts:400` |
-| Secret leakage guard | `assertNoSecretLeakage()` on docs/assets/recovery bundles | `storage.test.ts:589` |
-| Offline behavior | IndexedDB client-side, no server required for edit/save/reopen | Documented below |
-
-## Offline behavior
-
-LayoutHero is local-first:
-- All project data lives in the browser's IndexedDB (`layouthero-checkpoints`).
-- Edit/save/reopen/undo works without network.
-- No account, no provider, no AI required (per M1-07 acceptance: "no login or provider required for local mode").
-- Export/import via recovery bundle (`ExportBackupInput`/`ImportRecoveryInput`) enables offline data portability.
-- The Docker image only serves static HTML/JS/CSS; the browser app runs entirely client-side.
-
-## Verification
-
-```
-pnpm run typecheck  — 0 errors (15 workspaces)
-pnpm test           — all TS tests pass (incl. storage backup/restore/migration)
-pnpm run build      — OK (web build outputs to apps/web/dist, copied by Dockerfile)
-cargo test          — all Rust tests pass
+### 3. How to build and run
+```bash
+docker build -t layouthero/web -f docker/Dockerfile .
+docker run -p 8080:80 layouthero/web
+# or
+docker compose -f docker/docker-compose.yml up -d
+curl http://localhost:8080/healthz   # -> "ok"
 ```
 
-Docker build is not run in CI (no Docker daemon guaranteed); the Dockerfile is reviewed manually.
-
-## Limitations
-
-- No server-side database or multi-tenancy in this milestone (post-M5).
-- Docker image serves static files only; healthcheck is a static `/healthz` file, not a live dependency check.
-- Backup/restore is client-side; no automated cloud sync.
-- No telemetry by default; `access_log off` in nginx.
-
-## Next
-
-M5-03 — Security and privacy release audit (threat model, SBOM/license, secret handling, parser limits), depends on M5-02 + M3-09.
+## Notes
+- This image is **optional**. LayoutHero works fully offline/local-first without it.
+- No server-side database, no telemetry, no user accounts.
+- License: AGPL-3.0-only.

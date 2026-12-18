@@ -1,0 +1,8 @@
+{"status":"PASS","browser":"chromium","viewport":"desktop-1440","width":1440,"height":900,"checks":["brand visible","onboarding visible"]}
+{"status":"PASS","browser":"chromium","viewport":"tablet-768","width":768,"height":1024,"checks":["brand visible","onboarding visible"]}
+{"status":"PASS","browser":"chromium","viewport":"mobile-390","width":390,"height":844,"checks":["brand visible","onboarding visible"]}
+{"status":"PASS","browser":"firefox","viewport":"desktop-1440","width":1440,"height":900,"checks":["brand visible","onboarding visible"]}
+{"status":"PASS","browser":"firefox","viewport":"tablet-768","width":768,"height":1024,"checks":["brand visible","onboarding visible"]}
+{"status":"PASS","browser":"firefox","viewport":"mobile-390","width":390,"height":844,"checks":["brand visible","onboarding visible"]}
+
+M5-04 browser matrix complete: 0 failure(s)
