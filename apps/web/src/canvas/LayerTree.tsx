@@ -181,6 +181,7 @@ export const LayerTree: React.FC<LayerTreeProps> = ({
               key={row.id}
               id={`${baseId}-${row.id}`}
               role="treeitem"
+              data-node-id={row.id}
               aria-level={row.level}
               aria-selected={selection.includes(row.id)}
               aria-expanded={row.expandable ? expanded[row.id] !== false : undefined}

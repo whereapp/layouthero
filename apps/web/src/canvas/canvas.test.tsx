@@ -309,7 +309,12 @@ describe("Design canvas on the fixture", () => {
     fireEvent.keyDown(tree, { key: "ArrowDown" });
     fireEvent.keyDown(tree, { key: "Enter" });
     expect(screen.getByText("Selected Card (rect).")).toBeInTheDocument();
-    expect(screen.getByRole("treeitem", { name: /Card/ })).toHaveAttribute("aria-selected", "true");
+    const selectedCardRow = screen.getByRole("treeitem", { name: /Card/ });
+    expect(selectedCardRow).toHaveAttribute("aria-selected", "true");
+    expect(selectedCardRow).toHaveAttribute("data-node-id", "card");
+    const inspectorAside = globalThis.document.querySelector('aside[aria-label="Inspector"]')!;
+    expect(inspectorAside.querySelector('[data-selection-id="card"]')).not.toBeNull();
+    expect(inspectorAside.querySelector('[data-selection-ids="card"]')).not.toBeNull();
 
     fireEvent.keyDown(tree, { key: "ArrowDown" });
     fireEvent.keyDown(tree, { key: "Enter" });
@@ -706,6 +711,24 @@ describe("Inspector panel", () => {
     expect(screen.getByLabelText(/Nazwa/)).toBeDisabled();
     expect(screen.getByLabelText(/Szerokość/)).toBeDisabled();
     expect(screen.getByLabelText(/Zablokowana/)).toBeDisabled();
+  });
+
+  it("exposes selected IDs for empty and multiple selections", () => {
+    const { document } = loadFixture();
+    const props = {
+      document,
+      pageId: document.manifest.pages[0]!.id.value,
+      onCommand: vi.fn((batch: CanvasBatch) => ({ ok: true } as any)),
+      onSelectionChange: () => {},
+    };
+    const { container, rerender } = render(<InspectorPanel {...props} selection={[]} />);
+    expect(screen.getByText("Brak zaznaczenia.")).toBeInTheDocument();
+    expect(container.querySelector('[data-selection-ids=""]')).not.toBeNull();
+
+    rerender(<InspectorPanel {...props} selection={["card", "badge"]} />);
+    expect(screen.getByText("2 warstw zaznaczonych.")).toBeInTheDocument();
+    expect(container.querySelector('[data-selection-ids="card badge"]')).not.toBeNull();
+    expect(container.querySelector("[data-selection-id]")).toBeNull();
   });
 });
 
@@ -1752,5 +1775,55 @@ describe("C1-02 snap, drag, resize, marquee, synthetic trackpad wheel, stale bou
     expect(
       store.getDocument().manifest.pages[0]!.nodes.find((n) => n.id.value === "canvas")?.layout,
     ).toMatchObject({ kind: "grid", columns: 2, row_gap: 14 });
+  });
+
+  it("synchronizes keyboard tree selection, canvas selection box and inspector by the same node ID", async () => {
+    const { document } = loadFixture();
+    const store = new DocumentStore({ document });
+    const pageId = store.getDocument().manifest.pages[0]!.id.value;
+    const renderer = makeShapeRenderer();
+
+    function Harness() {
+      const [doc, setDoc] = React.useState(() => store.getDocument());
+      return (
+        <Design
+          document={doc}
+          pageId={pageId}
+          loadRenderer={async () => renderer}
+          onPreview={(batch) => previewCanvasCommand(store, batch)}
+          onCommand={(batch) => {
+            const res = applyCanvasCommand(store, batch);
+            if (res.ok) setDoc(store.getDocument());
+            return res;
+          }}
+        />
+      );
+    }
+
+    render(<Harness />);
+    await waitFor(() => expect(screen.getByText("Renderer ready.")).toBeInTheDocument());
+    const view = screen.getByRole("application", { name: "Design canvas" });
+    mockViewRect(view, 800, 500);
+    fireEvent(window, new Event("resize"));
+
+    const tree = screen.getByRole("tree", { name: "Layers" });
+    tree.focus();
+    fireEvent.keyDown(tree, { key: "ArrowDown" });
+    fireEvent.keyDown(tree, { key: "Enter" });
+
+    await waitFor(() => {
+      expect(view.querySelector('[data-selection-id="card"]')).not.toBeNull();
+    });
+    const selectedRow = screen.getByRole("treeitem", { name: /Card/ });
+    expect(selectedRow).toHaveAttribute("aria-selected", "true");
+    expect(selectedRow).toHaveAttribute("data-node-id", "card");
+    expect(tree).toHaveAttribute("aria-activedescendant", selectedRow.id);
+    expect(view.querySelectorAll("[data-selection-id]")).toHaveLength(1);
+    expect(view.querySelector('[data-selection-id="card"]')).not.toBeNull();
+
+    const inspector = globalThis.document.querySelector('aside[aria-label="Inspector"]')!;
+    expect(inspector.querySelector('[data-selection-id="card"]')).not.toBeNull();
+    expect(inspector.querySelector('[data-selection-ids="card"]')).not.toBeNull();
+    expect(screen.getByText("Selected Card (rect).")).toBeInTheDocument();
   });
 });

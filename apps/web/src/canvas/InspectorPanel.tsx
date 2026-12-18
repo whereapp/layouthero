@@ -539,9 +539,15 @@ export const InspectorPanel: React.FC<InspectorPanelProps> = ({
   }, [document, pageId, nodeId, onCommand, onSelectionChange, reportError, reportInfo, node]);
 
   if (!page) return <p role="alert">Strona nie należy do tego dokumentu.</p>;
-  if (selection.length === 0) return <p>Brak zaznaczenia.</p>;
-  if (selection.length > 1) return <p>{selection.length} warstw zaznaczonych.</p>;
-  if (!node || !nodeId) return <p>Zaznaczona warstwa nie istnieje na tej stronie.</p>;
+  if (selection.length === 0) return <p data-selection-ids="">Brak zaznaczenia.</p>;
+  if (selection.length > 1) {
+    return <p data-selection-ids={selection.join(" ")}>{selection.length} warstw zaznaczonych.</p>;
+  }
+  if (!node || !nodeId) {
+    return (
+      <p data-selection-ids={selection.join(" ")}>Zaznaczona warstwa nie istnieje na tej stronie.</p>
+    );
+  }
 
   const artworkTheme = effectiveArtworkTheme(document);
   const resolvedPaint = node ? resolveNodePaint(document, node, artworkTheme) : { kind: "none" as const };
@@ -568,7 +574,7 @@ export const InspectorPanel: React.FC<InspectorPanelProps> = ({
   );
 
   return (
-    <div className="lh-inspector">
+    <div className="lh-inspector" data-selection-id={node.id.value} data-selection-ids={node.id.value}>
       <p className="lh-inspector-selection">Selected {node.name} ({node.kind}).</p>
       <div className="lh-inspector-field">
         <label htmlFor={`${idPrefix}-name`}>Nazwa</label>

@@ -1,0 +1,515 @@
+{
+  "schema": "layouthero-m1-08-followup-v1",
+  "ok": true,
+  "startedAt": "2026-12-18T19:07:54.583Z",
+  "finishedAt": "2026-12-18T19:08:06.565Z",
+  "branch": "fix/recovery-ci",
+  "commit": "464ad4b2fcd3673154f53e3b5468d0f51e57e8b3",
+  "worktreeNote": "Walkthrough ran with the ID exposure fix applied in the working tree on top of the recorded commit, before the local commit.",
+  "route": "/projects -> /projects/new -> /p/:projectId/plan -> /p/:projectId/design/overview",
+  "routeObserved": [
+    "/projects",
+    "/projects/new",
+    "/p/ab5a67e5-ac4c-4138-8360-cccd33994ff9/plan",
+    "/p/ab5a67e5-ac4c-4138-8360-cccd33994ff9/design/overview"
+  ],
+  "chromium": "160.0.8195.19",
+  "chromiumPath": "/home/daniel/.cache/ms-playwright/chromium-1259/chrome-linux64/chrome",
+  "viewport": {
+    "width": 1440,
+    "height": 900
+  },
+  "profile": {
+    "mode": "fresh temporary persistent Chromium user-data-dir",
+    "removedAfterRun": true
+  },
+  "account": "none",
+  "network": {
+    "externalRequests": [],
+    "consoleErrors": [],
+    "pageErrors": [],
+    "failedUrls": []
+  },
+  "clickPolicy": {
+    "forced": false,
+    "customShortTimeouts": false,
+    "note": "All pointer clicks, drags, wheel zooms and keyboard presses use real Playwright input without force."
+  },
+  "checks": [
+    {
+      "id": "m1-08-01-keyboard-25",
+      "name": "M1-08.01: keyboard selection of a nested object at 25% with layers, canvas and inspector showing the same ID",
+      "status": "passed",
+      "actual": {
+        "zoomLabel": "Zoom 25%",
+        "cameraBeforeSelect": {
+          "x": -526.7,
+          "y": -419.4,
+          "zoom": 0.25,
+          "raw": "-526.7,-419.4,0.250"
+        },
+        "cameraAfterFit": {
+          "x": -473,
+          "y": -515.5,
+          "zoom": 0.25,
+          "raw": "-473.0,-515.5,0.250"
+        },
+        "keyboardMechanism": "LayerTree focus -> Home -> ArrowDown x3 -> Enter",
+        "selectedRow": {
+          "id": "b0ebd064-a43c-4656-8502-cf7b56a95ee2",
+          "label": "Workspace Title, text",
+          "level": "3",
+          "domId": "_r_4_-b0ebd064-a43c-4656-8502-cf7b56a95ee2",
+          "activeDescendant": "_r_4_-b0ebd064-a43c-4656-8502-cf7b56a95ee2"
+        },
+        "layersIds": [
+          "b0ebd064-a43c-4656-8502-cf7b56a95ee2"
+        ],
+        "canvasIds": [
+          "b0ebd064-a43c-4656-8502-cf7b56a95ee2"
+        ],
+        "inspectorIds": [
+          "b0ebd064-a43c-4656-8502-cf7b56a95ee2"
+        ],
+        "inspectorText": "Inspector Selected Workspace Title (text). Nazwa Treść tekstu Zastosuj tekst Cofnij Rozmiar tekstu Czcionka: Inter Regular (inter-regular-4.0) Współrzędne i rozmiar X Y Szerokość Wysokość Rozmiarowanie (Fixed / Fill / Hug) Tryb W Fixed Fill",
+        "selectionBoundsBeforeFit": "140,30,1236,28",
+        "selectionBoundsAfterFit": "140,30,1236,28",
+        "selectionBox": {
+          "x": 637.38,
+          "y": 477.48,
+          "width": 309.23,
+          "height": 7
+        },
+        "viewportBox": {
+          "x": 483,
+          "y": 340,
+          "width": 616,
+          "height": 280
+        }
+      },
+      "evidence": [
+        "followup/screenshots/01-nested-selection-25.png"
+      ],
+      "placeholders": []
+    },
+    {
+      "id": "m1-08-01-keyboard-400",
+      "name": "M1-08.01: keyboard selection of a nested object at 400% with layers, canvas and inspector showing the same ID",
+      "status": "passed",
+      "actual": {
+        "zoomLabel": "Zoom 400%",
+        "cameraFitBeforeZoom": {
+          "x": 0.2,
+          "y": -50.2,
+          "zoom": 0.863,
+          "raw": "0.2,-50.2,0.863"
+        },
+        "cameraAt400": {
+          "x": 280,
+          "y": 77,
+          "zoom": 4,
+          "raw": "280.0,77.0,4.000"
+        },
+        "cameraAfterKeyboardSelection": {
+          "x": 280,
+          "y": 77,
+          "zoom": 4,
+          "raw": "280.0,77.0,4.000"
+        },
+        "keyboardMechanism": "LayerTree focus -> ArrowUp -> Enter (MRR Card) -> ArrowDown -> Enter (MRR Value) at 400%",
+        "intermediateMrrCardSelection": {
+          "id": "90602327-333c-4213-827a-10231250af60",
+          "label": "MRR Card, frame",
+          "level": "3",
+          "domId": "_r_4_-90602327-333c-4213-827a-10231250af60",
+          "activeDescendant": "_r_4_-90602327-333c-4213-827a-10231250af60",
+          "layersIds": [
+            "90602327-333c-4213-827a-10231250af60"
+          ],
+          "canvasIds": [
+            "90602327-333c-4213-827a-10231250af60"
+          ],
+          "inspectorIds": [
+            "90602327-333c-4213-827a-10231250af60"
+          ]
+        },
+        "finalMrrValueSelection": {
+          "id": "88a38f03-624d-46f2-87c0-59ad03595bcc",
+          "label": "MRR Value, text",
+          "level": "4",
+          "domId": "_r_4_-88a38f03-624d-46f2-87c0-59ad03595bcc",
+          "activeDescendant": "_r_4_-88a38f03-624d-46f2-87c0-59ad03595bcc",
+          "layersIds": [
+            "88a38f03-624d-46f2-87c0-59ad03595bcc"
+          ],
+          "canvasIds": [
+            "88a38f03-624d-46f2-87c0-59ad03595bcc"
+          ],
+          "inspectorIds": [
+            "88a38f03-624d-46f2-87c0-59ad03595bcc"
+          ],
+          "inspectorText": "Inspector Selected MRR Value (text). Nazwa Treść tekstu Zastosuj tekst Cofnij Rozmiar tekstu Czcionka: Inter Regular (inter-regular-4.0) Współrzędne i rozmiar X Y Szerokość Wysokość Rozmiarowanie (Fixed / Fill / Hug) Tryb W Fixed Fill Hug T"
+        },
+        "selectionBounds": "28,100,658,24",
+        "selectionBox": {
+          "x": -523.98,
+          "y": 433,
+          "width": 2631.98,
+          "height": 95.98
+        },
+        "viewportBox": {
+          "x": 483,
+          "y": 340,
+          "width": 616,
+          "height": 280
+        }
+      },
+      "evidence": [
+        "followup/screenshots/02-nested-selection-400.png"
+      ],
+      "placeholders": []
+    },
+    {
+      "id": "m1-08-02-marquee-shift",
+      "name": "M1-08.02: marquee selection of two rects plus Shift add and Shift remove with synchronized IDs",
+      "status": "passed",
+      "actual": {
+        "rects": {
+          "rect1": {
+            "id": "e79c2e15-cf2d-4dbd-8edb-7ca020b100bb",
+            "bounds": {
+              "raw": "1432,0,120,80",
+              "x": 1432,
+              "y": 0,
+              "width": 120,
+              "height": 80
+            }
+          },
+          "rect2": {
+            "id": "14b4d92a-30a3-4820-821b-cc5e1c02af51",
+            "bounds": {
+              "raw": "1576,0,120,80",
+              "x": 1576,
+              "y": 0,
+              "width": 120,
+              "height": 80
+            }
+          },
+          "revisionBeforeCreate": 1,
+          "revisionAfterCreate": 3
+        },
+        "emptyClick": {
+          "point": {
+            "x": 980.0395000000001,
+            "y": 426.43
+          },
+          "hit": {
+            "tag": "DIV",
+            "cls": "lh-canvas-view"
+          },
+          "sync": {
+            "treeRows": [],
+            "activeDescendant": "_r_4_-14b4d92a-30a3-4820-821b-cc5e1c02af51",
+            "canvasIds": [],
+            "inspectorSingleIds": [],
+            "inspectorIdsRaw": "",
+            "inspectorIds": [],
+            "inspectorText": "Inspector Brak zaznaczenia."
+          }
+        },
+        "marquee": {
+          "from": {
+            "x": 980.0395000000001,
+            "y": 482.43
+          },
+          "to": {
+            "x": 1081.8795,
+            "y": 522.63
+          },
+          "status": "Selected 2 layers.",
+          "layersIds": [
+            "e79c2e15-cf2d-4dbd-8edb-7ca020b100bb",
+            "14b4d92a-30a3-4820-821b-cc5e1c02af51"
+          ],
+          "canvasIds": [
+            "e79c2e15-cf2d-4dbd-8edb-7ca020b100bb",
+            "14b4d92a-30a3-4820-821b-cc5e1c02af51"
+          ],
+          "inspectorIds": [
+            "e79c2e15-cf2d-4dbd-8edb-7ca020b100bb",
+            "14b4d92a-30a3-4820-821b-cc5e1c02af51"
+          ],
+          "inspectorText": "Inspector 2 warstw zaznaczonych."
+        },
+        "shiftAdd": {
+          "clicked": {
+            "x": 946.1104000000001,
+            "y": 536.0952
+          },
+          "layersIds": [
+            "e79c2e15-cf2d-4dbd-8edb-7ca020b100bb",
+            "14b4d92a-30a3-4820-821b-cc5e1c02af51"
+          ],
+          "canvasIds": [
+            "e79c2e15-cf2d-4dbd-8edb-7ca020b100bb",
+            "14b4d92a-30a3-4820-821b-cc5e1c02af51"
+          ],
+          "inspectorIds": [
+            "e79c2e15-cf2d-4dbd-8edb-7ca020b100bb",
+            "14b4d92a-30a3-4820-821b-cc5e1c02af51"
+          ],
+          "inspectorText": "Inspector 2 warstw zaznaczonych."
+        },
+        "shiftRemove": {
+          "clicked": {
+            "x": 636.2224000000001,
+            "y": 536.0952
+          },
+          "layersIds": [
+            "14b4d92a-30a3-4820-821b-cc5e1c02af51"
+          ],
+          "canvasIds": [
+            "14b4d92a-30a3-4820-821b-cc5e1c02af51"
+          ],
+          "inspectorIds": [
+            "14b4d92a-30a3-4820-821b-cc5e1c02af51"
+          ],
+          "inspectorText": "Inspector Selected Prostokąt 2 (rect). Nazwa Współrzędne i rozmiar X Y Szerokość Wysokość Rozmiarowanie (Fixed / Fill / Hug) Tryb W Fixed Fill Hug Tryb H Fixed Fill Hug Min W Max W Min H Max H Wypełnienie Token koloru (light) Wartość lokaln"
+        }
+      },
+      "evidence": [
+        "followup/screenshots/03-marquee-two-selected.png",
+        "followup/screenshots/05-shift-add.png"
+      ],
+      "placeholders": []
+    },
+    {
+      "id": "m1-08-02-fit-selection",
+      "name": "M1-08.02: Fit selection frames the two selected rects inside the viewport and preserves their IDs",
+      "status": "passed",
+      "actual": {
+        "selectedIds": [
+          "e79c2e15-cf2d-4dbd-8edb-7ca020b100bb",
+          "14b4d92a-30a3-4820-821b-cc5e1c02af51"
+        ],
+        "zoomBefore": "Zoom 33%",
+        "zoomAfter": "Zoom 215%",
+        "cameraBefore": {
+          "x": -71.7,
+          "y": -278,
+          "zoom": 0.335,
+          "raw": "-71.7,-278.0,0.335"
+        },
+        "cameraAfter": {
+          "x": 1420.8,
+          "y": -25.1,
+          "zoom": 2.152,
+          "raw": "1420.8,-25.1,2.152"
+        },
+        "margins": {
+          "view": {
+            "left": 483,
+            "top": 396,
+            "right": 1099,
+            "bottom": 676,
+            "width": 616,
+            "height": 280
+          },
+          "boxes": [
+            {
+              "id": "e79c2e15-cf2d-4dbd-8edb-7ca020b100bb",
+              "left": 508,
+              "top": 450.94,
+              "right": 766.17,
+              "bottom": 623.05,
+              "width": 258.17,
+              "height": 172.11
+            },
+            {
+              "id": "14b4d92a-30a3-4820-821b-cc5e1c02af51",
+              "left": 817.81,
+              "top": 450.94,
+              "right": 1075.98,
+              "bottom": 623.05,
+              "width": 258.17,
+              "height": 172.11
+            }
+          ],
+          "minLeftMargin": 25,
+          "minTopMargin": 54.94,
+          "minRightMargin": 23.02,
+          "minBottomMargin": 52.95
+        },
+        "layersIds": [
+          "e79c2e15-cf2d-4dbd-8edb-7ca020b100bb",
+          "14b4d92a-30a3-4820-821b-cc5e1c02af51"
+        ],
+        "canvasIds": [
+          "e79c2e15-cf2d-4dbd-8edb-7ca020b100bb",
+          "14b4d92a-30a3-4820-821b-cc5e1c02af51"
+        ],
+        "inspectorIds": [
+          "e79c2e15-cf2d-4dbd-8edb-7ca020b100bb",
+          "14b4d92a-30a3-4820-821b-cc5e1c02af51"
+        ],
+        "inspectorText": "Inspector 2 warstw zaznaczonych."
+      },
+      "evidence": [
+        "followup/screenshots/04-fit-selection.png"
+      ],
+      "placeholders": []
+    },
+    {
+      "id": "m1-08-02-locked-drag",
+      "name": "M1-08.02: locked rect stays immobile during a real drag and keeps its bounds after undo",
+      "status": "passed",
+      "actual": {
+        "rectId": "e79c2e15-cf2d-4dbd-8edb-7ca020b100bb",
+        "lockedLayerLabel": "Prostokąt 1, rect, locked",
+        "revisionBeforeLock": 3,
+        "revisionAfterLock": 4,
+        "revisionBeforeDrag": 4,
+        "revisionAfterDrag": 4,
+        "revisionAfterUndo": 5,
+        "drag": {
+          "from": {
+            "x": 636.2224000000001,
+            "y": 480.0952
+          },
+          "delta": {
+            "x": 18,
+            "y": 10
+          },
+          "camera": {
+            "x": 1420.8,
+            "y": -25.1,
+            "zoom": 2.152,
+            "raw": "1420.8,-25.1,2.152"
+          },
+          "hit": {
+            "tag": "DIV",
+            "cls": "lh-canvas-view"
+          },
+          "status": "Selection cleared.",
+          "selectionBoxesAfterDrag": 0,
+          "layersIdsAfterDrag": [],
+          "canvasIdsAfterDrag": [],
+          "inspectorIdsAfterDrag": [],
+          "inspectorTextAfterDrag": "Inspector Brak zaznaczenia."
+        },
+        "boundsBeforeLock": {
+          "raw": "1432,0,120,80",
+          "x": 1432,
+          "y": 0,
+          "width": 120,
+          "height": 80
+        },
+        "boundsAfterUndo": {
+          "raw": "1432,0,120,80",
+          "x": 1432,
+          "y": 0,
+          "width": 120,
+          "height": 80
+        },
+        "boundsUnchanged": true,
+        "checkboxDisabledWhileLocked": true,
+        "selectionBoxInteractiveWhileLocked": false
+      },
+      "evidence": [
+        "followup/screenshots/06-locked-drag.png"
+      ],
+      "placeholders": []
+    },
+    {
+      "id": "m1-08-02-page-isolation",
+      "name": "M1-08.02: active page isolation when adding a page, creating a frame there and switching back",
+      "status": "passed",
+      "actual": {
+        "overviewPath": "/p/ab5a67e5-ac4c-4138-8360-cccd33994ff9/design/overview",
+        "page2Path": "/p/ab5a67e5-ac4c-4138-8360-cccd33994ff9/design/9ba30d9b-0fd4-4b0a-8e05-daaf3f60e13a",
+        "page2Id": "9ba30d9b-0fd4-4b0a-8e05-daaf3f60e13a",
+        "pageTabs": [
+          "Strona Overview Dashboard",
+          "Strona Page 1"
+        ],
+        "overviewSelectionBeforeSwitch": {
+          "layersIds": [
+            "b0ebd064-a43c-4656-8502-cf7b56a95ee2"
+          ],
+          "canvasIds": [
+            "b0ebd064-a43c-4656-8502-cf7b56a95ee2"
+          ],
+          "inspectorIds": [
+            "b0ebd064-a43c-4656-8502-cf7b56a95ee2"
+          ],
+          "inspectorText": "Inspector Selected Workspace Title (text). Nazwa Treść tekstu Zastosuj tekst Cofnij Rozmiar tekstu Czcionka: Inter Regular (inter-regular-4.0) Współrzędne i rozmiar X Y Szerokość Wysokość Rozmiarowanie (Fixed / Fill / Hug) Tryb W Fixed Fill"
+        },
+        "page2Empty": {
+          "layersText": "Layers Library Layers No layers on this page.",
+          "treeRoleCount": 0,
+          "layersIds": [],
+          "canvasIds": [],
+          "inspectorIds": [],
+          "inspectorText": "Inspector Brak zaznaczenia."
+        },
+        "page2Frame": {
+          "id": "66383e3b-d0de-4944-8230-4485ded5067b",
+          "layersIds": [
+            "66383e3b-d0de-4944-8230-4485ded5067b"
+          ],
+          "canvasIds": [
+            "66383e3b-d0de-4944-8230-4485ded5067b"
+          ],
+          "inspectorIds": [
+            "66383e3b-d0de-4944-8230-4485ded5067b"
+          ],
+          "inspectorText": "Inspector Selected Frame 1 (frame). Nazwa Współrzędne i rozmiar X Y Szerokość Wysokość Rozmiarowanie (Fixed / Fill / Hug) Tryb W Fixed Fill Hug Tryb H Fixed Fill Hug Min W Max W Min H Max H Auto layout Układ Brak (none) Wiersz (row) Kolumna",
+          "revisionBeforeCreate": 6
+        },
+        "backToOverview": {
+          "path": "/p/ab5a67e5-ac4c-4138-8360-cccd33994ff9/design/f066494e-e8a6-4ef6-8e09-55f608f1fcc7",
+          "initialAliasPath": "/p/ab5a67e5-ac4c-4138-8360-cccd33994ff9/design/overview",
+          "overviewNodeIds": [
+            "88450714-1029-4882-8821-e7c6671affac",
+            "89114373-f2ef-432d-85e3-3d4efbd0377f",
+            "d5c2c89d-eac2-4562-8f7e-a18a7ffabc70",
+            "b0ebd064-a43c-4656-8502-cf7b56a95ee2",
+            "26f9a083-119e-4d7d-8c54-3e4866f286f4",
+            "90602327-333c-4213-827a-10231250af60",
+            "88a38f03-624d-46f2-87c0-59ad03595bcc",
+            "6b19a08c-3808-496e-8003-9c108b515308",
+            "17a3ddc5-2959-4e02-81d1-98e3696e8dec",
+            "5e48de5b-9096-4d20-86e5-a89326f56989",
+            "7518a48a-dbfe-4b97-855e-3e54bab65962",
+            "e79c2e15-cf2d-4dbd-8edb-7ca020b100bb",
+            "14b4d92a-30a3-4820-821b-cc5e1c02af51"
+          ],
+          "frame2PresentOnPage1": false,
+          "layersIds": [],
+          "canvasIds": [],
+          "inspectorIds": [],
+          "inspectorText": "Inspector Brak zaznaczenia."
+        },
+        "reenterPage2": {
+          "path": "/p/ab5a67e5-ac4c-4138-8360-cccd33994ff9/design/9ba30d9b-0fd4-4b0a-8e05-daaf3f60e13a",
+          "nodeIds": [
+            "66383e3b-d0de-4944-8230-4485ded5067b"
+          ],
+          "overviewNodePresentOnPage2": false,
+          "layersIds": [],
+          "canvasIds": [],
+          "inspectorIds": [],
+          "inspectorText": "Inspector Brak zaznaczenia."
+        }
+      },
+      "evidence": [
+        "followup/screenshots/07-page2-empty.png",
+        "followup/screenshots/08-page2-frame.png",
+        "followup/screenshots/09-back-overview.png"
+      ],
+      "placeholders": []
+    }
+  ],
+  "serverMisses": [],
+  "error": null
+}
