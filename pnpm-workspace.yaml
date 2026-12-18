@@ -12,3 +12,5 @@ packages:
   - packages/mcp-slice
   - packages/quality
   - packages/export
+  - packages/handoff
+  - packages/cli
