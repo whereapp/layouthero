@@ -8,10 +8,16 @@ import {
   within,
 } from "@testing-library/react";
 import { createMemoryRouter, RouterProvider } from "react-router-dom";
+import { DocumentStore } from "@layouthero/core";
+import type { RendererScene, RustRenderer } from "@layouthero/renderer";
 import {
   createCheckpointRepository,
+  createBlankDocument,
   type IndexedDbCheckpointRepository,
 } from "../storage/index.ts";
+import { applyCanvasCommand } from "../canvas/connectCanvas.ts";
+import { createEllipseCommand } from "../canvas/frameCommand.ts";
+import { projectThumbnailKey } from "../projects/useProjectThumbnails.ts";
 import {
   MockIndexedDbEnvironment,
   createMockBroadcastChannelBus,
@@ -33,10 +39,16 @@ function createTestRepository(): IndexedDbCheckpointRepository {
   });
 }
 
-function renderApp(repository: IndexedDbCheckpointRepository) {
+function renderApp(
+  repository: IndexedDbCheckpointRepository,
+  loadRenderer?: (signal?: AbortSignal) => Promise<RustRenderer>,
+) {
   const router = createMemoryRouter(
     [
-      { path: "/projects", element: <Projects repository={repository} /> },
+      {
+        path: "/projects",
+        element: <Projects repository={repository} loadRenderer={loadRenderer} />,
+      },
       { path: "/projects/new", element: <NewProject repository={repository} /> },
       { path: "/p/:projectId/plan", element: <Plan /> },
     ],
@@ -49,6 +61,47 @@ async function seedProject(repository: IndexedDbCheckpointRepository, title: str
   const created = await repository.createProject({ title });
   if (!created.ok) throw new Error(created.error.message);
   return created.value;
+}
+
+function documentWithEllipse(): ReturnType<typeof createBlankDocument> & { ok: true } {
+  const blank = createBlankDocument({ title: "Miniatura" });
+  if (!blank.ok) throw new Error(blank.error.message);
+  const store = new DocumentStore({ document: blank.value });
+  const ellipse = createEllipseCommand({
+    document: store.getDocument(),
+    pageId: store.getDocument().manifest.pages[0]!.id.value,
+    name: "Elipsa 1",
+    geometry: { x: 24, y: 24, width: 96, height: 96 },
+  });
+  if (!ellipse.ok) throw new Error(ellipse.message);
+  const applied = applyCanvasCommand(store, ellipse.batch);
+  if (!applied.ok) throw new Error(applied.error.message);
+  return { ok: true, value: store.getDocument() };
+}
+
+const SAMPLE_PNG = new Uint8Array([137, 80, 78, 71, 13, 10, 26, 10, 7]);
+
+function fakeThumbnailRenderer() {
+  const projectShapes = vi.fn((_document: unknown, width: number, height: number): RendererScene => ({
+    revision: 1,
+    width,
+    height,
+    layoutContentHash: "hash-thumbnail",
+    nodes: [],
+    diagnostics: [],
+    png: SAMPLE_PNG,
+    rgba: new Uint8Array(width * height * 4),
+  }));
+  const dispose = vi.fn();
+  const renderer = {
+    project: vi.fn(),
+    projectWire: vi.fn(),
+    projectShapes,
+    projectShapesWire: vi.fn(),
+    hitTest: vi.fn(() => null),
+    dispose,
+  } as unknown as RustRenderer;
+  return { renderer, projectShapes, dispose };
 }
 
 describe("Projects route (M1-07)", () => {
@@ -201,6 +254,133 @@ describe("Projects route (M1-07)", () => {
       expect(screen.queryByTestId("project-card")).not.toBeInTheDocument();
     });
     expect(screen.getByText(/Nie masz jeszcze lokalnych projektów/i)).toBeInTheDocument();
+  });
+
+  it("filters projects by title and sorts the local list", async () => {
+    const repository = createTestRepository();
+    await seedProject(repository, "Alfa");
+    await seedProject(repository, "Żółty żółw");
+    await seedProject(repository, "Beta");
+    renderApp(repository);
+    await waitFor(() => {
+      expect(screen.getAllByTestId("project-title")).toHaveLength(3);
+    });
+    const titles = () => screen.getAllByTestId("project-title").map((node) => node.textContent);
+    expect(titles()).toEqual(["Beta", "Żółty żółw", "Alfa"]);
+    expect(screen.getByTestId("projects-result-count")).toHaveTextContent("Liczba projektów: 3.");
+
+    const search = screen.getByRole("searchbox", { name: "Szukaj projektów" });
+    fireEvent.change(search, { target: { value: "zolw" } });
+    expect(titles()).toEqual(["Żółty żółw"]);
+    expect(screen.getByTestId("projects-result-count")).toHaveTextContent("1 z 3");
+
+    fireEvent.change(search, { target: { value: "nie-ma-takiego" } });
+    expect(screen.getByTestId("projects-no-results")).toHaveTextContent(/Brak projektów pasujących/);
+    fireEvent.keyDown(search, { key: "Escape" });
+    expect(search).toHaveValue("");
+    expect(titles()).toHaveLength(3);
+
+    const sort = screen.getByRole("combobox", { name: "Sortowanie projektów" });
+    fireEvent.change(sort, { target: { value: "title-asc" } });
+    expect(titles()).toEqual(["Alfa", "Beta", "Żółty żółw"]);
+    fireEvent.change(sort, { target: { value: "title-desc" } });
+    expect(titles()).toEqual(["Żółty żółw", "Beta", "Alfa"]);
+
+    fireEvent.change(search, { target: { value: "alfa" } });
+    fireEvent.click(screen.getByTestId("projects-search-clear"));
+    expect(search).toHaveValue("");
+    expect(titles()).toHaveLength(3);
+  });
+
+  it("renders a first-page thumbnail and refreshes it after rename", async () => {
+    const repository = createTestRepository();
+    const doc = documentWithEllipse().value;
+    const created = await repository.createProject({
+      title: "Projekt z miniaturą",
+      initialDocument: doc,
+    });
+    if (!created.ok) throw new Error(created.error.message);
+    const { renderer, projectShapes } = fakeThumbnailRenderer();
+    const loadRenderer = vi.fn(async () => renderer);
+    renderApp(repository, loadRenderer);
+
+    const card = await screen.findByTestId("project-card");
+    expect(card).toHaveAttribute("data-document-revision", String(doc.manifest.revision));
+    expect(card).toHaveAttribute("data-storage-revision", "1");
+    const firstKey = card.getAttribute("data-thumbnail-key");
+    await waitFor(() => {
+      expect(within(card).getByTestId("project-thumbnail"))
+        .toHaveAttribute("data-thumbnail-status", "ready");
+    });
+    const firstImage = within(card).getByTestId("project-thumbnail-image");
+    expect(firstImage.getAttribute("alt")).toMatch(
+      new RegExp(`Projekt z miniaturą.*rewizja dokumentu ${doc.manifest.revision}`),
+    );
+    expect(firstImage.getAttribute("src")).toMatch(/^data:image\/png;base64,/);
+    expect(projectShapes).toHaveBeenCalledTimes(1);
+    expect(projectShapes.mock.calls[0]![0].manifest.pages).toHaveLength(1);
+
+    fireEvent.click(within(card).getByTestId("rename-project-button"));
+    const input = screen.getByTestId("rename-dialog-input");
+    fireEvent.change(input, { target: { value: "Nowa nazwa miniatury" } });
+    fireEvent.click(screen.getByTestId("rename-dialog-save"));
+    await waitFor(() => {
+      expect(screen.getByTestId("project-title")).toHaveTextContent("Nowa nazwa miniatury");
+      expect(screen.getByTestId("project-card")).toHaveAttribute(
+        "data-document-revision",
+        String(doc.manifest.revision + 1),
+      );
+    });
+    const renamedCard = screen.getByTestId("project-card");
+    expect(renamedCard).toHaveAttribute("data-storage-revision", "2");
+    expect(renamedCard.getAttribute("data-thumbnail-key")).not.toBe(firstKey);
+    const renamedSummary = (await repository.listProjects()).value[0]!;
+    expect(renamedCard).toHaveAttribute("data-thumbnail-key", projectThumbnailKey(renamedSummary));
+    await waitFor(() => {
+      expect(within(renamedCard).getByTestId("project-thumbnail"))
+        .toHaveAttribute("data-thumbnail-status", "ready");
+    });
+    expect(projectShapes).toHaveBeenCalledTimes(2);
+  });
+
+  it("shows an honest unavailable preview when WASM fails and keeps project actions", async () => {
+    const repository = createTestRepository();
+    await repository.createProject({
+      title: "Awaria miniatur",
+      initialDocument: documentWithEllipse().value,
+    });
+    const loadRenderer = vi.fn(async () => {
+      throw new Error("HTTP 500 /lh_adapter.wasm");
+    });
+    renderApp(repository, loadRenderer);
+
+    const card = await screen.findByTestId("project-card");
+    await waitFor(() => {
+      const preview = within(card).getByTestId("project-thumbnail");
+      expect(preview).toHaveAttribute("data-thumbnail-status", "unavailable");
+      expect(preview).toHaveAttribute("data-thumbnail-reason", "renderer-unavailable");
+    });
+    expect(within(card).getByTestId("project-thumbnail-unavailable")).toHaveTextContent("Podgląd niedostępny");
+    expect(within(card).queryByTestId("project-thumbnail-image")).not.toBeInTheDocument();
+    expect(within(card).getByRole("link", { name: /Otwórz projekt/i })).toBeInTheDocument();
+    expect(within(card).getByRole("button", { name: /Zmień nazwę/i })).toBeInTheDocument();
+  });
+
+  it("shows an honest empty preview without loading WASM for a blank first page", async () => {
+    const repository = createTestRepository();
+    await seedProject(repository, "Pusty projekt");
+    const loadRenderer = vi.fn(async () => fakeThumbnailRenderer().renderer);
+    renderApp(repository, loadRenderer);
+
+    const card = await screen.findByTestId("project-card");
+    await waitFor(() => {
+      expect(within(card).getByTestId("project-thumbnail"))
+        .toHaveAttribute("data-thumbnail-status", "unavailable");
+      expect(within(card).getByTestId("project-thumbnail"))
+        .toHaveAttribute("data-thumbnail-reason", "empty");
+    });
+    expect(within(card).getByTestId("project-thumbnail-unavailable")).toHaveTextContent("Pusta strona");
+    expect(loadRenderer).not.toHaveBeenCalled();
   });
 
   it("exports recovery json as a download", async () => {

@@ -6,13 +6,25 @@ import { Button } from "../components/Button";
 import { Drawer } from "../components/Drawer";
 import { useProjects } from "../hooks/useProjects";
 import { formatDateShort } from "./projects/formatDateShort";
-import { type IndexedDbCheckpointRepository } from "../storage/index.ts";
+import { ProjectThumbnail } from "../projects/ProjectThumbnail";
+import { filterAndSortProjects, PROJECT_SORT_OPTIONS, type ProjectSortMode } from "../projects/projectList";
+import { projectThumbnailKey, useProjectThumbnails } from "../projects/useProjectThumbnails";
+import {
+  createCheckpointRepository,
+  type IndexedDbCheckpointRepository,
+} from "../storage/index.ts";
+import type { RustRenderer } from "@layouthero/renderer";
 import { StarterTemplatePicker, type StarterSelection } from "../components/StarterTemplatePicker";
 import { getStarterKit, instantiateStarterKit, starterKitAssetDrafts } from "../kits/starterKits";
 
-export const Projects: React.FC<{ repository?: IndexedDbCheckpointRepository }> = ({
-  repository,
-}) => {
+export const Projects: React.FC<{
+  repository?: IndexedDbCheckpointRepository;
+  loadRenderer?: (signal?: AbortSignal) => Promise<RustRenderer>;
+}> = ({ repository, loadRenderer }) => {
+  const thumbnailRepository = React.useMemo(
+    () => repository ?? createCheckpointRepository(),
+    [repository],
+  );
   const {
     summaries,
     loading,
@@ -22,7 +34,7 @@ export const Projects: React.FC<{ repository?: IndexedDbCheckpointRepository }> 
     deleteProject,
     restoreCopy,
     exportRecoveryJson,
-  } = useProjects({ repository });
+  } = useProjects({ repository: thumbnailRepository });
 
   const [renameOpen, setRenameOpen] = React.useState<string | null>(null);
   const [renameTitle, setRenameTitle] = React.useState("");
@@ -30,6 +42,19 @@ export const Projects: React.FC<{ repository?: IndexedDbCheckpointRepository }> 
   const [deleteOpen, setDeleteOpen] = React.useState<string | null>(null);
   const recoveryInput = React.useRef<HTMLInputElement>(null);
   const [exporting, setExporting] = React.useState<string | null>(null);
+  const [searchQuery, setSearchQuery] = React.useState("");
+  const [sortMode, setSortMode] = React.useState<ProjectSortMode>("updated-desc");
+
+  const displayedProjects = React.useMemo(
+    () => filterAndSortProjects(summaries, searchQuery, sortMode),
+    [searchQuery, sortMode, summaries],
+  );
+  const thumbnails = useProjectThumbnails({
+    repository: thumbnailRepository,
+    summaries: displayedProjects,
+    loadRenderer,
+  });
+  const trimmedQuery = searchQuery.trim();
 
   const summaryFor = (projectId: string) => summaries.find((s) => s.projectId === projectId);
 
@@ -124,16 +149,89 @@ export const Projects: React.FC<{ repository?: IndexedDbCheckpointRepository }> 
           </p>
         </div>
       ) : (
-        <div className="lh-projects-list">
-          {summaries.map((summary) => {
-            const renaming = renameOpen === summary.projectId;
-            return (
-              <article
-                key={summary.projectId}
-                className="lh-project-card"
-                data-testid="project-card"
+        <>
+          <div className="lh-projects-toolbar" role="search" aria-label="Wyszukiwanie i sortowanie projektów">
+            <div className="lh-field lh-projects-search">
+              <label htmlFor="projects-search">Szukaj projektów</label>
+              <div className="lh-projects-search-row">
+                <input
+                  id="projects-search"
+                  type="search"
+                  data-testid="projects-search"
+                  value={searchQuery}
+                  onChange={(event) => setSearchQuery(event.target.value)}
+                  onKeyDown={(event) => {
+                    if (event.key === "Escape" && searchQuery.length > 0) {
+                      event.preventDefault();
+                      setSearchQuery("");
+                    }
+                  }}
+                  placeholder="Nazwa projektu"
+                  autoComplete="off"
+                />
+                {searchQuery.length > 0 ? (
+                  <button
+                    type="button"
+                    className="lh-button lh-button--ghost lh-button--compact"
+                    data-testid="projects-search-clear"
+                    onClick={() => setSearchQuery("")}
+                  >
+                    Wyczyść
+                  </button>
+                ) : null}
+              </div>
+            </div>
+            <div className="lh-field lh-projects-sort">
+              <label htmlFor="projects-sort">Sortowanie projektów</label>
+              <select
+                id="projects-sort"
+                data-testid="projects-sort"
+                value={sortMode}
+                onChange={(event) => setSortMode(event.target.value as ProjectSortMode)}
               >
-                <div className="lh-project-preview">◇</div>
+                {PROJECT_SORT_OPTIONS.map((option) => (
+                  <option key={option.value} value={option.value}>
+                    {option.label}
+                  </option>
+                ))}
+              </select>
+            </div>
+          </div>
+          <p className="lh-projects-count" role="status" aria-live="polite" data-testid="projects-result-count">
+            {trimmedQuery.length > 0
+              ? `Wyświetlane projekty: ${displayedProjects.length} z ${summaries.length} dla „${trimmedQuery}”.`
+              : `Liczba projektów: ${summaries.length}.`}
+          </p>
+
+          {displayedProjects.length === 0 ? (
+            <div className="lh-empty-state" data-testid="projects-no-results">
+              <p>Brak projektów pasujących do wyszukiwania „{trimmedQuery}”.</p>
+              <p className="lh-empty-hint">Zmień frazę lub wyczyść wyszukiwanie, aby zobaczyć wszystkie projekty.</p>
+              <button
+                type="button"
+                className="lh-button lh-button--ghost lh-button--comfortable"
+                onClick={() => setSearchQuery("")}
+              >
+                Wyczyść wyszukiwanie
+              </button>
+            </div>
+          ) : (
+            <div className="lh-projects-list">
+              {displayedProjects.map((summary) => {
+                const renaming = renameOpen === summary.projectId;
+                const thumbnailKey = projectThumbnailKey(summary);
+                return (
+                  <article
+                    key={summary.projectId}
+                    className="lh-project-card"
+                    data-testid="project-card"
+                    data-project-id={summary.projectId}
+                    data-document-id={summary.documentId}
+                    data-storage-revision={summary.revision}
+                    data-document-revision={summary.documentRevision}
+                    data-thumbnail-key={thumbnailKey}
+                  >
+                    <ProjectThumbnail summary={summary} state={thumbnails[thumbnailKey]} />
                 <div className="lh-project-info">
                   {renaming ? (
                     <form onSubmit={handleRenameSubmit} className="lh-rename-form">
@@ -210,10 +308,12 @@ export const Projects: React.FC<{ repository?: IndexedDbCheckpointRepository }> 
                     Usuń projekt
                   </button>
                 </div>
-              </article>
-            );
-          })}
-        </div>
+                  </article>
+                );
+              })}
+            </div>
+          )}
+        </>
       )}
 
       <OnboardingHints modifierLabel={modifierLabel()} onDismiss={() => {}} />

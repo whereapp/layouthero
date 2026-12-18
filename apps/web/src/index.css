@@ -449,6 +449,47 @@ a:hover { text-decoration: underline; }
   gap: var(--space-3);
 }
 
+.lh-projects-toolbar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-end;
+  gap: var(--space-3);
+  margin-bottom: var(--space-2);
+}
+
+.lh-projects-search {
+  flex: 1 1 260px;
+  min-width: 0;
+}
+
+.lh-projects-sort {
+  flex: 0 1 220px;
+  min-width: 0;
+}
+
+.lh-projects-search-row {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+  min-width: 0;
+}
+
+.lh-projects-search-row input {
+  flex: 1;
+  min-width: 0;
+  width: 100%;
+}
+
+.lh-projects-sort select {
+  width: 100%;
+}
+
+.lh-projects-count {
+  margin: 0 0 var(--space-3);
+  font-size: var(--type-label-size);
+  color: var(--muted);
+}
+
 .lh-projects-list {
   display: flex;
   flex-direction: column;
@@ -466,16 +507,50 @@ a:hover { text-decoration: underline; }
 }
 
 .lh-project-preview {
-  width: 64px;
+  width: 96px;
   height: 64px;
   border-radius: var(--radius-control);
+  border: 1px solid var(--line);
   background: var(--canvas);
   display: flex;
   align-items: center;
   justify-content: center;
-  font-size: 24px;
+  overflow: hidden;
+  font-size: 11px;
+  line-height: 1.25;
   color: var(--muted);
+  text-align: center;
   flex-shrink: 0;
+}
+
+.lh-project-thumbnail-image {
+  display: block;
+  width: 100%;
+  height: 100%;
+  object-fit: contain;
+}
+
+.lh-project-preview-state {
+  padding: var(--space-1);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  display: -webkit-box;
+  -webkit-line-clamp: 3;
+  -webkit-box-orient: vertical;
+  overflow-wrap: anywhere;
+}
+
+@media (max-width: 600px) {
+  .lh-projects-toolbar {
+    flex-direction: column;
+    align-items: stretch;
+  }
+
+  .lh-projects-search,
+  .lh-projects-sort {
+    flex-basis: auto;
+    width: 100%;
+  }
 }
 
 .lh-project-info { flex: 1; min-width: 0; }
@@ -760,8 +835,9 @@ a:hover { text-decoration: underline; }
   .lh-header { padding: 0 var(--space-2); }
   .lh-stage-button { padding: var(--space-1) var(--space-1); font-size: 11px; }
   .lh-main { padding: var(--space-2); }
-  .lh-project-card { padding: var(--space-3); flex-direction: column; align-items: flex-start; }
-  .lh-project-preview { width: 48px; height: 48px; font-size: 18px; }
+  .lh-project-card { padding: var(--space-3); flex-direction: column; align-items: stretch; }
+  .lh-project-preview { width: 100%; max-width: 240px; height: 120px; font-size: 12px; }
+  .lh-projects-search-row { flex-wrap: wrap; }
   .lh-project-info p { white-space: normal; }
   .lh-plan-grid,
   .lh-explore-grid,
