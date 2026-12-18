@@ -204,10 +204,14 @@ async function run() {
     // --- eksport kopii odzyskiwania z listy projektów ---
     await page.goto(`${server.url}/projects`, { waitUntil: "networkidle" });
     await page.getByRole("heading", { name: "Projekty", exact: true }).waitFor();
+    const originalId = decodeURIComponent(new URL(designUrl).pathname.split("/")[2]);
+    const original = page.getByRole("article").filter({ hasText: "M1-12 Badanie" });
+    assert.equal(await page.getByRole("region", { name: "Podpowiedzi startowe" }).count(), 1);
     const [download] = await Promise.all([
       page.waitForEvent("download"),
-      page.getByRole("button", { name: /Eksport odzyskiwania/ }).first().click(),
+      original.getByRole("button", { name: "Eksport odzyskiwania" }).click(),
     ]);
+    assert.equal(download.suggestedFilename(), `layouthero-recovery-${originalId}.json`);
     await download.saveAs(recoveryPath);
     assert.ok(fs.existsSync(recoveryPath), "kopia odzyskiwania nie została pobrana");
     const recoveryJson = JSON.parse(fs.readFileSync(recoveryPath, "utf8"));
@@ -218,6 +222,51 @@ async function run() {
     assert.equal(docJson.manifest.revision, recoveryJson.baseRevision);
     assert.equal(docJson.manifest.revision, recoveryRevision);
     recordStep("export-recovery", { ok: true, path: path.relative(repoDir, recoveryPath), revision: docJson.manifest.revision });
+
+    assert.equal(recoveryJson.projectId, originalId);
+    assert.equal(docJson.manifest.project_id, originalId);
+    assert.equal(docJson.manifest.title, "M1-12 Badanie");
+    assert.ok(docJson.manifest.pages[0].nodes.some(n => n.kind === "frame" && n.name === "Frame 1"));
+    const chooseRecovery = async () => {
+      const [chooser] = await Promise.all([
+        page.waitForEvent("filechooser"),
+        page.getByRole("button", { name: "Odtwórz kopię jako nowy projekt" }).click(),
+      ]);
+      return chooser;
+    };
+    await (await chooseRecovery()).setFiles({ name: "broken.json", mimeType: "application/json", buffer: Buffer.from("{") });
+    await page.getByRole("alert").filter({ hasText: "Nie udało się odtworzyć" }).waitFor();
+    assert.equal(await original.count(), 1);
+    await (await chooseRecovery()).setFiles(recoveryPath);
+    await original.nth(1).waitFor();
+    await page.reload({ waitUntil: "networkidle" });
+    await original.nth(1).waitFor();
+    assert.equal(await original.count(), 2);
+    const copy = original.filter({ hasNot: page.locator(`a[href="/p/${originalId}/plan"]`) });
+    await page.screenshot({ path: path.join(here, "projects-recovery.png"), fullPage: true });
+    const [copyDownload] = await Promise.all([
+      page.waitForEvent("download"),
+      copy.getByRole("button", { name: "Eksport odzyskiwania" }).click(),
+    ]);
+    const copyBundle = JSON.parse(fs.readFileSync(await copyDownload.path(), "utf8"));
+    const restored = JSON.parse(copyBundle.activeSnapshot.documentJson);
+    assert.notEqual(copyBundle.projectId, originalId);
+    assert.notEqual(copyBundle.documentId, recoveryJson.documentId);
+    assert.deepEqual(restored, {
+      ...docJson,
+      manifest: {
+        ...docJson.manifest,
+        project_id: copyBundle.projectId,
+        document_id: copyBundle.documentId,
+        updated_at: restored.manifest.updated_at,
+      },
+    });
+    await copy.getByRole("link", { name: "Otwórz projekt" }).click();
+    await page.getByRole("navigation", { name: "Workspace stages" }).getByRole("link", { name: "Design", exact: true }).click();
+    await page.getByRole("treeitem", { name: /Frame 1, frame/i }).waitFor();
+    assert.notEqual(new URL(page.url()).pathname, new URL(designUrl).pathname);
+    assert.equal(await revision(page), recoveryRevision);
+    recordStep("restore-copy-after-reload", { ok: true, revision: recoveryRevision });
 
     await page.screenshot({ path: screenshotPath, fullPage: true });
     const misses = server.misses.filter((item) => item !== "/favicon.ico");

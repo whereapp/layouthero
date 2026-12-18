@@ -1,5 +1,5 @@
 import * as React from "react";
-import type { Document } from "@layouthero/core";
+import { MAX_DOCUMENT_BYTES, type Document } from "@layouthero/core";
 import {
   StorageError,
   createCheckpointRepository,
@@ -24,6 +24,7 @@ export interface ProjectsActions {
   openProject: (projectId: string) => Promise<LoadedProject | null>;
   renameProject: (projectId: string, expectedRevision: number, title: string) => Promise<boolean>;
   deleteProject: (projectId: string, expectedRevision: number) => Promise<boolean>;
+  restoreCopy: (file: File) => Promise<void>;
   exportRecoveryJson: (projectId: string) => Promise<string | null>;
   refresh: () => Promise<void>;
 }
@@ -181,6 +182,29 @@ export function useProjects({
     [repo, load],
   );
 
+  const restoreCopy = React.useCallback(async (file: File) => {
+    setStatus("saving");
+    setError(null);
+    try {
+      if (file.size > MAX_DOCUMENT_BYTES * 2) {
+        setError("Plik kopii jest za duży.");
+        return;
+      }
+      const result = await repo.importRecovery({
+        bundleOrJson: await file.text(),
+        mode: "save_as_new",
+        newProjectId: crypto.randomUUID(),
+        newDocumentId: crypto.randomUUID(),
+      });
+      if (!result.ok) throw result.error;
+      await load();
+    } catch (err) {
+      setError("Nie udało się odtworzyć kopii. " + userMessage(err));
+    } finally {
+      setStatus("idle");
+    }
+  }, [repo, load]);
+
   const exportRecoveryJson = React.useCallback(
     async (projectId: string): Promise<string | null> => {
       setError(null);
@@ -208,6 +232,7 @@ export function useProjects({
     openProject,
     renameProject,
     deleteProject,
+    restoreCopy,
     exportRecoveryJson,
     refresh: load,
   };

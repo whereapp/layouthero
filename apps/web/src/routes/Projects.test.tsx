@@ -120,7 +120,7 @@ describe("Projects route (M1-07)", () => {
     await waitFor(() => {
       expect(screen.getByTestId("project-title")).toHaveTextContent("Przed przeładowaniem");
     });
-    expect(screen.getByText(/rewizja 1/)).toBeInTheDocument();
+    expect(screen.getByText(/rewizja dokumentu 1/)).toBeInTheDocument();
   });
 
   it("opens a project by id after reload", async () => {

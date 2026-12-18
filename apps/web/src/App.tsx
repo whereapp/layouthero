@@ -1,7 +1,6 @@
 import * as React from "react";
 import { BrowserRouter, Link, Routes, Route, Navigate, useMatch } from "react-router-dom";
 import { Shell } from "./components/Shell";
-import { OnboardingHints } from "./components/OnboardingHints";
 import { HelpDrawer } from "./components/HelpDrawer";
 import { Projects, NewProject } from "./routes/Projects";
 import { Plan } from "./routes/Plan";
@@ -13,7 +12,6 @@ import { SettingsConnections, SettingsPreferences } from "./routes/Review";
 import { DocumentStore } from "@layouthero/core";
 import { createCheckpointRepository, createProjectSession, type ProjectStorageSession } from "./storage/index";
 import { LocalProjectContext, type LocalProject } from "./components/LocalProjectContext";
-import { modifierLabel } from "./editor/commands";
 
 const DEFAULT_PROJECT = { name: "Project", branch: "main" };
 
@@ -111,7 +109,6 @@ function Workspace({ theme, onThemeToggle, onOpenHelp }: {
           </Routes>
         )}
       </Shell>
-      <OnboardingHints modifierLabel={modifierLabel()} onDismiss={() => {}} />
     </LocalProjectContext.Provider>
   );
 }
@@ -135,7 +132,6 @@ export default function App() {
       {helpDrawerOpen && (
         <HelpDrawer isOpen={helpDrawerOpen} onClose={() => setHelpDrawerOpen(false)} />
       )}
-      <OnboardingHints modifierLabel={modifierLabel()} onDismiss={() => {}} />
     </BrowserRouter>
   );
 }

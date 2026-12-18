@@ -2,7 +2,7 @@
   "ok": true,
   "route": "/projects -> /projects/new -> /p/:projectId/plan -> /p/:projectId/design/:pageId -> /projects",
   "account": "none (lokalny projekt, bez konta ani AI)",
-  "chromium": "160.0.8195.19",
+  "chromium": "140.0.7339.16",
   "steps": [
     {
       "name": "new-project-no-account",
@@ -11,7 +11,7 @@
     {
       "name": "open-design-route",
       "ok": true,
-      "pathname": "/p/e8d5f7d0-ead3-484b-8594-5ed87c2724ac/design/overview"
+      "pathname": "/p/e6176ef5-68e3-4fe9-8637-63f1125faab3/design/overview"
     },
     {
       "name": "edit-create-frame",
@@ -44,6 +44,11 @@
       "name": "export-recovery",
       "ok": true,
       "path": "docs/production-plan/evidence/M1-12/recovery-export.json",
+      "revision": 6
+    },
+    {
+      "name": "restore-copy-after-reload",
+      "ok": true,
       "revision": 6
     },
     {

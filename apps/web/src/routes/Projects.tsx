@@ -1,3 +1,5 @@
+import { OnboardingHints } from "../components/OnboardingHints";
+import { modifierLabel } from "../editor/commands";
 import * as React from "react";
 import { Link, useNavigate } from "react-router-dom";
 import { Button } from "../components/Button";
@@ -18,6 +20,7 @@ export const Projects: React.FC<{ repository?: IndexedDbCheckpointRepository }> 
     error,
     renameProject,
     deleteProject,
+    restoreCopy,
     exportRecoveryJson,
   } = useProjects({ repository });
 
@@ -25,6 +28,7 @@ export const Projects: React.FC<{ repository?: IndexedDbCheckpointRepository }> 
   const [renameTitle, setRenameTitle] = React.useState("");
   const [renamePendingId, setRenamePendingId] = React.useState<string | null>(null);
   const [deleteOpen, setDeleteOpen] = React.useState<string | null>(null);
+  const recoveryInput = React.useRef<HTMLInputElement>(null);
   const [exporting, setExporting] = React.useState<string | null>(null);
 
   const summaryFor = (projectId: string) => summaries.find((s) => s.projectId === projectId);
@@ -88,6 +92,17 @@ export const Projects: React.FC<{ repository?: IndexedDbCheckpointRepository }> 
           >
             Utwórz projekt
           </Link>
+          <button type="button" className="lh-button lh-button--ghost lh-button--comfortable"
+            disabled={status === "saving"} onClick={() => recoveryInput.current?.click()}>
+            Odtwórz kopię jako nowy projekt
+          </button>
+          <input ref={recoveryInput} hidden aria-label="Plik kopii odzyskiwania" type="file" accept=".json,application/json" disabled={status === "saving"}
+              onChange={(event) => {
+                const file = event.currentTarget.files?.[0];
+                event.currentTarget.value = "";
+                if (file) void restoreCopy(file);
+              }}
+            />
         </div>
       </div>
 
@@ -154,7 +169,7 @@ export const Projects: React.FC<{ repository?: IndexedDbCheckpointRepository }> 
                       <h3 data-testid="project-title">{summary.title}</h3>
                       <p className="lh-project-meta">
                         Zmienione {formatDateShort(summary.updatedAt)} &middot;
-                        rewizja {summary.revision}
+                        rewizja dokumentu {summary.documentRevision}
                       </p>
                     </>
                   )}
@@ -200,6 +215,8 @@ export const Projects: React.FC<{ repository?: IndexedDbCheckpointRepository }> 
           })}
         </div>
       )}
+
+      <OnboardingHints modifierLabel={modifierLabel()} onDismiss={() => {}} />
 
       <Drawer
         isOpen={deleteOpen !== null}

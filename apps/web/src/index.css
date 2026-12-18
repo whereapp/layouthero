@@ -444,6 +444,7 @@ a:hover { text-decoration: underline; }
 }
 
 .lh-projects-actions {
+  flex-wrap: wrap;
   display: flex;
   gap: var(--space-3);
 }
@@ -1019,14 +1020,10 @@ body.dark .lh-drawer-backdrop { background: rgba(24, 27, 37, 0.6); }
 
 /* Onboarding hints */
 .lh-onboarding-hints {
-  position: fixed;
-  top: var(--space-6);
-  right: var(--space-6);
-  z-index: 500;
-  display: flex;
-  flex-direction: column;
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 280px), 1fr));
   gap: var(--space-3);
-  width: min(360px, calc(100vw - 32px));
+  margin-top: var(--space-6);
 }
 
 .lh-onboarding-hint {
@@ -1064,14 +1061,4 @@ body.dark .lh-drawer-backdrop { background: rgba(24, 27, 37, 0.6); }
   display: flex;
   gap: var(--space-2);
   margin-top: var(--space-2);
-}
-
-/* Responsive adjustments for help drawer */
-@media (max-width: 768px) {
-  .lh-onboarding-hints {
-    top: var(--space-4);
-    right: var(--space-4);
-    left: var(--space-4);
-    width: auto;
-  }
 }
