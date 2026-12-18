@@ -1002,4 +1002,115 @@ describe("Document v1 schema", () => {
       expect(validateStrict(componentRes.value.document).ok).toBe(true);
     }
   });
+
+  it("roundtrips Rust/TS wire format for wrap and grid, preserves legacy row/column, and enforces bounds", () => {
+    const legacyRow = fromJson(
+      toJson(
+        makeDocument([
+          makePage(
+            "p",
+            [
+              makeRect("root", {
+                layout: {
+                  kind: "row",
+                  gap: 6,
+                  padding: { top: 2, right: 4, bottom: 2, left: 4 },
+                  align: "center",
+                },
+              }),
+            ],
+            ["root"]
+          ),
+        ])
+      )
+    );
+    expect(legacyRow.manifest.pages[0]!.nodes[0]!.layout).toEqual({
+      kind: "row",
+      gap: 6,
+      padding: { top: 2, right: 4, bottom: 2, left: 4 },
+      align: "center",
+    });
+
+    const wrapNode = makeRect("wrap-node", {
+      kind: "frame",
+      layout: {
+        kind: "wrap",
+        gap: 12,
+        row_gap: 8,
+        padding: { top: 4, right: 6, bottom: 4, left: 6 },
+        align: "center",
+      },
+    });
+    const gridNode = makeRect("grid-node", {
+      kind: "frame",
+      layout: {
+        kind: "grid",
+        columns: 4,
+        gap: 16,
+        row_gap: 10,
+        padding: { top: 8, right: 8, bottom: 8, left: 8 },
+        align: "justify",
+      },
+    });
+    const doc = makeDocument([makePage("p", [wrapNode, gridNode], ["wrap-node", "grid-node"])]);
+    expect(validateStrict(doc).ok).toBe(true);
+
+    const wire = toJson(doc);
+    const wireObj = JSON.parse(wire) as {
+      manifest: { pages: Array<{ nodes: Array<{ layout: Record<string, unknown> }> }> };
+    };
+    expect(wireObj.manifest.pages[0]!.nodes[0]!.layout).toEqual({
+      wrap: {
+        gap: 12,
+        row_gap: 8,
+        padding: { top: 4, right: 6, bottom: 4, left: 6 },
+        align: "center",
+      },
+    });
+    expect(wireObj.manifest.pages[0]!.nodes[1]!.layout).toEqual({
+      grid: {
+        columns: 4,
+        gap: 16,
+        row_gap: 10,
+        padding: { top: 8, right: 8, bottom: 8, left: 8 },
+        align: "justify",
+      },
+    });
+
+    const parsed = parseDocumentJson(wire);
+    expect(parsed.ok).toBe(true);
+    if (parsed.ok) {
+      expect(parsed.value.manifest.pages[0]!.nodes[0]!.layout).toEqual(wrapNode.layout);
+      expect(parsed.value.manifest.pages[0]!.nodes[1]!.layout).toEqual(gridNode.layout);
+    }
+
+    // Invalid columns (0, 13, non-integer) and negative row_gap must fail validation
+    for (const badColumns of [0, 13, 2.5]) {
+      const badGrid = makeRect("bad-grid", {
+        layout: {
+          kind: "grid",
+          columns: badColumns,
+          gap: 8,
+          row_gap: 8,
+          padding: { top: 0, right: 0, bottom: 0, left: 0 },
+          align: "start",
+        },
+      });
+      const res = validate(makeDocument([makePage("p", [badGrid], ["bad-grid"])]));
+      expect(res.ok).toBe(false);
+      if (!res.ok) expect(res.error.code).toBe("INVALID_DIMENSION");
+    }
+
+    const badWrap = makeRect("bad-wrap", {
+      layout: {
+        kind: "wrap",
+        gap: 8,
+        row_gap: -2,
+        padding: { top: 0, right: 0, bottom: 0, left: 0 },
+        align: "start",
+      },
+    });
+    const badWrapRes = validate(makeDocument([makePage("p", [badWrap], ["bad-wrap"])]));
+    expect(badWrapRes.ok).toBe(false);
+  });
 });

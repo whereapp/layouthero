@@ -2,3 +2,13 @@ packages:
   - apps/web
   - packages/core
   - packages/renderer
+  - packages/provider
+  - packages/secrets
+  - packages/task-composer
+  - packages/proposal
+  - packages/permissions
+  - packages/mcp
+  - packages/mcp-client
+  - packages/mcp-slice
+  - packages/quality
+  - packages/export

@@ -1,8 +1,9 @@
 # M2-01 Evidence — Auto Layout and Sizing (Screen 20)
 
-- **Work Package:** `M2-01` — Nested rows/columns, padding/gap, fixed/fill/hug; deterministic at widths and undo.
-- **Linked Competitive Evidence:** [C2-01](../../../competitive/evidence/C2-01/README.md) (`layout-oracle.json`, `dirty-counts.json`, `layout-oracle-fixture.json`).
+- **Work Package:** `M2-01` — Nested rows/columns, `wrap`/`grid` subset, padding/gap/row_gap, fixed/fill/hug, min/max; deterministic at widths (`320`, `390`, `768`, `1440`) and undo.
+- **Linked Competitive Evidence:** [C2-01](../../../competitive/evidence/C2-01/README.md) (`layout-oracle-fixture.json`, `layout-oracle.expected.json`, `layout-oracle.json`, `dirty-counts.json`).
 - **Verification:**
-  - `lh-layout` unit tests (`11/11`) covering row/column nesting, padding/gap, `start`/`center`/`end`/`justify`, `fixed`/`fill`/`hug`, min/max clamping + water-filling, `Overflow::{None,Horizontal,Vertical,Both}`, `320/390/768/1440` determinism, and differential dirty subtree skipping.
-  - `lh-adapter` unit tests (`21/21`) covering `OverflowSummary` and `run_responsive_oracle` differential parity.
-  - `@layouthero/core` (`packages/core/src/commands.test.ts`) & `apps/web` (`apps/web/src/canvas/canvas.test.tsx`) verifying `SetLayout`, sizing `UpdateNode` min/max validation, undo/redo restoration, and Screen 20 Inspector diagnostics.
+  - `lh-layout` unit tests (`14/14`) covering row/column/wrap/grid nesting, padding/gap/row_gap, `start`/`center`/`end`/`justify`, `fixed`/`fill`/`hug`, min/max clamping + water-filling, `Overflow::{None,Horizontal,Vertical,Both}`, `320/390/768/1440` determinism, single-padding `Fill` container resolution across `Row`/`Column`/`Wrap`/`Grid`, and differential dirty subtree skipping.
+  - `lh-adapter` unit tests (`24/24`) covering `OverflowSummary`, `run_responsive_oracle`, `wrap`/`grid` projection parity, and verification of the 24-node C2-01 fixture against `layout-oracle.expected.json` plus actually-modified incremental `tag-a` wrap-in-grid recompute and overflow.
+  - `lh-commands` (`25/25`) & `lh-cli` integration test (`benchmarks/native/cli/tests/c2_01_undo.rs`) verifying `SetLayout`/`UpdateNode` (`row`/`column`/`wrap`/`grid`), invalid bounds rejection, `Overflow::Both`/`Overflow::Vertical`, and `undo`/`redo` restoring exact multi-width `run_responsive_oracle` hashes.
+  - `@layouthero/core` (`packages/core/src/commands.test.ts`) & `apps/web` (`apps/web/src/canvas/canvas.test.tsx`, `apps/web/src/canvas/canvas.wasm.test.ts`) verifying `SetLayout` (`wrap`/`grid`), sizing `UpdateNode` min/max validation, Screen 20 Inspector controls (`row_gap`, `columns 1..12`), live WASM C2-01 expected-oracle parity across `320/390/768/1440`, overflow diagnostics, and undo/redo.

@@ -1,0 +1,72 @@
+// Permissions and audit — M3-06.
+// Per-tool and project scopes, one-use approval, revocation, audit log.
+// No secrets are ever logged.
+import type { Id } from "@layouthero/core";
+
+export type PermissionScope = "preview" | "write" | "undo_redo" | "audit_read";
+
+export type Role = "owner" | "editor" | "viewer" | "ai_agent" | "mcp_tool" | "plugin";
+
+export const ROLE_SCOPES: Record<Role, PermissionScope[]> = {
+  owner: ["preview", "write", "undo_redo", "audit_read"],
+  editor: ["preview", "write", "undo_redo", "audit_read"],
+  viewer: ["preview", "audit_read"],
+  ai_agent: ["preview", "write"],
+  mcp_tool: ["preview", "write"],
+  plugin: ["preview"],
+};
+
+export type PermissionDecision = { ok: true } | { ok: false; reason: string };
+
+export interface PermissionGrant {
+  id: string;
+  actor_id: string;
+  scope: PermissionScope;
+  resource_id?: Id;
+  granted_by: string;
+  granted_at: string;
+  revoked: boolean;
+  revoked_at?: string;
+  revoke_reason?: string;
+}
+
+export interface AuditEntry {
+  id: string;
+  actor_id: string;
+  actor_kind: Role;
+  action: string;
+  resource_id?: Id;
+  result: "allowed" | "denied";
+  reason?: string;
+  timestamp: string;
+  metadata?: Record<string, unknown>;
+}
+
+export interface OneUseApproval {
+  id: string;
+  actor_id: string;
+  expected_revision: number;
+  operations_digest: string;
+  single_use: boolean;
+  consumed: boolean;
+  created_at: string;
+  consumed_at?: string;
+}
+
+export interface PermissionManagerOptions {
+  actor_id: string;
+  actor_kind: Role;
+  project_id?: Id;
+}
+
+export interface PermissionManager {
+  can(scope: PermissionScope, resource_id?: Id): PermissionDecision;
+  grant(scope: PermissionScope, granted_by: string, resource_id?: Id): PermissionGrant;
+  revoke(grant_id: string, reason?: string): boolean;
+  listGrants(): PermissionGrant[];
+  audit(action: string, result: "allowed" | "denied", resource_id?: Id, reason?: string, metadata?: Record<string, unknown>): AuditEntry;
+  getAuditLog(): AuditEntry[];
+  createApproval(expected_revision: number, operations_digest: string): OneUseApproval;
+  consumeApproval(approval_id: string, actor_id: string, expected_revision: number, operations_digest: string): boolean;
+  clear(): void;
+}

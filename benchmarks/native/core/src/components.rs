@@ -7,7 +7,8 @@ use crate::tokens::{
     resolve_node_paint, resolve_node_radius, resolve_node_typography, resolve_token,
 };
 use crate::{
-    Alignment, Component, Document, Geometry, Id, Layout, MAX_COORDINATE, Node, NodeKind, Padding,
+    Alignment, Component, Document, Geometry, Id, Layout, MAX_COORDINATE, MAX_GRID_COLUMNS, Node,
+    NodeKind, Padding,
     Paint, TextBody, Token, ValidationError,
 };
 use serde::{Deserialize, Serialize};
@@ -231,6 +232,89 @@ fn parse_padding(value: &Value) -> std::result::Result<Padding, String> {
     })
 }
 
+fn parse_columns(value: &Value) -> std::result::Result<u32, String> {
+    let columns = if let Some(n) = value.as_u64() {
+        n
+    } else if let Some(n) = value.as_f64() {
+        if !n.is_finite() || n.fract() != 0.0 || n < 0.0 {
+            return Err("layout.columns must be an integer".to_string());
+        }
+        #[allow(clippy::cast_possible_truncation, clippy::cast_sign_loss)]
+        {
+            n as u64
+        }
+    } else {
+        return Err("layout.columns must be an integer".to_string());
+    };
+    if !(1..=u64::from(MAX_GRID_COLUMNS)).contains(&columns) {
+        return Err(format!("layout.columns must be 1..={MAX_GRID_COLUMNS}"));
+    }
+    #[allow(clippy::cast_possible_truncation)]
+    Ok(columns as u32)
+}
+
+fn parse_flow_fields(
+    body: &serde_json::Map<String, Value>,
+) -> std::result::Result<(f32, Padding, Alignment), String> {
+    let gap = parse_non_negative_scalar(body.get("gap").unwrap_or(&Value::Null), "layout.gap")?;
+    let padding = parse_padding(body.get("padding").unwrap_or(&Value::Null))?;
+    let align = body
+        .get("align")
+        .and_then(Value::as_str)
+        .ok_or_else(|| "layout.align must be a string".to_string())
+        .and_then(parse_alignment)?;
+    Ok((gap, padding, align))
+}
+
+fn parse_row_gap(body: &serde_json::Map<String, Value>) -> std::result::Result<f32, String> {
+    parse_non_negative_scalar(body.get("row_gap").unwrap_or(&Value::Null), "layout.row_gap")
+}
+
+fn layout_from_kind(
+    kind: &str,
+    body: &serde_json::Map<String, Value>,
+) -> std::result::Result<Layout, String> {
+    match kind {
+        "none" => Ok(Layout::None),
+        "row" | "column" => {
+            let (gap, padding, align) = parse_flow_fields(body)?;
+            if kind == "row" {
+                Ok(Layout::Row {
+                    gap,
+                    padding,
+                    align,
+                })
+            } else {
+                Ok(Layout::Column {
+                    gap,
+                    padding,
+                    align,
+                })
+            }
+        }
+        "wrap" => {
+            let (gap, padding, align) = parse_flow_fields(body)?;
+            Ok(Layout::Wrap {
+                gap,
+                row_gap: parse_row_gap(body)?,
+                padding,
+                align,
+            })
+        }
+        "grid" => {
+            let (gap, padding, align) = parse_flow_fields(body)?;
+            Ok(Layout::Grid {
+                columns: parse_columns(body.get("columns").unwrap_or(&Value::Null))?,
+                gap,
+                row_gap: parse_row_gap(body)?,
+                padding,
+                align,
+            })
+        }
+        other => Err(format!("unsupported layout kind '{other}'")),
+    }
+}
+
 fn parse_layout_value(value: &Value) -> std::result::Result<Layout, String> {
     if value.as_str() == Some("none") {
         return Ok(Layout::None);
@@ -239,59 +323,11 @@ fn parse_layout_value(value: &Value) -> std::result::Result<Layout, String> {
         return Err("layout must be \"none\" or an object".to_string());
     };
     if let Some(kind) = obj.get("kind").and_then(Value::as_str) {
-        return match kind {
-            "none" => Ok(Layout::None),
-            "row" | "column" => {
-                let gap = parse_non_negative_scalar(
-                    obj.get("gap").unwrap_or(&Value::Null),
-                    "layout.gap",
-                )?;
-                let padding = parse_padding(obj.get("padding").unwrap_or(&Value::Null))?;
-                let align = obj
-                    .get("align")
-                    .and_then(Value::as_str)
-                    .ok_or_else(|| "layout.align must be a string".to_string())
-                    .and_then(parse_alignment)?;
-                Ok(if kind == "row" {
-                    Layout::Row {
-                        gap,
-                        padding,
-                        align,
-                    }
-                } else {
-                    Layout::Column {
-                        gap,
-                        padding,
-                        align,
-                    }
-                })
-            }
-            other => Err(format!("unsupported layout kind '{other}'")),
-        };
+        return layout_from_kind(kind, obj);
     }
-    for (kind, is_row) in [("row", true), ("column", false)] {
+    for kind in ["row", "column", "wrap", "grid"] {
         if let Some(body) = obj.get(kind).and_then(Value::as_object) {
-            let gap =
-                parse_non_negative_scalar(body.get("gap").unwrap_or(&Value::Null), "layout.gap")?;
-            let padding = parse_padding(body.get("padding").unwrap_or(&Value::Null))?;
-            let align = body
-                .get("align")
-                .and_then(Value::as_str)
-                .ok_or_else(|| "layout.align must be a string".to_string())
-                .and_then(parse_alignment)?;
-            return Ok(if is_row {
-                Layout::Row {
-                    gap,
-                    padding,
-                    align,
-                }
-            } else {
-                Layout::Column {
-                    gap,
-                    padding,
-                    align,
-                }
-            });
+            return layout_from_kind(kind, body);
         }
     }
     Err("unsupported layout representation".to_string())

@@ -981,7 +981,11 @@ pub fn resolve_node_layout(document: &Document, node: &Node, theme: ArtworkTheme
 
     match &mut layout {
         Layout::None => {}
-        Layout::Row { gap, padding, .. } | Layout::Column { gap, padding, .. } => {
+        Layout::Row { gap, padding, .. }
+        | Layout::Column { gap, padding, .. }
+        | Layout::Wrap { gap, padding, .. }
+        | Layout::Grid { gap, padding, .. } => {
+            // The spacing token replaces the main `gap` only. Wrap/grid `row_gap` stays authored.
             if let Some(g) = resolved_gap {
                 *gap = g;
             }

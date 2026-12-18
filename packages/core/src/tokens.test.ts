@@ -498,4 +498,53 @@ describe("M2-03 + C2-02 typed design tokens, aliases, themes, and DTCG", () => {
     );
     expect(withUnsupportedAndCycle.errors.some((e) => e.code === "ALIAS_CYCLE")).toBe(true);
   });
+
+  it("resolveNodeLayout preserves wrap row_gap and grid columns while resolving gap spacing token", () => {
+    const gapToken = {
+      id: parseId("tok-gap"),
+      name: "space.md",
+      kind: { kind: "spacing" as const },
+      value: 20,
+      alias: null,
+    };
+    const wrapNode = makeNode("wrap", {
+      kind: "frame",
+      layout: {
+        kind: "wrap",
+        gap: 4,
+        row_gap: 10,
+        padding: { top: 2, right: 2, bottom: 2, left: 2 },
+        align: "start",
+      },
+      token_bindings: { gap: gapToken.id },
+    });
+    const gridNode = makeNode("grid", {
+      kind: "frame",
+      layout: {
+        kind: "grid",
+        columns: 4,
+        gap: 4,
+        row_gap: 14,
+        padding: { top: 0, right: 0, bottom: 0, left: 0 },
+        align: "justify",
+      },
+      token_bindings: { gap: gapToken.id },
+    });
+    const doc = makeDoc([gapToken], [wrapNode, gridNode]);
+    expect(resolveNodeLayout(doc, wrapNode, "light")).toEqual({
+      kind: "wrap",
+      gap: 20,
+      row_gap: 10,
+      padding: { top: 2, right: 2, bottom: 2, left: 2 },
+      align: "start",
+    });
+    expect(resolveNodeLayout(doc, gridNode, "light")).toEqual({
+      kind: "grid",
+      columns: 4,
+      gap: 20,
+      row_gap: 14,
+      padding: { top: 0, right: 0, bottom: 0, left: 0 },
+      align: "justify",
+    });
+  });
 });

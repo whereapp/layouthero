@@ -37,6 +37,7 @@ import {
   toggleSelection,
   topmostSelectable,
   topmostIds,
+  worldToLocalRect,
 } from "./selection.ts";
 import { collectSnapTargets, snapMoveRect, snapResizeRect } from "./snap.ts";
 import type { EditorSession } from "../editor/useEditorSession.ts";
@@ -1470,5 +1471,126 @@ describe("C1-02 snap, drag, resize, marquee, synthetic trackpad wheel, stale bou
     expect(
       store.getDocument().manifest.pages[0]!.nodes.find((n) => n.id.value === "canvas")?.max[0],
     ).toBe(1440);
+  });
+
+  it("edits wrap and grid controls (row_gap, columns 1..12) in InspectorPanel, validates bounds, locks drag, and supports undo/redo", () => {
+    const { document } = loadFixture();
+    const store = new DocumentStore({ document });
+    const pageId = store.getDocument().manifest.pages[0]!.id.value;
+
+    function Harness() {
+      const [doc, setDoc] = React.useState(() => store.getDocument());
+      return (
+        <div>
+          <button
+            type="button"
+            onClick={() => {
+              if (store.undo().ok) setDoc(store.getDocument());
+            }}
+          >
+            UndoWrapGrid
+          </button>
+          <button
+            type="button"
+            onClick={() => {
+              if (store.redo().ok) setDoc(store.getDocument());
+            }}
+          >
+            RedoWrapGrid
+          </button>
+          <InspectorPanel
+            document={doc}
+            pageId={pageId}
+            selection={["canvas"]}
+            onCommand={(batch) => {
+              const res = applyCanvasCommand(store, batch);
+              if (res.ok) setDoc(store.getDocument());
+              return res;
+            }}
+            onSelectionChange={() => {}}
+          />
+        </div>
+      );
+    }
+
+    render(<Harness />);
+
+    // 1. Switch to wrap and edit row_gap
+    fireEvent.change(screen.getByLabelText(/Układ/), { target: { value: "wrap" } });
+    fireEvent.change(screen.getByLabelText(/Odstęp wierszy \(row_gap\)/), { target: { value: "14" } });
+    const afterWrap = store
+      .getDocument()
+      .manifest.pages[0]!.nodes.find((n) => n.id.value === "canvas")!;
+    expect(afterWrap.layout).toEqual({
+      kind: "wrap",
+      gap: 8,
+      row_gap: 14,
+      padding: { top: 10, right: 10, bottom: 10, left: 10 },
+      align: "start",
+    });
+    expect(
+      worldToLocalRect(store.getDocument().manifest.pages[0]!, null, "card", {
+        x: 10,
+        y: 10,
+        width: 80,
+        height: 30,
+      }).autoLayoutParent,
+    ).toBe("wrap");
+
+    // 2. Switch to grid and edit columns and row_gap
+    fireEvent.change(screen.getByLabelText(/Układ/), { target: { value: "grid" } });
+    fireEvent.change(screen.getByLabelText(/Kolumny/), { target: { value: "3" } });
+    fireEvent.change(screen.getByLabelText(/Odstęp wierszy \(row_gap\)/), { target: { value: "18" } });
+    const afterGrid = store
+      .getDocument()
+      .manifest.pages[0]!.nodes.find((n) => n.id.value === "canvas")!;
+    expect(afterGrid.layout).toEqual({
+      kind: "grid",
+      columns: 3,
+      gap: 8,
+      row_gap: 18,
+      padding: { top: 10, right: 10, bottom: 10, left: 10 },
+      align: "start",
+    });
+    expect(
+      worldToLocalRect(store.getDocument().manifest.pages[0]!, null, "card", {
+        x: 10,
+        y: 10,
+        width: 80,
+        height: 30,
+      }).autoLayoutParent,
+    ).toBe("grid");
+
+    // 3. Reject out-of-range columns (0 and 13) and negative row_gap without changing revision
+    const revBeforeInvalid = store.getRevision();
+    fireEvent.change(screen.getByLabelText(/Kolumny/), { target: { value: "0" } });
+    expect(screen.getByRole("alert")).toHaveTextContent(/kolumn/i);
+    expect(store.getRevision()).toBe(revBeforeInvalid);
+
+    fireEvent.change(screen.getByLabelText(/Kolumny/), { target: { value: "13" } });
+    expect(screen.getByRole("alert")).toHaveTextContent(/kolumn/i);
+    expect(store.getRevision()).toBe(revBeforeInvalid);
+
+    fireEvent.change(screen.getByLabelText(/Odstęp wierszy \(row_gap\)/), { target: { value: "-5" } });
+    expect(screen.getByRole("alert")).toHaveTextContent(/row_gap/i);
+    expect(store.getRevision()).toBe(revBeforeInvalid);
+
+    // 4. Undo reverts row_gap/columns/grid back to wrap cleanly, redo restores grid
+    fireEvent.click(screen.getByRole("button", { name: "UndoWrapGrid" }));
+    expect(
+      store.getDocument().manifest.pages[0]!.nodes.find((n) => n.id.value === "canvas")?.layout,
+    ).toMatchObject({ kind: "grid", columns: 3, row_gap: 14 });
+    fireEvent.click(screen.getByRole("button", { name: "UndoWrapGrid" }));
+    expect(
+      store.getDocument().manifest.pages[0]!.nodes.find((n) => n.id.value === "canvas")?.layout,
+    ).toMatchObject({ kind: "grid", columns: 2, row_gap: 14 });
+    fireEvent.click(screen.getByRole("button", { name: "UndoWrapGrid" }));
+    expect(
+      store.getDocument().manifest.pages[0]!.nodes.find((n) => n.id.value === "canvas")?.layout,
+    ).toMatchObject({ kind: "wrap", row_gap: 14 });
+    fireEvent.click(screen.getByRole("button", { name: "RedoWrapGrid" }));
+    expect(
+      store.getDocument().manifest.pages[0]!.nodes.find((n) => n.id.value === "canvas")?.layout,
+    ).toMatchObject({ kind: "grid", columns: 2, row_gap: 14 });
   });
 });

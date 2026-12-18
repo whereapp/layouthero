@@ -1639,5 +1639,69 @@ describe("DocumentStore commands (M1-03)", () => {
     expect(
       store.getDocument().manifest.pages[0]!.nodes.find((n) => n.id.value === "row-1")?.layout.kind
     ).toBe("row");
+
+    // 6. SetLayout with wrap and grid + diagnostics + invalid columns rejection + undo/redo
+    const wrapLayout = {
+      kind: "wrap" as const,
+      gap: 10,
+      row_gap: 6,
+      padding: { top: 4, right: 4, bottom: 4, left: 4 },
+      align: "center" as const,
+    };
+    expect(store.applyBatch(setLayoutBatch(store.getDocument(), rowId, wrapLayout)).ok).toBe(true);
+    expect(
+      store.getDocument().manifest.pages[0]!.nodes.find((n) => n.id.value === "row-1")?.layout
+    ).toEqual(wrapLayout);
+
+    const gridLayout = {
+      kind: "grid" as const,
+      columns: 3,
+      gap: 12,
+      row_gap: 8,
+      padding: { top: 4, right: 4, bottom: 4, left: 4 },
+      align: "justify" as const,
+    };
+    expect(store.applyBatch(setLayoutBatch(store.getDocument(), rowId, gridLayout)).ok).toBe(true);
+    expect(
+      store.getDocument().manifest.pages[0]!.nodes.find((n) => n.id.value === "row-1")?.layout
+    ).toEqual(gridLayout);
+
+    const revBeforeBadGrid = store.getRevision();
+    const badGridRes = store.applyBatch(
+      setLayoutBatch(store.getDocument(), rowId, {
+        kind: "grid",
+        columns: 15,
+        gap: 8,
+        row_gap: 4,
+        padding: { top: 0, right: 0, bottom: 0, left: 0 },
+        align: "start",
+      })
+    );
+    expect(badGridRes.ok).toBe(false);
+    expect(store.getRevision()).toBe(revBeforeBadGrid);
+
+    const gridOverflow = analyzeNodeLayoutDiagnostics(
+      store.getDocument(),
+      store.getDocument().manifest.pages[0]!.id.value,
+      "row-1",
+      [
+        { id: "row-1", x: 0, y: 0, width: 100, height: 30 },
+        { id: "child-1", x: 4, y: 4, width: 120, height: 40 },
+      ]
+    );
+    expect(gridOverflow.some((d) => d.code === "OVERFLOW_BOTH")).toBe(true);
+
+    expect(store.undo().ok).toBe(true);
+    expect(
+      store.getDocument().manifest.pages[0]!.nodes.find((n) => n.id.value === "row-1")?.layout
+    ).toEqual(wrapLayout);
+    expect(store.undo().ok).toBe(true);
+    expect(
+      store.getDocument().manifest.pages[0]!.nodes.find((n) => n.id.value === "row-1")?.layout.kind
+    ).toBe("row");
+    expect(store.redo().ok).toBe(true);
+    expect(
+      store.getDocument().manifest.pages[0]!.nodes.find((n) => n.id.value === "row-1")?.layout
+    ).toEqual(wrapLayout);
   });
 });

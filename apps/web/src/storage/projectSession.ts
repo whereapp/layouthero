@@ -6,7 +6,10 @@ import {
   type CommitResult,
   type ConflictNotification,
   type ExportBackupResult,
+  type LoadedAsset,
   type LoadedProject,
+  type ProjectAssetDraft,
+  type ProjectAssetList,
   type ProjectSessionLoadOptions,
   type ProjectSessionState,
   type StorageResult,
@@ -434,6 +437,44 @@ export class ProjectStorageSession {
       lastError: error,
     };
     this.emitState();
+  }
+
+  async listAssets(): Promise<StorageResult<ProjectAssetList>> {
+    if (this.disposed) {
+      return {
+        ok: false,
+        error: new StorageError("VALIDATION", "Project session is closed"),
+      };
+    }
+    return this.repository.listProjectAssets(this.projectId);
+  }
+
+  async putAsset(draft: ProjectAssetDraft): Promise<StorageResult<LoadedAsset>> {
+    if (this.disposed || this.state?.revision == null) {
+      return {
+        ok: false,
+        error: new StorageError("VALIDATION", "Project session is not ready to store an asset"),
+      };
+    }
+    return this.repository.putProjectAsset({
+      projectId: this.projectId,
+      draft,
+      expectedRevision: this.state.revision,
+    });
+  }
+
+  async deleteAsset(sha256: string): Promise<StorageResult<{ projectId: string; sha256: string }>> {
+    if (this.disposed || this.state?.revision == null) {
+      return {
+        ok: false,
+        error: new StorageError("VALIDATION", "Project session is not ready to delete an asset"),
+      };
+    }
+    return this.repository.deleteProjectAsset({
+      projectId: this.projectId,
+      sha256,
+      expectedRevision: this.state.revision,
+    });
   }
 
   async exportRecovery(reason?: string): Promise<StorageResult<ExportBackupResult>> {

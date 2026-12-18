@@ -236,8 +236,7 @@ export function worldToLocalRect(
   if (!parent) {
     return { rect: worldRect, autoLayoutParent: null };
   }
-  const autoLayoutParent =
-    parent.layout.kind === "row" || parent.layout.kind === "column" ? parent.layout.kind : null;
+  const autoLayoutParent = parent.layout.kind !== "none" ? parent.layout.kind : null;
   const parentScene = sceneNodes?.find((item) => item.id === parent.id.value);
   const parentOrigin = parentScene ?? parent.geometry;
   return {

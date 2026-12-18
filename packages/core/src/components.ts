@@ -4,6 +4,7 @@
 
 import {
   MAX_COORDINATE,
+  MAX_GRID_COLUMNS,
   PINNED_FONT_ID,
   isValidId,
   type Alignment,
@@ -219,34 +220,71 @@ function parsePaddingValue(
   };
 }
 
+function parseColumnsValue(
+  value: unknown
+): { ok: true; value: number } | { ok: false; error: string } {
+  if (typeof value !== "number" || !Number.isFinite(value) || !Number.isInteger(value) || value < 0) {
+    return { ok: false, error: "layout.columns must be an integer" };
+  }
+  if (value < 1 || value > MAX_GRID_COLUMNS) {
+    return { ok: false, error: `layout.columns must be 1..=${MAX_GRID_COLUMNS}` };
+  }
+  return { ok: true, value };
+}
+
+function layoutFromKind(
+  kind: string,
+  body: Record<string, unknown>
+): { ok: true; value: Layout } | { ok: false; error: string } {
+  if (kind === "none") return { ok: true, value: { kind: "none" } };
+  if (kind === "row" || kind === "column" || kind === "wrap" || kind === "grid") {
+    const gap = parseNonNegativeScalar(body.gap, "layout.gap");
+    if (!gap.ok) return gap;
+    const padding = parsePaddingValue(body.padding);
+    if (!padding.ok) return padding;
+    const align = parseAlignment(body.align);
+    if (!align) return { ok: false, error: `invalid layout alignment '${String(body.align)}'` };
+    if (kind === "wrap") {
+      const rowGap = parseNonNegativeScalar(body.row_gap, "layout.row_gap");
+      if (!rowGap.ok) return rowGap;
+      return {
+        ok: true,
+        value: { kind: "wrap", gap: gap.value, row_gap: rowGap.value, padding: padding.value, align },
+      };
+    }
+    if (kind === "grid") {
+      const columns = parseColumnsValue(body.columns);
+      if (!columns.ok) return columns;
+      const rowGap = parseNonNegativeScalar(body.row_gap, "layout.row_gap");
+      if (!rowGap.ok) return rowGap;
+      return {
+        ok: true,
+        value: {
+          kind: "grid",
+          columns: columns.value,
+          gap: gap.value,
+          row_gap: rowGap.value,
+          padding: padding.value,
+          align,
+        },
+      };
+    }
+    return { ok: true, value: { kind, gap: gap.value, padding: padding.value, align } };
+  }
+  return { ok: false, error: `unsupported layout kind '${kind}'` };
+}
+
 function parseLayoutValue(value: unknown): { ok: true; value: Layout } | { ok: false; error: string } {
   if (value === "none") return { ok: true, value: { kind: "none" } };
   if (!isPlainObject(value)) {
     return { ok: false, error: 'layout must be "none" or an object' };
   }
   if (typeof value.kind === "string") {
-    if (value.kind === "none") return { ok: true, value: { kind: "none" } };
-    if (value.kind === "row" || value.kind === "column") {
-      const gap = parseNonNegativeScalar(value.gap, "layout.gap");
-      if (!gap.ok) return gap;
-      const padding = parsePaddingValue(value.padding);
-      if (!padding.ok) return padding;
-      const align = parseAlignment(value.align);
-      if (!align) return { ok: false, error: `invalid layout alignment '${String(value.align)}'` };
-      return { ok: true, value: { kind: value.kind, gap: gap.value, padding: padding.value, align } };
-    }
-    return { ok: false, error: `unsupported layout kind '${value.kind}'` };
+    return layoutFromKind(value.kind, value);
   }
-  for (const kind of ["row", "column"] as const) {
+  for (const kind of ["row", "column", "wrap", "grid"] as const) {
     if (isPlainObject(value[kind])) {
-      const body = value[kind] as Record<string, unknown>;
-      const gap = parseNonNegativeScalar(body.gap, "layout.gap");
-      if (!gap.ok) return gap;
-      const padding = parsePaddingValue(body.padding);
-      if (!padding.ok) return padding;
-      const align = parseAlignment(body.align);
-      if (!align) return { ok: false, error: `invalid layout alignment '${String(body.align)}'` };
-      return { ok: true, value: { kind, gap: gap.value, padding: padding.value, align } };
+      return layoutFromKind(kind, value[kind] as Record<string, unknown>);
     }
   }
   return { ok: false, error: "unsupported layout representation" };

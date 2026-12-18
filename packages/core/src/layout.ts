@@ -1,5 +1,6 @@
 import {
   MAX_COORDINATE,
+  MAX_GRID_COLUMNS,
   type Alignment,
   type Document,
   type Layout,
@@ -51,11 +52,30 @@ function checkNonNegativeScalar(label: string, value: number): string | null {
 /** Validate a Layout value before constructing a SetLayout or UpdateNode command. */
 export function validateLayoutInput(layout: Layout): string | null {
   if (layout.kind === "none") return null;
-  if (layout.kind !== "row" && layout.kind !== "column") {
+  if (
+    layout.kind !== "row" &&
+    layout.kind !== "column" &&
+    layout.kind !== "wrap" &&
+    layout.kind !== "grid"
+  ) {
     return `Unsupported layout kind "${String((layout as { kind?: unknown }).kind)}".`;
   }
   const gapErr = checkNonNegativeScalar("layout.gap", layout.gap);
   if (gapErr) return gapErr;
+  if (layout.kind === "wrap" || layout.kind === "grid") {
+    const rowGapErr = checkNonNegativeScalar("layout.row_gap", layout.row_gap);
+    if (rowGapErr) return rowGapErr;
+  }
+  if (layout.kind === "grid") {
+    if (
+      !Number.isFinite(layout.columns) ||
+      !Number.isInteger(layout.columns) ||
+      layout.columns < 1 ||
+      layout.columns > MAX_GRID_COLUMNS
+    ) {
+      return `layout.columns must be an integer between 1 and ${MAX_GRID_COLUMNS}.`;
+    }
+  }
   if (!VALID_ALIGNMENTS.has(layout.align)) {
     return `Invalid layout alignment "${String(layout.align)}".`;
   }
@@ -177,6 +197,21 @@ export function analyzeNodeLayoutDiagnostics(
           message: "Tryb Fill (wysokość) wewnątrz rodzica Hug może skurczyć warstwę do 0 px bez Min H.",
         });
       }
+      // Transitive: fill inside fill inside hug collapses to 0 at the hug boundary.
+      if (node.size_mode[0] === "fill" && node.min[0] === 0 && hasHugAncestorWithFillChain(byId, node.parent_id.value, 0)) {
+        diagnostics.push({
+          code: "FILL_IN_HUG_PARENT",
+          nodeId,
+          message: "Tryb Fill (szerokość) w łańcuchu Fill wewnątrz przodka Hug może skurczyć warstwę do 0 px bez Min W.",
+        });
+      }
+      if (node.size_mode[1] === "fill" && node.min[1] === 0 && hasHugAncestorWithFillChain(byId, node.parent_id.value, 1)) {
+        diagnostics.push({
+          code: "FILL_IN_HUG_PARENT",
+          nodeId,
+          message: "Tryb Fill (wysokość) w łańcuchu Fill wewnątrz przodka Hug może skurczyć warstwę do 0 px bez Min H.",
+        });
+      }
     }
   }
 
@@ -233,7 +268,7 @@ export function analyzeNodeLayoutDiagnostics(
     const innerW = nodeBox.width - padH;
     const innerH = nodeBox.height - padV;
     pushOverflowDiagnostic(diagnostics, nodeId, contentW > innerW + 0.01, maxChildH > innerH + 0.01);
-  } else {
+  } else if (layout.kind === "column") {
     const minMain = children.reduce((acc, c) => acc + (c.size_mode[1] === "fixed" ? c.geometry.height : c.min[1]), 0) + gapTotal;
     if (minMain + padV > node.max[1] + 0.01) {
       diagnostics.push({
@@ -247,6 +282,108 @@ export function analyzeNodeLayoutDiagnostics(
     const innerW = nodeBox.width - padH;
     const innerH = nodeBox.height - padV;
     pushOverflowDiagnostic(diagnostics, nodeId, maxChildW > innerW + 0.01, contentH > innerH + 0.01);
+  } else {
+    const maxChildMinW = children.reduce(
+      (acc, c) => Math.max(acc, c.size_mode[0] === "fixed" ? c.geometry.width : c.min[0]),
+      0,
+    );
+    if (layout.kind === "wrap") {
+      if (maxChildMinW + padH > node.max[0] + 0.01) {
+        diagnostics.push({
+          code: "CHILD_MIN_EXCEEDS_CONTAINER",
+          nodeId,
+          message: `Minimalna szerokość dziecka (${Math.round(maxChildMinW + padH)} px) przekracza Max W (${node.max[0]} px).`,
+        });
+      }
+    } else {
+      const gridMinColsGap = layout.gap * Math.max(0, layout.columns - 1);
+      if (children.length > 0 && padH + gridMinColsGap > node.max[0] + 0.01) {
+        diagnostics.push({
+          code: "CHILD_MIN_EXCEEDS_CONTAINER",
+          nodeId,
+          message: `Suma odstępów kolumn i paddingu (${Math.round(padH + gridMinColsGap)} px) przekracza Max W (${node.max[0]} px).`,
+        });
+      } else if (maxChildMinW + padH > node.max[0] + 0.01) {
+        diagnostics.push({
+          code: "CHILD_MIN_EXCEEDS_CONTAINER",
+          nodeId,
+          message: `Minimalna szerokość dziecka (${Math.round(maxChildMinW + padH)} px) przekracza Max W (${node.max[0]} px).`,
+        });
+      }
+    }
+
+    const innerL = layout.padding.left;
+    const innerT = layout.padding.top;
+    const innerR = nodeBox.width - layout.padding.right;
+    const innerB = nodeBox.height - layout.padding.bottom;
+    const haveProjectedBounds = boxMap.has(node.id.value) && children.every((c) => boxMap.has(c.id.value));
+    if (haveProjectedBounds) {
+      let overflowX = false;
+      let overflowY = false;
+      for (const child of children) {
+        const cBox = boxOf(child);
+        const relX = cBox.x - nodeBox.x;
+        const relY = cBox.y - nodeBox.y;
+        if (relX < innerL - 0.01 || relX + cBox.width > innerR + 0.01) {
+          overflowX = true;
+        }
+        if (relY < innerT - 0.01 || relY + cBox.height > innerB + 0.01) {
+          overflowY = true;
+        }
+      }
+      pushOverflowDiagnostic(diagnostics, nodeId, overflowX, overflowY);
+    } else {
+      const innerW = Math.max(0, nodeBox.width - padH);
+      const innerH = Math.max(0, nodeBox.height - padV);
+      if (layout.kind === "wrap") {
+        let usedW = 0;
+        let lineH = 0;
+        let totalH = 0;
+        let lineItems = 0;
+        let maxChildW = 0;
+        for (const child of children) {
+          const cb = boxOf(child);
+          maxChildW = Math.max(maxChildW, cb.width);
+          const gapBefore = lineItems === 0 ? 0 : layout.gap;
+          if (lineItems > 0 && usedW + gapBefore + cb.width > innerW + 0.01) {
+            totalH += (totalH > 0 ? layout.row_gap : 0) + lineH;
+            usedW = cb.width;
+            lineH = cb.height;
+            lineItems = 1;
+          } else {
+            usedW += gapBefore + cb.width;
+            lineH = Math.max(lineH, cb.height);
+            lineItems += 1;
+          }
+        }
+        if (lineItems > 0) {
+          totalH += (totalH > 0 ? layout.row_gap : 0) + lineH;
+        }
+        pushOverflowDiagnostic(diagnostics, nodeId, maxChildW > innerW + 0.01, totalH > innerH + 0.01);
+      } else {
+        const cols = Math.max(1, layout.columns);
+        const track = Math.max(0, (innerW - layout.gap * Math.max(0, cols - 1)) / cols);
+        let overflowX = false;
+        let totalH = 0;
+        const rows = Math.ceil(children.length / cols);
+        for (let r = 0; r < rows; r++) {
+          let rowH = 0;
+          for (let c = 0; c < cols; c++) {
+            const idx = r * cols + c;
+            if (idx >= children.length) break;
+            const cb = boxOf(children[idx]!);
+            const cellX = c * (track + layout.gap);
+            const placedW = layout.align === "justify" ? track : cb.width;
+            if (cellX + placedW > innerW + 0.01) {
+              overflowX = true;
+            }
+            rowH = Math.max(rowH, cb.height);
+          }
+          totalH += (r > 0 ? layout.row_gap : 0) + rowH;
+        }
+        pushOverflowDiagnostic(diagnostics, nodeId, overflowX, totalH > innerH + 0.01);
+      }
+    }
   }
 
   return diagnostics;
@@ -277,4 +414,22 @@ function pushOverflowDiagnostic(
       message: "Przepełnienie (overflow) pionowe: zawartość przekracza dostępną wysokość.",
     });
   }
+}
+
+/** Walk up the ancestor chain: return true if any ancestor is hug-sized on `axis`
+ * and all intermediate nodes between the starting parent and that ancestor are
+ * fill-sized on `axis`. */
+function hasHugAncestorWithFillChain(byId: Map<string, Node>, startParentId: string, axis: 0 | 1): boolean {
+  let current: Node | undefined = byId.get(startParentId);
+  while (current) {
+    if (current.size_mode[axis] === "hug") {
+      return true;
+    }
+    if (current.size_mode[axis] !== "fill") {
+      return false;
+    }
+    if (!current.parent_id) return false;
+    current = byId.get(current.parent_id.value);
+  }
+  return false;
 }

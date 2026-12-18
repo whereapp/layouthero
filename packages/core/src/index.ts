@@ -20,6 +20,7 @@ export const FORMAT_VERSION: FormatVersion = 1;
 export const MAX_DOCUMENT_BYTES = 50 * 1024 * 1024;
 export const MAX_NODE_DEPTH = 64;
 export const MAX_COORDINATE = 1_000_000_000;
+export const MAX_GRID_COLUMNS = 12;
 
 export interface Id {
   value: string;
@@ -87,11 +88,28 @@ export interface LayoutColumn {
   align: Alignment;
 }
 
+export interface LayoutWrap {
+  kind: "wrap";
+  gap: number;
+  row_gap: number;
+  padding: Padding;
+  align: Alignment;
+}
+
+export interface LayoutGrid {
+  kind: "grid";
+  columns: number;
+  gap: number;
+  row_gap: number;
+  padding: Padding;
+  align: Alignment;
+}
+
 export interface LayoutNone {
   kind: "none";
 }
 
-export type Layout = LayoutRow | LayoutColumn | LayoutNone;
+export type Layout = LayoutRow | LayoutColumn | LayoutWrap | LayoutGrid | LayoutNone;
 
 export interface PaintSolid {
   kind: "solid";
@@ -372,9 +390,23 @@ function validateNodeStructure(raw: unknown, context: string): ValidationError |
   if (!isPlainObject(raw.layout) || typeof raw.layout.kind !== "string") {
     return fail("INVALID_TYPE", `Expected layout object at ${context}.layout`, { context });
   }
-  if (raw.layout.kind === "row" || raw.layout.kind === "column") {
+  if (
+    raw.layout.kind === "row" ||
+    raw.layout.kind === "column" ||
+    raw.layout.kind === "wrap" ||
+    raw.layout.kind === "grid"
+  ) {
     if (typeof raw.layout.gap !== "number") {
       return fail("INVALID_TYPE", `Expected number at ${context}.layout.gap`, { context });
+    }
+    if (
+      (raw.layout.kind === "wrap" || raw.layout.kind === "grid") &&
+      typeof raw.layout.row_gap !== "number"
+    ) {
+      return fail("INVALID_TYPE", `Expected number at ${context}.layout.row_gap`, { context });
+    }
+    if (raw.layout.kind === "grid" && typeof raw.layout.columns !== "number") {
+      return fail("INVALID_TYPE", `Expected number at ${context}.layout.columns`, { context });
     }
     if (typeof raw.layout.align !== "string" || !VALID_ALIGNMENTS.has(raw.layout.align)) {
       return fail("INVALID_TYPE", `Invalid alignment at ${context}.layout.align`, { context });
@@ -743,9 +775,12 @@ function validateGeometry(node: Node): ValidationError | null {
       field: "min/max",
     });
   }
-  if (node.layout.kind === "row" || node.layout.kind === "column") {
+  if (node.layout.kind !== "none") {
     const layoutFields: Array<[string, number]> = [
       ["layout.gap", node.layout.gap],
+      ...(node.layout.kind === "wrap" || node.layout.kind === "grid"
+        ? ([["layout.row_gap", node.layout.row_gap]] as Array<[string, number]>)
+        : []),
       ["layout.padding.top", node.layout.padding.top],
       ["layout.padding.right", node.layout.padding.right],
       ["layout.padding.bottom", node.layout.padding.bottom],
@@ -754,6 +789,22 @@ function validateGeometry(node: Node): ValidationError | null {
     for (const [label, v] of layoutFields) {
       const err = checkScalarBound(node.id.value, label, v, true);
       if (err) return err;
+    }
+    if (node.layout.kind === "grid") {
+      const cols = node.layout.columns;
+      if (!isFiniteNumber(cols)) {
+        return fail("NONFINITE_GEOMETRY", `Non-finite layout.columns for node ${node.id.value}`, {
+          nodeId: node.id.value,
+          field: "layout.columns",
+        });
+      }
+      if (!Number.isInteger(cols) || cols < 1 || cols > MAX_GRID_COLUMNS) {
+        return fail(
+          "INVALID_DIMENSION",
+          `layout.columns must be 1..=${MAX_GRID_COLUMNS} for node ${node.id.value}`,
+          { nodeId: node.id.value, field: "layout.columns", value: cols }
+        );
+      }
     }
   }
   if (node.paint.kind === "solid") {
@@ -1269,6 +1320,27 @@ function documentToRustWire(document: Document): Record<string, unknown> {
 
 function layoutToRustWire(layout: Layout): unknown {
   if (layout.kind === "none") return "none";
+  if (layout.kind === "wrap") {
+    return {
+      wrap: {
+        gap: layout.gap,
+        row_gap: layout.row_gap,
+        padding: layout.padding,
+        align: layout.align,
+      },
+    };
+  }
+  if (layout.kind === "grid") {
+    return {
+      grid: {
+        columns: layout.columns,
+        gap: layout.gap,
+        row_gap: layout.row_gap,
+        padding: layout.padding,
+        align: layout.align,
+      },
+    };
+  }
   return {
     [layout.kind]: { gap: layout.gap, padding: layout.padding, align: layout.align },
   };
@@ -1304,14 +1376,16 @@ function readRustLayout(raw: unknown, context: string): ValidationResult<Layout>
       fail("INVALID_FORMAT", `Unsupported layout representation at ${context}`, { context })
     );
   }
-  const hasRow = Object.prototype.hasOwnProperty.call(raw, "row");
-  const hasColumn = Object.prototype.hasOwnProperty.call(raw, "column");
-  if (hasRow === hasColumn) {
+  const keys = Object.keys(raw);
+  const matched = (["row", "column", "wrap", "grid"] as const).filter((k) =>
+    Object.prototype.hasOwnProperty.call(raw, k)
+  );
+  if (matched.length !== 1 || keys.length !== 1) {
     return err(
       fail("INVALID_FORMAT", `Unsupported layout representation at ${context}`, { context })
     );
   }
-  const kind = hasRow ? "row" : "column";
+  const kind = matched[0]!;
   const body = raw[kind];
   if (!isPlainObject(body) || !isPlainObject(body.padding)) {
     return err(fail("INVALID_TYPE", `Expected layout object at ${context}`, { context }));
@@ -1319,22 +1393,49 @@ function readRustLayout(raw: unknown, context: string): ValidationResult<Layout>
   if (typeof body.gap !== "number" || typeof body.align !== "string") {
     return err(fail("INVALID_TYPE", `Expected layout fields at ${context}`, { context }));
   }
-  const padding = body.padding;
+  if ((kind === "wrap" || kind === "grid") && typeof body.row_gap !== "number") {
+    return err(fail("INVALID_TYPE", `Expected layout.row_gap at ${context}`, { context }));
+  }
+  if (kind === "grid" && typeof body.columns !== "number") {
+    return err(fail("INVALID_TYPE", `Expected layout.columns at ${context}`, { context }));
+  }
+  const paddingRaw = body.padding;
   for (const side of ["top", "right", "bottom", "left"]) {
-    if (typeof padding[side] !== "number") {
+    if (typeof paddingRaw[side] !== "number") {
       return err(fail("INVALID_TYPE", `Expected number at ${context}.padding.${side}`, { context }));
     }
+  }
+  const padding: Padding = {
+    top: paddingRaw.top as number,
+    right: paddingRaw.right as number,
+    bottom: paddingRaw.bottom as number,
+    left: paddingRaw.left as number,
+  };
+  const align = body.align as Alignment;
+  if (kind === "wrap") {
+    return ok({
+      kind: "wrap",
+      gap: body.gap,
+      row_gap: body.row_gap as number,
+      align,
+      padding,
+    });
+  }
+  if (kind === "grid") {
+    return ok({
+      kind: "grid",
+      columns: body.columns as number,
+      gap: body.gap,
+      row_gap: body.row_gap as number,
+      align,
+      padding,
+    });
   }
   return ok({
     kind,
     gap: body.gap,
-    align: body.align as Alignment,
-    padding: {
-      top: padding.top as number,
-      right: padding.right as number,
-      bottom: padding.bottom as number,
-      left: padding.left as number,
-    },
+    align,
+    padding,
   });
 }
 

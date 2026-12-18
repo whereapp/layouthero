@@ -1,0 +1,66 @@
+// Public exports for @layouthero/provider — M3-01.
+
+export type {
+  ProviderId,
+  ProviderName,
+  ProviderKind,
+  ProviderCapability,
+  ProviderConfig,
+  StreamEvent,
+  StreamHandler,
+  CancelToken,
+  ProviderErrorInfo,
+  ProviderContext,
+  ProviderReadInput,
+  ProviderReadOutput,
+  ProviderProposeInput,
+  ProviderProposeOutput,
+  ProviderApplyInput,
+  ProviderApplyOutput,
+  ProviderRenderInput,
+  ProviderRenderOutput,
+  ProviderCapabilitiesOutput,
+  Provider,
+  CreateProviderOptions,
+  CreateProviderResult,
+} from "./types";
+
+export { ProviderError, isProviderError, normalizeError, PROVIDER_ERROR_CODES, ProviderErrorCode } from "./errors";
+export type { ProviderErrorInfo as NormalizedProviderErrorInfo } from "./errors";
+
+export { createCancelToken, throwIfCancelled, withCancel } from "./cancel";
+export type { CancelToken as CancelTokenType } from "./cancel";
+
+export type { StreamEventType } from "./stream";
+export {
+  createStreamEvent,
+  startStreamEvent,
+  chunkStreamEvent,
+  toolCallStreamEvent,
+  toolResultStreamEvent,
+  progressStreamEvent,
+  errorStreamEvent,
+  doneStreamEvent,
+  cancelledStreamEvent,
+  normalizeStream,
+  collectStream,
+} from "./stream";
+
+export { MockProvider, createMockProvider, createDefaultMockConfig } from "./mock";
+
+export type { RegisteredProvider, ProviderRegistryOptions } from "./registry";
+export { ProviderRegistry } from "./registry";
+
+export type { ConnectionTestResult } from "./connection";
+export { testConnection, testRegistryConnections, isOffline } from "./connection";
+
+export { createHttpAdapter, createHttpProvider } from "./adapter";
+
+export type {
+  ProviderEndpointConsent,
+  EndpointConsentState,
+  ProviderBrokerOptions,
+  BrokerProviderInfo,
+  BrokerCallResult,
+} from "./broker";
+export { ProviderBroker, createBrokerCallResult, createBrokerError } from "./broker";

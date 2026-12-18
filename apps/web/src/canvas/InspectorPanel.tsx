@@ -1,5 +1,7 @@
 import * as React from "react";
 import {
+  MAX_COORDINATE,
+  MAX_GRID_COLUMNS,
   PINNED_FONT_ID,
   analyzeNodeLayoutDiagnostics,
   effectiveArtworkTheme,
@@ -316,20 +318,44 @@ export const InspectorPanel: React.FC<InspectorPanelProps> = ({
         commitLayout({ kind: "none" });
         return;
       }
-      if (node.layout.kind === "none") {
+      const baseGap = node.layout.kind === "none" ? 8 : node.layout.gap;
+      const basePadding =
+        node.layout.kind === "none"
+          ? { top: 8, right: 8, bottom: 8, left: 8 }
+          : { ...node.layout.padding };
+      const baseAlign = node.layout.kind === "none" ? "start" : node.layout.align;
+      const baseRowGap =
+        node.layout.kind === "wrap" || node.layout.kind === "grid"
+          ? node.layout.row_gap
+          : baseGap;
+      const baseColumns = node.layout.kind === "grid" ? node.layout.columns : 2;
+
+      if (kind === "wrap") {
         commitLayout({
-          kind,
-          gap: 8,
-          padding: { top: 8, right: 8, bottom: 8, left: 8 },
-          align: "start",
+          kind: "wrap",
+          gap: baseGap,
+          row_gap: baseRowGap,
+          padding: basePadding,
+          align: baseAlign,
+        });
+        return;
+      }
+      if (kind === "grid") {
+        commitLayout({
+          kind: "grid",
+          columns: baseColumns,
+          gap: baseGap,
+          row_gap: baseRowGap,
+          padding: basePadding,
+          align: baseAlign,
         });
         return;
       }
       commitLayout({
         kind,
-        gap: node.layout.gap,
-        padding: { ...node.layout.padding },
-        align: node.layout.align,
+        gap: baseGap,
+        padding: basePadding,
+        align: baseAlign,
       });
     },
     [commitLayout, node],
@@ -339,11 +365,42 @@ export const InspectorPanel: React.FC<InspectorPanelProps> = ({
     (rawValue: string) => {
       if (!node || node.layout.kind === "none") return;
       const parsed = Number.parseFloat(rawValue);
-      if (!Number.isFinite(parsed) || parsed < 0) {
+      if (!Number.isFinite(parsed) || parsed < 0 || parsed > MAX_COORDINATE) {
         reportError("Odstęp (gap) musi być liczbą nieujemną.");
         return;
       }
       commitLayout({ ...node.layout, gap: parsed });
+    },
+    [commitLayout, node, reportError],
+  );
+
+  const setLayoutRowGap = React.useCallback(
+    (rawValue: string) => {
+      if (!node || (node.layout.kind !== "wrap" && node.layout.kind !== "grid")) return;
+      const parsed = Number.parseFloat(rawValue);
+      if (!Number.isFinite(parsed) || parsed < 0 || parsed > MAX_COORDINATE) {
+        reportError("Odstęp wierszy (row_gap) musi być liczbą nieujemną.");
+        return;
+      }
+      commitLayout({ ...node.layout, row_gap: parsed });
+    },
+    [commitLayout, node, reportError],
+  );
+
+  const setLayoutColumns = React.useCallback(
+    (rawValue: string) => {
+      if (!node || node.layout.kind !== "grid") return;
+      const parsed = Number(rawValue);
+      if (
+        !Number.isFinite(parsed) ||
+        !Number.isInteger(parsed) ||
+        parsed < 1 ||
+        parsed > MAX_GRID_COLUMNS
+      ) {
+        reportError(`Liczba kolumn musi być liczbą całkowitą od 1 do ${MAX_GRID_COLUMNS}.`);
+        return;
+      }
+      commitLayout({ ...node.layout, columns: parsed });
     },
     [commitLayout, node, reportError],
   );
@@ -853,10 +910,28 @@ export const InspectorPanel: React.FC<InspectorPanelProps> = ({
                   <option value="none">Brak (none)</option>
                   <option value="row">Wiersz (row)</option>
                   <option value="column">Kolumna (column)</option>
+                  <option value="wrap">Zawijanie (wrap)</option>
+                  <option value="grid">Siatka (grid)</option>
                 </select>
               </div>
               {node.layout.kind !== "none" && (
                 <div className="lh-inspector-grid">
+                  {node.layout.kind === "grid" && (
+                    <div className="lh-inspector-field">
+                      <label htmlFor={`${idPrefix}-layout-columns`}>Kolumny</label>
+                      <input
+                        id={`${idPrefix}-layout-columns`}
+                        className="lh-inspector-input"
+                        type="number"
+                        min={1}
+                        max={MAX_GRID_COLUMNS}
+                        step={1}
+                        value={node.layout.columns}
+                        onChange={(event) => setLayoutColumns(event.currentTarget.value)}
+                        disabled={disabled}
+                      />
+                    </div>
+                  )}
                   <div className="lh-inspector-field">
                     <label htmlFor={`${idPrefix}-layout-gap`}>Odstęp (gap)</label>
                     <input
@@ -869,6 +944,20 @@ export const InspectorPanel: React.FC<InspectorPanelProps> = ({
                       disabled={disabled}
                     />
                   </div>
+                  {(node.layout.kind === "wrap" || node.layout.kind === "grid") && (
+                    <div className="lh-inspector-field">
+                      <label htmlFor={`${idPrefix}-layout-row-gap`}>Odstęp wierszy (row_gap)</label>
+                      <input
+                        id={`${idPrefix}-layout-row-gap`}
+                        className="lh-inspector-input"
+                        type="number"
+                        min={0}
+                        value={node.layout.row_gap}
+                        onChange={(event) => setLayoutRowGap(event.currentTarget.value)}
+                        disabled={disabled}
+                      />
+                    </div>
+                  )}
                   <div className="lh-inspector-field">
                     <label htmlFor={`${idPrefix}-layout-align`}>Wyrównanie</label>
                     <select
@@ -1061,7 +1150,12 @@ export const InspectorPanel: React.FC<InspectorPanelProps> = ({
                     </select>
                     {resolvedLayout && resolvedLayout.kind !== "none" && (
                       <p className="lh-inspector-hint">
-                        Efektywny layout: gap {resolvedLayout.gap}px · padding {resolvedLayout.padding.top}px
+                        Efektywny layout: gap {resolvedLayout.gap}px
+                        {resolvedLayout.kind === "wrap" || resolvedLayout.kind === "grid"
+                          ? ` · row_gap ${resolvedLayout.row_gap}px`
+                          : ""}
+                        {resolvedLayout.kind === "grid" ? ` · ${resolvedLayout.columns} kol.` : ""}
+                        {` · padding ${resolvedLayout.padding.top}px`}
                       </p>
                     )}
                   </>

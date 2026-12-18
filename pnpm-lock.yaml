@@ -82,6 +82,151 @@ importers:
         specifier: ^5.1.2
         version: 5.1.2(@types/node@26.6.12)(jsdom@29.1.1)(vite@8.4.4(@types/node@26.6.12))
 
+  packages/export:
+    dependencies:
+      '@layouthero/core':
+        specifier: workspace:*
+        version: link:../core
+      '@layouthero/quality':
+        specifier: workspace:*
+        version: link:../quality
+    devDependencies:
+      typescript:
+        specifier: ~7.0.2
+        version: 7.0.2
+      vitest:
+        specifier: ^5.1.2
+        version: 5.1.2(@types/node@26.6.12)(jsdom@29.1.1)(vite@8.4.4(@types/node@26.6.12))
+
+  packages/mcp:
+    dependencies:
+      '@layouthero/core':
+        specifier: workspace:*
+        version: link:../core
+      '@layouthero/permissions':
+        specifier: workspace:*
+        version: link:../permissions
+      '@layouthero/proposal':
+        specifier: workspace:*
+        version: link:../proposal
+      '@layouthero/provider':
+        specifier: workspace:*
+        version: link:../provider
+      '@layouthero/task-composer':
+        specifier: workspace:*
+        version: link:../task-composer
+    devDependencies:
+      typescript:
+        specifier: ~7.0.2
+        version: 7.0.2
+      vitest:
+        specifier: ^5.1.2
+        version: 5.1.2(@types/node@26.6.12)(jsdom@29.1.1)(vite@8.4.4(@types/node@26.6.12))
+
+  packages/mcp-client:
+    dependencies:
+      '@layouthero/core':
+        specifier: workspace:*
+        version: link:../core
+      '@layouthero/mcp':
+        specifier: workspace:*
+        version: link:../mcp
+      '@layouthero/permissions':
+        specifier: workspace:*
+        version: link:../permissions
+      '@layouthero/proposal':
+        specifier: workspace:*
+        version: link:../proposal
+      '@layouthero/provider':
+        specifier: workspace:*
+        version: link:../provider
+    devDependencies:
+      typescript:
+        specifier: ~7.0.2
+        version: 7.0.2
+      vitest:
+        specifier: ^5.1.2
+        version: 5.1.2(@types/node@26.6.12)(jsdom@29.1.1)(vite@8.4.4(@types/node@26.6.12))
+
+  packages/mcp-slice:
+    dependencies:
+      '@layouthero/core':
+        specifier: workspace:*
+        version: link:../core
+      '@layouthero/mcp':
+        specifier: workspace:*
+        version: link:../mcp
+      '@layouthero/mcp-client':
+        specifier: workspace:*
+        version: link:../mcp-client
+      '@layouthero/permissions':
+        specifier: workspace:*
+        version: link:../permissions
+      '@layouthero/proposal':
+        specifier: workspace:*
+        version: link:../proposal
+      '@layouthero/provider':
+        specifier: workspace:*
+        version: link:../provider
+    devDependencies:
+      typescript:
+        specifier: ~7.0.2
+        version: 7.0.2
+      vitest:
+        specifier: ^5.1.2
+        version: 5.1.2(@types/node@26.6.12)(jsdom@29.1.1)(vite@8.4.4(@types/node@26.6.12))
+
+  packages/permissions:
+    dependencies:
+      '@layouthero/core':
+        specifier: workspace:*
+        version: link:../core
+    devDependencies:
+      typescript:
+        specifier: ~7.0.2
+        version: 7.0.2
+      vitest:
+        specifier: ^5.1.2
+        version: 5.1.2(@types/node@26.6.12)(jsdom@29.1.1)(vite@8.4.4(@types/node@26.6.12))
+
+  packages/proposal:
+    dependencies:
+      '@layouthero/core':
+        specifier: workspace:*
+        version: link:../core
+      '@layouthero/task-composer':
+        specifier: workspace:*
+        version: link:../task-composer
+    devDependencies:
+      typescript:
+        specifier: ~7.0.2
+        version: 7.0.2
+      vitest:
+        specifier: ^5.1.2
+        version: 5.1.2(@types/node@26.6.12)(jsdom@29.1.1)(vite@8.4.4(@types/node@26.6.12))
+
+  packages/provider:
+    devDependencies:
+      typescript:
+        specifier: ~7.0.2
+        version: 7.0.2
+      vitest:
+        specifier: ^5.1.2
+        version: 5.1.2(@types/node@26.6.12)(jsdom@29.1.1)(vite@8.4.4(@types/node@26.6.12))
+
+  packages/quality:
+    dependencies:
+      '@layouthero/core':
+        specifier: workspace:*
+        version: link:../core
+    devDependencies:
+      typescript:
+        specifier: ~7.0.2
+        version: 7.0.2
+      vitest:
+        specifier: ^5.1.2
+        version: 5.1.2(@types/node@26.6.12)(jsdom@29.1.1)(vite@8.4.4(@types/node@26.6.12))
+
   packages/renderer:
     dependencies:
       '@layouthero/core':
@@ -91,6 +236,24 @@ importers:
       '@types/node':
         specifier: ^26.6.12
         version: 26.6.12
+      typescript:
+        specifier: ~7.0.2
+        version: 7.0.2
+      vitest:
+        specifier: ^5.1.2
+        version: 5.1.2(@types/node@26.6.12)(jsdom@29.1.1)(vite@8.4.4(@types/node@26.6.12))
+
+  packages/secrets:
+    devDependencies:
+      typescript:
+        specifier: ~7.0.2
+        version: 7.0.2
+      vitest:
+        specifier: ^5.1.2
+        version: 5.1.2(@types/node@26.6.12)(jsdom@29.1.1)(vite@8.4.4(@types/node@26.6.12))
+
+  packages/task-composer:
+    devDependencies:
       typescript:
         specifier: ~7.0.2
         version: 7.0.2

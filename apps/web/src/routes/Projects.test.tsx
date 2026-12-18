@@ -262,4 +262,165 @@ describe("NewProject route (M1-07)", () => {
     expect(summaries.value).toHaveLength(1);
     expect(summaries.value[0].title).toBe("Nowy pusty projekt");
   });
+
+  it("creates a project from SaaS starter kit and preserves document structure", async () => {
+    const idbEnv = new MockIndexedDbEnvironment();
+    const bus = createMockBroadcastChannelBus();
+    let tick = 0;
+    const now = () => new Date(Date.UTC(2026, 11, 17, 12, 0, tick++));
+    const repository = createCheckpointRepository({
+      dbName: "layouthero-components-test",
+      tabId: "tab-components",
+      indexedDB: idbEnv.factory,
+      broadcastChannelFactory: bus,
+      now,
+    });
+    render(
+      <RouterProvider
+        router={createMemoryRouter(
+          [
+            { path: "/projects/new", element: <NewProject repository={repository} /> },
+            { path: "/p/:projectId/plan", element: <Plan /> },
+          ],
+          { initialEntries: ["/projects/new"] },
+        )}
+      />,
+    );
+
+    const input = screen.getByLabelText(/Nazwa projektu/i);
+    fireEvent.change(input, { target: { value: "Mój SaaS" } });
+
+    // Select SaaS starter kit
+    fireEvent.click(screen.getByTestId("starter-option-kit-saas"));
+
+    fireEvent.click(screen.getByRole("button", { name: /Utwórz projekt/i }));
+    await waitFor(() => {
+      expect(screen.getByRole("heading", { name: /Plan/i })).toBeInTheDocument();
+    });
+
+    const summaries = await act(async () => {
+      return await repository.listProjects();
+    });
+    expect(summaries.value).toHaveLength(1);
+    expect(summaries.value[0].title).toBe("Mój SaaS");
+
+    // Reopen with new repository instance (simulate reload)
+    const repoB = createCheckpointRepository({
+      dbName: "layouthero-components-test",
+      tabId: "tab-reload",
+      indexedDB: idbEnv.factory,
+      broadcastChannelFactory: bus,
+      now,
+    });
+
+    const reopened = await act(async () => {
+      return await repoB.open(summaries.value[0].projectId);
+    });
+    expect(reopened.ok).toBe(true);
+    if (reopened.ok) {
+      const doc = reopened.value.document;
+      expect(doc.manifest.title).toBe("Mój SaaS");
+      expect(doc.manifest.pages).toHaveLength(1);
+      const page = doc.manifest.pages[0]!;
+      expect(page.name).toBe("Overview Dashboard");
+      expect(page.nodes.length).toBeGreaterThan(0);
+      // Verify asset references are preserved
+      const assetRefs = page.nodes.filter((n) => n.asset_ref).map((n) => n.asset_ref);
+      expect(assetRefs.length).toBeGreaterThan(0);
+      const stored = await repoB.listProjectAssets(reopened.value.projectId);
+      expect(stored.ok).toBe(true);
+      if (stored.ok) {
+        expect(stored.value.rejected).toEqual([]);
+        expect(new Set(stored.value.assets.map((asset) => asset.sha256))).toEqual(
+          new Set(assetRefs.filter((ref): ref is string => typeof ref === "string")),
+        );
+        expect(new TextDecoder().decode(stored.value.assets[0]!.bytes)).toContain("<svg");
+        expect(stored.value.assets[0]!.license).toBe("CC0-1.0");
+      }
+    }
+  });
+
+  it("creates a project from Commerce starter kit and preserves component instances", async () => {
+    const repository = createTestRepository();
+    render(
+      <RouterProvider
+        router={createMemoryRouter(
+          [
+            { path: "/projects/new", element: <NewProject repository={repository} /> },
+            { path: "/p/:projectId/plan", element: <Plan /> },
+          ],
+          { initialEntries: ["/projects/new"] },
+        )}
+      />,
+    );
+
+    const input = screen.getByLabelText(/Nazwa projektu/i);
+    fireEvent.change(input, { target: { value: "Mój Sklep" } });
+
+    fireEvent.click(screen.getByTestId("starter-option-kit-commerce"));
+    fireEvent.click(screen.getByRole("button", { name: /Utwórz projekt/i }));
+    await waitFor(() => {
+      expect(screen.getByRole("heading", { name: /Plan/i })).toBeInTheDocument();
+    });
+
+    const summaries = await act(async () => {
+      return await repository.listProjects();
+    });
+    expect(summaries.value[0].title).toBe("Mój Sklep");
+
+    const reopened = await act(async () => {
+      return await repository.open(summaries.value[0].projectId);
+    });
+    expect(reopened.ok).toBe(true);
+    if (reopened.ok) {
+      const doc = reopened.value.document;
+      expect(doc.manifest.pages[0]!.name).toBe("Product Catalog");
+      // Verify component instances exist
+      const instances = doc.manifest.pages[0]!.nodes.filter((n) => n.kind === "instance");
+      expect(instances.length).toBeGreaterThan(0);
+      expect(doc.components).toHaveLength(1);
+      expect(doc.components[0]!.name).toBe("StoreButton");
+    }
+  });
+
+  it("creates a project from Mobile starter kit with mobile breakpoint", async () => {
+    const repository = createTestRepository();
+    render(
+      <RouterProvider
+        router={createMemoryRouter(
+          [
+            { path: "/projects/new", element: <NewProject repository={repository} /> },
+            { path: "/p/:projectId/plan", element: <Plan /> },
+          ],
+          { initialEntries: ["/projects/new"] },
+        )}
+      />,
+    );
+
+    const input = screen.getByLabelText(/Nazwa projektu/i);
+    fireEvent.change(input, { target: { value: "Moja Apka" } });
+
+    fireEvent.click(screen.getByTestId("starter-option-kit-mobile"));
+    fireEvent.click(screen.getByRole("button", { name: /Utwórz projekt/i }));
+    await waitFor(() => {
+      expect(screen.getByRole("heading", { name: /Plan/i })).toBeInTheDocument();
+    });
+
+    const summaries = await act(async () => {
+      return await repository.listProjects();
+    });
+    expect(summaries.value[0].title).toBe("Moja Apka");
+
+    const reopened = await act(async () => {
+      return await repository.open(summaries.value[0].projectId);
+    });
+    expect(reopened.ok).toBe(true);
+    if (reopened.ok) {
+      const doc = reopened.value.document;
+      expect(doc.manifest.pages[0]!.name).toBe("Onboarding Screen");
+      const rootFrame = doc.manifest.pages[0]!.nodes.find((n) => n.id.value === doc.manifest.pages[0]!.ordered_root_ids[0]!.value);
+      expect(rootFrame).toBeDefined();
+      expect(rootFrame!.geometry.width).toBe(390); // Mobile breakpoint width
+    }
+  });
 });

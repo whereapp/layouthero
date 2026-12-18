@@ -3,6 +3,7 @@ import {
   FORMAT_VERSION,
   createOwnerActor,
   parseId,
+  sha256Hex,
   toJson,
   type Document,
   type Node,
@@ -1209,6 +1210,345 @@ describe("ProjectStorageSession serialization, reopen safety, and listener isola
     expect(observedStatuses).toEqual(["dirty", "saving", "clean", "dirty", "saving", "error"]);
 
     session.dispose();
+  });
+});
+
+const SVG_MARK = `<svg xmlns="http://www.w3.org/2000/svg" width="8" height="8" viewBox="0 0 8 8"><rect width="8" height="8" fill="#111111"/></svg>`;
+const SVG_OTHER = `<svg xmlns="http://www.w3.org/2000/svg" width="8" height="8" viewBox="0 0 8 8"><circle cx="4" cy="4" r="3" fill="#222222"/></svg>`;
+const TINY_PNG = Uint8Array.from(
+  atob(
+    "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg==",
+  ),
+  (char) => char.charCodeAt(0),
+);
+
+function svgDraft(
+  svg: string,
+  extra: { sha256?: string; source?: string; license?: string; width?: number; height?: number } = {},
+) {
+  return {
+    bytes: new TextEncoder().encode(svg),
+    mimeType: "image/svg+xml" as const,
+    width: extra.width ?? 8,
+    height: extra.height ?? 8,
+    sha256: extra.sha256,
+    source: extra.source,
+    license: extra.license,
+  };
+}
+
+async function seedVersion1Database(
+  idbEnv: MockIndexedDbEnvironment,
+  dbName: string,
+  record: unknown,
+): Promise<void> {
+  const request = idbEnv.factory.open(dbName, 1);
+  const db = await new Promise<IDBDatabase>((resolve, reject) => {
+    request.onupgradeneeded = () => {
+      const database = request.result;
+      if (!database.objectStoreNames.contains("projects")) {
+        const projects = database.createObjectStore("projects", { keyPath: "projectId" });
+        projects.createIndex("updatedAt", "updatedAt", { unique: false });
+      }
+      if (!database.objectStoreNames.contains("checkpoints")) {
+        const checkpoints = database.createObjectStore("checkpoints", { keyPath: "checkpointKey" });
+        checkpoints.createIndex("projectId", "projectId", { unique: false });
+      }
+    };
+    request.onsuccess = () => resolve(request.result);
+    request.onerror = () => reject(request.error ?? new Error("open failed"));
+  });
+  await new Promise<void>((resolve, reject) => {
+    const tx = db.transaction("projects", "readwrite");
+    tx.objectStore("projects").put(record);
+    tx.oncomplete = () => resolve();
+    tx.onerror = () => reject(tx.error ?? new Error("seed failed"));
+    tx.onabort = () => reject(tx.error ?? new Error("seed aborted"));
+  });
+  db.close();
+}
+
+describe("IndexedDB project assets (M2-02 / C2-04)", () => {
+  it("stores sanitized SVG bytes with the project and reloads them after a new connection", async () => {
+    const { createRepo } = createHarness();
+    const repo = createRepo("tab-assets");
+    const created = await repo.createProject({
+      projectId: "proj-assets",
+      documentId: "doc-assets",
+      title: "Assets",
+      initialAssets: [svgDraft(SVG_MARK, { license: "CC0-1.0", source: "LayoutHero fixture" })],
+    });
+    expect(created.ok ? "ok" : `${created.error.code}: ${created.error.message}`).toBe("ok");
+    if (!created.ok) return;
+
+    await repo.close();
+    const reloaded = createRepo("tab-assets-reloaded");
+    const listed = await reloaded.listProjectAssets("proj-assets");
+    expect(listed.ok).toBe(true);
+    if (!listed.ok) return;
+    expect(listed.value.rejected).toEqual([]);
+    expect(listed.value.assets).toHaveLength(1);
+    const asset = listed.value.assets[0]!;
+    expect(asset.sha256).toBe(await sha256Hex(SVG_MARK));
+    expect(new TextDecoder().decode(asset.bytes)).toBe(SVG_MARK);
+    expect(asset.license).toBe("CC0-1.0");
+    expect(asset.width).toBe(8);
+    expect(asset.mimeType).toBe("image/svg+xml");
+
+    const session = createProjectSession({
+      repository: reloaded,
+      projectId: "proj-assets",
+      initialProject: created.value,
+      autosaveDebounceMs: null,
+    });
+    const removed = await session.deleteAsset(asset.sha256);
+    expect(removed.ok).toBe(true);
+    const afterDelete = await reloaded.listProjectAssets("proj-assets");
+    expect(afterDelete.ok && afterDelete.value.assets).toEqual([]);
+    session.dispose();
+  });
+
+  it("rejects invalid assets before creating the project and rolls back a quota failure", async () => {
+    const { idbEnv, createRepo } = createHarness();
+    const repo = createRepo("tab-reject");
+    const invalid = await repo.createProject({
+      projectId: "proj-invalid",
+      documentId: "doc-invalid",
+      title: "Invalid",
+      initialAssets: [
+        svgDraft(SVG_MARK),
+        { bytes: new TextEncoder().encode("<html></html>"), mimeType: "image/svg+xml" },
+      ],
+    });
+    expect(invalid.ok).toBe(false);
+    if (!invalid.ok) expect(invalid.error.code).toBe("VALIDATION");
+    expect(idbEnv.readRawStoreKeys("layouthero-test-db", "projects")).not.toContain("proj-invalid");
+    expect(idbEnv.readRawStoreKeys("layouthero-test-db", "assets")).toEqual([]);
+
+    const mismatch = await repo.createProject({
+      projectId: "proj-mismatch",
+      documentId: "doc-mismatch",
+      title: "Mismatch",
+      initialAssets: [svgDraft(SVG_MARK, { sha256: "ab".repeat(32) })],
+    });
+    expect(mismatch.ok).toBe(false);
+    if (!mismatch.ok) expect(mismatch.error.code).toBe("VALIDATION");
+
+    const secret = await repo.createProject({
+      projectId: "proj-secret-asset",
+      documentId: "doc-secret-asset",
+      title: "Secret",
+      initialAssets: [svgDraft(SVG_MARK, { license: "sk-1234567890abcdef" })],
+    });
+    expect(secret.ok).toBe(false);
+    if (!secret.ok) expect(secret.error.code).toBe("SECURITY_VIOLATION");
+
+    const path = await repo.putProjectAsset({
+      projectId: "proj-assets",
+      draft: svgDraft(SVG_MARK, { source: "/etc/passwd" }),
+    });
+    expect(path.ok).toBe(false);
+    if (!path.ok) expect(path.error.code).toBe("VALIDATION");
+    expect(idbEnv.readRawStoreKeys("layouthero-test-db", "projects")).toEqual([]);
+
+    idbEnv.maxBytes = 80;
+    const quota = await repo.createProject({
+      projectId: "proj-asset-quota",
+      documentId: "doc-asset-quota",
+      title: "Quota",
+      initialAssets: [svgDraft(SVG_MARK)],
+    });
+    expect(quota.ok).toBe(false);
+    if (!quota.ok) expect(quota.error.code).toBe("QUOTA_EXCEEDED");
+    expect(idbEnv.readRawStoreKeys("layouthero-test-db", "projects")).not.toContain("proj-asset-quota");
+    expect(idbEnv.readRawStoreKeys("layouthero-test-db", "assets")).toEqual([]);
+    idbEnv.maxBytes = null;
+  });
+
+  it("strips script from SVG, stores PNG bytes, and drops assets when the project is deleted", async () => {
+    const { idbEnv, createRepo } = createHarness();
+    const repo = createRepo("tab-clean");
+    const created = await repo.createProject({
+      projectId: "proj-clean",
+      documentId: "doc-clean",
+      title: "Clean",
+    });
+    expect(created.ok).toBe(true);
+    const other = await repo.createProject({
+      projectId: "proj-keep",
+      documentId: "doc-keep",
+      title: "Keep",
+      initialAssets: [svgDraft(SVG_OTHER)],
+    });
+    expect(other.ok).toBe(true);
+
+    const dirty = `<svg xmlns="http://www.w3.org/2000/svg" width="4" height="4"><script>alert(1)</script><rect width="4" height="4" fill="#333333"/></svg>`;
+    const stored = await repo.putProjectAsset({
+      projectId: "proj-clean",
+      expectedRevision: 1,
+      draft: { bytes: new TextEncoder().encode(dirty), mimeType: "image/svg+xml", width: 4, height: 4 },
+    });
+    expect(stored.ok).toBe(true);
+    if (!stored.ok) return;
+    const text = new TextDecoder().decode(stored.value.bytes);
+    expect(text.toLowerCase()).not.toContain("<script");
+    expect(text).toContain("<rect");
+
+    const png = await repo.putProjectAsset({
+      projectId: "proj-clean",
+      expectedRevision: 1,
+      draft: { bytes: TINY_PNG, mimeType: "image/png" },
+    });
+    expect(png.ok).toBe(true);
+    if (!png.ok) return;
+    expect(png.value.width).toBe(1);
+    expect(png.value.height).toBe(1);
+    expect(png.value.sha256).toBe(await sha256Hex(TINY_PNG));
+
+    const deleted = await repo.deleteProject({ projectId: "proj-clean", expectedRevision: 1 });
+    expect(deleted.ok).toBe(true);
+    if (!deleted.ok) return;
+    expect(deleted.value.deletedAssets).toBe(2);
+    const gone = await repo.listProjectAssets("proj-clean");
+    expect(gone.ok && gone.value.assets).toEqual([]);
+    const kept = await repo.listProjectAssets("proj-keep");
+    expect(kept.ok && kept.value.assets).toHaveLength(1);
+    expect(
+      idbEnv.readRawStoreKeys("layouthero-test-db", "assets").some((key) => key.startsWith("proj-clean:")),
+    ).toBe(false);
+  });
+
+  it("rejects a stale asset write from another tab, allows the owning tab, and leaves no orphan after a racing delete", async () => {
+    const { idbEnv, createRepo } = createHarness();
+    const repoA = createRepo("tab-owner");
+    const repoB = createRepo("tab-other");
+    const created = await repoA.createProject({
+      projectId: "proj-race",
+      documentId: "doc-race",
+      title: "Race",
+    });
+    expect(created.ok).toBe(true);
+    if (!created.ok) return;
+
+    const advanced = makeValidDoc({
+      projectId: "proj-race",
+      documentId: "doc-race",
+      title: "Race 2",
+      revision: 2,
+    });
+    const saved = await repoB.save({
+      projectId: "proj-race",
+      expectedRevision: 1,
+      document: advanced,
+    });
+    expect(saved.ok).toBe(true);
+
+    const conflicted = await repoA.putProjectAsset({
+      projectId: "proj-race",
+      expectedRevision: 1,
+      draft: svgDraft(SVG_MARK),
+    });
+    expect(conflicted.ok).toBe(false);
+    if (!conflicted.ok) expect(conflicted.error.code).toBe("TAB_CONFLICT");
+    const empty = await repoA.listProjectAssets("proj-race");
+    expect(empty.ok && empty.value.assets).toEqual([]);
+
+    const sameTab = await repoB.putProjectAsset({
+      projectId: "proj-race",
+      expectedRevision: 1,
+      draft: svgDraft(SVG_MARK),
+    });
+    expect(sameTab.ok).toBe(true);
+
+    const future = await repoB.putProjectAsset({
+      projectId: "proj-race",
+      expectedRevision: 99,
+      draft: svgDraft(SVG_OTHER),
+    });
+    expect(future.ok).toBe(false);
+    if (!future.ok) expect(future.error.code).toBe("REVISION_CONFLICT");
+
+    const [removed, written] = await Promise.all([
+      repoB.deleteProject({ projectId: "proj-race", expectedRevision: 2 }),
+      repoA.putProjectAsset({
+        projectId: "proj-race",
+        draft: svgDraft(SVG_OTHER),
+      }),
+    ]);
+    expect(removed.ok || written.ok).toBe(true);
+    const opened = await repoA.open("proj-race");
+    const leftovers = idbEnv.readRawStoreKeys("layouthero-test-db", "assets").filter((key) =>
+      key.startsWith("proj-race:"),
+    );
+    if (!opened.ok) {
+      expect(leftovers).toEqual([]);
+    } else {
+      const listed = await repoA.listProjectAssets("proj-race");
+      expect(listed.ok).toBe(true);
+      if (listed.ok) {
+        expect(leftovers).toHaveLength(listed.value.assets.length);
+      }
+    }
+  });
+
+  it("migrates a version 1 database without dropping the project, then rejects bytes that no longer match SHA-256", async () => {
+    const { idbEnv, createRepo } = createHarness();
+    const doc = makeValidDoc({
+      projectId: "proj-v1",
+      documentId: "doc-v1",
+      title: "Version 1",
+      nodes: [],
+    });
+    await seedVersion1Database(idbEnv, "layouthero-test-db", {
+      schemaVersion: 1,
+      projectId: "proj-v1",
+      documentId: "doc-v1",
+      title: "Version 1",
+      formatVersion: FORMAT_VERSION,
+      storageRevision: 1,
+      documentRevision: 1,
+      documentJson: toJson(doc),
+      writerTabId: "tab-v1",
+      createdAt: "2026-12-17T10:00:00.000Z",
+      updatedAt: "2026-12-17T10:00:00.000Z",
+    });
+
+    const repo = createRepo("tab-v2");
+    const opened = await repo.open("proj-v1");
+    expect(opened.ok).toBe(true);
+    if (!opened.ok) return;
+    expect(opened.value.title).toBe("Version 1");
+    const before = await repo.listProjectAssets("proj-v1");
+    expect(before.ok && before.value.assets).toEqual([]);
+
+    const added = await repo.putProjectAsset({
+      projectId: "proj-v1",
+      expectedRevision: 1,
+      draft: svgDraft(SVG_MARK),
+    });
+    expect(added.ok).toBe(true);
+    if (!added.ok) return;
+
+    idbEnv.corruptRawRecord("layouthero-test-db", "assets", `proj-v1:${added.value.sha256}`, {
+      schemaVersion: 1,
+      assetKey: `proj-v1:${added.value.sha256}`,
+      projectId: "proj-v1",
+      sha256: added.value.sha256,
+      mimeType: "image/svg+xml",
+      byteSize: 4,
+      width: 8,
+      height: 8,
+      license: null,
+      source: null,
+      bytes: new TextEncoder().encode("nope"),
+      createdAt: added.value.createdAt,
+      updatedAt: added.value.updatedAt,
+    });
+    const listed = await repo.listProjectAssets("proj-v1");
+    expect(listed.ok).toBe(true);
+    if (!listed.ok) return;
+    expect(listed.value.assets).toEqual([]);
+    expect(listed.value.rejected[0]?.reason).toMatch(/SHA-256|size/i);
   });
 });
 

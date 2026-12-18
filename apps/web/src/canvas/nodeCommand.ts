@@ -120,7 +120,7 @@ export function updateNodeCommand(input: {
   };
 }
 
-/** Update auto-layout settings (none/row/column, gap, padding, align) via atomic SetLayout. */
+/** Update auto-layout settings (none/row/column/wrap/grid, gap, row_gap, columns, padding, align) via atomic SetLayout. */
 export function setLayoutCommand(input: {
   document: Document;
   pageId: string;

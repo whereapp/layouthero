@@ -4579,4 +4579,78 @@ mod tests {
         assert_eq!(restored_b.kind, NodeKind::Instance);
         assert_eq!(restored_b.component_ref.as_ref(), Some(&comp_id));
     }
+
+    #[test]
+    fn set_layout_wrap_and_grid_validates_and_undoes() {
+        let mut store = make_store();
+        let frame_id = store.current.manifest.pages[0].nodes[0].id.clone();
+
+        let wrap = Layout::Wrap {
+            gap: 12.0,
+            row_gap: 8.0,
+            padding: lh_core::Padding {
+                top: 4.0,
+                right: 4.0,
+                bottom: 4.0,
+                left: 4.0,
+            },
+            align: lh_core::Alignment::Center,
+        };
+        store
+            .apply_batch(&Batch {
+                expected_revision: store.revision(),
+                idempotency_key: None,
+                operations: vec![Operation::SetLayout {
+                    id: frame_id.clone(),
+                    layout: wrap.clone(),
+                }],
+            })
+            .unwrap();
+        assert_eq!(store.current.manifest.pages[0].nodes[0].layout, wrap);
+
+        let grid = Layout::Grid {
+            columns: 3,
+            gap: 16.0,
+            row_gap: 12.0,
+            padding: lh_core::Padding::default(),
+            align: lh_core::Alignment::Justify,
+        };
+        store
+            .apply_batch(&Batch {
+                expected_revision: store.revision(),
+                idempotency_key: None,
+                operations: vec![Operation::SetLayout {
+                    id: frame_id.clone(),
+                    layout: grid.clone(),
+                }],
+            })
+            .unwrap();
+        assert_eq!(store.current.manifest.pages[0].nodes[0].layout, grid);
+
+        // Invalid grid columns must be rejected atomically without bumping revision
+        let rev_before = store.revision();
+        let bad = store.apply_batch(&Batch {
+            expected_revision: rev_before,
+            idempotency_key: None,
+            operations: vec![Operation::SetLayout {
+                id: frame_id.clone(),
+                layout: Layout::Grid {
+                    columns: 0,
+                    gap: 8.0,
+                    row_gap: 8.0,
+                    padding: lh_core::Padding::default(),
+                    align: lh_core::Alignment::Start,
+                },
+            }],
+        });
+        assert!(bad.is_err());
+        assert_eq!(store.revision(), rev_before);
+
+        store.undo().unwrap();
+        assert_eq!(store.current.manifest.pages[0].nodes[0].layout, wrap);
+        store.undo().unwrap();
+        assert_eq!(store.current.manifest.pages[0].nodes[0].layout, Layout::None);
+        store.redo().unwrap();
+        assert_eq!(store.current.manifest.pages[0].nodes[0].layout, wrap);
+    }
 }

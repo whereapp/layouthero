@@ -1,0 +1,16 @@
+HTTP/2 200 
+date: Thu, 17 Dec 2026 11:22:03 GMT
+content-type: text/html; charset=utf-8
+server: cloudflare
+last-modified: Mon, 14 Dec 2026 11:24:22 GMT
+vary: Accept-Encoding
+x-content-type-options: nosniff
+referrer-policy: strict-origin-when-cross-origin
+permissions-policy: camera=(), microphone=(), geolocation=()
+x-frame-options: SAMEORIGIN
+content-security-policy-report-only: default-src 'self'; base-uri 'self'; object-src 'none'; frame-ancestors 'self'; form-action 'self'; manifest-src 'self'; script-src 'self' 'wasm-unsafe-eval' 'sha256-GnSpmutKd2jIKJBQRtpwbCcC3R9Ibh/FZGTv7Lqqmhw=' 'sha256-7wFS7XWw5pi5Q2t4ldJLmyfjVzS/qRokUfhuZMc6npg=' 'sha256-rjLFysKP/pTKPeOzj5HBiYys9n9uOwHprUiInBLC5lo=' 'sha256-WmoJKmaGYquqfeXFPTIp6oeEKNXA7WqV8JA3hweXcbE=' 'sha256-myUEP3JW5Na6rQmdi8D4kqkxOSf2Fv1PZufhcQlFaQ0=' 'sha256-yuwlOWZ9OYNo5CV1LxzYXdfbaB+O0zr7xQZJhDYwyUU=' 'unsafe-eval' https://penpot.app https://www.googletagmanager.com https://matomo.kaleidos.net https://sgtm.penpot.app; style-src 'self' 'unsafe-inline' https://fonts.googleapis.com https://fonts.bunny.net; img-src 'self' data: blob: https:; font-src 'self' https://fonts.gstatic.com https://fonts.bunny.net; connect-src 'self' blob: data: https:; frame-src 'self' https://www.googletagmanager.com; worker-src 'self' blob:; media-src 'self' blob:
+cache-control: no-store, no-cache, max-age=0
+cf-cache-status: DYNAMIC
+strict-transport-security: max-age=15552000; includeSubDomains; preload
+cf-ray: a6b58c3a9f0374b7-WAW
+

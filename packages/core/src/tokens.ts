@@ -777,6 +777,25 @@ export function resolveNodeLayout(document: Document, node: Node, theme: Artwork
     }
   }
 
+  if (node.layout.kind === "wrap") {
+    return {
+      kind: "wrap",
+      gap,
+      row_gap: node.layout.row_gap,
+      padding,
+      align: node.layout.align,
+    };
+  }
+  if (node.layout.kind === "grid") {
+    return {
+      kind: "grid",
+      columns: node.layout.columns,
+      gap,
+      row_gap: node.layout.row_gap,
+      padding,
+      align: node.layout.align,
+    };
+  }
   return {
     kind: node.layout.kind,
     gap,

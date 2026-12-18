@@ -123,7 +123,23 @@ pub enum NodeKind {
     Instance,
 }
 
+/// Maximum explicit column count in the C2-01 grid subset.
+pub const MAX_GRID_COLUMNS: u32 = 12;
+
 /// Semantic layout intent. Derived geometry is computed separately.
+///
+/// `Wrap` and `Grid` are an additive C2-01 subset. Documents that only use
+/// `none` / `row` / `column` stay valid at format version 1.
+///
+/// Wrap is horizontal only: `gap` is the gap between items on a line, `row_gap`
+/// is the gap between lines. A hug-width wrap does not wrap (one line). Fill
+/// items use their min width as the line-break basis; leftover line width is
+/// then water-filled. There is no `align-content` and no column wrap.
+///
+/// Grid is a uniform row-major grid of `columns` (1..=[`MAX_GRID_COLUMNS`])
+/// equal tracks. `gap` is the column gap and `row_gap` is the row gap. `justify`
+/// stretches every child to the track on the inline axis. There are no spans,
+/// named areas, or auto-fit tracks.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 #[serde(rename_all = "snake_case")]
 pub enum Layout {
@@ -135,6 +151,19 @@ pub enum Layout {
     },
     Column {
         gap: f32,
+        padding: Padding,
+        align: Alignment,
+    },
+    Wrap {
+        gap: f32,
+        row_gap: f32,
+        padding: Padding,
+        align: Alignment,
+    },
+    Grid {
+        columns: u32,
+        gap: f32,
+        row_gap: f32,
         padding: Padding,
         align: Alignment,
     },
@@ -822,6 +851,32 @@ fn validate_strict_node_graph(nodes: &[Node], roots: &[Id]) -> Result<()> {
     Ok(())
 }
 
+fn check_flow_scalars(
+    node_id: &Id,
+    gap: f32,
+    row_gap: Option<f32>,
+    padding: &Padding,
+    columns: Option<u32>,
+) -> Result<()> {
+    check_scalar_bound(node_id, "layout.gap", gap, true)?;
+    if let Some(row_gap) = row_gap {
+        check_scalar_bound(node_id, "layout.row_gap", row_gap, true)?;
+    }
+    check_scalar_bound(node_id, "layout.padding.top", padding.top, true)?;
+    check_scalar_bound(node_id, "layout.padding.right", padding.right, true)?;
+    check_scalar_bound(node_id, "layout.padding.bottom", padding.bottom, true)?;
+    check_scalar_bound(node_id, "layout.padding.left", padding.left, true)?;
+    if let Some(columns) = columns
+        && !(1..=MAX_GRID_COLUMNS).contains(&columns)
+    {
+        return Err(ValidationError::InvalidDimension(
+            node_id.clone(),
+            format!("layout.columns must be 1..={MAX_GRID_COLUMNS}"),
+        ));
+    }
+    Ok(())
+}
+
 fn check_scalar_bound(node_id: &Id, label: &str, v: f32, non_negative: bool) -> Result<()> {
     if !v.is_finite() {
         return Err(ValidationError::NonFiniteGeometry(node_id.clone()));
@@ -867,11 +922,24 @@ fn check_geometry(node: &Node) -> Result<()> {
     match &node.layout {
         Layout::None => {}
         Layout::Row { gap, padding, .. } | Layout::Column { gap, padding, .. } => {
-            check_scalar_bound(&node.id, "layout.gap", *gap, true)?;
-            check_scalar_bound(&node.id, "layout.padding.top", padding.top, true)?;
-            check_scalar_bound(&node.id, "layout.padding.right", padding.right, true)?;
-            check_scalar_bound(&node.id, "layout.padding.bottom", padding.bottom, true)?;
-            check_scalar_bound(&node.id, "layout.padding.left", padding.left, true)?;
+            check_flow_scalars(&node.id, *gap, None, padding, None)?;
+        }
+        Layout::Wrap {
+            gap,
+            row_gap,
+            padding,
+            ..
+        } => {
+            check_flow_scalars(&node.id, *gap, Some(*row_gap), padding, None)?;
+        }
+        Layout::Grid {
+            columns,
+            gap,
+            row_gap,
+            padding,
+            ..
+        } => {
+            check_flow_scalars(&node.id, *gap, Some(*row_gap), padding, Some(*columns))?;
         }
     }
     Ok(())
@@ -2442,6 +2510,66 @@ mod tests {
             validate(&build_chain(MAX_NODE_DEPTH + 1)),
             Err(ValidationError::DepthExceeded(MAX_NODE_DEPTH + 1))
         );
+    }
+
+    #[test]
+    fn legacy_row_document_still_parses_and_wrap_grid_roundtrip() {
+        let legacy: Layout = serde_json::from_str(
+            r#"{"row":{"align":"start","gap":4.0,"padding":{"bottom":0.0,"left":0.0,"right":0.0,"top":0.0}}}"#,
+        )
+        .unwrap();
+        assert!(matches!(legacy, Layout::Row { gap, .. } if (gap - 4.0).abs() < f32::EPSILON));
+
+        let fixture = include_str!(
+            "../../../../docs/competitive/evidence/C2-01/layout-oracle-fixture.json"
+        );
+        let doc: Document = serde_json::from_str(fixture).unwrap();
+        assert!(validate(&doc).is_ok());
+
+        let wrap = Layout::Wrap {
+            gap: 8.0,
+            row_gap: 4.0,
+            padding: Padding {
+                top: 1.0,
+                right: 2.0,
+                bottom: 3.0,
+                left: 4.0,
+            },
+            align: Alignment::Center,
+        };
+        let wrap_back: Layout = serde_json::from_str(&serde_json::to_string(&wrap).unwrap()).unwrap();
+        assert_eq!(wrap, wrap_back);
+
+        let grid = Layout::Grid {
+            columns: 3,
+            gap: 8.0,
+            row_gap: 6.0,
+            padding: Padding::default(),
+            align: Alignment::Justify,
+        };
+        let grid_back: Layout = serde_json::from_str(&serde_json::to_string(&grid).unwrap()).unwrap();
+        assert_eq!(grid, grid_back);
+
+        let mut bad = basic_document();
+        bad.manifest.pages[0].nodes[0].layout = Layout::Grid {
+            columns: 0,
+            gap: 0.0,
+            row_gap: 0.0,
+            padding: Padding::default(),
+            align: Alignment::Start,
+        };
+        assert!(matches!(
+            validate(&bad),
+            Err(ValidationError::InvalidDimension(_, _))
+        ));
+        bad.manifest.pages[0].nodes[0].layout = Layout::Grid {
+            columns: 13,
+            gap: 0.0,
+            row_gap: -1.0,
+            padding: Padding::default(),
+            align: Alignment::Start,
+        };
+        assert!(validate(&bad).is_err());
     }
 
     #[test]

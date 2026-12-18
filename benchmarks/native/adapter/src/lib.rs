@@ -456,4 +456,203 @@ mod tests {
             assert!(incremental.affected_count < fresh_full.affected_count);
         }
     }
+
+    #[test]
+    fn responsive_oracle_wrap_grid_four_widths_and_incremental_parity() {
+        let mut doc = fixtures::minimal();
+        let page = &mut doc.manifest.pages[0];
+        let mut root = page.nodes[0].clone();
+        root.layout = Layout::Column {
+            gap: 12.0,
+            padding: Padding::default(),
+            align: Alignment::Start,
+        };
+        root.size_mode = (SizeMode::Fill, SizeMode::Hug);
+        root.children = vec![Id::parse("wrap-1").unwrap(), Id::parse("grid-1").unwrap()];
+        page.nodes[0] = root;
+
+        let make_box = |id: &str, parent: &str, w: f32, h: f32, layout: Layout, sm: (SizeMode, SizeMode)| Node {
+            id: Id::parse(id).unwrap(),
+            kind: if matches!(layout, Layout::None) { NodeKind::Rect } else { NodeKind::Frame },
+            name: id.to_string(),
+            parent_id: Some(Id::parse(parent).unwrap()),
+            children: vec![],
+            visible: true,
+            locked: false,
+            geometry: Geometry { x: 0.0, y: 0.0, width: w, height: h, rotation: 0.0 },
+            layout,
+            size_mode: sm,
+            min: (0.0, 0.0),
+            max: (10000.0, 10000.0),
+            paint: Paint::None,
+            asset_ref: None,
+            component_ref: None,
+            overrides: Default::default(),
+            semantic_role: None,
+            text: None,
+            token_bindings: None,
+            variant: None,
+        };
+
+        let mut wrap = make_box(
+            "wrap-1",
+            "root",
+            300.0,
+            40.0,
+            Layout::Wrap {
+                gap: 20.0,
+                row_gap: 10.0,
+                padding: Padding::default(),
+                align: Alignment::Start,
+            },
+            (SizeMode::Fill, SizeMode::Hug),
+        );
+        wrap.children = vec![
+            Id::parse("w1").unwrap(),
+            Id::parse("w2").unwrap(),
+            Id::parse("w3").unwrap(),
+        ];
+        let w1 = make_box("w1", "wrap-1", 180.0, 20.0, Layout::None, (SizeMode::Fixed, SizeMode::Fixed));
+        let w2 = make_box("w2", "wrap-1", 180.0, 20.0, Layout::None, (SizeMode::Fixed, SizeMode::Fixed));
+        let w3 = make_box("w3", "wrap-1", 180.0, 20.0, Layout::None, (SizeMode::Fixed, SizeMode::Fixed));
+
+        let mut grid = make_box(
+            "grid-1",
+            "root",
+            300.0,
+            40.0,
+            Layout::Grid {
+                columns: 2,
+                gap: 16.0,
+                row_gap: 8.0,
+                padding: Padding::default(),
+                align: Alignment::Justify,
+            },
+            (SizeMode::Fill, SizeMode::Hug),
+        );
+        grid.children = vec![Id::parse("g1").unwrap(), Id::parse("g2").unwrap()];
+        let g1 = make_box("g1", "grid-1", 40.0, 24.0, Layout::None, (SizeMode::Fixed, SizeMode::Fixed));
+        let g2 = make_box("g2", "grid-1", 40.0, 24.0, Layout::None, (SizeMode::Fixed, SizeMode::Fixed));
+
+        page.nodes.extend([wrap, w1, w2, w3, grid, g1, g2]);
+
+        let oracle = run_responsive_oracle(&doc).unwrap();
+        assert_eq!(oracle.widths.len(), 4);
+        assert_eq!(oracle.dirty_counts[&320], 0);
+        assert_eq!(oracle.dirty_counts[&390], 0);
+        assert_eq!(oracle.dirty_counts[&768], 0);
+        assert_eq!(oracle.dirty_counts[&1440], 0);
+
+        // 320px: 3 lines = 80, 390px: 2 lines = 50, 768px & 1440px: 1 line = 20
+        let wrap_id = Id::parse("wrap-1").unwrap();
+        assert!((oracle.widths[&320].nodes[&wrap_id].box_.height - 80.0).abs() < 0.01);
+        assert!((oracle.widths[&390].nodes[&wrap_id].box_.height - 50.0).abs() < 0.01);
+        assert!((oracle.widths[&768].nodes[&wrap_id].box_.height - 20.0).abs() < 0.01);
+        assert!((oracle.widths[&1440].nodes[&wrap_id].box_.height - 20.0).abs() < 0.01);
+    }
+
+    #[test]
+    fn c2_01_fixture_matches_independent_expected_oracle_incremental_and_overflow() {
+        let fixture_raw = include_str!(
+            "../../../../docs/competitive/evidence/C2-01/layout-oracle-fixture.json"
+        );
+        let expected_raw = include_str!(
+            "../../../../docs/competitive/evidence/C2-01/layout-oracle.expected.json"
+        );
+        let doc: Document = lh_core::from_json(fixture_raw).unwrap();
+        lh_core::validate(&doc).unwrap();
+        let expected: serde_json::Value = serde_json::from_str(expected_raw).unwrap();
+        let tol = expected["toleranceCssPx"].as_f64().unwrap() as f32;
+
+        let oracle = run_responsive_oracle(&doc).unwrap();
+        assert_eq!(oracle.widths.len(), 4);
+
+        let roots = doc.manifest.pages[0].ordered_root_ids.clone();
+        for &width in &[320u32, 390, 768, 1440] {
+            let width_key = width.to_string();
+            let actual = &oracle.widths[&width];
+            let exp_nodes = expected["widths"][&width_key]["nodes"].as_object().unwrap();
+            assert_eq!(actual.nodes.len(), exp_nodes.len());
+
+            for (nid, exp_box) in exp_nodes {
+                let id = Id::parse(nid).unwrap();
+                let got = &actual.nodes[&id];
+                let ex = exp_box["x"].as_f64().unwrap() as f32;
+                let ey = exp_box["y"].as_f64().unwrap() as f32;
+                let ew = exp_box["width"].as_f64().unwrap() as f32;
+                let eh = exp_box["height"].as_f64().unwrap() as f32;
+                assert!(
+                    (got.box_.x - ex).abs() <= tol
+                        && (got.box_.y - ey).abs() <= tol
+                        && (got.box_.width - ew).abs() <= tol
+                        && (got.box_.height - eh).abs() <= tol,
+                    "width {width} node {nid} mismatch: got {:?}, expected ({ex}, {ey}, {ew}, {eh})",
+                    got.box_
+                );
+                let exp_ov = match exp_box["overflow"].as_str().unwrap() {
+                    "None" => Overflow::None,
+                    "Horizontal" => Overflow::Horizontal,
+                    "Vertical" => Overflow::Vertical,
+                    "Both" => Overflow::Both,
+                    other => panic!("unexpected overflow {other}"),
+                };
+                assert_eq!(got.overflow, exp_ov, "width {width} node {nid} overflow");
+            }
+
+            // Differential incremental test with actual mutation (`tag-a` width 70 -> 100 inside Wrap-in-Grid).
+            let mut engine = LayoutEngine::new(width as f32, 1000.0);
+            for node in &doc.manifest.pages[0].nodes {
+                engine.add_node(node, node.parent_id.clone());
+            }
+            let full = run_layout(&mut engine, &roots, None);
+            assert_eq!(full.content_hash, actual.content_hash);
+            assert_eq!(full.affected_count, 24);
+
+            let mut edited_tag_a = doc.manifest.pages[0]
+                .nodes
+                .iter()
+                .find(|n| n.id.as_str() == "tag-a")
+                .unwrap()
+                .clone();
+            edited_tag_a.geometry.width = 100.0;
+            engine.update_node(&edited_tag_a, edited_tag_a.parent_id.clone());
+            let mut dirty = HashSet::new();
+            dirty.insert(edited_tag_a.id.clone());
+            let inc = run_layout(&mut engine, &roots, Some(&dirty));
+
+            assert_ne!(inc.content_hash, full.content_hash);
+            assert!(inc.affected_count > 0 && inc.affected_count < full.affected_count);
+
+            let mut fresh = LayoutEngine::new(width as f32, 1000.0);
+            for node in &doc.manifest.pages[0].nodes {
+                if node.id == edited_tag_a.id {
+                    fresh.add_node(&edited_tag_a, node.parent_id.clone());
+                } else {
+                    fresh.add_node(node, node.parent_id.clone());
+                }
+            }
+            let fresh_full = run_layout(&mut fresh, &roots, None);
+            assert_eq!(inc.content_hash, fresh_full.content_hash);
+
+            // Wrap/Grid fixed-size overflow verification (Vertical and Both).
+            let mut fixed_grid = doc.manifest.pages[0]
+                .nodes
+                .iter()
+                .find(|n| n.id.as_str() == "grid-section")
+                .unwrap()
+                .clone();
+            fixed_grid.size_mode = (SizeMode::Fill, SizeMode::Fixed);
+            fixed_grid.geometry.height = 60.0;
+            let mut ov_engine = LayoutEngine::new(width as f32, 1000.0);
+            for node in &doc.manifest.pages[0].nodes {
+                if node.id == fixed_grid.id {
+                    ov_engine.add_node(&fixed_grid, node.parent_id.clone());
+                } else {
+                    ov_engine.add_node(node, node.parent_id.clone());
+                }
+            }
+            let ov_res = run_layout(&mut ov_engine, &roots, None);
+            assert_eq!(ov_res.nodes[&fixed_grid.id].overflow, Overflow::Vertical);
+        }
+    }
 }

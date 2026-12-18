@@ -79,6 +79,8 @@ const NODE_KEYS: &[&str] = &[
 
 const GEOMETRY_KEYS: &[&str] = &["x", "y", "width", "height", "rotation"];
 const LAYOUT_BODY_KEYS: &[&str] = &["gap", "padding", "align"];
+const WRAP_BODY_KEYS: &[&str] = &["gap", "row_gap", "padding", "align"];
+const GRID_BODY_KEYS: &[&str] = &["columns", "gap", "row_gap", "padding", "align"];
 const PADDING_KEYS: &[&str] = &["top", "right", "bottom", "left"];
 const SOLID_KEYS: &[&str] = &["r", "g", "b", "a"];
 
@@ -1321,15 +1323,20 @@ fn scan_layout(layout: Option<&Value>, id: &str, fields: &mut Vec<String>) {
         return;
     };
     for key in obj.keys() {
-        if key != "row" && key != "column" {
+        if key != "row" && key != "column" && key != "wrap" && key != "grid" {
             fields.push(format!("{id}.layout.{key}"));
         }
     }
-    for key in ["row", "column"] {
+    for (key, allowed_keys) in [
+        ("row", LAYOUT_BODY_KEYS),
+        ("column", LAYOUT_BODY_KEYS),
+        ("wrap", WRAP_BODY_KEYS),
+        ("grid", GRID_BODY_KEYS),
+    ] {
         if let Some(body) = obj.get(key).and_then(Value::as_object) {
             extra_keys(
                 body,
-                LAYOUT_BODY_KEYS,
+                allowed_keys,
                 &format!("{id}.layout.{key}"),
                 fields,
             );
@@ -2444,5 +2451,169 @@ mod tests {
         let dark_rgba = dark_session.rgba().unwrap();
         assert_eq!(&dark_rgba[p_idx..p_idx + 4], &[30, 41, 59, 255]);
         assert_eq!(&dark_rgba[o_idx..o_idx + 4], &[220, 38, 38, 255]);
+    }
+
+    #[test]
+    fn projection_supports_wrap_and_grid_across_four_widths_with_tokens_and_hittest() {
+        let rect_json = |id: &str, parent: &str, w: f32, h: f32, r: u8, g: u8, b: u8| {
+            serde_json::json!({
+                "id": id,
+                "kind": "rect",
+                "name": id,
+                "parent_id": parent,
+                "children": [],
+                "visible": true,
+                "locked": false,
+                "geometry": { "x": 0.0, "y": 0.0, "width": w, "height": h, "rotation": 0.0 },
+                "layout": "none",
+                "size_mode": ["fixed", "fixed"],
+                "min": [0.0, 0.0],
+                "max": [10000.0, 10000.0],
+                "paint": { "solid": { "r": r, "g": g, "b": b, "a": 255 } },
+                "asset_ref": null,
+                "component_ref": null,
+                "overrides": {},
+                "semantic_role": null
+            })
+        };
+        let nodes = vec![
+            serde_json::json!({
+                "id": "root",
+                "kind": "frame",
+                "name": "Root",
+                "parent_id": null,
+                "children": ["wrap-box", "grid-box"],
+                "visible": true,
+                "locked": false,
+                "geometry": { "x": 0.0, "y": 0.0, "width": 320.0, "height": 400.0, "rotation": 0.0 },
+                "layout": { "column": { "gap": 12.0, "padding": { "top": 0.0, "right": 0.0, "bottom": 0.0, "left": 0.0 }, "align": "start" } },
+                "size_mode": ["fill", "hug"],
+                "min": [0.0, 0.0],
+                "max": [10000.0, 10000.0],
+                "paint": { "solid": { "r": 255, "g": 255, "b": 255, "a": 255 } },
+                "asset_ref": null,
+                "component_ref": null,
+                "overrides": {},
+                "semantic_role": null
+            }),
+            serde_json::json!({
+                "id": "wrap-box",
+                "kind": "frame",
+                "name": "WrapBox",
+                "parent_id": "root",
+                "children": ["w1", "w2", "w3"],
+                "visible": true,
+                "locked": false,
+                "geometry": { "x": 0.0, "y": 0.0, "width": 320.0, "height": 40.0, "rotation": 0.0 },
+                "layout": { "wrap": { "gap": 4.0, "row_gap": 10.0, "padding": { "top": 0.0, "right": 0.0, "bottom": 0.0, "left": 0.0 }, "align": "start" } },
+                "size_mode": ["fill", "hug"],
+                "min": [0.0, 0.0],
+                "max": [10000.0, 10000.0],
+                "paint": { "solid": { "r": 240, "g": 240, "b": 245, "a": 255 } },
+                "asset_ref": null,
+                "component_ref": null,
+                "overrides": {},
+                "semantic_role": null,
+                "token_bindings": { "gap": "tok-gap" }
+            }),
+            rect_json("w1", "wrap-box", 180.0, 20.0, 37, 99, 235),
+            rect_json("w2", "wrap-box", 180.0, 20.0, 16, 185, 129),
+            rect_json("w3", "wrap-box", 180.0, 20.0, 245, 158, 11),
+            serde_json::json!({
+                "id": "grid-box",
+                "kind": "frame",
+                "name": "GridBox",
+                "parent_id": "root",
+                "children": ["g1", "g2", "g3"],
+                "visible": true,
+                "locked": false,
+                "geometry": { "x": 0.0, "y": 0.0, "width": 320.0, "height": 80.0, "rotation": 0.0 },
+                "layout": { "grid": { "columns": 2, "gap": 16.0, "row_gap": 8.0, "padding": { "top": 0.0, "right": 0.0, "bottom": 0.0, "left": 0.0 }, "align": "justify" } },
+                "size_mode": ["fill", "hug"],
+                "min": [0.0, 0.0],
+                "max": [10000.0, 10000.0],
+                "paint": { "solid": { "r": 235, "g": 240, "b": 250, "a": 255 } },
+                "asset_ref": null,
+                "component_ref": null,
+                "overrides": {},
+                "semantic_role": null
+            }),
+            rect_json("g1", "grid-box", 40.0, 24.0, 99, 102, 241),
+            rect_json("g2", "grid-box", 40.0, 24.0, 236, 72, 153),
+            rect_json("g3", "grid-box", 40.0, 24.0, 20, 184, 166),
+        ];
+        let doc = serde_json::json!({
+            "manifest": {
+                "format_version": 1,
+                "document_id": "wrap-grid-doc",
+                "project_id": "wrap-grid-proj",
+                "title": "Wrap Grid Projection",
+                "created_at": "2026-12-18T00:00:00Z",
+                "updated_at": "2026-12-18T00:00:00Z",
+                "active_branch": null,
+                "revision": 1,
+                "pages": [
+                    {
+                        "id": "p1",
+                        "name": "Main",
+                        "ordered_root_ids": ["root"],
+                        "nodes": nodes
+                    }
+                ]
+            },
+            "tokens": [
+                {
+                    "id": "tok-gap",
+                    "name": "Wrap Gap",
+                    "kind": "spacing",
+                    "value": 20.0,
+                    "alias": null
+                }
+            ],
+            "components": []
+        });
+
+        let json_str = doc.to_string();
+        let mut rect_doc_val = doc.clone();
+        rect_doc_val["tokens"] = serde_json::json!([]);
+        rect_doc_val["manifest"]["pages"][0]["nodes"][1]
+            .as_object_mut()
+            .unwrap()
+            .remove("token_bindings");
+        let parsed_rect_doc = from_json(&rect_doc_val.to_string()).unwrap();
+        let rect_session = ProjectionSession::open(&parsed_rect_doc, 390.0, 400.0).unwrap();
+        let rect_scene = rect_session.scene().unwrap();
+        assert!(
+            rect_scene.diagnostics.is_empty(),
+            "rect diagnostics: {:?}",
+            rect_scene.diagnostics
+        );
+        assert!(rect_scene.nodes.iter().all(|n| n.painted));
+
+        let mut wrap_heights = Vec::new();
+        for width in [320.0_f32, 390.0, 768.0, 1440.0] {
+            let session =
+                ProjectionSession::open_profile(&json_str, width, 400.0, ProjectionProfile::Shapes)
+                    .unwrap();
+            let scene = session.scene().unwrap();
+            assert!(scene.diagnostics.is_empty(), "{:?}", scene.diagnostics);
+            assert!(scene.nodes.iter().all(|n| n.painted));
+            let wrap_node = scene.nodes.iter().find(|n| n.id == "wrap-box").unwrap();
+            wrap_heights.push(wrap_node.height.round() as i32);
+
+            let g2 = scene.nodes.iter().find(|n| n.id == "g2").unwrap();
+            let expected_track = (width - 16.0) / 2.0;
+            assert!((g2.width - expected_track).abs() < 0.01);
+            assert_eq!(
+                session
+                    .hit_test(g2.x + 10.0, g2.y + 10.0)
+                    .unwrap()
+                    .as_ref()
+                    .map(Id::as_str),
+                Some("g2")
+            );
+        }
+        // tok-gap resolves to 20px: at 320 (3 lines = 80), at 390 (180+20+180=380 <= 390 -> 2 lines = 50), at 768 & 1440 (1 line = 20)
+        assert_eq!(wrap_heights, vec![80, 50, 20, 20]);
     }
 }

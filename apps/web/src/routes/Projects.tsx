@@ -5,6 +5,8 @@ import { Drawer } from "../components/Drawer";
 import { useProjects } from "../hooks/useProjects";
 import { formatDateShort } from "./projects/formatDateShort";
 import { type IndexedDbCheckpointRepository } from "../storage/index.ts";
+import { StarterTemplatePicker, type StarterSelection } from "../components/StarterTemplatePicker";
+import { getStarterKit, instantiateStarterKit, starterKitAssetDrafts } from "../kits/starterKits";
 
 export const Projects: React.FC<{ repository?: IndexedDbCheckpointRepository }> = ({
   repository,
@@ -288,12 +290,23 @@ export const NewProject: React.FC<{ repository?: IndexedDbCheckpointRepository }
   const navigate = useNavigate();
   const { createProject, status, error } = useProjects({ repository });
   const [title, setTitle] = React.useState("");
+  const [starter, setStarter] = React.useState<StarterSelection>("blank");
+
+  const handleStarterChange = (next: StarterSelection) => {
+    setStarter(next);
+    if (next !== "blank" && !title.trim()) {
+      const kit = getStarterKit(next);
+      if (kit) setTitle(kit.name);
+    }
+  };
 
   const handleSubmit = async (event: React.FormEvent) => {
     event.preventDefault();
     const trimmed = title.trim();
     if (!trimmed) return;
-    const id = await createProject(trimmed);
+    const initialDocument = starter === "blank" ? undefined : instantiateStarterKit(starter, trimmed);
+    const initialAssets = starter === "blank" ? undefined : starterKitAssetDrafts(starter);
+    const id = await createProject(trimmed, initialDocument, initialAssets);
     if (id) {
       navigate(`/p/${encodeURIComponent(id)}/plan`);
     }
@@ -303,7 +316,7 @@ export const NewProject: React.FC<{ repository?: IndexedDbCheckpointRepository }
     <div className="lh-route lh-projects">
       <h1>Nowy projekt</h1>
       <p className="lh-subtitle">
-        Utwórz pusty projekt lokalnie. Nie wymaga konta ani AI. AI i połączenia
+        Utwórz pusty projekt lub zacznij od jednego z kuratorowanych zestawów lokalnie. Nie wymaga konta ani AI. AI i połączenia
         z providerami można skonfigurować później w Ustawieniach.
       </p>
       {error && <div className="lh-projects-banner lh-banner--error" role="alert">{error}</div>}
@@ -319,6 +332,7 @@ export const NewProject: React.FC<{ repository?: IndexedDbCheckpointRepository }
           />
           <p className="lh-hint">Nazwa jest tylko etykietą lokalną; identyfikator projektu jest nadawany automatycznie i nie zależy od nazwy.</p>
         </div>
+        <StarterTemplatePicker selected={starter} onSelect={handleStarterChange} />
         <div className="lh-form-actions">
           <Link
             className="lh-button lh-button--ghost lh-button--comfortable"
