@@ -1,0 +1,42 @@
+# LayoutHero — optional self-host via Docker Compose
+# LayoutHero is local-first and works fully offline without this file.
+# This compose file is provided only for operators who want to self-host the web build.
+#
+# Usage:
+#   cp .env.example .env   # adjust values
+#   docker compose -f docker/docker-compose.yml up -d
+#
+# Health:
+#   curl http://localhost:8080/healthz   # -> "ok"
+#
+# Data:
+#   LayoutHero stores projects in the browser's IndexedDB (client-side).
+#   The container serves static files only; no server-side database is required.
+#   Backup/restore is handled client-side via the recovery bundle export/import
+#   (see docs/production-plan/evidence/M5-02/README.md).
+
+services:
+  web:
+    build:
+      context: ..
+      dockerfile: docker/Dockerfile
+    image: layouthero/web:latest
+    container_name: layouthero-web
+    restart: unless-stopped
+    ports:
+      - "8080:80"
+    environment:
+      - LAYOUTHERO_THEME=light
+      - LAYOUTHERO_LOG_LEVEL=warn
+    healthcheck:
+      test: ["CMD", "wget", "-qO-", "http://localhost:80/healthz"]
+      interval: 30s
+      timeout: 3s
+      start_period: 5s
+      retries: 3
+    labels:
+      - "org.layouthero.component=web"
+      - "org.layouthero.license=AGPL-3.0-only"
+      - "org.layouthero.self-host=optional"
+
+volumes: {}
