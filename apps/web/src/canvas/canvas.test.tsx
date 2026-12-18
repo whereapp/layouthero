@@ -3004,3 +3004,112 @@ describe("M1-09.03 inline text editing on canvas", () => {
     expect(storeNode(store, textId).text?.characters).toBe("Start");
   });
 });
+
+describe("M1-09.04 create tools and pointer draft cancellation", () => {
+  it("activates all four tools from toolbar and shortcuts, cancels drafts with Escape, and commits each drag once", async () => {
+    const fixture = loadFixture();
+    const fixtureDocument = fixture.document;
+    const page = fixtureDocument.manifest.pages[0]!;
+    page.nodes = [];
+    page.ordered_root_ids = [];
+    fixtureDocument.manifest.revision = 1;
+    const store = new DocumentStore({ document: fixtureDocument });
+    const pageId = page.id.value;
+    const previews = vi.fn((batch: CanvasBatch) => previewCanvasCommand(store, batch));
+    const commands = vi.fn((batch: CanvasBatch) => applyCanvasCommand(store, batch));
+
+    function Harness() {
+      const [doc, setDoc] = React.useState(() => store.getDocument());
+      return (
+        <Design
+          document={doc}
+          pageId={pageId}
+          loadRenderer={missingWasm}
+          onPreview={(batch) => previews(batch)}
+          onCommand={(batch) => {
+            const result = commands(batch);
+            if (result.ok) setDoc(store.getDocument());
+            return result;
+          }}
+        />
+      );
+    }
+
+    render(<Harness />);
+    await waitFor(() => expect(screen.getByRole("alert")).toHaveTextContent(/WASM is unavailable/));
+    const canvas = screen.getByRole("application", { name: "Design canvas" });
+    Object.defineProperty(canvas, "getBoundingClientRect", {
+      configurable: true,
+      value: () => ({
+        x: 0,
+        y: 0,
+        left: 0,
+        top: 0,
+        right: 640,
+        bottom: 400,
+        width: 640,
+        height: 400,
+        toJSON: () => ({}),
+      }),
+    });
+    const tools = [
+      { label: "Frame (F)", key: "f", kind: "frame", row: /Frame 1, frame/ },
+      { label: "Prostokąt (R)", key: "r", kind: "rectangle", row: /Prostokąt 1, rect/ },
+      { label: "Elipsa (O)", key: "o", kind: "ellipse", row: /Elipsa 1, ellipse/ },
+      { label: "Text (T)", key: "t", kind: "text", row: /Tekst 1, text/ },
+    ];
+    let pointerId = 1;
+
+    // Toolbar activation and Escape while stationary or dragging must leave no node, revision or undo.
+    for (const tool of tools) {
+      const button = screen.getByRole("button", { name: tool.label, exact: true });
+      fireEvent.click(button);
+      expect(button).toHaveAttribute("aria-pressed", "true");
+
+      const stationaryId = pointerId++;
+      fireEvent.pointerDown(canvas, { button: 0, clientX: 20, clientY: 20, pointerId: stationaryId });
+      fireEvent.keyDown(canvas, { key: "Escape" });
+      expect(screen.getByText("Preview cancelled.")).toBeInTheDocument();
+      expect(button).toHaveAttribute("aria-pressed", "true");
+      fireEvent.pointerUp(canvas, { button: 0, clientX: 20, clientY: 20, pointerId: stationaryId });
+
+      const dragId = pointerId++;
+      fireEvent.pointerDown(canvas, { button: 0, clientX: 10, clientY: 10, pointerId: dragId });
+      fireEvent.pointerMove(canvas, { clientX: 110, clientY: 90, pointerId: dragId });
+      expect(document.querySelector(".lh-canvas-draft")).not.toBeNull();
+      fireEvent.keyDown(canvas, { key: "Escape" });
+      expect(document.querySelector(".lh-canvas-draft")).toBeNull();
+      fireEvent.pointerUp(canvas, { clientX: 110, clientY: 90, pointerId: dragId });
+
+      expect(previews).not.toHaveBeenCalled();
+      expect(commands).not.toHaveBeenCalled();
+      expect(store.getRevision()).toBe(1);
+      expect(screen.queryAllByRole("treeitem")).toHaveLength(0);
+      expect(button).toHaveAttribute("aria-pressed", "true");
+    }
+
+    // Shortcut activation and a successful pointer drag commit once for each type.
+    canvas.focus();
+    for (const [index, tool] of tools.entries()) {
+      fireEvent.keyDown(canvas, { key: tool.key });
+      expect(screen.getByRole("button", { name: tool.label, exact: true })).toHaveAttribute(
+        "aria-pressed",
+        "true",
+      );
+      const dragId = pointerId++;
+      fireEvent.pointerDown(canvas, { button: 0, clientX: 20 + index * 5, clientY: 20, pointerId: dragId });
+      fireEvent.pointerMove(canvas, { clientX: 130 + index * 5, clientY: 100, pointerId: dragId });
+      expect(document.querySelector(".lh-canvas-draft")).not.toBeNull();
+      fireEvent.pointerUp(canvas, { clientX: 130 + index * 5, clientY: 100, pointerId: dragId });
+      await screen.findByRole("treeitem", { name: tool.row });
+      expect(commands).toHaveBeenCalledTimes(index + 1);
+      expect(previews).toHaveBeenCalledTimes(index + 1);
+      expect(store.getRevision()).toBe(index + 2);
+      expect(screen.getByText(`Created ${tool.kind} at revision ${index + 2}.`)).toBeInTheDocument();
+    }
+    expect(screen.getAllByRole("treeitem")).toHaveLength(4);
+    const nodes = store.getDocument().manifest.pages[0]!.nodes;
+    expect(nodes.map((item) => item.kind).sort()).toEqual(["ellipse", "frame", "rect", "text"]);
+    expect(nodes.every((item) => item.parent_id === null)).toBe(true);
+  });
+});

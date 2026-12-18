@@ -1435,6 +1435,137 @@ describe("project route history, shortcuts and conflicts", () => {
     }
   });
 
+  it("creates all four node types once on the active page and cancels pointer drafts without undo (M1-09.04)", async () => {
+    const harness = await renderProject();
+    try {
+      const canvas = screen.getByRole("application", { name: "Design canvas" });
+      Object.defineProperty(canvas, "getBoundingClientRect", {
+        configurable: true,
+        value: () => ({
+          x: 0,
+          y: 0,
+          left: 0,
+          top: 0,
+          right: 640,
+          bottom: 400,
+          width: 640,
+          height: 400,
+          toJSON: () => ({}),
+        }),
+      });
+      const undo = screen.getByRole("button", { name: "Cofnij" });
+      expect(undo).toBeDisabled();
+      const tools = [
+        { label: "Frame (F)", key: "f", kind: "frame", row: /Frame 1, frame/i },
+        { label: "Prostokąt (R)", key: "r", kind: "rect", row: /Prostokąt 1, rect/i },
+        { label: "Elipsa (O)", key: "o", kind: "ellipse", row: /Elipsa 1, ellipse/i },
+        { label: "Text (T)", key: "t", kind: "text", row: /Tekst 1, text/i },
+      ];
+      const kindLabel: Record<string, string> = {
+        frame: "frame",
+        rect: "rectangle",
+        ellipse: "ellipse",
+        text: "text",
+      };
+      let pointerId = 1;
+
+      // Toolbar activation + Escape during the pointer draft leaves no node, revision or undo entry.
+      for (const tool of tools) {
+        const button = screen.getByRole("button", { name: tool.label, exact: true });
+        fireEvent.click(button);
+        expect(button).toHaveAttribute("aria-pressed", "true");
+        const dragId = pointerId++;
+        fireEvent.pointerDown(canvas, { button: 0, clientX: 10, clientY: 10, pointerId: dragId });
+        fireEvent.pointerMove(canvas, { clientX: 100, clientY: 90, pointerId: dragId });
+        expect(document.querySelector(".lh-canvas-draft")).not.toBeNull();
+        fireEvent.keyDown(canvas, { key: "Escape" });
+        expect(document.querySelector(".lh-canvas-draft")).toBeNull();
+        fireEvent.pointerUp(canvas, { clientX: 100, clientY: 90, pointerId: dragId });
+        expect(screen.getByText("Preview cancelled.")).toBeInTheDocument();
+        expect(button).toHaveAttribute("aria-pressed", "true");
+        expect(harness.commands.getRevision()).toBe(1);
+        expect(undo).toBeDisabled();
+        expect(screen.queryAllByRole("treeitem")).toHaveLength(0);
+      }
+
+      // Shortcut activation + pointer drag commits once for each type on Page 1.
+      canvas.focus();
+      for (const [index, tool] of tools.entries()) {
+        fireEvent.keyDown(canvas, { key: tool.key });
+        expect(screen.getByRole("button", { name: tool.label, exact: true })).toHaveAttribute(
+          "aria-pressed",
+          "true",
+        );
+        const dragId = pointerId++;
+        fireEvent.pointerDown(canvas, { button: 0, clientX: 20 + index * 5, clientY: 20, pointerId: dragId });
+        fireEvent.pointerMove(canvas, { clientX: 120 + index * 5, clientY: 90, pointerId: dragId });
+        expect(document.querySelector(".lh-canvas-draft")).not.toBeNull();
+        fireEvent.pointerUp(canvas, { clientX: 120 + index * 5, clientY: 90, pointerId: dragId });
+        await screen.findByRole("treeitem", { name: tool.row });
+        expect(harness.commands.getRevision()).toBe(index + 2);
+        expect(
+          screen.getByText(`Created ${kindLabel[tool.kind]} at revision ${index + 2}.`),
+        ).toBeInTheDocument();
+      }
+      expect(screen.getAllByRole("treeitem")).toHaveLength(4);
+      expect(undo).toBeEnabled();
+      const page1Id = harness.created.document.manifest.pages[0]!.id.value;
+      const page1Nodes = harness.commands
+        .getDocument()
+        .manifest.pages[0]!.nodes.map((item) => ({ id: item.id.value, name: item.name }));
+      expect(page1Nodes).toHaveLength(4);
+
+      // Page 2 routes creations to Page 2 and leaves Page 1 unchanged.
+      fireEvent.click(screen.getByRole("button", { name: "Nowa strona" }));
+      const page2Tab = await screen.findByRole("button", { name: "Strona Page 2" });
+      expect(page2Tab).toHaveAttribute("aria-current", "page");
+      const page2Id = harness.commands.getDocument().manifest.pages[1]!.id.value;
+      expect(screen.getByTestId("route-location").textContent).toBe(
+        `/p/${harness.created.projectId}/design/${page2Id}`,
+      );
+      for (const tool of tools) {
+        await createWithTool(tool.label);
+        await screen.findByRole("treeitem", { name: tool.row });
+      }
+      const page2Nodes = harness.commands.getDocument().manifest.pages[1]!.nodes;
+      expect(page2Nodes).toHaveLength(4);
+      expect(page2Nodes.every((item) => !page1Nodes.some((p1) => p1.id === item.id.value))).toBe(true);
+      expect(harness.commands.getRevision()).toBe(10);
+      expect(
+        harness.commands
+          .getDocument()
+          .manifest.pages[0]!.nodes.map((item) => ({ id: item.id.value, name: item.name })),
+      ).toEqual(page1Nodes);
+
+      const page1Ids = page1Nodes.map((item) => item.id);
+      const page2Ids = page2Nodes.map((item) => item.id.value);
+      fireEvent.click(screen.getByRole("button", { name: "Strona Page 1" }));
+      expect(screen.getByTestId("route-location").textContent).toBe(
+        `/p/${harness.created.projectId}/design/${page1Id}`,
+      );
+      await waitFor(() => {
+        expect(
+          screen.getAllByRole("treeitem").map((item) => item.getAttribute("data-node-id")).sort(),
+        ).toEqual([...page1Ids].sort());
+      });
+      fireEvent.click(screen.getByRole("button", { name: "Strona Page 2" }));
+      expect(screen.getByTestId("route-location").textContent).toBe(
+        `/p/${harness.created.projectId}/design/${page2Id}`,
+      );
+      await waitFor(() => {
+        expect(
+          screen.getAllByRole("treeitem").map((item) => item.getAttribute("data-node-id")).sort(),
+        ).toEqual([...page2Ids].sort());
+      });
+      expect(harness.commands.getRevision()).toBe(10);
+    } finally {
+      harness.unmount();
+      harness.session.dispose();
+      await harness.repository.close();
+      await harness.other.close();
+    }
+  });
+
   it("shows unavailable storage estimate cleanly when the browser API is missing", async () => {
     const originalStorage = Object.getOwnPropertyDescriptor(window.navigator, "storage");
     Object.defineProperty(window.navigator, "storage", { configurable: true, value: undefined });
