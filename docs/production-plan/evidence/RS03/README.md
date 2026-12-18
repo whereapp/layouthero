@@ -3,7 +3,7 @@
 Lokalny dowód realizacji RS03 / M1-10: trwały stos cofania i ponawiania jest zapisywany razem z dokumentem i kursorem historii w IndexedDB, a po rzeczywistym restarcie procesu Chromium zwykły edytor nadal wykonuje cofanie i ponawianie jako nowe rewizje. Dowód nie zamyka szerszego etapu M1-12 ani wymagań RS02/RS04.
 
 - **Gałąź:** `fix/recovery-ci`
-- **SHA:** `0d03c32` (baza); implementacja RS03 jest w lokalnym commitcie na gałęzi `fix/recovery-ci` (SHA w podsumowaniu zmiany)
+- **SHA:** `fa9dd38` (implementacja RS03) i `3db65e4` (synchronizacja przycisków cofania i ponawiania z ograniczoną historią) na gałęzi `fix/recovery-ci`; baza `0d03c32`
 - **Data:** 2026-12-18
 - **Środowisko:** Linux 7.0.0-48-generic x86_64; Node v22.23.5; pnpm 9.15.0; Python 3.14.4; Playwright 1.55.0; Chromium 140.0.7339.16
 - **Dane:** syntetyczne lokalne projekty bez konta, kluczy i usług płatnych
@@ -45,7 +45,7 @@ Wynik: PASS, bez błędów strony, konsoli i nieudanych żądań HTTP.
 
 ## Testy i checki
 
-- `pnpm --filter web exec vitest run src/storage/storage.test.ts src/editor/editor.test.tsx src/routes/designAssets.test.tsx` — 40 testów PASS (w tym nowe testy trwałego kursora, atomowości transakcji, limitu, uszkodzonych/niezgodnych rekordów, migracji bazy v2 bez historii, ponownego otwarcia edytora i granicy starego pliku).
+- `pnpm --filter web exec vitest run src/storage/storage.test.ts src/editor/editor.test.tsx src/routes/designAssets.test.tsx` — 41 testów PASS (w tym nowe testy trwałego kursora, atomowości transakcji, limitu, uszkodzonych/niezgodnych rekordów, migracji bazy v2 bez historii, ponownego otwarcia edytora, granicy starego pliku i wyłączania cofania po wyczerpaniu ograniczonego stosu).
 - `pnpm --filter @layouthero/core exec vitest run src/commands.test.ts` — 23 testy PASS (w tym eksport/ograniczenie/hydracja historii i odrzucanie uszkodzonych wpisów).
 - `pnpm run typecheck` — PASS.
 - `pnpm run build` — PASS (ostrzeżenie Vite o chunku powyżej 500 kB).

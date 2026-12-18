@@ -11,7 +11,7 @@
     {
       "name": "open-design-route",
       "ok": true,
-      "pathname": "/p/76a8219b-d13c-4ddd-8182-e5fcb35668ff/design/overview"
+      "pathname": "/p/c861b36c-2329-4192-85af-60f03a9fd2f7/design/overview"
     },
     {
       "name": "edit-create-frame",
@@ -30,15 +30,27 @@
       "revision": 3
     },
     {
+      "name": "edit-before-reload",
+      "ok": true,
+      "revision": 4
+    },
+    {
       "name": "reload-persists-document",
       "ok": true,
-      "revision": 3,
-      "undoStackReset": true
+      "revision": 4,
+      "undoStackReset": false,
+      "undoEnabled": true,
+      "redoEnabled": false
     },
     {
       "name": "undo-after-reload",
       "ok": true,
       "revision": 5
+    },
+    {
+      "name": "redo-after-reload",
+      "ok": true,
+      "revision": 6
     },
     {
       "name": "export-recovery",

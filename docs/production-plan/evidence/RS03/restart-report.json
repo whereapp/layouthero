@@ -14,7 +14,7 @@
     {
       "name": "normal-edit-a-to-b-and-save",
       "ok": true,
-      "projectId": "9d743341-6ef7-4d04-8fd9-95e981e64ba6",
+      "projectId": "e0df897f-0534-4c2f-812e-7698115ff751",
       "expected": "document A (revision 1) -> B with Frame 1 (revision 2); history past=1 saved in same record revision",
       "result": {
         "dbVersion": 3,
@@ -198,7 +198,7 @@
           "projects"
         ],
         "historyStorePresent": false,
-        "projectId": "9a189d35-dfd4-4cd2-8a59-e34e9e3b3a68",
+        "projectId": "3f38f6ef-b26d-4de8-85d4-f9f0ba0d7871",
         "beforeSeed": {
           "dbVersion": 3,
           "stores": [

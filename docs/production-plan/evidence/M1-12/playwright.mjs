@@ -169,37 +169,56 @@ async function run() {
     assert.equal(await page.getByRole("treeitem", { name: /Frame 1, frame/i }).count(), 0);
     recordStep("undo-active-session", { ok: true, revision: 3 });
 
-    // --- ponowne otwarcie (reload) i sprawdzenie po reload ---
-    await page.reload({ waitUntil: "networkidle" });
-    await page.getByRole("application", { name: "Design canvas" }).waitFor();
-    assert.equal(await page.getByRole("treeitem", { name: /Frame 1, frame/i }).count(), 0);
-    assert.equal(await page.getByText("No layers on this page.").count(), 1);
-    assert.equal(await revision(page), 3);
-    await page.getByRole("button", { name: "Cofnij" }).waitFor();
-    assert.ok((await page.getByRole("button", { name: "Cofnij" }).first()).isDisabled(), "Cofnij powinien być wyłączony po przeładowaniu");
-    recordStep("reload-persists-document", { ok: true, revision: 3, undoStackReset: true });
-
-    // --- edycja i cofnięcie w nowej aktywnej sesji po reload ---
+    // --- edycja przed przeładowaniem, którą cofniemy i ponowimy po reload ---
     await page.getByRole("button", { name: "Frame (F)", exact: true }).click();
     await canvas.focus();
     await page.keyboard.press("Enter");
     await page.getByRole("treeitem", { name: /Frame 1, frame/i }).waitFor();
     await waitSaved(page);
-    const revAfterReloadEdit = await revision(page);
-    assert.ok(revAfterReloadEdit > 3, `oczekiwano rewizji >3 po edycji po reload, otrzymano ${revAfterReloadEdit}`);
-    await canvas.focus();
-    await page.keyboard.press("Control+Z");
-    await page.getByText(/Cofnięto. Nowa rewizja /).waitFor();
+    const revBeforeReload = await revision(page);
+    assert.equal(revBeforeReload, 4);
+    recordStep("edit-before-reload", { ok: true, revision: revBeforeReload });
+
+    // --- ponowne otwarcie (reload) i sprawdzenie dokumentu oraz trwałej historii ---
+    await page.reload({ waitUntil: "networkidle" });
+    await page.getByRole("application", { name: "Design canvas" }).waitFor();
+    assert.equal(await page.getByRole("treeitem", { name: /Frame 1, frame/i }).count(), 1);
+    assert.equal(await page.getByText("No layers on this page.").count(), 0);
+    assert.equal(await revision(page), revBeforeReload);
+    const undoAfterReload = page.getByRole("button", { name: "Cofnij", exact: true });
+    const redoAfterReload = page.getByRole("button", { name: "Ponów", exact: true });
+    await undoAfterReload.waitFor();
+    await redoAfterReload.waitFor();
+    assert.equal(
+      await undoAfterReload.isDisabled(),
+      false,
+      "Cofnij powinien być aktywny po przeładowaniu, bo RS03 zapisuje historię",
+    );
+    assert.equal(await redoAfterReload.isDisabled(), true, "Ponów powinien być wyłączony po przeładowaniu");
+    recordStep("reload-persists-document", {
+      ok: true,
+      revision: revBeforeReload,
+      undoStackReset: false,
+      undoEnabled: true,
+      redoEnabled: false,
+    });
+
+    // --- cofnięcie i ponowienie edycji sprzed reload w nowej sesji ---
+    await undoAfterReload.click();
+    await page.getByText(`Cofnięto. Nowa rewizja ${revBeforeReload + 1}.`).waitFor();
     await page.getByText("No layers on this page.").waitFor();
-    assert.equal(await revision(page), revAfterReloadEdit + 1);
     await waitSaved(page);
-    recordStep("undo-after-reload", { ok: true, revision: revAfterReloadEdit + 1 });
+    assert.equal(await revision(page), revBeforeReload + 1);
+    assert.equal(await page.getByRole("treeitem", { name: /Frame 1, frame/i }).count(), 0);
+    recordStep("undo-after-reload", { ok: true, revision: revBeforeReload + 1 });
 
     await page.getByRole("button", { name: "Ponów", exact: true }).click();
+    await page.getByText(`Ponowiono. Nowa rewizja ${revBeforeReload + 2}.`).waitFor();
     await page.getByRole("treeitem", { name: /Frame 1, frame/i }).waitFor();
     await waitSaved(page);
     const recoveryRevision = await revision(page);
-    assert.equal(recoveryRevision, revAfterReloadEdit + 2);
+    assert.equal(recoveryRevision, revBeforeReload + 2);
+    recordStep("redo-after-reload", { ok: true, revision: recoveryRevision });
 
     // --- eksport kopii odzyskiwania z listy projektów ---
     await page.goto(`${server.url}/projects`, { waitUntil: "networkidle" });
