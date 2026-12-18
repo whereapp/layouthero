@@ -35,6 +35,7 @@ import {
 } from "./nodeCommand.ts";
 import { bindNodeTokenCommand } from "./tokenCommand.ts";
 import { ComponentInstanceInspector } from "./ComponentInstanceInspector.tsx";
+import { MultiSelectionInspector } from "./MultiSelectionInspector.tsx";
 import { selectionBlock } from "./selection.ts";
 
 export interface InspectorPanelProps {
@@ -541,7 +542,16 @@ export const InspectorPanel: React.FC<InspectorPanelProps> = ({
   if (!page) return <p role="alert">Strona nie należy do tego dokumentu.</p>;
   if (selection.length === 0) return <p data-selection-ids="">Brak zaznaczenia.</p>;
   if (selection.length > 1) {
-    return <p data-selection-ids={selection.join(" ")}>{selection.length} warstw zaznaczonych.</p>;
+    return (
+      <MultiSelectionInspector
+        document={document}
+        pageId={pageId}
+        selection={selection}
+        onCommand={onCommand}
+        onPreview={onPreview}
+        onStatus={onStatus}
+      />
+    );
   }
   if (!node || !nodeId) {
     return (

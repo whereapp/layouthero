@@ -1,0 +1,306 @@
+{
+  "schema": "layouthero-m1-09.02-browser-proof-v1",
+  "ok": true,
+  "startedAt": "2026-12-18T19:45:54.492Z",
+  "finishedAt": "2026-12-18T19:46:03.075Z",
+  "branch": "fix/recovery-ci",
+  "commit": "a2010c40fb16d13acb823cf4fe201574c8d0da7c",
+  "worktreeNote": "Evidence ran with the M1-09.02 implementation in the working tree on top of the recorded commit, before the local scoped commit.",
+  "route": "/projects -> /projects/new -> /p/:projectId/plan -> /p/:projectId/design/:pageId",
+  "routeObserved": [
+    "/projects",
+    "/projects/new",
+    "/p/b166f089-6c66-498a-818a-f31c7852e9ae/plan",
+    "/p/b166f089-6c66-498a-818a-f31c7852e9ae/design/overview",
+    "/p/b166f089-6c66-498a-818a-f31c7852e9ae/design/overview"
+  ],
+  "chromium": "160.0.8195.19",
+  "chromiumPath": "/home/daniel/.cache/ms-playwright/chromium-1259/chrome-linux64/chrome",
+  "wasmBytes": 6388521,
+  "viewport": {
+    "width": 1440,
+    "height": 900
+  },
+  "account": "none",
+  "network": {
+    "externalRequests": [],
+    "consoleErrors": [],
+    "pageErrors": [],
+    "failedUrls": []
+  },
+  "clickPolicy": {
+    "forced": false,
+    "customShortTimeouts": false,
+    "note": "All clicks and keyboard input use real Playwright input without force."
+  },
+  "steps": [
+    {
+      "name": "setup-two-different-widths",
+      "ok": true,
+      "ids": {
+        "rect1": "0c8c8b87-f3a4-4925-8240-a1e0829e781d",
+        "rect2": "128ff63a-240b-4343-8d6e-6a260e8987c0"
+      },
+      "initial": {
+        "rect1": {
+          "x": 24,
+          "y": 24,
+          "width": 120,
+          "height": 80
+        },
+        "rect2": {
+          "x": 168,
+          "y": 24,
+          "width": 120,
+          "height": 80
+        }
+      },
+      "afterWidthEdit": {
+        "rect1": {
+          "x": 24,
+          "y": 24,
+          "width": 80,
+          "height": 80
+        },
+        "rect2": {
+          "x": 168,
+          "y": 24,
+          "width": 120,
+          "height": 80
+        }
+      },
+      "revision": {
+        "beforeCreate": 1,
+        "beforeWidthEdit": 3,
+        "afterWidthEdit": 4
+      }
+    },
+    {
+      "name": "multi-selection-mixed-accessible",
+      "ok": true,
+      "selection": [
+        "0c8c8b87-f3a4-4925-8240-a1e0829e781d",
+        "128ff63a-240b-4343-8d6e-6a260e8987c0"
+      ],
+      "countText": "2 warstw zaznaczonych.",
+      "fields": {
+        "x": {
+          "value": "",
+          "placeholder": "Różne",
+          "mixed": "true",
+          "disabled": false,
+          "ariaInvalid": null,
+          "ariaDescribedBy": "_r_8_-x-mixed"
+        },
+        "y": {
+          "value": "24",
+          "placeholder": null,
+          "mixed": "false",
+          "disabled": false,
+          "ariaInvalid": null,
+          "ariaDescribedBy": null
+        },
+        "width": {
+          "value": "",
+          "placeholder": "Różne",
+          "mixed": "true",
+          "disabled": false,
+          "ariaInvalid": null,
+          "ariaDescribedBy": "_r_8_-width-mixed"
+        },
+        "height": {
+          "value": "80",
+          "placeholder": null,
+          "mixed": "false",
+          "disabled": false,
+          "ariaInvalid": null,
+          "ariaDescribedBy": null
+        }
+      },
+      "evidence": "screenshots/01-mixed-before.png"
+    },
+    {
+      "name": "invalid-width-failure-atomicity",
+      "ok": true,
+      "input": "0",
+      "alert": "Frame is smaller than 1 CSS px.",
+      "revisionBefore": 4,
+      "revisionAfter": 4,
+      "widthsAfterFailure": {
+        "rect1": 80,
+        "rect2": 120
+      },
+      "escapedDraftCleared": true,
+      "evidence": "screenshots/02-failure-atomicity.png"
+    },
+    {
+      "name": "x-only-batch-preserves-widths",
+      "ok": true,
+      "xBeforeField": "",
+      "targetX": 100,
+      "revisionBefore": 4,
+      "revisionAfter": 5,
+      "revisionDelta": 1,
+      "rect1Before": {
+        "x": 24,
+        "y": 24,
+        "width": 80,
+        "height": 80
+      },
+      "rect2Before": {
+        "x": 168,
+        "y": 24,
+        "width": 120,
+        "height": 80
+      },
+      "rect1After": {
+        "x": 100,
+        "y": 24,
+        "width": 80,
+        "height": 80
+      },
+      "rect2After": {
+        "x": 100,
+        "y": 24,
+        "width": 120,
+        "height": 80
+      },
+      "widthsPreserved": true,
+      "evidence": "screenshots/03-x-only-applied.png"
+    },
+    {
+      "name": "single-undo-restores-both",
+      "ok": true,
+      "revisionBeforeUndo": 5,
+      "revisionAfterUndo": 6,
+      "rect1Restored": {
+        "x": 24,
+        "y": 24,
+        "width": 80,
+        "height": 80
+      },
+      "rect2Restored": {
+        "x": 168,
+        "y": 24,
+        "width": 120,
+        "height": 80
+      },
+      "expectedOriginal": {
+        "rect1": {
+          "x": 24,
+          "y": 24,
+          "width": 80,
+          "height": 80
+        },
+        "rect2": {
+          "x": 168,
+          "y": 24,
+          "width": 120,
+          "height": 80
+        }
+      },
+      "widthsPreserved": true,
+      "multiFieldAfterUndo": {
+        "x": {
+          "value": "",
+          "placeholder": "Różne",
+          "mixed": "true",
+          "disabled": false,
+          "ariaInvalid": null,
+          "ariaDescribedBy": "_r_9_-x-mixed"
+        },
+        "y": {
+          "value": "24",
+          "placeholder": null,
+          "mixed": "false",
+          "disabled": false,
+          "ariaInvalid": null,
+          "ariaDescribedBy": null
+        },
+        "width": {
+          "value": "",
+          "placeholder": "Różne",
+          "mixed": "true",
+          "disabled": false,
+          "ariaInvalid": null,
+          "ariaDescribedBy": "_r_9_-width-mixed"
+        },
+        "height": {
+          "value": "80",
+          "placeholder": null,
+          "mixed": "false",
+          "disabled": false,
+          "ariaInvalid": null,
+          "ariaDescribedBy": null
+        }
+      },
+      "evidence": "screenshots/04-after-single-undo.png"
+    },
+    {
+      "name": "reopen-preserves-x-batch-and-widths",
+      "ok": true,
+      "revisionBeforeReopen": 7,
+      "revisionAfterReopen": 7,
+      "rect1": {
+        "x": 100,
+        "y": 24,
+        "width": 80,
+        "height": 80
+      },
+      "rect2": {
+        "x": 100,
+        "y": 24,
+        "width": 120,
+        "height": 80
+      },
+      "widths": {
+        "rect1": 80,
+        "rect2": 120
+      },
+      "multiFieldAfterReopen": {
+        "x": {
+          "value": "100",
+          "placeholder": null,
+          "mixed": "false",
+          "disabled": false,
+          "ariaInvalid": null,
+          "ariaDescribedBy": null
+        },
+        "y": {
+          "value": "24",
+          "placeholder": null,
+          "mixed": "false",
+          "disabled": false,
+          "ariaInvalid": null,
+          "ariaDescribedBy": null
+        },
+        "width": {
+          "value": "",
+          "placeholder": "Różne",
+          "mixed": "true",
+          "disabled": false,
+          "ariaInvalid": null,
+          "ariaDescribedBy": "_r_i_-width-mixed"
+        },
+        "height": {
+          "value": "80",
+          "placeholder": null,
+          "mixed": "false",
+          "disabled": false,
+          "ariaInvalid": null,
+          "ariaDescribedBy": null
+        }
+      },
+      "evidence": "screenshots/05-reopened.png"
+    }
+  ],
+  "screenshots": [
+    "screenshots/01-mixed-before.png",
+    "screenshots/02-failure-atomicity.png",
+    "screenshots/03-x-only-applied.png",
+    "screenshots/04-after-single-undo.png",
+    "screenshots/05-reopened.png"
+  ],
+  "serverMisses": [],
+  "error": null
+}

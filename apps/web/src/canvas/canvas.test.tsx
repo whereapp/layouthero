@@ -9,6 +9,7 @@ import {
   DocumentStore,
   fromJson,
   PINNED_FONT_ID,
+  type Document,
   type Page,
   type Node,
 } from "@layouthero/core";
@@ -26,6 +27,7 @@ import {
 } from "./frameCommand.ts";
 import {
   updateNodeCommand,
+  updateNodesGeometryCommand,
   setStyleCommand,
   moveNodeOrderCommand,
   deleteNodeCommand,
@@ -78,6 +80,124 @@ function node(id: string, parent: string | null, children: string[], extra: Part
     overrides: {},
     semantic_role: null,
   };
+}
+
+function multiDocument(): Document {
+  const { document } = loadFixture();
+  const page = document.manifest.pages[0]!;
+  const rectA = node("rect-a", null, [], {
+    name: "Rect A",
+    geometry: { x: 10, y: 20, width: 80, height: 40, rotation: 0 },
+  });
+  const rectB = node("rect-b", null, [], {
+    name: "Rect B",
+    geometry: { x: 50, y: 20, width: 140, height: 60, rotation: 15 },
+  });
+  const textNode = node("text-c", null, [], {
+    name: "Text C",
+    kind: "text",
+    geometry: { x: 30, y: 100, width: 120, height: 24, rotation: 0 },
+  });
+  textNode.text = { characters: "Hello", font_size: 16, font_id: PINNED_FONT_ID };
+  const autoParent = node("auto-parent", null, ["auto-child", "auto-fill"], {
+    name: "Auto Parent",
+    kind: "frame",
+    geometry: { x: 300, y: 20, width: 200, height: 100, rotation: 0 },
+  });
+  autoParent.layout = {
+    kind: "row",
+    gap: 8,
+    padding: { top: 0, right: 0, bottom: 0, left: 0 },
+    align: "start",
+  };
+  const autoChild = node("auto-child", "auto-parent", [], {
+    name: "Auto Fixed",
+    geometry: { x: 5, y: 6, width: 100, height: 30, rotation: 0 },
+  });
+  const autoFill = node("auto-fill", "auto-parent", [], {
+    name: "Auto Fill",
+    geometry: { x: 9, y: 10, width: 50, height: 25, rotation: 0 },
+  });
+  autoFill.size_mode = ["fill", "fixed"];
+  const lockedRect = node("locked-rect", null, [], {
+    name: "Locked Rect",
+    locked: true,
+    geometry: { x: 5, y: 5, width: 30, height: 30, rotation: 0 },
+  });
+  const hiddenRect = node("hidden-rect", null, [], {
+    name: "Hidden Rect",
+    visible: false,
+    geometry: { x: 15, y: 15, width: 35, height: 35, rotation: 0 },
+  });
+  const groupNode = node("group-node", null, [], {
+    name: "Group Node",
+    kind: "group",
+    geometry: { x: 200, y: 150, width: 90, height: 45, rotation: 0 },
+  });
+  page.id = { value: "page-multi" };
+  page.nodes = [
+    rectA,
+    rectB,
+    textNode,
+    autoParent,
+    autoChild,
+    autoFill,
+    lockedRect,
+    hiddenRect,
+    groupNode,
+  ];
+  page.ordered_root_ids = [
+    rectA,
+    rectB,
+    textNode,
+    autoParent,
+    lockedRect,
+    hiddenRect,
+    groupNode,
+  ].map((item) => ({ value: item.id.value }));
+  const otherRect = node("other-page-rect", null, [], {
+    name: "Other Page Rect",
+    geometry: { x: 5, y: 5, width: 25, height: 25, rotation: 0 },
+  });
+  const otherPage: Page = {
+    id: { value: "page-other" },
+    name: "Other",
+    nodes: [otherRect],
+    ordered_root_ids: [{ value: "other-page-rect" }],
+  };
+  document.manifest.pages = [page, otherPage];
+  document.manifest.revision = 20;
+  return document;
+}
+
+function renderMultiInspector(document: Document, selection: string[]) {
+  const store = new DocumentStore({ document });
+  const pageId = store.getDocument().manifest.pages[0]!.id.value;
+  const preview = vi.fn((batch: CanvasBatch) => previewCanvasCommand(store, batch));
+  const command = vi.fn((batch: CanvasBatch) => applyCanvasCommand(store, batch));
+  function Harness() {
+    const [doc, setDoc] = React.useState(() => store.getDocument());
+    return (
+      <InspectorPanel
+        document={doc}
+        pageId={pageId}
+        selection={selection}
+        onPreview={(batch) => preview(batch)}
+        onCommand={(batch) => {
+          const result = command(batch);
+          if (result.ok) setDoc(store.getDocument());
+          return result;
+        }}
+        onSelectionChange={() => {}}
+      />
+    );
+  }
+  const view = render(<Harness />);
+  return { store, pageId, preview, command, ...view };
+}
+
+function storeNode(store: DocumentStore, id: string): Node {
+  return store.getDocument().manifest.pages[0]!.nodes.find((item) => item.id.value === id)!;
 }
 
 describe("canvas camera", () => {
@@ -729,6 +849,276 @@ describe("Inspector panel", () => {
     expect(screen.getByText("2 warstw zaznaczonych.")).toBeInTheDocument();
     expect(container.querySelector('[data-selection-ids="card badge"]')).not.toBeNull();
     expect(container.querySelector("[data-selection-id]")).toBeNull();
+  });
+});
+
+describe("M1-09.02 multi-selection common geometry inspector", () => {
+  it("applies X-only to two differing widths as one canonical previewed batch and one undo restores both", () => {
+    const { store, preview, command, container } = renderMultiInspector(multiDocument(), [
+      "rect-b",
+      "rect-a",
+    ]);
+    expect(screen.getByText("2 warstw zaznaczonych.")).toBeInTheDocument();
+    expect(container.querySelector('[data-selection-ids="rect-b rect-a"]')).not.toBeNull();
+    expect(container.querySelector("[data-selection-id]")).toBeNull();
+
+    const x = screen.getByLabelText("X") as HTMLInputElement;
+    const y = screen.getByLabelText("Y") as HTMLInputElement;
+    const width = screen.getByLabelText("Szerokość") as HTMLInputElement;
+    const height = screen.getByLabelText("Wysokość") as HTMLInputElement;
+    expect(x).toHaveValue("");
+    expect(x).toHaveAttribute("placeholder", "Różne");
+    expect(x).toHaveAttribute("data-mixed", "true");
+    expect(x).toHaveAccessibleDescription(/Różne wartości/);
+    expect(y).toHaveValue("20");
+    expect(y).toHaveAttribute("data-mixed", "false");
+    expect(width).toHaveValue("");
+    expect(width).toHaveAttribute("data-mixed", "true");
+    expect(width).toHaveAccessibleDescription(/Różne wartości/);
+    expect(height).toHaveValue("");
+    expect(height).toHaveAttribute("data-mixed", "true");
+
+    fireEvent.change(x, { target: { value: "25" } });
+    expect(preview).toHaveBeenCalledTimes(1);
+    expect(command).toHaveBeenCalledTimes(1);
+    expect(preview.mock.invocationCallOrder[0]).toBeLessThan(command.mock.invocationCallOrder[0]);
+    const batch = command.mock.calls[0]![0];
+    expect(batch.expected_revision).toBe(20);
+    expect(batch.operations).toEqual([
+      {
+        kind: "UpdateNode",
+        id: { value: "rect-a" },
+        patch: { geometry: { x: 25, y: 20, width: 80, height: 40, rotation: 0 } },
+      },
+      {
+        kind: "UpdateNode",
+        id: { value: "rect-b" },
+        patch: { geometry: { x: 25, y: 20, width: 140, height: 60, rotation: 15 } },
+      },
+    ]);
+    expect(Object.keys((batch.operations[0] as { patch: object }).patch)).toEqual(["geometry"]);
+    expect(store.getRevision()).toBe(21);
+    expect(storeNode(store, "rect-a").geometry).toEqual({ x: 25, y: 20, width: 80, height: 40, rotation: 0 });
+    expect(storeNode(store, "rect-b").geometry).toEqual({ x: 25, y: 20, width: 140, height: 60, rotation: 15 });
+    expect(storeNode(store, "rect-a").name).toBe("Rect A");
+    expect(storeNode(store, "rect-b").name).toBe("Rect B");
+    expect(x).toHaveValue("25");
+    expect(x).toHaveAttribute("data-mixed", "false");
+    expect(width).toHaveValue("");
+    expect(width).toHaveAttribute("data-mixed", "true");
+
+    const undone = store.undo({ expected_revision: store.getRevision() });
+    expect(undone.ok).toBe(true);
+    expect(storeNode(store, "rect-a").geometry).toEqual({ x: 10, y: 20, width: 80, height: 40, rotation: 0 });
+    expect(storeNode(store, "rect-b").geometry).toEqual({ x: 50, y: 20, width: 140, height: 60, rotation: 15 });
+  });
+
+  it("respects auto-layout field constraints and allows only effective fields", () => {
+    const doc = multiDocument();
+    const pageId = doc.manifest.pages[0]!.id.value;
+    const xBlocked = updateNodesGeometryCommand({
+      document: doc,
+      pageId,
+      ids: ["auto-child", "rect-a"],
+      field: "x",
+      value: 25,
+    });
+    expect(xBlocked.ok).toBe(false);
+    if (!xBlocked.ok) expect(xBlocked.message).toMatch(/positioned by its parent row layout/);
+    const widthBlocked = updateNodesGeometryCommand({
+      document: doc,
+      pageId,
+      ids: ["auto-child", "auto-fill"],
+      field: "width",
+      value: 90,
+    });
+    expect(widthBlocked.ok).toBe(false);
+    if (!widthBlocked.ok) expect(widthBlocked.message).toMatch(/controlled by its parent row layout/);
+    const heightAllowed = updateNodesGeometryCommand({
+      document: doc,
+      pageId,
+      ids: ["auto-child", "auto-fill"],
+      field: "height",
+      value: 40,
+    });
+    expect(heightAllowed.ok).toBe(true);
+    if (heightAllowed.ok) {
+      expect(heightAllowed.batch.operations).toEqual([
+        {
+          kind: "UpdateNode",
+          id: { value: "auto-child" },
+          patch: { geometry: { x: 5, y: 6, width: 100, height: 40, rotation: 0 } },
+        },
+        {
+          kind: "UpdateNode",
+          id: { value: "auto-fill" },
+          patch: { geometry: { x: 9, y: 10, width: 50, height: 40, rotation: 0 } },
+        },
+      ]);
+    }
+
+    const { unmount } = renderMultiInspector(doc, ["auto-child", "auto-fill"]);
+    const x = screen.getByLabelText("X");
+    const y = screen.getByLabelText("Y");
+    const width = screen.getByLabelText("Szerokość");
+    const height = screen.getByLabelText("Wysokość");
+    expect(x).toBeDisabled();
+    expect(y).toBeDisabled();
+    expect(width).toBeDisabled();
+    expect(height).toBeEnabled();
+    expect(x).toHaveAccessibleDescription(/positioned by its parent row layout/);
+    expect(screen.getByText("Auto layout rodzica kontroluje część pól geometrii.")).toBeInTheDocument();
+    unmount();
+  });
+
+  it("shows geometry only for common supported types and rejects unsupported kinds", () => {
+    const doc = multiDocument();
+    const pageId = doc.manifest.pages[0]!.id.value;
+    const supported = updateNodesGeometryCommand({
+      document: doc,
+      pageId,
+      ids: ["rect-a", "text-c"],
+      field: "x",
+      value: 42,
+    });
+    expect(supported.ok).toBe(true);
+    if (supported.ok) {
+      expect(supported.batch.operations.map((op) => (op.kind === "UpdateNode" ? op.id.value : ""))).toEqual([
+        "rect-a",
+        "text-c",
+      ]);
+    }
+    const unsupported = updateNodesGeometryCommand({
+      document: doc,
+      pageId,
+      ids: ["rect-a", "group-node"],
+      field: "x",
+      value: 42,
+    });
+    expect(unsupported.ok).toBe(false);
+    if (!unsupported.ok) expect(unsupported.message).toMatch(/does not support geometry/);
+
+    const first = renderMultiInspector(doc, ["rect-a", "text-c"]);
+    expect(screen.getByLabelText("X")).toBeEnabled();
+    expect(screen.getByLabelText("Szerokość")).toBeEnabled();
+    first.unmount();
+
+    const second = renderMultiInspector(doc, ["rect-a", "group-node"]);
+    expect(screen.queryByLabelText("X")).not.toBeInTheDocument();
+    expect(screen.getByText("Brak wspólnych pól geometrii dla zaznaczonych typów warstw.")).toBeInTheDocument();
+    second.unmount();
+  });
+
+  it("blocks locked, hidden, ancestor-blocked, missing and cross-page nodes atomically", () => {
+    const doc = multiDocument();
+    const pageId = doc.manifest.pages[0]!.id.value;
+    const cases = [
+      { ids: ["rect-a", "locked-rect"], pattern: /Locked Rect is locked/ },
+      { ids: ["rect-a", "hidden-rect"], pattern: /Hidden Rect is hidden/ },
+      { ids: ["rect-a", "other-page-rect"], pattern: /not on this page/ },
+      { ids: ["rect-a", "missing-node"], pattern: /not on this page/ },
+    ];
+    for (const item of cases) {
+      const built = updateNodesGeometryCommand({
+        document: doc,
+        pageId,
+        ids: item.ids,
+        field: "x",
+        value: 25,
+      });
+      expect(built.ok).toBe(false);
+      if (!built.ok) expect(built.message).toMatch(item.pattern);
+    }
+    const ancestorDoc = multiDocument();
+    ancestorDoc.manifest.pages[0]!.nodes.find((item) => item.id.value === "auto-parent")!.locked = true;
+    const ancestorBlocked = updateNodesGeometryCommand({
+      document: ancestorDoc,
+      pageId,
+      ids: ["auto-child", "rect-a"],
+      field: "height",
+      value: 40,
+    });
+    expect(ancestorBlocked.ok).toBe(false);
+    if (!ancestorBlocked.ok) expect(ancestorBlocked.message).toMatch(/locked ancestor/);
+
+    const { command, preview, unmount } = renderMultiInspector(doc, ["rect-a", "locked-rect"]);
+    expect(screen.getByLabelText("X")).toBeDisabled();
+    expect(screen.getByText("Edycja niedostępna: Locked Rect is locked.")).toBeInTheDocument();
+    expect(preview).not.toHaveBeenCalled();
+    expect(command).not.toHaveBeenCalled();
+    unmount();
+
+    const missing = renderMultiInspector(doc, ["rect-a", "missing-node"]);
+    expect(screen.queryByLabelText("X")).not.toBeInTheDocument();
+    expect(screen.getByText("Zaznaczona warstwa nie istnieje na tej stronie.")).toBeInTheDocument();
+    missing.unmount();
+  });
+
+  it("keeps preview, validation and command failures atomic with accessible errors", () => {
+    const doc = multiDocument();
+    const pageId = doc.manifest.pages[0]!.id.value;
+    const store = new DocumentStore({ document: doc });
+    const before = structuredClone(store.getDocument());
+    const preview = vi.fn(() => ({ ok: false as const, error: new CommandError("VALIDATION", "Preview rejected") }));
+    const command = vi.fn((batch: CanvasBatch) => applyCanvasCommand(store, batch));
+    const previewFailure = render(
+      <InspectorPanel
+        document={store.getDocument()}
+        pageId={pageId}
+        selection={["rect-a", "rect-b"]}
+        onPreview={preview}
+        onCommand={command}
+        onSelectionChange={() => {}}
+      />,
+    );
+    fireEvent.change(screen.getByLabelText("X"), { target: { value: "42" } });
+    expect(preview).toHaveBeenCalledTimes(1);
+    expect(command).not.toHaveBeenCalled();
+    expect(screen.getByRole("alert")).toHaveTextContent("Preview rejected");
+    expect(screen.getByLabelText("X")).toHaveAttribute("aria-invalid", "true");
+    expect(store.getDocument()).toEqual(before);
+    expect(store.getRevision()).toBe(20);
+    previewFailure.unmount();
+
+    const conflictStore = new DocumentStore({ document: multiDocument() });
+    const conflictBefore = structuredClone(conflictStore.getDocument());
+    const conflictPreview = vi.fn((batch: CanvasBatch) => previewCanvasCommand(conflictStore, batch));
+    const conflictCommand = vi.fn((batch: CanvasBatch) =>
+      applyCanvasCommand(conflictStore, { ...batch, expected_revision: batch.expected_revision - 1 }),
+    );
+    const commandFailure = render(
+      <InspectorPanel
+        document={conflictStore.getDocument()}
+        pageId={pageId}
+        selection={["rect-a", "rect-b"]}
+        onPreview={conflictPreview}
+        onCommand={conflictCommand}
+        onSelectionChange={() => {}}
+      />,
+    );
+    fireEvent.change(screen.getByLabelText("X"), { target: { value: "42" } });
+    expect(conflictPreview).toHaveBeenCalledTimes(1);
+    expect(conflictCommand).toHaveBeenCalledTimes(1);
+    expect(screen.getByRole("alert")).toHaveTextContent(/Revision conflict/);
+    expect(conflictStore.getDocument()).toEqual(conflictBefore);
+    expect(conflictStore.getRevision()).toBe(20);
+    commandFailure.unmount();
+
+    const invalid = renderMultiInspector(multiDocument(), ["rect-a", "rect-b"]);
+    fireEvent.change(screen.getByLabelText("X"), { target: { value: "abc" } });
+    expect(invalid.preview).not.toHaveBeenCalled();
+    expect(invalid.command).not.toHaveBeenCalled();
+    expect(screen.getByRole("alert")).toHaveTextContent("Wartość geometrii musi być liczbą.");
+    expect(screen.getByLabelText("X")).toHaveAttribute("aria-invalid", "true");
+    fireEvent.change(screen.getByLabelText("Szerokość"), { target: { value: "0" } });
+    expect(invalid.preview).not.toHaveBeenCalled();
+    expect(invalid.command).not.toHaveBeenCalled();
+    expect(screen.getByRole("alert")).toHaveTextContent(/smaller than 1/);
+    expect(screen.getByLabelText("Szerokość")).toHaveAttribute("aria-invalid", "true");
+    expect(invalid.store.getRevision()).toBe(20);
+    expect(storeNode(invalid.store, "rect-a").geometry.width).toBe(80);
+    expect(storeNode(invalid.store, "rect-b").geometry.width).toBe(140);
+    invalid.unmount();
   });
 });
 
