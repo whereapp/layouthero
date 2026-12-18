@@ -22,6 +22,7 @@ import {
   MockIndexedDbEnvironment,
   createMockBroadcastChannelBus,
 } from "../storage/__tests__/mockIndexedDb.ts";
+import { PREFERENCES_STORAGE_KEY } from "../preferences";
 import { Projects, NewProject } from "./Projects";
 import { Plan } from "./Plan";
 
@@ -254,6 +255,163 @@ describe("Projects route (M1-07)", () => {
       expect(screen.queryByTestId("project-card")).not.toBeInTheDocument();
     });
     expect(screen.getByText(/Nie masz jeszcze lokalnych projektów/i)).toBeInTheDocument();
+  });
+
+  it("duplicates from the Projects UI, restores a trashed copy under an occupied name, and leaves original settings alone", async () => {
+    const repository = createTestRepository();
+    const sourceDoc = documentWithEllipse();
+    const source = await repository.createProject({
+      title: "Projekt źródłowy",
+      initialDocument: sourceDoc.value,
+    });
+    if (!source.ok) throw new Error(source.error.message);
+    const prefKey = PREFERENCES_STORAGE_KEY;
+    const prefsBefore = window.localStorage.getItem(prefKey);
+    window.localStorage.setItem(
+      prefKey,
+      JSON.stringify({ theme: "dark", density: "compact", custom: "keep" }),
+    );
+    const prefsRaw = window.localStorage.getItem(prefKey);
+
+    try {
+      const { router } = renderApp(repository);
+      await waitFor(() => {
+        expect(screen.getAllByTestId("project-card")).toHaveLength(1);
+      });
+      const sourceCardBefore = screen.getByTestId("project-card");
+      const originalAttrs = { ...sourceCardBefore.dataset };
+      expect(sourceCardBefore).toHaveAttribute("data-project-id", source.value.projectId);
+      expect(sourceCardBefore).toHaveAttribute("data-document-id", source.value.documentId);
+      expect(sourceCardBefore).toHaveAttribute("data-storage-revision", "1");
+      expect(within(sourceCardBefore).getByTestId("project-title")).toHaveTextContent(
+        "Projekt źródłowy",
+      );
+
+      fireEvent.click(within(sourceCardBefore).getByTestId("duplicate-project-button"));
+      const duplicateDialog = screen.getByRole("dialog", { name: /Duplikuj projekt/i });
+      const duplicateInput = screen.getByTestId("duplicate-dialog-input");
+      expect(duplicateInput).toHaveFocus();
+      expect(duplicateInput).toHaveValue("Projekt źródłowy (kopia)");
+      fireEvent.click(within(duplicateDialog).getByTestId("duplicate-dialog-save"));
+      await waitFor(() => {
+        expect(screen.getAllByTestId("project-card")).toHaveLength(2);
+      });
+      expect(screen.getByTestId("projects-notice")).toHaveTextContent(/Utworzono kopię/);
+
+      const copyCard = screen
+        .getAllByTestId("project-card")
+        .find((card) => card.getAttribute("data-project-id") !== source.value.projectId);
+      expect(copyCard).toBeDefined();
+      const copyId = copyCard!.getAttribute("data-project-id")!;
+      expect(copyId).not.toBe(source.value.projectId);
+      expect(copyCard).toHaveAttribute("data-document-revision", "1");
+      expect(within(copyCard!).getByTestId("project-title")).toHaveTextContent(
+        "Projekt źródłowy (kopia)",
+      );
+      const originalAfterDuplicate = screen
+        .getAllByTestId("project-card")
+        .find((card) => card.getAttribute("data-project-id") === source.value.projectId)!;
+      expect({ ...originalAfterDuplicate.dataset }).toEqual(originalAttrs);
+      expect(window.localStorage.getItem(prefKey)).toBe(prefsRaw);
+
+      fireEvent.click(within(copyCard!).getByTestId("delete-project-button"));
+      const deleteDialog = screen.getByRole("dialog", { name: /Usuń projekt/i });
+      fireEvent.click(within(deleteDialog).getByTestId("delete-confirm"));
+      await waitFor(() => {
+        expect(screen.getAllByTestId("project-card")).toHaveLength(1);
+        expect(screen.getAllByTestId("trash-item")).toHaveLength(1);
+      });
+      const trashItem = screen.getByTestId("trash-item");
+      expect(trashItem).toHaveAttribute("data-project-id", copyId);
+      expect(within(trashItem).getByTestId("trash-title")).toHaveTextContent(
+        "Projekt źródłowy (kopia)",
+      );
+
+      fireEvent.click(screen.getByRole("link", { name: /Utwórz projekt/i }));
+      fireEvent.change(screen.getByLabelText(/Nazwa projektu/i), {
+        target: { value: "Projekt źródłowy (kopia)" },
+      });
+      fireEvent.click(screen.getByRole("button", { name: /Utwórz projekt/i }));
+      await waitFor(() => {
+        expect(screen.getByRole("heading", { name: /Plan/i })).toBeInTheDocument();
+      });
+      await act(async () => {
+        await router.navigate("/projects");
+      });
+      await waitFor(() => {
+        expect(screen.getAllByTestId("project-card")).toHaveLength(2);
+        expect(screen.getAllByTestId("trash-item")).toHaveLength(1);
+      });
+      const occupierCard = screen
+        .getAllByTestId("project-card")
+        .find(
+          (card) =>
+            within(card).getByTestId("project-title").textContent ===
+            "Projekt źródłowy (kopia)",
+        )!;
+      const occupierId = occupierCard.getAttribute("data-project-id")!;
+      const occupierAttrs = { ...occupierCard.dataset };
+
+      fireEvent.click(
+        within(screen.getByTestId("trash-item")).getByTestId("restore-trash-button"),
+      );
+      await waitFor(() => {
+        expect(screen.getAllByTestId("project-card")).toHaveLength(3);
+        expect(screen.queryByTestId("trash-item")).not.toBeInTheDocument();
+      });
+      const restoredCard = screen
+        .getAllByTestId("project-card")
+        .find((card) => card.getAttribute("data-project-id") === copyId)!;
+      expect(within(restoredCard).getByTestId("project-title")).toHaveTextContent(
+        "Projekt źródłowy (kopia) (przywrócony)",
+      );
+      expect(screen.getByTestId("projects-notice")).toHaveTextContent(
+        /Nazwa „Projekt źródłowy \(kopia\)” była zajęta/,
+      );
+      const occupierAfter = screen
+        .getAllByTestId("project-card")
+        .find((card) => card.getAttribute("data-project-id") === occupierId)!;
+      expect({ ...occupierAfter.dataset }).toEqual(occupierAttrs);
+      const originalAfterAll = screen
+        .getAllByTestId("project-card")
+        .find((card) => card.getAttribute("data-project-id") === source.value.projectId)!;
+      expect({ ...originalAfterAll.dataset }).toEqual(originalAttrs);
+      expect(window.localStorage.getItem(prefKey)).toBe(prefsRaw);
+
+      const restoredLoaded = await repository.open(copyId);
+      expect(restoredLoaded.ok).toBe(true);
+      if (restoredLoaded.ok) {
+        expect(restoredLoaded.value.title).toBe("Projekt źródłowy (kopia) (przywrócony)");
+        expect(restoredLoaded.value.documentRevision).toBe(2);
+        expect(restoredLoaded.value.document.manifest.pages[0]!.nodes.map((node) => node.name)).toEqual([
+          "Elipsa 1",
+        ]);
+      }
+
+      // Permanent removal from trash is still behind an explicit confirmation.
+      fireEvent.click(within(restoredCard).getByTestId("delete-project-button"));
+      const secondDeleteDialog = screen.getByRole("dialog", { name: /Usuń projekt/i });
+      fireEvent.click(within(secondDeleteDialog).getByTestId("delete-confirm"));
+      await waitFor(() => {
+        expect(screen.getAllByTestId("trash-item")).toHaveLength(1);
+      });
+      fireEvent.click(within(screen.getByTestId("trash-item")).getByTestId("delete-trash-button"));
+      const permanentDialog = screen.getByRole("dialog", {
+        name: /Usuń bezpowrotnie z kosza/i,
+      });
+      fireEvent.click(within(permanentDialog).getByTestId("trash-delete-confirm"));
+      await waitFor(() => {
+        expect(screen.queryByTestId("trash-item")).not.toBeInTheDocument();
+      });
+      expect(screen.getByTestId("projects-trash-empty")).toBeInTheDocument();
+      expect(screen.getAllByTestId("project-card")).toHaveLength(2);
+      expect(await repository.open(copyId).then((res) => (res.ok ? "found" : res.error.code))).toBe(
+        "NOT_FOUND",
+      );
+    } finally {
+      if (prefsBefore === null) window.localStorage.removeItem(prefKey);
+      else window.localStorage.setItem(prefKey, prefsBefore);
+    }
   });
 
   it("filters projects by title and sorts the local list", async () => {

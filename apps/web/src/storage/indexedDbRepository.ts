@@ -45,6 +45,7 @@ import {
   DEFAULT_MAX_JOURNAL_ENTRIES,
   DEFAULT_MAX_NAMED_POINTS,
   DOCUMENT_JOURNAL_SCHEMA_VERSION,
+  PROJECT_TRASH_RECORD_SCHEMA_VERSION,
   STORAGE_SCHEMA_VERSION,
   StorageError,
   type BeforeCommitHookContext,
@@ -60,6 +61,10 @@ import {
   type DeleteProjectAssetInput,
   type DeleteProjectInput,
   type DeleteProjectResult,
+  type DeleteTrashedProjectInput,
+  type DeleteTrashedProjectResult,
+  type DuplicateProjectInput,
+  type DuplicateProjectResult,
   type ExportBackupInput,
   type ExportBackupResult,
   type ImportRecoveryInput,
@@ -74,25 +79,32 @@ import {
   type RecoverResult,
   type RecoveryCommittedFallback,
   type RenameProjectInput,
+  type RestoreProjectInput,
+  type RestoreProjectResult,
   type RevisionInfo,
   type StorageResult,
   type StoredAssetRecord,
   type StoredCheckpointRecord,
+  type StoredHistoryRecord,
   type StoredJournalEntry,
   type StoredJournalRecord,
   type StoredProjectRecord,
+  type TrashedProjectRecord,
+  type TrashedProjectSummary,
+  type MoveProjectToTrashResult,
 } from "./types.ts";
 
 // Version 2 adds the per-project `assets` store. Version 3 adds the per-project
-// `history` store. Version 4 adds the per-project `journal` store. Older
-// project, checkpoint, asset and history records stay readable; each upgrade
+// `history` store. Version 4 adds the per-project `journal` store. Version 5
+// adds the per-project `trash` store. Older records stay readable; each upgrade
 // only creates the missing object store.
-const IDB_VERSION = 4;
+const IDB_VERSION = 5;
 const STORE_PROJECTS = "projects";
 const STORE_CHECKPOINTS = "checkpoints";
 const STORE_ASSETS = "assets";
 const STORE_HISTORY = "history";
 const STORE_JOURNAL = "journal";
+const STORE_TRASH = "trash";
 const INDEX_PROJECTS_UPDATED_AT = "updatedAt";
 const INDEX_CHECKPOINTS_PROJECT_ID = "projectId";
 const INDEX_ASSETS_PROJECT_ID = "projectId";
@@ -205,6 +217,73 @@ function isValidStoredProjectRecord(raw: unknown): raw is StoredProjectRecord {
     typeof r.createdAt === "string" &&
     typeof r.updatedAt === "string"
   );
+}
+
+function isValidTrashedProjectRecord(raw: unknown): raw is TrashedProjectRecord {
+  if (!raw || typeof raw !== "object") return false;
+  const r = raw as Record<string, unknown>;
+  return (
+    r.schemaVersion === PROJECT_TRASH_RECORD_SCHEMA_VERSION &&
+    typeof r.projectId === "string" &&
+    isValidId(r.projectId) &&
+    typeof r.title === "string" &&
+    typeof r.deletedAt === "string" &&
+    typeof r.trashRevision === "number" &&
+    Number.isInteger(r.trashRevision) &&
+    r.trashRevision >= 1 &&
+    typeof r.storageRevision === "number" &&
+    Number.isInteger(r.storageRevision) &&
+    r.storageRevision >= 1 &&
+    typeof r.documentRevision === "number" &&
+    Number.isInteger(r.documentRevision) &&
+    r.documentRevision >= 1 &&
+    isValidStoredProjectRecord(r.project) &&
+    r.project.projectId === r.projectId &&
+    r.project.title === r.title &&
+    r.project.storageRevision === r.storageRevision &&
+    r.project.documentRevision === r.documentRevision &&
+    Array.isArray(r.checkpoints) &&
+    r.checkpoints.every(
+      (item) =>
+        !!item &&
+        typeof item === "object" &&
+        (item as { projectId?: unknown }).projectId === r.projectId,
+    ) &&
+    Array.isArray(r.assets) &&
+    (r.history === null || (typeof r.history === "object" && !Array.isArray(r.history))) &&
+    (r.journal === null || (typeof r.journal === "object" && !Array.isArray(r.journal)))
+  );
+}
+
+const MAX_PROJECT_TITLE_LENGTH = 128;
+
+function projectTitleKey(title: string): string {
+  return title.trim().replace(/\s+/g, " ").toLocaleLowerCase("pl");
+}
+
+function fitProjectTitle(base: string, suffix: string): string {
+  const limit = Math.max(1, MAX_PROJECT_TITLE_LENGTH - suffix.length);
+  return `${base.slice(0, limit).trimEnd()}${suffix}`;
+}
+
+function uniqueProjectTitle(
+  preferred: string,
+  occupiedTitles: Iterable<string>,
+  collisionSuffix: string,
+): string {
+  const occupied = new Set<string>();
+  for (const title of occupiedTitles) {
+    occupied.add(projectTitleKey(title));
+  }
+  const trimmed = preferred.trim();
+  if (!occupied.has(projectTitleKey(trimmed))) return trimmed;
+  const first = fitProjectTitle(trimmed, collisionSuffix);
+  if (!occupied.has(projectTitleKey(first))) return first;
+  for (let index = 2; index < 10_000; index += 1) {
+    const candidate = fitProjectTitle(trimmed, `${collisionSuffix} ${index}`);
+    if (!occupied.has(projectTitleKey(candidate))) return candidate;
+  }
+  return fitProjectTitle(trimmed, `${collisionSuffix} ${Date.now()}`);
 }
 
 export class IndexedDbCheckpointRepository {
@@ -388,6 +467,11 @@ export class IndexedDbCheckpointRepository {
         if (!db.objectStoreNames.contains(STORE_JOURNAL)) {
           db.createObjectStore(STORE_JOURNAL, {
             keyPath: "journalKey",
+          });
+        }
+        if (!db.objectStoreNames.contains(STORE_TRASH)) {
+          db.createObjectStore(STORE_TRASH, {
+            keyPath: "projectId",
           });
         }
       };
@@ -1465,6 +1549,781 @@ export class IndexedDbCheckpointRepository {
     }
 
     return txRes;
+  }
+
+  async duplicateProject(input: DuplicateProjectInput): Promise<StorageResult<DuplicateProjectResult>> {
+    if (!isValidId(input.projectId)) {
+      return storageErr("VALIDATION", `Invalid projectId "${input.projectId}"`);
+    }
+    if (!Number.isInteger(input.expectedRevision) || input.expectedRevision < 1) {
+      return storageErr(
+        "VALIDATION",
+        `expectedRevision must be a positive integer, got ${String(input.expectedRevision)}`,
+      );
+    }
+    if (input.newProjectId !== undefined && !isValidId(input.newProjectId)) {
+      return storageErr("VALIDATION", `Invalid newProjectId "${input.newProjectId}"`);
+    }
+    if (input.newDocumentId !== undefined && !isValidId(input.newDocumentId)) {
+      return storageErr("VALIDATION", `Invalid newDocumentId "${input.newDocumentId}"`);
+    }
+    if (input.newTitle !== undefined) {
+      const trimmed = input.newTitle.trim();
+      if (trimmed.length === 0) {
+        return storageErr("VALIDATION", "newTitle cannot be empty");
+      }
+      const secretErr = assertNoSecretLeakage(trimmed, "project.title");
+      if (secretErr) return { ok: false, error: secretErr };
+    }
+
+    const txRes = await this.withTransaction<DuplicateProjectResult>(
+      [
+        STORE_PROJECTS,
+        STORE_CHECKPOINTS,
+        STORE_ASSETS,
+        STORE_HISTORY,
+        STORE_JOURNAL,
+        STORE_TRASH,
+      ],
+      "readwrite",
+      async (tx) => {
+        const projectsStore = tx.objectStore(STORE_PROJECTS);
+        const checkpointsStore = tx.objectStore(STORE_CHECKPOINTS);
+        const assetsStore = tx.objectStore(STORE_ASSETS);
+        const historyStore = tx.objectStore(STORE_HISTORY);
+        const journalStore = tx.objectStore(STORE_JOURNAL);
+        const trashStore = tx.objectStore(STORE_TRASH);
+
+        const rawSource = await requestToPromise<unknown>(projectsStore.get(input.projectId));
+        if (rawSource === undefined) {
+          return storageErr("NOT_FOUND", `Project "${input.projectId}" was not found`, {
+            projectId: input.projectId,
+          });
+        }
+        if (!isValidStoredProjectRecord(rawSource)) {
+          return storageErr(
+            "CORRUPTED_DATA",
+            `Stored project record for "${input.projectId}" has invalid metadata`,
+            { projectId: input.projectId },
+          );
+        }
+        const conflict = existingProjectConflictError(
+          rawSource,
+          input.expectedRevision,
+          this.tabId,
+        );
+        if (conflict) return { ok: false, error: conflict };
+
+        const decoded = deserializeAndValidateDocument(
+          rawSource.documentJson,
+          rawSource.projectId,
+        );
+        if (!decoded.ok) return decoded;
+        const sourceDoc = decoded.value.document;
+        const sourceTitle = sourceDoc.manifest.title.trim() || rawSource.title.trim() || "Projekt";
+        const referencedRefs = collectAssetRefs(sourceDoc);
+
+        const assetIndex = assetsStore.index(INDEX_ASSETS_PROJECT_ID);
+        const rawAssets = await requestToPromise<unknown[]>(
+          assetIndex.getAll(input.projectId),
+        );
+        const assetBySha = new Map<string, StoredAssetRecord>();
+        for (const raw of rawAssets) {
+          const inspected = inspectStoredAsset(raw, input.projectId);
+          if (!inspected.ok) {
+            return storageErr(
+              "CORRUPTED_DATA",
+              `Asset ${inspected.rejected.assetKey} for "${input.projectId}" is invalid: ${inspected.rejected.reason}`,
+              { projectId: input.projectId, rejected: inspected.rejected },
+            );
+          }
+          if (assetBySha.has(inspected.record.sha256)) {
+            return storageErr(
+              "CORRUPTED_DATA",
+              `Project "${input.projectId}" contains duplicate asset ${inspected.record.sha256}`,
+              { projectId: input.projectId, sha256: inspected.record.sha256 },
+            );
+          }
+          assetBySha.set(inspected.record.sha256, inspected.record);
+        }
+        for (const sha256 of referencedRefs) {
+          if (!assetBySha.has(sha256)) {
+            return storageErr(
+              "NOT_FOUND",
+              `Referenced asset "${sha256}" is missing for project "${input.projectId}"`,
+              { projectId: input.projectId, sha256 },
+            );
+          }
+        }
+
+        const rawExistingProjects = await requestToPromise<unknown[]>(projectsStore.getAll());
+        const occupiedTitles: string[] = [];
+        for (const raw of rawExistingProjects) {
+          if (isValidStoredProjectRecord(raw)) occupiedTitles.push(raw.title);
+        }
+        occupiedTitles.push(sourceTitle);
+        const requestedBase =
+          input.newTitle !== undefined ? input.newTitle.trim() : sourceTitle;
+        const duplicateTitle = uniqueProjectTitle(
+          requestedBase,
+          occupiedTitles,
+          " (kopia)",
+        );
+        const titleAdjusted =
+          duplicateTitle !==
+          (input.newTitle !== undefined ? requestedBase : `${sourceTitle} (kopia)`);
+
+        const reservedIds = collectDocumentIds(sourceDoc);
+        reservedIds.add(input.projectId);
+        if (input.newProjectId !== undefined) reservedIds.add(input.newProjectId);
+        if (input.newDocumentId !== undefined) reservedIds.add(input.newDocumentId);
+        const checkpointsIndex = checkpointsStore.index(INDEX_CHECKPOINTS_PROJECT_ID);
+        const idTaken = async (id: string): Promise<boolean> => {
+          if (await requestToPromise(projectsStore.get(id)) !== undefined) return true;
+          if (await requestToPromise(trashStore.get(id)) !== undefined) return true;
+          if (await requestToPromise(historyStore.get(id)) !== undefined) return true;
+          if (await requestToPromise(journalStore.get(id)) !== undefined) return true;
+          if ((await requestToPromise<unknown[]>(checkpointsIndex.getAll(id))).length > 0) return true;
+          if ((await requestToPromise<unknown[]>(assetIndex.getAll(id))).length > 0) return true;
+          return false;
+        };
+        const generateFreshId = async (): Promise<string | null> => {
+          for (let attempt = 0; attempt < 100; attempt += 1) {
+            const candidate = createId().value;
+            if (reservedIds.has(candidate)) continue;
+            if (await idTaken(candidate)) continue;
+            reservedIds.add(candidate);
+            return candidate;
+          }
+          return null;
+        };
+
+        let newProjectId: string;
+        let newDocumentId: string;
+        try {
+          newProjectId = input.newProjectId ?? (await generateFreshId())!;
+          if (!newProjectId) {
+            return storageErr("IO_FAILURE", "Could not allocate a unique project id for the copy");
+          }
+          if (collectDocumentIds(sourceDoc).has(newProjectId)) {
+            return storageErr(
+              "VALIDATION",
+              `newProjectId "${newProjectId}" collides with an existing id in the source project`,
+            );
+          }
+          if (await idTaken(newProjectId)) {
+            return storageErr(
+              "REVISION_CONFLICT",
+              `newProjectId "${newProjectId}" is already occupied in local storage`,
+              { projectId: newProjectId, reason: "PROJECT_ID_OCCUPIED" },
+            );
+          }
+          reservedIds.add(newProjectId);
+          newDocumentId = input.newDocumentId ?? (await generateFreshId())!;
+          if (!newDocumentId) {
+            return storageErr("IO_FAILURE", "Could not allocate a unique document id for the copy");
+          }
+          if (
+            newDocumentId === newProjectId ||
+            collectDocumentIds(sourceDoc).has(newDocumentId)
+          ) {
+            return storageErr(
+              "VALIDATION",
+              `newDocumentId "${newDocumentId}" collides with an existing id or project id`,
+            );
+          }
+        } catch (cause) {
+          return storageErr(
+            "VALIDATION",
+            cause instanceof Error ? cause.message : "Invalid replacement id",
+            undefined,
+            cause,
+          );
+        }
+
+        const copy = structuredClone(sourceDoc);
+        copy.manifest.project_id = parseId(newProjectId);
+        copy.manifest.document_id = parseId(newDocumentId);
+        copy.manifest.title = duplicateTitle;
+        const nowIso = this.now().toISOString();
+        copy.manifest.created_at = nowIso;
+        copy.manifest.updated_at = nowIso;
+        copy.manifest.revision = 1;
+        const serialized = validateAndSerializeDocument(copy, newProjectId);
+        if (!serialized.ok) return serialized;
+
+        const newRecord: StoredProjectRecord = {
+          schemaVersion: STORAGE_SCHEMA_VERSION,
+          projectId: newProjectId,
+          documentId: newDocumentId,
+          title: duplicateTitle,
+          formatVersion: serialized.value.document.manifest.format_version,
+          storageRevision: 1,
+          documentRevision: 1,
+          documentJson: serialized.value.json,
+          writerTabId: this.tabId,
+          createdAt: nowIso,
+          updatedAt: nowIso,
+        };
+        const checkpointRecord: StoredCheckpointRecord = {
+          checkpointKey: `${newProjectId}:1`,
+          schemaVersion: STORAGE_SCHEMA_VERSION,
+          projectId: newProjectId,
+          documentId: newDocumentId,
+          storageRevision: 1,
+          documentRevision: 1,
+          documentJson: serialized.value.json,
+          writerTabId: this.tabId,
+          createdAt: nowIso,
+        };
+        await requestToPromise(projectsStore.put(newRecord));
+        await requestToPromise(checkpointsStore.put(checkpointRecord));
+        await requestToPromise(historyStore.delete(newProjectId));
+        await requestToPromise(journalStore.delete(newProjectId));
+        for (const sha256 of referencedRefs) {
+          const source = assetBySha.get(sha256)!;
+          const copied: StoredAssetRecord = {
+            schemaVersion: ASSET_RECORD_SCHEMA_VERSION,
+            assetKey: assetStorageKey(newProjectId, sha256),
+            projectId: newProjectId,
+            sha256,
+            mimeType: source.mimeType,
+            byteSize: source.byteSize,
+            width: source.width,
+            height: source.height,
+            license: source.license,
+            source: source.source,
+            bytes: new Uint8Array(source.bytes),
+            createdAt: nowIso,
+            updatedAt: nowIso,
+          };
+          await requestToPromise(assetsStore.put(copied));
+        }
+
+        if (this.onBeforeCommitCallback) {
+          this.onBeforeCommitCallback({
+            projectId: newProjectId,
+            nextRevision: 1,
+            byteLength: serialized.value.byteLength,
+            transaction: tx,
+          });
+        }
+
+        return storageOk({
+          project: {
+            projectId: newProjectId,
+            documentId: newDocumentId,
+            title: duplicateTitle,
+            document: serialized.value.document,
+            revision: 1,
+            documentRevision: 1,
+            writerTabId: this.tabId,
+            createdAt: nowIso,
+            updatedAt: nowIso,
+            migrated: false,
+            migrationBackup: null,
+            history: null,
+            namedPoints: [],
+            journal: null,
+          },
+          sourceRevision: rawSource.storageRevision,
+          copiedAssetHashes: referencedRefs,
+          titleAdjusted,
+        });
+      },
+    );
+
+    if (txRes.ok) {
+      this.broadcastNotification({
+        type: "checkpoint-committed",
+        projectId: txRes.value.project.projectId,
+        revision: 1,
+        writerTabId: this.tabId,
+        updatedAt: txRes.value.project.updatedAt,
+      });
+    }
+    return txRes;
+  }
+
+  async listTrash(): Promise<StorageResult<TrashedProjectSummary[]>> {
+    return this.withTransaction<TrashedProjectSummary[]>(
+      [STORE_TRASH],
+      "readonly",
+      async (tx) => {
+        const rawList = await requestToPromise<unknown[]>(
+          tx.objectStore(STORE_TRASH).getAll(),
+        );
+        const summaries: TrashedProjectSummary[] = [];
+        for (const raw of rawList) {
+          if (!isValidTrashedProjectRecord(raw)) continue;
+          summaries.push({
+            projectId: raw.projectId,
+            documentId: raw.project.documentId,
+            title: raw.title,
+            storageRevision: raw.storageRevision,
+            documentRevision: raw.documentRevision,
+            deletedAt: raw.deletedAt,
+            trashRevision: raw.trashRevision,
+            assetCount: raw.assets.length,
+          });
+        }
+        summaries.sort((a, b) => b.deletedAt.localeCompare(a.deletedAt));
+        return storageOk(summaries);
+      },
+    );
+  }
+
+  async moveProjectToTrash(
+    input: DeleteProjectInput,
+  ): Promise<StorageResult<MoveProjectToTrashResult>> {
+    if (!isValidId(input.projectId)) {
+      return storageErr("VALIDATION", `Invalid projectId "${input.projectId}"`);
+    }
+    if (
+      input.expectedRevision !== undefined &&
+      (!Number.isInteger(input.expectedRevision) || input.expectedRevision < 1)
+    ) {
+      return storageErr(
+        "VALIDATION",
+        `expectedRevision must be a positive integer, got ${String(input.expectedRevision)}`,
+      );
+    }
+
+    const txRes = await this.withTransaction<MoveProjectToTrashResult>(
+      [
+        STORE_PROJECTS,
+        STORE_CHECKPOINTS,
+        STORE_ASSETS,
+        STORE_HISTORY,
+        STORE_JOURNAL,
+        STORE_TRASH,
+      ],
+      "readwrite",
+      async (tx) => {
+        const projectsStore = tx.objectStore(STORE_PROJECTS);
+        const checkpointsStore = tx.objectStore(STORE_CHECKPOINTS);
+        const assetsStore = tx.objectStore(STORE_ASSETS);
+        const historyStore = tx.objectStore(STORE_HISTORY);
+        const journalStore = tx.objectStore(STORE_JOURNAL);
+        const trashStore = tx.objectStore(STORE_TRASH);
+
+        const rawExisting = await requestToPromise<unknown>(projectsStore.get(input.projectId));
+        if (rawExisting === undefined) {
+          return storageErr("NOT_FOUND", `Project "${input.projectId}" was not found`, {
+            projectId: input.projectId,
+          });
+        }
+        if (!isValidStoredProjectRecord(rawExisting)) {
+          return storageErr(
+            "CORRUPTED_DATA",
+            `Stored project record for "${input.projectId}" has invalid metadata`,
+            { projectId: input.projectId },
+          );
+        }
+        if (input.expectedRevision !== undefined) {
+          const conflict = existingProjectConflictError(
+            rawExisting,
+            input.expectedRevision,
+            this.tabId,
+          );
+          if (conflict) return { ok: false, error: conflict };
+        }
+        const existingTrash = await requestToPromise<unknown>(trashStore.get(input.projectId));
+        if (existingTrash !== undefined) {
+          return storageErr(
+            "REVISION_CONFLICT",
+            `Trash already contains a project with id "${input.projectId}"`,
+            { projectId: input.projectId, reason: "TRASH_ID_OCCUPIED" },
+          );
+        }
+
+        const checkpointsIndex = checkpointsStore.index(INDEX_CHECKPOINTS_PROJECT_ID);
+        const checkpoints = await requestToPromise<StoredCheckpointRecord[]>(
+          checkpointsIndex.getAll(input.projectId),
+        );
+        const assetIndex = assetsStore.index(INDEX_ASSETS_PROJECT_ID);
+        const rawAssets = await requestToPromise<StoredAssetRecord[]>(
+          assetIndex.getAll(input.projectId),
+        );
+        const rawHistory = await requestToPromise<unknown>(historyStore.get(input.projectId));
+        const rawJournal = await requestToPromise<unknown>(journalStore.get(input.projectId));
+        const nowIso = this.now().toISOString();
+        const trashed: TrashedProjectRecord = {
+          schemaVersion: PROJECT_TRASH_RECORD_SCHEMA_VERSION,
+          projectId: input.projectId,
+          title: rawExisting.title,
+          deletedAt: nowIso,
+          trashRevision: 1,
+          storageRevision: rawExisting.storageRevision,
+          documentRevision: rawExisting.documentRevision,
+          project: structuredClone(rawExisting),
+          checkpoints: structuredClone(checkpoints),
+          assets: structuredClone(rawAssets),
+          history: rawHistory === undefined ? null : structuredClone(rawHistory as StoredHistoryRecord),
+          journal: rawJournal === undefined ? null : structuredClone(rawJournal as StoredJournalRecord),
+        };
+
+        await requestToPromise(trashStore.put(trashed));
+        await requestToPromise(projectsStore.delete(input.projectId));
+        await requestToPromise(historyStore.delete(input.projectId));
+        await requestToPromise(journalStore.delete(input.projectId));
+        for (const checkpoint of checkpoints) {
+          await requestToPromise(checkpointsStore.delete(checkpoint.checkpointKey));
+        }
+        for (const asset of rawAssets) {
+          const key = assetKeyFromRaw(input.projectId, asset);
+          if (key) await requestToPromise(assetsStore.delete(key));
+        }
+
+        return storageOk({
+          projectId: input.projectId,
+          title: rawExisting.title,
+          deletedAt: nowIso,
+          trashRevision: 1,
+        });
+      },
+    );
+
+    if (txRes.ok) {
+      this.broadcastNotification({
+        type: "project-deleted",
+        projectId: input.projectId,
+        revision: null,
+        writerTabId: this.tabId,
+        updatedAt: txRes.value.deletedAt,
+      });
+    }
+    return txRes;
+  }
+
+  async restoreProjectFromTrash(
+    input: RestoreProjectInput,
+  ): Promise<StorageResult<RestoreProjectResult>> {
+    if (!isValidId(input.projectId)) {
+      return storageErr("VALIDATION", `Invalid projectId "${input.projectId}"`);
+    }
+    if (
+      input.expectedTrashRevision !== undefined &&
+      (!Number.isInteger(input.expectedTrashRevision) || input.expectedTrashRevision < 1)
+    ) {
+      return storageErr(
+        "VALIDATION",
+        `expectedTrashRevision must be a positive integer, got ${String(input.expectedTrashRevision)}`,
+      );
+    }
+    if (input.newTitle !== undefined) {
+      const trimmed = input.newTitle.trim();
+      if (trimmed.length === 0) {
+        return storageErr("VALIDATION", "newTitle cannot be empty");
+      }
+      const secretErr = assertNoSecretLeakage(trimmed, "project.title");
+      if (secretErr) return { ok: false, error: secretErr };
+    }
+
+    const txRes = await this.withTransaction<{
+      projectId: string;
+      originalTitle: string;
+      titleAdjusted: boolean;
+      revision: number;
+      updatedAt: string;
+    }>(
+      [
+        STORE_TRASH,
+        STORE_PROJECTS,
+        STORE_CHECKPOINTS,
+        STORE_ASSETS,
+        STORE_HISTORY,
+        STORE_JOURNAL,
+      ],
+      "readwrite",
+      async (tx) => {
+        const trashStore = tx.objectStore(STORE_TRASH);
+        const projectsStore = tx.objectStore(STORE_PROJECTS);
+        const checkpointsStore = tx.objectStore(STORE_CHECKPOINTS);
+        const assetsStore = tx.objectStore(STORE_ASSETS);
+        const historyStore = tx.objectStore(STORE_HISTORY);
+        const journalStore = tx.objectStore(STORE_JOURNAL);
+
+        const rawTrash = await requestToPromise<unknown>(trashStore.get(input.projectId));
+        if (rawTrash === undefined) {
+          return storageErr("NOT_FOUND", `Trash entry "${input.projectId}" was not found`, {
+            projectId: input.projectId,
+          });
+        }
+        if (!isValidTrashedProjectRecord(rawTrash)) {
+          return storageErr(
+            "CORRUPTED_DATA",
+            `Trash entry "${input.projectId}" has invalid metadata`,
+            { projectId: input.projectId },
+          );
+        }
+        if (
+          input.expectedTrashRevision !== undefined &&
+          rawTrash.trashRevision !== input.expectedTrashRevision
+        ) {
+          return storageErr(
+            "REVISION_CONFLICT",
+            `Stale trash revision on "${input.projectId}": expected ${input.expectedTrashRevision}, current is ${rawTrash.trashRevision}`,
+            {
+              projectId: input.projectId,
+              expectedTrashRevision: input.expectedTrashRevision,
+              currentTrashRevision: rawTrash.trashRevision,
+            },
+          );
+        }
+        const activeExisting = await requestToPromise<unknown>(
+          projectsStore.get(input.projectId),
+        );
+        if (activeExisting !== undefined) {
+          return storageErr(
+            "REVISION_CONFLICT",
+            `Cannot restore "${input.projectId}" because an active project with that id already exists`,
+            {
+              projectId: input.projectId,
+              reason: "ACTIVE_PROJECT_ID_OCCUPIED",
+              currentRevision: isValidStoredProjectRecord(activeExisting)
+                ? activeExisting.storageRevision
+                : null,
+            },
+          );
+        }
+
+        const decoded = deserializeAndValidateDocument(
+          rawTrash.project.documentJson,
+          input.projectId,
+        );
+        if (!decoded.ok) return decoded;
+        const storedDoc = decoded.value.document;
+        if (
+          storedDoc.manifest.document_id.value !== rawTrash.project.documentId ||
+          storedDoc.manifest.revision !== rawTrash.project.documentRevision ||
+          storedDoc.manifest.title !== rawTrash.project.title
+        ) {
+          return storageErr(
+            "CORRUPTED_DATA",
+            `Trash entry "${input.projectId}" document metadata does not match its project record`,
+            { projectId: input.projectId },
+          );
+        }
+
+        const assetsToWrite: StoredAssetRecord[] = [];
+        const assetBySha = new Map<string, StoredAssetRecord>();
+        for (const rawAsset of rawTrash.assets) {
+          const inspected = inspectStoredAsset(rawAsset, input.projectId);
+          if (!inspected.ok) {
+            return storageErr(
+              "CORRUPTED_DATA",
+              `Asset ${inspected.rejected.assetKey} in trash entry "${input.projectId}" is invalid: ${inspected.rejected.reason}`,
+              { projectId: input.projectId, rejected: inspected.rejected },
+            );
+          }
+          if (assetBySha.has(inspected.record.sha256)) {
+            return storageErr(
+              "CORRUPTED_DATA",
+              `Trash entry "${input.projectId}" contains duplicate asset ${inspected.record.sha256}`,
+              { projectId: input.projectId, sha256: inspected.record.sha256 },
+            );
+          }
+          assetBySha.set(inspected.record.sha256, inspected.record);
+          assetsToWrite.push(inspected.record);
+        }
+        for (const sha256 of collectAssetRefs(storedDoc)) {
+          if (!assetBySha.has(sha256)) {
+            return storageErr(
+              "NOT_FOUND",
+              `Referenced asset "${sha256}" is missing from trash entry "${input.projectId}"`,
+              { projectId: input.projectId, sha256 },
+            );
+          }
+        }
+
+        const rawActiveProjects = await requestToPromise<unknown[]>(projectsStore.getAll());
+        const occupiedTitles: string[] = [];
+        for (const raw of rawActiveProjects) {
+          if (isValidStoredProjectRecord(raw)) occupiedTitles.push(raw.title);
+        }
+        const requestedTitle =
+          input.newTitle !== undefined
+            ? input.newTitle.trim()
+            : rawTrash.title.trim() || storedDoc.manifest.title.trim() || "Projekt";
+        const restoredTitle = uniqueProjectTitle(
+          requestedTitle,
+          occupiedTitles,
+          " (przywrócony)",
+        );
+        const documentNeedsRename = storedDoc.manifest.title !== restoredTitle;
+        const nowIso = this.now().toISOString();
+        let projectRecord: StoredProjectRecord;
+        let historyRecord: StoredHistoryRecord | null =
+          rawTrash.history === null ? null : structuredClone(rawTrash.history);
+        let checkpointsToWrite: StoredCheckpointRecord[] = structuredClone(rawTrash.checkpoints);
+
+        if (documentNeedsRename) {
+          const renamedDoc = structuredClone(storedDoc);
+          renamedDoc.manifest.title = restoredTitle;
+          renamedDoc.manifest.updated_at = nowIso;
+          renamedDoc.manifest.revision = storedDoc.manifest.revision + 1;
+          const serialized = validateAndSerializeDocument(renamedDoc, input.projectId);
+          if (!serialized.ok) return serialized;
+          const nextStorageRevision = rawTrash.storageRevision + 1;
+          projectRecord = {
+            ...structuredClone(rawTrash.project),
+            title: restoredTitle,
+            storageRevision: nextStorageRevision,
+            documentRevision: renamedDoc.manifest.revision,
+            documentJson: serialized.value.json,
+            writerTabId: this.tabId,
+            updatedAt: nowIso,
+          };
+          const newCheckpoint: StoredCheckpointRecord = {
+            checkpointKey: `${input.projectId}:${nextStorageRevision}`,
+            schemaVersion: STORAGE_SCHEMA_VERSION,
+            projectId: input.projectId,
+            documentId: projectRecord.documentId,
+            storageRevision: nextStorageRevision,
+            documentRevision: renamedDoc.manifest.revision,
+            documentJson: serialized.value.json,
+            writerTabId: this.tabId,
+            createdAt: nowIso,
+          };
+          checkpointsToWrite = checkpointsToWrite.filter(
+            (checkpoint) => checkpoint.checkpointKey !== newCheckpoint.checkpointKey,
+          );
+          checkpointsToWrite.push(newCheckpoint);
+          if (this.maxCheckpointsPerProject > 0 && checkpointsToWrite.length > this.maxCheckpointsPerProject) {
+            checkpointsToWrite.sort((a, b) => a.storageRevision - b.storageRevision);
+            checkpointsToWrite = checkpointsToWrite.slice(
+              checkpointsToWrite.length - this.maxCheckpointsPerProject,
+            );
+          }
+          if (
+            historyRecord &&
+            historyRecord.projectId === input.projectId &&
+            historyRecord.historyKey === input.projectId
+          ) {
+            historyRecord = {
+              ...historyRecord,
+              storageRevision: nextStorageRevision,
+              updatedAt: nowIso,
+            };
+          }
+        } else {
+          projectRecord = structuredClone(rawTrash.project);
+        }
+
+        // Replace any stale active-store rows for this id before restoring the snapshot.
+        const checkpointsIndex = checkpointsStore.index(INDEX_CHECKPOINTS_PROJECT_ID);
+        const staleCheckpoints = await requestToPromise<StoredCheckpointRecord[]>(
+          checkpointsIndex.getAll(input.projectId),
+        );
+        for (const stale of staleCheckpoints) {
+          await requestToPromise(checkpointsStore.delete(stale.checkpointKey));
+        }
+        const assetIndex = assetsStore.index(INDEX_ASSETS_PROJECT_ID);
+        const staleAssets = await requestToPromise<unknown[]>(
+          assetIndex.getAll(input.projectId),
+        );
+        for (const stale of staleAssets) {
+          const key = assetKeyFromRaw(input.projectId, stale);
+          if (key) await requestToPromise(assetsStore.delete(key));
+        }
+        await requestToPromise(projectsStore.delete(input.projectId));
+        await requestToPromise(historyStore.delete(input.projectId));
+        await requestToPromise(journalStore.delete(input.projectId));
+
+        await requestToPromise(projectsStore.put(projectRecord));
+        for (const checkpoint of checkpointsToWrite) {
+          await requestToPromise(checkpointsStore.put(checkpoint));
+        }
+        for (const asset of assetsToWrite) {
+          await requestToPromise(assetsStore.put(asset));
+        }
+        if (historyRecord !== null) {
+          await requestToPromise(historyStore.put(historyRecord));
+        }
+        if (rawTrash.journal !== null) {
+          await requestToPromise(journalStore.put(structuredClone(rawTrash.journal)));
+        }
+        await requestToPromise(trashStore.delete(input.projectId));
+
+        return storageOk({
+          projectId: input.projectId,
+          originalTitle: rawTrash.title,
+          titleAdjusted: restoredTitle !== rawTrash.title,
+          revision: projectRecord.storageRevision,
+          updatedAt: projectRecord.updatedAt,
+        });
+      },
+    );
+
+    if (!txRes.ok) return txRes;
+    const opened = await this.open(input.projectId);
+    if (!opened.ok) return opened;
+    this.broadcastNotification({
+      type: "checkpoint-committed",
+      projectId: input.projectId,
+      revision: txRes.value.revision,
+      writerTabId: this.tabId,
+      updatedAt: txRes.value.updatedAt,
+    });
+    return storageOk({
+      project: opened.value,
+      originalTitle: txRes.value.originalTitle,
+      titleAdjusted: txRes.value.titleAdjusted,
+    });
+  }
+
+  async deleteTrashedProject(
+    input: DeleteTrashedProjectInput,
+  ): Promise<StorageResult<DeleteTrashedProjectResult>> {
+    if (!isValidId(input.projectId)) {
+      return storageErr("VALIDATION", `Invalid projectId "${input.projectId}"`);
+    }
+    if (
+      input.expectedTrashRevision !== undefined &&
+      (!Number.isInteger(input.expectedTrashRevision) || input.expectedTrashRevision < 1)
+    ) {
+      return storageErr(
+        "VALIDATION",
+        `expectedTrashRevision must be a positive integer, got ${String(input.expectedTrashRevision)}`,
+      );
+    }
+    return this.withTransaction<DeleteTrashedProjectResult>(
+      [STORE_TRASH],
+      "readwrite",
+      async (tx) => {
+        const store = tx.objectStore(STORE_TRASH);
+        const raw = await requestToPromise<unknown>(store.get(input.projectId));
+        if (raw === undefined) {
+          return storageErr("NOT_FOUND", `Trash entry "${input.projectId}" was not found`, {
+            projectId: input.projectId,
+          });
+        }
+        if (!isValidTrashedProjectRecord(raw)) {
+          return storageErr(
+            "CORRUPTED_DATA",
+            `Trash entry "${input.projectId}" has invalid metadata`,
+            { projectId: input.projectId },
+          );
+        }
+        if (
+          input.expectedTrashRevision !== undefined &&
+          raw.trashRevision !== input.expectedTrashRevision
+        ) {
+          return storageErr(
+            "REVISION_CONFLICT",
+            `Stale trash revision on "${input.projectId}": expected ${input.expectedTrashRevision}, current is ${raw.trashRevision}`,
+            {
+              projectId: input.projectId,
+              expectedTrashRevision: input.expectedTrashRevision,
+              currentTrashRevision: raw.trashRevision,
+            },
+          );
+        }
+        await requestToPromise(store.delete(input.projectId));
+        return storageOk({ projectId: input.projectId, title: raw.title });
+      },
+    );
   }
 
   async recover(projectId: string): Promise<StorageResult<RecoverResult>> {

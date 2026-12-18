@@ -7,6 +7,8 @@ export const ASSET_RECORD_SCHEMA_VERSION = 1 as const;
 export const DOCUMENT_HISTORY_SCHEMA_VERSION = 1 as const;
 /** Committed editor batch journal. The IndexedDB database moves from version 3 to 4. */
 export const DOCUMENT_JOURNAL_SCHEMA_VERSION = 1 as const;
+/** Restorable project trash record. The IndexedDB database moves from version 4 to 5. */
+export const PROJECT_TRASH_RECORD_SCHEMA_VERSION = 1 as const;
 export const DEFAULT_MAX_HISTORY_ENTRIES = 50;
 /** UTF-8 JSON byte budget for one stored project history record. */
 export const DEFAULT_MAX_HISTORY_BYTES = 8 * 1024 * 1024;
@@ -259,6 +261,76 @@ export interface DeleteProjectResult {
   projectId: string;
   deletedCheckpoints: number;
   deletedAssets: number;
+}
+
+export interface TrashedProjectRecord {
+  schemaVersion: typeof PROJECT_TRASH_RECORD_SCHEMA_VERSION;
+  projectId: string;
+  title: string;
+  deletedAt: string;
+  trashRevision: number;
+  storageRevision: number;
+  documentRevision: number;
+  project: StoredProjectRecord;
+  checkpoints: StoredCheckpointRecord[];
+  assets: StoredAssetRecord[];
+  history: StoredHistoryRecord | null;
+  journal: StoredJournalRecord | null;
+}
+
+export interface TrashedProjectSummary {
+  projectId: string;
+  documentId: string;
+  title: string;
+  storageRevision: number;
+  documentRevision: number;
+  deletedAt: string;
+  trashRevision: number;
+  assetCount: number;
+}
+
+export interface DuplicateProjectInput {
+  projectId: string;
+  expectedRevision: number;
+  newProjectId?: string;
+  newDocumentId?: string;
+  newTitle?: string;
+}
+
+export interface DuplicateProjectResult {
+  project: LoadedProject;
+  sourceRevision: number;
+  copiedAssetHashes: string[];
+  titleAdjusted: boolean;
+}
+
+export interface MoveProjectToTrashResult {
+  projectId: string;
+  title: string;
+  deletedAt: string;
+  trashRevision: number;
+}
+
+export interface RestoreProjectInput {
+  projectId: string;
+  expectedTrashRevision?: number;
+  newTitle?: string;
+}
+
+export interface RestoreProjectResult {
+  project: LoadedProject;
+  originalTitle: string;
+  titleAdjusted: boolean;
+}
+
+export interface DeleteTrashedProjectInput {
+  projectId: string;
+  expectedTrashRevision?: number;
+}
+
+export interface DeleteTrashedProjectResult {
+  projectId: string;
+  title: string;
 }
 
 export type AssetMimeType = "image/svg+xml" | "image/png" | "image/jpeg";

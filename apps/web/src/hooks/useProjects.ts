@@ -4,16 +4,20 @@ import {
   MAX_RECOVERY_BUNDLE_BYTES,
   StorageError,
   createCheckpointRepository,
+  type DuplicateProjectResult,
   type IndexedDbCheckpointRepository,
   type LoadedProject,
   type ProjectAssetDraft,
   type ProjectSummary,
+  type RestoreProjectResult,
+  type TrashedProjectSummary,
 } from "../storage/index.ts";
 
 export type ProjectsStatus = "idle" | "saving";
 
 export interface ProjectsActions {
   summaries: ProjectSummary[];
+  trash: TrashedProjectSummary[];
   loading: boolean;
   status: ProjectsStatus;
   error: string | null;
@@ -24,7 +28,18 @@ export interface ProjectsActions {
   ) => Promise<string | null>;
   openProject: (projectId: string) => Promise<LoadedProject | null>;
   renameProject: (projectId: string, expectedRevision: number, title: string) => Promise<boolean>;
+  duplicateProject: (
+    projectId: string,
+    expectedRevision: number,
+    title?: string,
+  ) => Promise<DuplicateProjectResult | null>;
   deleteProject: (projectId: string, expectedRevision: number) => Promise<boolean>;
+  moveProjectToTrash: (projectId: string, expectedRevision: number) => Promise<boolean>;
+  restoreFromTrash: (
+    projectId: string,
+    expectedTrashRevision: number,
+  ) => Promise<RestoreProjectResult | null>;
+  deleteTrashedProject: (projectId: string, expectedTrashRevision: number) => Promise<boolean>;
   restoreCopy: (file: File) => Promise<void>;
   exportRecoveryJson: (projectId: string) => Promise<string | null>;
   refresh: () => Promise<void>;
@@ -71,6 +86,7 @@ export function useProjects({
   );
 
   const [summaries, setSummaries] = React.useState<ProjectSummary[]>([]);
+  const [trash, setTrash] = React.useState<TrashedProjectSummary[]>([]);
   const [loading, setLoading] = React.useState(true);
   const [status, setStatus] = React.useState<ProjectsStatus>("idle");
   const [error, setError] = React.useState<string | null>(null);
@@ -79,11 +95,15 @@ export function useProjects({
     setLoading(true);
     setError(null);
     try {
-      const res = await repo.listProjects();
+      const [res, trashRes] = await Promise.all([repo.listProjects(), repo.listTrash()]);
       if (!res.ok) {
         throw res.error;
       }
+      if (!trashRes.ok) {
+        throw trashRes.error;
+      }
       setSummaries(res.value);
+      setTrash(trashRes.value);
     } catch (err) {
       setError(userMessage(err));
     } finally {
@@ -161,12 +181,114 @@ export function useProjects({
     [repo, load],
   );
 
+  const duplicateProject = React.useCallback(
+    async (
+      projectId: string,
+      expectedRevision: number,
+      title?: string,
+    ): Promise<DuplicateProjectResult | null> => {
+      setStatus("saving");
+      setError(null);
+      try {
+        const res = await repo.duplicateProject({
+          projectId,
+          expectedRevision,
+          ...(title !== undefined ? { newTitle: title } : {}),
+        });
+        if (!res.ok) {
+          setError(userMessage(res.error));
+          return null;
+        }
+        await load();
+        return res.value;
+      } catch (err) {
+        setError(userMessage(err));
+        return null;
+      } finally {
+        setStatus("idle");
+      }
+    },
+    [repo, load],
+  );
+
   const deleteProject = React.useCallback(
     async (projectId: string, expectedRevision: number): Promise<boolean> => {
       setStatus("saving");
       setError(null);
       try {
         const res = await repo.deleteProject({ projectId, expectedRevision });
+        if (!res.ok) {
+          setError(userMessage(res.error));
+          return false;
+        }
+        await load();
+        return true;
+      } catch (err) {
+        setError(userMessage(err));
+        return false;
+      } finally {
+        setStatus("idle");
+      }
+    },
+    [repo, load],
+  );
+
+  const moveProjectToTrash = React.useCallback(
+    async (projectId: string, expectedRevision: number): Promise<boolean> => {
+      setStatus("saving");
+      setError(null);
+      try {
+        const res = await repo.moveProjectToTrash({ projectId, expectedRevision });
+        if (!res.ok) {
+          setError(userMessage(res.error));
+          return false;
+        }
+        await load();
+        return true;
+      } catch (err) {
+        setError(userMessage(err));
+        return false;
+      } finally {
+        setStatus("idle");
+      }
+    },
+    [repo, load],
+  );
+
+  const restoreFromTrash = React.useCallback(
+    async (
+      projectId: string,
+      expectedTrashRevision: number,
+    ): Promise<RestoreProjectResult | null> => {
+      setStatus("saving");
+      setError(null);
+      try {
+        const res = await repo.restoreProjectFromTrash({
+          projectId,
+          expectedTrashRevision,
+        });
+        if (!res.ok) {
+          setError(userMessage(res.error));
+          return null;
+        }
+        await load();
+        return res.value;
+      } catch (err) {
+        setError(userMessage(err));
+        return null;
+      } finally {
+        setStatus("idle");
+      }
+    },
+    [repo, load],
+  );
+
+  const deleteTrashedProject = React.useCallback(
+    async (projectId: string, expectedTrashRevision: number): Promise<boolean> => {
+      setStatus("saving");
+      setError(null);
+      try {
+        const res = await repo.deleteTrashedProject({ projectId, expectedTrashRevision });
         if (!res.ok) {
           setError(userMessage(res.error));
           return false;
@@ -226,13 +348,18 @@ export function useProjects({
 
   return {
     summaries,
+    trash,
     loading,
     status,
     error,
     createProject,
     openProject,
     renameProject,
+    duplicateProject,
     deleteProject,
+    moveProjectToTrash,
+    restoreFromTrash,
+    deleteTrashedProject,
     restoreCopy,
     exportRecoveryJson,
     refresh: load,

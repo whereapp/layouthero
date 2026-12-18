@@ -4474,6 +4474,434 @@ describe("IndexedDB operation journal (RS02)", () => {
   });
 });
 
+describe("Project duplicate and restorable trash (V4 M1-07.04)", () => {
+  const DB = "layouthero-test-db";
+
+  it("duplicates a project atomically with a new identity, referenced assets only, and an unchanged original", async () => {
+    const { idbEnv, createRepo } = createHarness();
+    const repo = createRepo("tab-duplicate");
+    const projectId = "proj-duplicate-source";
+    const sourceSha = await sha256Hex(SVG_MARK);
+    const created = await repo.createProject({
+      projectId,
+      documentId: "doc-duplicate-source",
+      title: "Źródło",
+      initialAssets: [
+        svgDraft(SVG_MARK, { license: "CC0-1.0", source: "LayoutHero fixture" }),
+        svgDraft(SVG_OTHER),
+      ],
+    });
+    expect(created.ok).toBe(true);
+    if (!created.ok) return;
+    const store = new DocumentStore({
+      document: created.value.document,
+      defaultActor: createOwnerActor("local-owner"),
+    });
+    const imageNode = makeRectNode("duplicate-image-node", "Obraz źródłowy");
+    imageNode.asset_ref = sourceSha;
+    expect(
+      store.applyBatch({
+        expected_revision: 1,
+        operations: [{ kind: "CreateNode", node: imageNode }],
+      }).ok,
+    ).toBe(true);
+    const sourceDocument = store.getDocument();
+    const namedPoint: NamedPointSnapshot = {
+      id: "point-duplicate",
+      name: "Widok źródła",
+      revision: sourceDocument.manifest.revision,
+      document: structuredClone(sourceDocument),
+      createdAt: "2026-12-18T10:00:00.000Z",
+    };
+    const committed = await repo.commit({
+      projectId,
+      expectedRevision: 1,
+      document: sourceDocument,
+      history: store.exportHistory(),
+      namedPoints: [namedPoint],
+    });
+    expect(committed.ok).toBe(true);
+    if (!committed.ok) return;
+    expect(committed.value.revision).toBe(2);
+
+    const rawSourceBefore = idbEnv.readRawRecord(DB, "projects", projectId);
+    const rawSourceAssetsBefore = idbEnv
+      .readRawStoreKeys(DB, "assets")
+      .filter((key) => key.startsWith(`${projectId}:`))
+      .map((key) => [key, idbEnv.readRawRecord(DB, "assets", key)])
+      .sort();
+    const rawHistoryBefore = idbEnv.readRawRecord(DB, "history", projectId);
+
+    const stale = await repo.duplicateProject({ projectId, expectedRevision: 1 });
+    expect(stale.ok).toBe(false);
+    if (!stale.ok) expect(stale.error.code).toBe("REVISION_CONFLICT");
+    expect(idbEnv.readRawStoreKeys(DB, "projects")).toEqual([projectId]);
+
+    const duplicated = await repo.duplicateProject({
+      projectId,
+      expectedRevision: 2,
+      newProjectId: "proj-duplicate-copy",
+      newDocumentId: "doc-duplicate-copy",
+    });
+    expect(duplicated.ok ? "ok" : `${duplicated.error.code}: ${duplicated.error.message}`).toBe("ok");
+    if (!duplicated.ok) return;
+    const copy = duplicated.value.project;
+    expect(duplicated.value.copiedAssetHashes).toEqual([sourceSha]);
+    expect(copy.projectId).toBe("proj-duplicate-copy");
+    expect(copy.documentId).toBe("doc-duplicate-copy");
+    expect(copy.title).toBe("Źródło (kopia)");
+    expect(copy.revision).toBe(1);
+    expect(copy.documentRevision).toBe(1);
+    expect(copy.document.manifest.project_id.value).toBe(copy.projectId);
+    expect(copy.document.manifest.document_id.value).toBe(copy.documentId);
+    expect(copy.document.manifest.pages[0]!.nodes.map((node) => node.name)).toEqual([
+      "Obraz źródłowy",
+    ]);
+    expect(copy.history).toBeNull();
+    expect(copy.namedPoints).toEqual([]);
+    expect(copy.journal).toBeNull();
+
+    const copyAssets = await repo.listProjectAssets(copy.projectId);
+    expect(copyAssets.ok).toBe(true);
+    if (!copyAssets.ok) return;
+    expect(copyAssets.value.rejected).toEqual([]);
+    expect(copyAssets.value.assets).toHaveLength(1);
+    expect(copyAssets.value.assets[0]!.sha256).toBe(sourceSha);
+    expect(new TextDecoder().decode(copyAssets.value.assets[0]!.bytes)).toBe(SVG_MARK);
+    expect(idbEnv.readRawStoreKeys(DB, "history")).toEqual([projectId]);
+    expect(idbEnv.readRawStoreKeys(DB, "journal")).toEqual([]);
+    expect(idbEnv.readRawStoreKeys(DB, "checkpoints")).toContain(`${copy.projectId}:1`);
+
+    const secondCopy = await repo.duplicateProject({
+      projectId,
+      expectedRevision: 2,
+      newProjectId: "proj-duplicate-copy-2",
+      newDocumentId: "doc-duplicate-copy-2",
+    });
+    expect(secondCopy.ok).toBe(true);
+    if (secondCopy.ok) {
+      expect(secondCopy.value.project.title).toBe("Źródło (kopia) 2");
+    }
+
+    // Original record, its history, and all source asset records stayed byte-for-byte intact.
+    expect(idbEnv.readRawRecord(DB, "projects", projectId)).toEqual(rawSourceBefore);
+    expect(idbEnv.readRawRecord(DB, "history", projectId)).toEqual(rawHistoryBefore);
+    const rawSourceAssetsAfter = idbEnv
+      .readRawStoreKeys(DB, "assets")
+      .filter((key) => key.startsWith(`${projectId}:`))
+      .map((key) => [key, idbEnv.readRawRecord(DB, "assets", key)])
+      .sort();
+    expect(rawSourceAssetsAfter).toEqual(rawSourceAssetsBefore);
+    const openedSource = await repo.open(projectId);
+    expect(openedSource.ok).toBe(true);
+    if (openedSource.ok) {
+      expect(toJson(openedSource.value.document)).toBe(toJson(sourceDocument));
+      expect(openedSource.value.title).toBe("Źródło");
+      expect(openedSource.value.namedPoints).toHaveLength(1);
+    }
+  });
+
+  it("rejects duplicate on missing referenced assets and quota failure without leaving partial data", async () => {
+    const { idbEnv, createRepo } = createHarness();
+    const repo = createRepo("tab-duplicate-failure");
+    const projectId = "proj-dup-failure";
+    const sourceSha = await sha256Hex(SVG_MARK);
+    const created = await repo.createProject({
+      projectId,
+      documentId: "doc-dup-failure",
+      title: "Brak zasobu",
+      initialAssets: [svgDraft(SVG_MARK)],
+    });
+    expect(created.ok).toBe(true);
+    if (!created.ok) return;
+    const store = new DocumentStore({ document: created.value.document });
+    const imageNode = makeRectNode("missing-image-node", "Brakujący obraz");
+    imageNode.asset_ref = sourceSha;
+    expect(
+      store.applyBatch({
+        expected_revision: 1,
+        operations: [{ kind: "CreateNode", node: imageNode }],
+      }).ok,
+    ).toBe(true);
+    expect(
+      (await repo.commit({ projectId, expectedRevision: 1, document: store.getDocument() })).ok,
+    ).toBe(true);
+
+    idbEnv.deleteRawStoreRecord(DB, "assets", `${projectId}:${sourceSha}`);
+    const projectKeysBefore = idbEnv.readRawStoreKeys(DB, "projects");
+    const assetKeysBefore = idbEnv.readRawStoreKeys(DB, "assets");
+    const checkpointKeysBefore = idbEnv.readRawStoreKeys(DB, "checkpoints").sort();
+    const sourceBefore = idbEnv.readRawRecord(DB, "projects", projectId);
+    const missing = await repo.duplicateProject({
+      projectId,
+      expectedRevision: 2,
+      newProjectId: "proj-dup-missing",
+      newDocumentId: "doc-dup-missing",
+    });
+    expect(missing.ok).toBe(false);
+    if (!missing.ok) {
+      expect(missing.error.code).toBe("NOT_FOUND");
+      expect(missing.error.message).toMatch(/Referenced asset/);
+    }
+    expect(idbEnv.readRawStoreKeys(DB, "projects")).toEqual(projectKeysBefore);
+    expect(idbEnv.readRawStoreKeys(DB, "assets")).toEqual(assetKeysBefore);
+    expect(idbEnv.readRawStoreKeys(DB, "checkpoints").sort()).toEqual(checkpointKeysBefore);
+    expect(idbEnv.readRawRecord(DB, "projects", projectId)).toEqual(sourceBefore);
+
+    // Quota failure during a valid duplicate aborts all new rows (CAS/atomic rollback).
+    const quotaHarness = createHarness();
+    const quotaRepo = quotaHarness.createRepo("tab-dup-quota");
+    const quotaCreated = await quotaRepo.createProject({
+      projectId: "proj-quota-source",
+      documentId: "doc-quota-source",
+      title: "Quota source",
+      initialAssets: [svgDraft(SVG_MARK)],
+    });
+    expect(quotaCreated.ok).toBe(true);
+    if (!quotaCreated.ok) return;
+    quotaHarness.idbEnv.failNextPutWithQuota = true;
+    const quotaFailed = await quotaRepo.duplicateProject({
+      projectId: "proj-quota-source",
+      expectedRevision: 1,
+      newProjectId: "proj-quota-copy",
+      newDocumentId: "doc-quota-copy",
+    });
+    expect(quotaFailed.ok).toBe(false);
+    if (!quotaFailed.ok) expect(quotaFailed.error.code).toBe("QUOTA_EXCEEDED");
+    expect(quotaHarness.idbEnv.readRawStoreKeys(DB, "projects")).toEqual(["proj-quota-source"]);
+    expect(quotaHarness.idbEnv.readRawStoreKeys(DB, "trash")).toEqual([]);
+    expect(
+      quotaHarness.idbEnv
+        .readRawStoreKeys(DB, "assets")
+        .every((key) => key.startsWith("proj-quota-source:")),
+    ).toBe(true);
+  });
+
+  it("moves a project to restorable trash with CAS and restores the exact snapshot without data loss", async () => {
+    const { idbEnv, createRepo } = createHarness();
+    const repo = createRepo("tab-trash");
+    const projectId = "proj-trash-source";
+    const sourceSha = await sha256Hex(SVG_MARK);
+    const created = await repo.createProject({
+      projectId,
+      documentId: "doc-trash-source",
+      title: "Do kosza",
+      initialAssets: [svgDraft(SVG_MARK, { license: "CC0-1.0", source: "LayoutHero fixture" })],
+    });
+    expect(created.ok).toBe(true);
+    if (!created.ok) return;
+    const session = createProjectSession({
+      repository: repo,
+      projectId,
+      initialProject: created.value,
+      autosaveDebounceMs: null,
+    });
+    const store = new DocumentStore({
+      document: created.value.document,
+      defaultActor: createOwnerActor("local-owner"),
+    });
+    const imageNode = makeRectNode("trash-image-node", "Obraz w koszu");
+    imageNode.asset_ref = sourceSha;
+    const operations: Operation[] = [{ kind: "CreateNode", node: imageNode }];
+    expect(store.applyBatch({ expected_revision: 1, operations }).ok).toBe(true);
+    session.markDirty(store.getDocument(), store.exportHistory(), null, {
+      baseRevision: 1,
+      operations,
+      idempotencyKey: null,
+      updatedAt: store.getDocument().manifest.updated_at,
+    });
+    const saved = await session.save();
+    expect(saved.ok).toBe(true);
+    session.dispose();
+
+    const snapshot = {
+      project: idbEnv.readRawRecord(DB, "projects", projectId),
+      history: idbEnv.readRawRecord(DB, "history", projectId),
+      journal: idbEnv.readRawRecord(DB, "journal", projectId),
+      checkpoints: idbEnv
+        .readRawStoreKeys(DB, "checkpoints")
+        .filter((key) => key.startsWith(`${projectId}:`))
+        .sort()
+        .map((key) => [key, idbEnv.readRawRecord(DB, "checkpoints", key)]),
+      assets: idbEnv
+        .readRawStoreKeys(DB, "assets")
+        .filter((key) => key.startsWith(`${projectId}:`))
+        .sort()
+        .map((key) => [key, idbEnv.readRawRecord(DB, "assets", key)]),
+    };
+    expect(snapshot.journal).toBeDefined();
+
+    const staleTrash = await repo.moveProjectToTrash({ projectId, expectedRevision: 1 });
+    expect(staleTrash.ok).toBe(false);
+    if (!staleTrash.ok) expect(staleTrash.error.code).toBe("REVISION_CONFLICT");
+    expect(idbEnv.readRawStoreKeys(DB, "projects")).toEqual([projectId]);
+    expect(idbEnv.readRawStoreKeys(DB, "trash")).toEqual([]);
+
+    const moved = await repo.moveProjectToTrash({ projectId, expectedRevision: 2 });
+    expect(moved.ok ? "ok" : `${moved.error.code}: ${moved.error.message}`).toBe("ok");
+    if (!moved.ok) return;
+    expect(moved.value).toMatchObject({ projectId, title: "Do kosza", trashRevision: 1 });
+    expect(idbEnv.readRawStoreKeys(DB, "projects")).toEqual([]);
+    expect(idbEnv.readRawStoreKeys(DB, "history")).toEqual([]);
+    expect(idbEnv.readRawStoreKeys(DB, "journal")).toEqual([]);
+    expect(idbEnv.readRawStoreKeys(DB, "checkpoints")).toEqual([]);
+    expect(idbEnv.readRawStoreKeys(DB, "assets")).toEqual([]);
+    expect((await repo.listProjects()).ok && (await repo.listProjects())).toMatchObject({
+      ok: true,
+      value: [],
+    });
+    const gone = await repo.open(projectId);
+    expect(gone.ok).toBe(false);
+    if (!gone.ok) expect(gone.error.code).toBe("NOT_FOUND");
+    const listedTrash = await repo.listTrash();
+    expect(listedTrash.ok).toBe(true);
+    if (listedTrash.ok) {
+      expect(listedTrash.value).toEqual([
+        expect.objectContaining({
+          projectId,
+          title: "Do kosza",
+          storageRevision: 2,
+          documentRevision: 2,
+          trashRevision: 1,
+          assetCount: 1,
+        }),
+      ]);
+    }
+
+    const staleRestore = await repo.restoreProjectFromTrash({
+      projectId,
+      expectedTrashRevision: 2,
+    });
+    expect(staleRestore.ok).toBe(false);
+    if (!staleRestore.ok) expect(staleRestore.error.code).toBe("REVISION_CONFLICT");
+    expect(idbEnv.readRawStoreKeys(DB, "trash")).toEqual([projectId]);
+    expect(idbEnv.readRawStoreKeys(DB, "projects")).toEqual([]);
+
+    const restored = await repo.restoreProjectFromTrash({
+      projectId,
+      expectedTrashRevision: 1,
+    });
+    expect(restored.ok ? "ok" : `${restored.error.code}: ${restored.error.message}`).toBe("ok");
+    if (!restored.ok) return;
+    expect(restored.value.titleAdjusted).toBe(false);
+    expect(restored.value.project.title).toBe("Do kosza");
+    expect(restored.value.project.revision).toBe(2);
+    expect(restored.value.project.documentRevision).toBe(2);
+    expect(restored.value.project.document.manifest.pages[0]!.nodes[0]!.name).toBe("Obraz w koszu");
+    expect(restored.value.project.history).not.toBeNull();
+    expect(restored.value.project.journal?.replayed).toBe(true);
+    expect(idbEnv.readRawStoreKeys(DB, "trash")).toEqual([]);
+    expect(idbEnv.readRawStoreKeys(DB, "projects")).toEqual([projectId]);
+    expect(idbEnv.readRawRecord(DB, "projects", projectId)).toEqual(snapshot.project);
+    expect(idbEnv.readRawRecord(DB, "history", projectId)).toEqual(snapshot.history);
+    expect(idbEnv.readRawRecord(DB, "journal", projectId)).toEqual(snapshot.journal);
+    expect(
+      idbEnv
+        .readRawStoreKeys(DB, "checkpoints")
+        .filter((key) => key.startsWith(`${projectId}:`))
+        .sort()
+        .map((key) => [key, idbEnv.readRawRecord(DB, "checkpoints", key)]),
+    ).toEqual(snapshot.checkpoints);
+    expect(
+      idbEnv
+        .readRawStoreKeys(DB, "assets")
+        .filter((key) => key.startsWith(`${projectId}:`))
+        .sort()
+        .map((key) => [key, idbEnv.readRawRecord(DB, "assets", key)]),
+    ).toEqual(snapshot.assets);
+  });
+
+  it("restores an occupied name without overwriting the active project and refuses an occupied project id", async () => {
+    const { idbEnv, createRepo } = createHarness();
+    const repo = createRepo("tab-trash-conflict");
+    const projectId = "proj-trash-named";
+    const created = await repo.createProject({
+      projectId,
+      documentId: "doc-trash-named",
+      title: "Zajęta nazwa",
+    });
+    expect(created.ok).toBe(true);
+    if (!created.ok) return;
+    const store = new DocumentStore({ document: created.value.document });
+    expect(
+      store.applyBatch({
+        expected_revision: 1,
+        operations: [{ kind: "CreateNode", node: makeRectNode("trash-named-node", "Treść z kosza") }],
+      }).ok,
+    ).toBe(true);
+    expect(
+      (await repo.commit({ projectId, expectedRevision: 1, document: store.getDocument() })).ok,
+    ).toBe(true);
+    const moved = await repo.moveProjectToTrash({ projectId, expectedRevision: 2 });
+    expect(moved.ok).toBe(true);
+
+    const active = await repo.createProject({
+      projectId: "proj-active-occupier",
+      documentId: "doc-active-occupier",
+      title: "Zajęta nazwa",
+    });
+    expect(active.ok).toBe(true);
+    if (!active.ok) return;
+    const activeBefore = idbEnv.readRawRecord(DB, "projects", "proj-active-occupier");
+
+    const restored = await repo.restoreProjectFromTrash({
+      projectId,
+      expectedTrashRevision: 1,
+    });
+    expect(restored.ok ? "ok" : `${restored.error.code}: ${restored.error.message}`).toBe("ok");
+    if (!restored.ok) return;
+    expect(restored.value.titleAdjusted).toBe(true);
+    expect(restored.value.originalTitle).toBe("Zajęta nazwa");
+    expect(restored.value.project.title).toBe("Zajęta nazwa (przywrócony)");
+    expect(restored.value.project.projectId).toBe(projectId);
+    expect(restored.value.project.revision).toBe(3);
+    expect(restored.value.project.documentRevision).toBe(3);
+    expect(restored.value.project.document.manifest.pages[0]!.nodes[0]!.name).toBe("Treść z kosza");
+    expect(idbEnv.readRawRecord(DB, "projects", "proj-active-occupier")).toEqual(activeBefore);
+    const listed = await repo.listProjects();
+    expect(listed.ok).toBe(true);
+    if (listed.ok) {
+      expect(listed.value.map((summary) => summary.title).sort()).toEqual(
+        ["Zajęta nazwa", "Zajęta nazwa (przywrócony)"].sort(),
+      );
+    }
+    expect(idbEnv.readRawStoreKeys(DB, "trash")).toEqual([]);
+
+    // An active project with the same id is never overwritten by restore.
+    const secondId = "proj-trash-recreated";
+    expect(
+      (await repo.createProject({ projectId: secondId, documentId: "doc-trash-recreated", title: "Pierwotny" })).ok,
+    ).toBe(true);
+    expect((await repo.moveProjectToTrash({ projectId: secondId, expectedRevision: 1 })).ok).toBe(true);
+    const recreated = await repo.createProject({
+      projectId: secondId,
+      documentId: "doc-recreated-again",
+      title: "Nowy aktywny",
+    });
+    expect(recreated.ok).toBe(true);
+    if (!recreated.ok) return;
+    const activeRecreatedBefore = idbEnv.readRawRecord(DB, "projects", secondId);
+    const blocked = await repo.restoreProjectFromTrash({ projectId: secondId });
+    expect(blocked.ok).toBe(false);
+    if (!blocked.ok) {
+      expect(blocked.error.code).toBe("REVISION_CONFLICT");
+      expect(blocked.error.details).toMatchObject({ reason: "ACTIVE_PROJECT_ID_OCCUPIED" });
+    }
+    expect(idbEnv.readRawRecord(DB, "projects", secondId)).toEqual(activeRecreatedBefore);
+    expect(idbEnv.readRawStoreKeys(DB, "trash")).toEqual([secondId]);
+
+    const permanentlyDeleted = await repo.deleteTrashedProject({
+      projectId: secondId,
+      expectedTrashRevision: 1,
+    });
+    expect(permanentlyDeleted.ok).toBe(true);
+    expect(idbEnv.readRawStoreKeys(DB, "trash")).toEqual([]);
+    const activeStillThere = await repo.open(secondId);
+    expect(activeStillThere.ok).toBe(true);
+    if (activeStillThere.ok) expect(activeStillThere.value.title).toBe("Nowy aktywny");
+  });
+});
+
 // Ensure class type export works cleanly without lint issues.
 const _typeCheckRepoRef: typeof IndexedDbCheckpointRepository | undefined = undefined;
 const _typeCheckSessionRef: typeof ProjectStorageSession | undefined = undefined;

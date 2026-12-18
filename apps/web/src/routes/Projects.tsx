@@ -12,6 +12,7 @@ import { projectThumbnailKey, useProjectThumbnails } from "../projects/useProjec
 import {
   createCheckpointRepository,
   type IndexedDbCheckpointRepository,
+  type TrashedProjectSummary,
 } from "../storage/index.ts";
 import type { RustRenderer } from "@layouthero/renderer";
 import { StarterTemplatePicker, type StarterSelection } from "../components/StarterTemplatePicker";
@@ -27,11 +28,15 @@ export const Projects: React.FC<{
   );
   const {
     summaries,
+    trash,
     loading,
     status,
     error,
     renameProject,
-    deleteProject,
+    duplicateProject,
+    moveProjectToTrash,
+    restoreFromTrash,
+    deleteTrashedProject,
     restoreCopy,
     exportRecoveryJson,
   } = useProjects({ repository: thumbnailRepository });
@@ -39,7 +44,12 @@ export const Projects: React.FC<{
   const [renameOpen, setRenameOpen] = React.useState<string | null>(null);
   const [renameTitle, setRenameTitle] = React.useState("");
   const [renamePendingId, setRenamePendingId] = React.useState<string | null>(null);
+  const [duplicateOpen, setDuplicateOpen] = React.useState<string | null>(null);
+  const [duplicateTitle, setDuplicateTitle] = React.useState("");
+  const [duplicatePendingId, setDuplicatePendingId] = React.useState<string | null>(null);
   const [deleteOpen, setDeleteOpen] = React.useState<string | null>(null);
+  const [trashDeleteOpen, setTrashDeleteOpen] = React.useState<string | null>(null);
+  const [notice, setNotice] = React.useState<string | null>(null);
   const recoveryInput = React.useRef<HTMLInputElement>(null);
   const [exporting, setExporting] = React.useState<string | null>(null);
   const [searchQuery, setSearchQuery] = React.useState("");
@@ -57,6 +67,7 @@ export const Projects: React.FC<{
   const trimmedQuery = searchQuery.trim();
 
   const summaryFor = (projectId: string) => summaries.find((s) => s.projectId === projectId);
+  const trashFor = (projectId: string) => trash.find((item) => item.projectId === projectId);
 
   const handleRenameSubmit = async (event: React.FormEvent) => {
     event.preventDefault();
@@ -65,6 +76,7 @@ export const Projects: React.FC<{
     const summary = summaryFor(projectId);
     if (!summary) return;
     setRenamePendingId(projectId);
+    setNotice(null);
     const ok = await renameProject(projectId, summary.revision, renameTitle);
     if (ok) {
       setRenameOpen(null);
@@ -73,15 +85,65 @@ export const Projects: React.FC<{
     setRenamePendingId(null);
   };
 
+  const handleDuplicateSubmit = async (event: React.FormEvent) => {
+    event.preventDefault();
+    const projectId = duplicateOpen;
+    if (!projectId) return;
+    const summary = summaryFor(projectId);
+    if (!summary) return;
+    setDuplicatePendingId(projectId);
+    setNotice(null);
+    const result = await duplicateProject(projectId, summary.revision, duplicateTitle);
+    setDuplicatePendingId(null);
+    if (result) {
+      setDuplicateOpen(null);
+      setDuplicateTitle("");
+      setNotice(
+        result.titleAdjusted
+          ? `Utworzono kopię „${result.project.title}”. Nazwa była zajęta, więc dodano unikalny numer.`
+          : `Utworzono kopię „${result.project.title}”. Oryginał pozostał bez zmian.`,
+      );
+    }
+  };
+
   const handleDeleteConfirm = async () => {
     const projectId = deleteOpen;
     if (!projectId) return;
     const summary = summaryFor(projectId);
     if (!summary) return;
     setDeleteOpen(null);
-    const ok = await deleteProject(projectId, summary.revision);
+    setNotice(null);
+    const ok = await moveProjectToTrash(projectId, summary.revision);
     if (!ok) {
       setDeleteOpen(projectId);
+    } else {
+      setNotice(`Projekt „${summary.title}” przeniesiono do kosza. Możesz go przywrócić.`);
+    }
+  };
+
+  const handleRestoreFromTrash = async (item: TrashedProjectSummary) => {
+    setNotice(null);
+    const result = await restoreFromTrash(item.projectId, item.trashRevision);
+    if (!result) return;
+    setNotice(
+      result.titleAdjusted
+        ? `Przywrócono projekt jako „${result.project.title}”. Nazwa „${result.originalTitle}” była zajęta, więc istniejące projekty pozostały bez zmian.`
+        : `Przywrócono projekt „${result.project.title}”.`,
+    );
+  };
+
+  const handleTrashDeleteConfirm = async () => {
+    const projectId = trashDeleteOpen;
+    if (!projectId) return;
+    const item = trashFor(projectId);
+    if (!item) return;
+    setTrashDeleteOpen(null);
+    setNotice(null);
+    const ok = await deleteTrashedProject(projectId, item.trashRevision);
+    if (!ok) {
+      setTrashDeleteOpen(projectId);
+    } else {
+      setNotice(`Bezpowrotnie usunięto projekt „${item.title}” z kosza.`);
     }
   };
 
@@ -134,6 +196,15 @@ export const Projects: React.FC<{
       {error && (
         <div className="lh-projects-banner lh-banner--error" role="alert">
           {error}
+        </div>
+      )}
+      {notice && (
+        <div
+          className="lh-projects-banner lh-banner--notice"
+          role="status"
+          data-testid="projects-notice"
+        >
+          {notice}
         </div>
       )}
 
@@ -281,6 +352,17 @@ export const Projects: React.FC<{
                     Otwórz projekt
                   </Link>
                   <button
+                    data-testid="duplicate-project-button"
+                    className="lh-button lh-button--ghost lh-button--comfortable"
+                    onClick={() => {
+                      setDuplicateOpen(summary.projectId);
+                      setDuplicateTitle(`${summary.title} (kopia)`.slice(0, 128));
+                    }}
+                    disabled={status === "saving"}
+                  >
+                    Duplikuj projekt
+                  </button>
+                  <button
                     data-testid="rename-project-button"
                     className="lh-button lh-button--ghost lh-button--comfortable"
                     onClick={() => {
@@ -316,6 +398,69 @@ export const Projects: React.FC<{
         </>
       )}
 
+      {!loading && (
+        <section
+          className="lh-projects-trash"
+          aria-labelledby="projects-trash-heading"
+          data-testid="projects-trash"
+        >
+          <div className="lh-projects-trash-head">
+            <h2 id="projects-trash-heading" className="lh-section-title">
+              Kosz projektów
+            </h2>
+            <p className="lh-projects-trash-hint">
+              Przeniesione projekty zostają tutaj, dopóki nie usuniesz ich bezpowrotnie.
+            </p>
+          </div>
+          {trash.length === 0 ? (
+            <p className="lh-empty-hint" data-testid="projects-trash-empty">
+              Kosz jest pusty.
+            </p>
+          ) : (
+            <div className="lh-projects-trash-list">
+              {trash.map((item) => (
+                <article
+                  key={item.projectId}
+                  className="lh-trash-item"
+                  data-testid="trash-item"
+                  data-project-id={item.projectId}
+                  data-storage-revision={item.storageRevision}
+                  data-trash-revision={item.trashRevision}
+                >
+                  <div className="lh-trash-info">
+                    <h3 data-testid="trash-title">{item.title}</h3>
+                    <p className="lh-project-meta">
+                      Usunięty {formatDateShort(item.deletedAt)} &middot; rewizja
+                      dokumentu {item.documentRevision}
+                    </p>
+                  </div>
+                  <div className="lh-project-actions">
+                    <button
+                      type="button"
+                      data-testid="restore-trash-button"
+                      className="lh-button lh-button--primary lh-button--comfortable"
+                      onClick={() => void handleRestoreFromTrash(item)}
+                      disabled={status === "saving"}
+                    >
+                      Przywróć
+                    </button>
+                    <button
+                      type="button"
+                      data-testid="delete-trash-button"
+                      className="lh-button lh-button--danger lh-button--comfortable"
+                      onClick={() => setTrashDeleteOpen(item.projectId)}
+                      disabled={status === "saving"}
+                    >
+                      Usuń bezpowrotnie
+                    </button>
+                  </div>
+                </article>
+              ))}
+            </div>
+          )}
+        </section>
+      )}
+
       <OnboardingHints modifierLabel={modifierLabel()} onDismiss={() => {}} />
 
       <Drawer
@@ -326,9 +471,9 @@ export const Projects: React.FC<{
         {deleteOpen !== null && (
           <>
             <p>
-              Czy na pewno chcesz trwale usunąć projekt
-              <strong>{summaryFor(deleteOpen)?.title ?? ""}</strong>? Tego nie da
-              się cofnąć.
+              Czy chcesz przenieść projekt{" "}
+              <strong>{summaryFor(deleteOpen)?.title ?? ""}</strong> do kosza?
+              Projekt zniknie z listy, ale możesz go później przywrócić.
             </p>
             <div className="lh-form-actions">
               <button
@@ -345,10 +490,94 @@ export const Projects: React.FC<{
                 onClick={handleDeleteConfirm}
                 disabled={status === "saving"}
               >
-                {status === "saving" ? "Usuwanie…" : "Usuń projekt"}
+                {status === "saving" ? "Przenoszenie…" : "Przenieś do kosza"}
               </button>
             </div>
           </>
+        )}
+      </Drawer>
+
+      <Drawer
+        isOpen={trashDeleteOpen !== null}
+        onClose={() => setTrashDeleteOpen(null)}
+        title="Usuń bezpowrotnie z kosza"
+      >
+        {trashDeleteOpen !== null && (
+          <>
+            <p>
+              Czy na pewno chcesz bezpowrotnie usunąć projekt{" "}
+              <strong>{trashFor(trashDeleteOpen)?.title ?? ""}</strong>? Tej
+              operacji nie da się cofnąć.
+            </p>
+            <div className="lh-form-actions">
+              <button
+                data-testid="trash-delete-cancel"
+                className="lh-button lh-button--ghost lh-button--comfortable"
+                onClick={() => setTrashDeleteOpen(null)}
+                disabled={status === "saving"}
+              >
+                Anuluj
+              </button>
+              <button
+                data-testid="trash-delete-confirm"
+                className="lh-button lh-button--danger lh-button--comfortable"
+                onClick={handleTrashDeleteConfirm}
+                disabled={status === "saving"}
+              >
+                {status === "saving" ? "Usuwanie…" : "Usuń bezpowrotnie"}
+              </button>
+            </div>
+          </>
+        )}
+      </Drawer>
+
+      <Drawer
+        isOpen={duplicateOpen !== null}
+        onClose={() => {
+          setDuplicateOpen(null);
+          setDuplicateTitle("");
+        }}
+        title="Duplikuj projekt"
+      >
+        {duplicateOpen !== null && (
+          <form onSubmit={handleDuplicateSubmit} className="lh-dialog-form">
+            <label htmlFor="duplicate-dialog-input">Nazwa kopii</label>
+            <input
+              id="duplicate-dialog-input"
+              data-testid="duplicate-dialog-input"
+              value={duplicateTitle}
+              onChange={(event) => setDuplicateTitle(event.target.value)}
+              autoFocus
+              required
+              maxLength={128}
+            />
+            <p className="lh-project-meta">
+              Kopia otrzyma nowe identyfikatory projektu i dokumentu. Oryginał
+              pozostanie bez zmian.
+            </p>
+            <div className="lh-form-actions">
+              <button
+                type="button"
+                data-testid="duplicate-dialog-cancel"
+                className="lh-button lh-button--ghost lh-button--comfortable"
+                onClick={() => {
+                  setDuplicateOpen(null);
+                  setDuplicateTitle("");
+                }}
+                disabled={status === "saving" && duplicatePendingId === duplicateOpen}
+              >
+                Anuluj
+              </button>
+              <button
+                data-testid="duplicate-dialog-save"
+                className="lh-button lh-button--primary lh-button--comfortable"
+                type="submit"
+                disabled={!duplicateTitle.trim() || status === "saving" || duplicatePendingId !== null}
+              >
+                {duplicatePendingId !== null ? "Duplikowanie…" : "Duplikuj"}
+              </button>
+            </div>
+          </form>
         )}
       </Drawer>
 

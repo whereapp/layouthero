@@ -928,6 +928,68 @@ body.dark .lh-drawer-backdrop { background: rgba(24, 27, 37, 0.6); }
   color: var(--danger);
 }
 
+.lh-banner--notice {
+  background: rgba(47, 133, 90, 0.1);
+  border-color: var(--success);
+  color: var(--success);
+}
+
+.lh-projects-trash {
+  margin-top: var(--space-8);
+}
+
+.lh-projects-trash-head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: var(--space-2) var(--space-4);
+}
+
+.lh-projects-trash-head .lh-section-title {
+  margin-bottom: 0;
+}
+
+.lh-projects-trash-hint {
+  color: var(--muted);
+  font-size: var(--type-label-size);
+}
+
+.lh-projects-trash-list {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-2);
+  margin-top: var(--space-3);
+}
+
+.lh-trash-item {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-3);
+  padding: var(--space-4);
+  background: var(--panel);
+  border: 1px dashed var(--line);
+  border-radius: var(--radius-card);
+}
+
+.lh-trash-info {
+  flex: 1 1 220px;
+  min-width: 0;
+}
+
+.lh-trash-info h3 {
+  font-size: var(--type-title-size);
+  font-weight: 600;
+  overflow-wrap: anywhere;
+}
+
+.lh-dialog-form {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-3);
+}
+
 .lh-empty-state {
   display: flex;
   flex-direction: column;
