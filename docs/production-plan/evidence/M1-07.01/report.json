@@ -1,0 +1,453 @@
+{
+  "schema": "layouthero-m1-07.01-browser-proof-v1",
+  "ok": true,
+  "startedAt": "2026-12-18T23:47:36.689Z",
+  "finishedAt": "2026-12-18T23:47:42.534Z",
+  "branch": "fix/recovery-ci",
+  "commit": "9618f280e072c571dd3113a2087bb36e0f0612ce",
+  "worktreeNote": "Evidence ran in the M1-07.01 evidence worktree on top of the recorded commit, before the local scoped evidence commit.",
+  "runtime": {
+    "node": "v22.23.5",
+    "platform": "linux/x64"
+  },
+  "build": {
+    "distDir": "apps/web/dist",
+    "files": [
+      {
+        "file": "assets/index-DRKz9T0m.css",
+        "bytes": 35778,
+        "sha256": "5598fac916bb268e3e2ad30ac7f174c91071fdfac9f1cae58c65ad121b77cfcd"
+      },
+      {
+        "file": "assets/index-DRmMyGJk.js",
+        "bytes": 718922,
+        "sha256": "a4b6673d255b3fc29c87ae6cdecbcac06ede45492037df255ba391a9489da5ed"
+      },
+      {
+        "file": "index.html",
+        "bytes": 453,
+        "sha256": "3b7fde565704adff64c84e4784d72dde443a798eb422981706a98ba3b9f116d7"
+      },
+      {
+        "file": "lh_adapter.wasm",
+        "bytes": 6388521,
+        "sha256": "ddcbda4c998f86bc1fea74c7e5a8cf2c7aa6b57d0bb581a83f19d60334cbdc33"
+      }
+    ]
+  },
+  "route": "/projects -> /projects/new -> /p/:projectId/plan -> reload -> /projects -> /p/:projectId/plan; same for example starter",
+  "routeObserved": [],
+  "chromium": "160.0.8195.19",
+  "chromiumPath": "/home/daniel/.cache/ms-playwright/chromium-1259/chrome-linux64/chrome",
+  "viewport": {
+    "width": 1440,
+    "height": 900
+  },
+  "account": "none",
+  "profile": "fresh temporary persistent Chromium profile",
+  "networkPolicy": {
+    "mode": "block-external-allow-local-origin",
+    "localOriginRule": "requests whose URL starts with the local 127.0.0.1 app origin (plus data: and blob:) are allowed; all other requests are aborted with blockedbyclient before they leave the browser",
+    "note": "This blocks external network services while keeping the local static app origin reachable. It is not a cold offline origin restart (see rs14ColdOfflineCheck)."
+  },
+  "network": {
+    "originCounts": {
+      "http://127.0.0.1:45603": 23
+    },
+    "externalRequests": [],
+    "blockedExternalRequests": [],
+    "consoleErrors": [],
+    "pageErrors": [],
+    "failedUrls": []
+  },
+  "noProfileAiGate": {
+    "checkedRoutes": [
+      "/projects",
+      "/projects/new",
+      "/p/:projectId/plan"
+    ],
+    "passwordInputs": 0,
+    "apiKeyInputs": 0,
+    "blockingProfileOrAiStep": false
+  },
+  "noCredentials": {
+    "localStorageKeys": [
+      "layouthero:preferences-v1"
+    ],
+    "suspiciousStorageKeys": [],
+    "indexedDbStores": [
+      "assets",
+      "checkpoints",
+      "history",
+      "journal",
+      "projects",
+      "trash"
+    ],
+    "passwordInputs": 0,
+    "apiKeyInputs": 0,
+    "serviceWorkerRegistrations": []
+  },
+  "blankProject": {
+    "projectId": "f6b2ec0c-c040-4fc5-8462-2dba029ac355",
+    "title": "Projekt M1-07.01 pusty",
+    "storedAtCreation": {
+      "version": 5,
+      "stores": [
+        "assets",
+        "checkpoints",
+        "history",
+        "journal",
+        "projects",
+        "trash"
+      ],
+      "projectKeys": [
+        "f6b2ec0c-c040-4fc5-8462-2dba029ac355"
+      ],
+      "project": {
+        "projectId": "f6b2ec0c-c040-4fc5-8462-2dba029ac355",
+        "documentId": "8ea61142-36d6-4951-8907-5d04e67edee9",
+        "title": "Projekt M1-07.01 pusty",
+        "storageRevision": 1,
+        "documentRevision": 1,
+        "revision": 1,
+        "documentTitle": "Projekt M1-07.01 pusty",
+        "nodeCount": 0,
+        "assetRefs": []
+      },
+      "assetCount": 0,
+      "assetKeys": []
+    },
+    "gateScan": {
+      "newProject": {
+        "headings": [
+          "Nowy projekt",
+          "Punkt startowy projektu"
+        ],
+        "passwordInputs": 0,
+        "apiKeyInputs": 0,
+        "matchingLines": [],
+        "hasProfileOrAiBlockingStep": false
+      },
+      "plan": {
+        "headings": [
+          "Projects",
+          "Etapy projektu",
+          "Plan",
+          "Product brief",
+          "Screen inventory",
+          "Traceability"
+        ],
+        "passwordInputs": 0,
+        "apiKeyInputs": 0,
+        "matchingLines": [],
+        "hasProfileOrAiBlockingStep": false
+      }
+    },
+    "screenshots": [
+      "screenshots/02-new-project-blank.png",
+      "screenshots/03-blank-project-plan.png"
+    ]
+  },
+  "exampleProject": {
+    "projectId": "0d560ef0-e1f0-4026-82a1-073caa9547d5",
+    "title": "Projekt M1-07.01 przykład",
+    "starterKit": "kit-saas",
+    "storedAtCreation": {
+      "version": 5,
+      "stores": [
+        "assets",
+        "checkpoints",
+        "history",
+        "journal",
+        "projects",
+        "trash"
+      ],
+      "projectKeys": [
+        "0d560ef0-e1f0-4026-82a1-073caa9547d5",
+        "f6b2ec0c-c040-4fc5-8462-2dba029ac355"
+      ],
+      "project": {
+        "projectId": "0d560ef0-e1f0-4026-82a1-073caa9547d5",
+        "documentId": "a8d3b657-b253-4b4d-845b-d36f7cb231e0",
+        "title": "Projekt M1-07.01 przykład",
+        "storageRevision": 1,
+        "documentRevision": 1,
+        "revision": 1,
+        "documentTitle": "Projekt M1-07.01 przykład",
+        "nodeCount": 11,
+        "assetRefs": [
+          "1ec0647eef89c8d27c72390f32c2966fd504c06ede55de04af68247f42ea05be"
+        ]
+      },
+      "assetCount": 1,
+      "assetKeys": [
+        "0d560ef0-e1f0-4026-82a1-073caa9547d5:1ec0647eef89c8d27c72390f32c2966fd504c06ede55de04af68247f42ea05be"
+      ]
+    },
+    "storedAfterReload": {
+      "version": 5,
+      "stores": [
+        "assets",
+        "checkpoints",
+        "history",
+        "journal",
+        "projects",
+        "trash"
+      ],
+      "projectKeys": [
+        "0d560ef0-e1f0-4026-82a1-073caa9547d5",
+        "f6b2ec0c-c040-4fc5-8462-2dba029ac355"
+      ],
+      "project": {
+        "projectId": "0d560ef0-e1f0-4026-82a1-073caa9547d5",
+        "documentId": "a8d3b657-b253-4b4d-845b-d36f7cb231e0",
+        "title": "Projekt M1-07.01 przykład",
+        "storageRevision": 1,
+        "documentRevision": 1,
+        "revision": 1,
+        "documentTitle": "Projekt M1-07.01 przykład",
+        "nodeCount": 11,
+        "assetRefs": [
+          "1ec0647eef89c8d27c72390f32c2966fd504c06ede55de04af68247f42ea05be"
+        ]
+      },
+      "assetCount": 1,
+      "assetKeys": [
+        "0d560ef0-e1f0-4026-82a1-073caa9547d5:1ec0647eef89c8d27c72390f32c2966fd504c06ede55de04af68247f42ea05be"
+      ]
+    },
+    "gateScan": {
+      "newProject": {
+        "headings": [
+          "Nowy projekt",
+          "Punkt startowy projektu",
+          "Podgląd szablonu: SaaS Analytics Studio"
+        ],
+        "passwordInputs": 0,
+        "apiKeyInputs": 0,
+        "matchingLines": [],
+        "hasProfileOrAiBlockingStep": false
+      },
+      "plan": {
+        "headings": [
+          "Projects",
+          "Etapy projektu",
+          "Plan",
+          "Product brief",
+          "Screen inventory",
+          "Traceability"
+        ],
+        "passwordInputs": 0,
+        "apiKeyInputs": 0,
+        "matchingLines": [],
+        "hasProfileOrAiBlockingStep": false
+      }
+    },
+    "screenshots": [
+      "screenshots/06-new-project-example-selected.png",
+      "screenshots/07-example-project-plan.png",
+      "screenshots/08-projects-recent-both.png",
+      "screenshots/09-example-reopened.png"
+    ]
+  },
+  "steps": [
+    {
+      "name": "chromium-launch",
+      "ok": true,
+      "version": "160.0.8195.19",
+      "profile": "fresh persistent profile",
+      "localOrigin": "http://127.0.0.1:45603",
+      "externalRequestsBlockedAtRoute": true
+    },
+    {
+      "name": "fresh-profile-projects-front-door",
+      "ok": true,
+      "expected": "normal /projects route on a fresh profile shows empty local projects and no profile/AI/credential gate",
+      "headings": [
+        "Projekty",
+        "Ostatnie projekty",
+        "Kosz projektów",
+        "Witaj w LayoutHero",
+        "Skróty klawiaturowe",
+        "Motyw i gęstość"
+      ],
+      "passwordInputs": 0,
+      "apiKeyInputs": 0,
+      "screenshot": "screenshots/01-projects-fresh.png"
+    },
+    {
+      "name": "create-blank-project-without-profile-or-ai",
+      "ok": true,
+      "expected": "from /projects/new the blank option + name creates a real IndexedDB project with storage/document revision 1 and opens /p/:id/plan without profile or AI setup",
+      "projectId": "f6b2ec0c-c040-4fc5-8462-2dba029ac355",
+      "stored": {
+        "version": 5,
+        "stores": [
+          "assets",
+          "checkpoints",
+          "history",
+          "journal",
+          "projects",
+          "trash"
+        ],
+        "projectKeys": [
+          "f6b2ec0c-c040-4fc5-8462-2dba029ac355"
+        ],
+        "project": {
+          "projectId": "f6b2ec0c-c040-4fc5-8462-2dba029ac355",
+          "documentId": "8ea61142-36d6-4951-8907-5d04e67edee9",
+          "title": "Projekt M1-07.01 pusty",
+          "storageRevision": 1,
+          "documentRevision": 1,
+          "revision": 1,
+          "documentTitle": "Projekt M1-07.01 pusty",
+          "nodeCount": 0,
+          "assetRefs": []
+        },
+        "assetCount": 0,
+        "assetKeys": []
+      },
+      "passwordInputs": 0,
+      "apiKeyInputs": 0,
+      "screenshots": [
+        "screenshots/02-new-project-blank.png",
+        "screenshots/03-blank-project-plan.png"
+      ]
+    },
+    {
+      "name": "blank-project-survives-reload-and-opens-from-recent",
+      "ok": true,
+      "expected": "after page reload the project route still shows the blank project; /projects lists it under Ostatnie projekty and Otwórz projekt reopens it",
+      "projectId": "f6b2ec0c-c040-4fc5-8462-2dba029ac355",
+      "storedAfterReload": {
+        "version": 5,
+        "stores": [
+          "assets",
+          "checkpoints",
+          "history",
+          "journal",
+          "projects",
+          "trash"
+        ],
+        "projectKeys": [
+          "f6b2ec0c-c040-4fc5-8462-2dba029ac355"
+        ],
+        "project": {
+          "projectId": "f6b2ec0c-c040-4fc5-8462-2dba029ac355",
+          "documentId": "8ea61142-36d6-4951-8907-5d04e67edee9",
+          "title": "Projekt M1-07.01 pusty",
+          "storageRevision": 1,
+          "documentRevision": 1,
+          "revision": 1,
+          "documentTitle": "Projekt M1-07.01 pusty",
+          "nodeCount": 0,
+          "assetRefs": []
+        },
+        "assetCount": 0,
+        "assetKeys": []
+      },
+      "recentCardTitle": "Projekt M1-07.01 pusty",
+      "reopenedPath": "/p/f6b2ec0c-c040-4fc5-8462-2dba029ac355/plan",
+      "screenshots": [
+        "screenshots/04-projects-recent-blank-reloaded.png",
+        "screenshots/05-blank-reopened.png"
+      ]
+    },
+    {
+      "name": "create-example-project-and-open-from-recent-without-profile-or-ai",
+      "ok": true,
+      "expected": "from /projects/new an example starter kit + name creates a local IndexedDB project with referenced assets, survives reload, appears in recent projects, and reopens without profile or AI setup",
+      "projectId": "0d560ef0-e1f0-4026-82a1-073caa9547d5",
+      "starterKit": "kit-saas",
+      "stored": {
+        "version": 5,
+        "stores": [
+          "assets",
+          "checkpoints",
+          "history",
+          "journal",
+          "projects",
+          "trash"
+        ],
+        "projectKeys": [
+          "0d560ef0-e1f0-4026-82a1-073caa9547d5",
+          "f6b2ec0c-c040-4fc5-8462-2dba029ac355"
+        ],
+        "project": {
+          "projectId": "0d560ef0-e1f0-4026-82a1-073caa9547d5",
+          "documentId": "a8d3b657-b253-4b4d-845b-d36f7cb231e0",
+          "title": "Projekt M1-07.01 przykład",
+          "storageRevision": 1,
+          "documentRevision": 1,
+          "revision": 1,
+          "documentTitle": "Projekt M1-07.01 przykład",
+          "nodeCount": 11,
+          "assetRefs": [
+            "1ec0647eef89c8d27c72390f32c2966fd504c06ede55de04af68247f42ea05be"
+          ]
+        },
+        "assetCount": 1,
+        "assetKeys": [
+          "0d560ef0-e1f0-4026-82a1-073caa9547d5:1ec0647eef89c8d27c72390f32c2966fd504c06ede55de04af68247f42ea05be"
+        ]
+      },
+      "passwordInputs": 0,
+      "apiKeyInputs": 0,
+      "screenshots": [
+        "screenshots/06-new-project-example-selected.png",
+        "screenshots/07-example-project-plan.png",
+        "screenshots/08-projects-recent-both.png",
+        "screenshots/09-example-reopened.png"
+      ]
+    },
+    {
+      "name": "no-network-services-or-credentials",
+      "ok": true,
+      "expected": "all observed requests stay on the local app origin, no external request is attempted, no credential fields or credential-like localStorage keys exist, and no service worker is registered",
+      "originCounts": {
+        "http://127.0.0.1:45603": 23
+      },
+      "externalRequests": [],
+      "blockedExternalRequests": [],
+      "localStorageKeys": [
+        "layouthero:preferences-v1"
+      ],
+      "indexedDbStores": [
+        "assets",
+        "checkpoints",
+        "history",
+        "journal",
+        "projects",
+        "trash"
+      ],
+      "serviceWorkerRegistrations": []
+    }
+  ],
+  "screenshots": [
+    "screenshots/01-projects-fresh.png",
+    "screenshots/02-new-project-blank.png",
+    "screenshots/03-blank-project-plan.png",
+    "screenshots/04-projects-recent-blank-reloaded.png",
+    "screenshots/05-blank-reopened.png",
+    "screenshots/06-new-project-example-selected.png",
+    "screenshots/07-example-project-plan.png",
+    "screenshots/08-projects-recent-both.png",
+    "screenshots/09-example-reopened.png"
+  ],
+  "serverMisses": [],
+  "rs14ColdOfflineCheck": {
+    "performed": true,
+    "method": "closed the local static origin server, then page.reload() in the same Chromium profile",
+    "serviceWorkersRegistered": 0,
+    "reloadFailed": true,
+    "reloadError": "page.reload: net::ERR_CONNECTION_REFUSED",
+    "appShellLoaded": false,
+    "conclusion": "Current production build has no service worker/offline app-shell cache. With the local origin stopped, reload fails; a full cold offline origin restart is therefore not satisfied and remains RS14/M5-01 scope. This is distinct from the verified M1-07.01 flow, where external network requests were blocked while the local app origin stayed reachable."
+  },
+  "limitations": [
+    "M1-07.01 evidence blocks external network requests but keeps the local 127.0.0.1 static origin reachable; it does not prove RS14 cold offline origin restart.",
+    "No service worker or offline cache exists in the current production build, so reload with the origin stopped fails (recorded in rs14ColdOfflineCheck).",
+    "Automated browser evidence is not K11 human cohort data and does not close M1-12 or C1-01."
+  ],
+  "error": null
+}
