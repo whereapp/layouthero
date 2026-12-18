@@ -17,6 +17,7 @@ import {
   createCheckpointRepository,
   createProjectSession,
   parseRecoveryBundle,
+  type NamedPointSnapshot,
 } from "./index.ts";
 import {
   MockIndexedDbEnvironment,
@@ -98,6 +99,7 @@ function createHarness() {
         transaction: IDBTransaction;
       }) => void;
       maxHistoryEntries?: number;
+      maxNamedPoints?: number;
     } = {}
   ) =>
     createCheckpointRepository({
@@ -108,6 +110,7 @@ function createHarness() {
       now,
       onBeforeCommit: extra.onBeforeCommit,
       maxHistoryEntries: extra.maxHistoryEntries,
+      maxNamedPoints: extra.maxNamedPoints,
     });
 
   return { idbEnv, createRepo };
@@ -1667,6 +1670,547 @@ describe("IndexedDB persistent document history (RS03 / M1-10)", () => {
     expect(opened.value.document.manifest.revision).toBe(2);
     expect(opened.value.document.manifest.pages[0]!.nodes).toHaveLength(1);
     expect(opened.value.history).toBeNull();
+  });
+});
+
+describe("IndexedDB named points and project copy isolation (RS04 / M1-10.02)", () => {
+  it("persists named point B independently of redo after A→B→undo→C and reload", async () => {
+    const { idbEnv, createRepo } = createHarness();
+    const repo = createRepo("tab-rs04");
+    const projectId = "proj-rs04";
+    const created = await repo.createProject({
+      projectId,
+      documentId: "doc-rs04",
+      title: "RS04 Branch",
+    });
+    expect(created.ok).toBe(true);
+    if (!created.ok) return;
+    const store = new DocumentStore({
+      document: created.value.document,
+      defaultActor: createOwnerActor("local-owner"),
+    });
+
+    const appliedB = store.applyBatch({
+      expected_revision: 1,
+      operations: [{ kind: "CreateNode", node: makeRectNode("frame-1", "Frame 1") }],
+    });
+    expect(appliedB.ok).toBe(true);
+    const bDocument = store.getDocument();
+    expect(bDocument.manifest.revision).toBe(2);
+    const namedB: NamedPointSnapshot = {
+      id: "point-2",
+      name: "B",
+      revision: 2,
+      document: structuredClone(bDocument),
+      createdAt: "2026-12-18T10:00:00.000Z",
+    };
+    const savedB = await repo.commit({
+      projectId,
+      expectedRevision: 1,
+      document: bDocument,
+      history: store.exportHistory(),
+      namedPoints: [namedB],
+    });
+    expect(savedB.ok).toBe(true);
+
+    const undone = store.undo();
+    expect(undone.ok).toBe(true);
+    expect(store.getRevision()).toBe(3);
+    expect(store.getDocument().manifest.pages[0]!.nodes).toHaveLength(0);
+    const savedUndo = await repo.commit({
+      projectId,
+      expectedRevision: 2,
+      document: store.getDocument(),
+      history: store.exportHistory(),
+      namedPoints: [namedB],
+    });
+    expect(savedUndo.ok).toBe(true);
+
+    const appliedC = store.applyBatch({
+      expected_revision: 3,
+      operations: [{ kind: "CreateNode", node: makeRectNode("text-1", "Tekst 1") }],
+    });
+    expect(appliedC.ok).toBe(true);
+    expect(store.getRevision()).toBe(4);
+    expect(store.exportHistory().future).toHaveLength(0);
+    const savedC = await repo.commit({
+      projectId,
+      expectedRevision: 3,
+      document: store.getDocument(),
+      history: store.exportHistory(),
+      namedPoints: [namedB],
+    });
+    expect(savedC.ok).toBe(true);
+
+    const raw = idbEnv.readRawRecord("layouthero-test-db", "history", projectId) as {
+      schemaVersion: number;
+      storageRevision: number;
+      past: unknown[];
+      future: unknown[];
+      namedPoints: Array<{
+        pointId: string;
+        name: string;
+        revision: number;
+        documentJson: string;
+        createdAt: string;
+      }>;
+    };
+    expect(raw.schemaVersion).toBe(1);
+    expect(raw.storageRevision).toBe(4);
+    expect(raw.future).toEqual([]);
+    expect(raw.namedPoints).toHaveLength(1);
+    expect(raw.namedPoints[0]).toMatchObject({
+      pointId: "point-2",
+      name: "B",
+      revision: 2,
+      createdAt: "2026-12-18T10:00:00.000Z",
+    });
+    expect(raw.namedPoints[0]!.documentJson).toContain("Frame 1");
+    expect(raw.namedPoints[0]!.documentJson).not.toContain("Tekst 1");
+
+    await repo.close();
+    const reloadedRepo = createRepo("tab-rs04-reload");
+    const reopened = await reloadedRepo.reopen(projectId);
+    expect(reopened.ok).toBe(true);
+    if (!reopened.ok) return;
+    expect(reopened.value.document.manifest.revision).toBe(4);
+    expect(reopened.value.document.manifest.pages[0]!.nodes.map((node) => node.name)).toEqual([
+      "Tekst 1",
+    ]);
+    expect(reopened.value.history?.future).toEqual([]);
+    expect(reopened.value.namedPoints).toHaveLength(1);
+    const persistedB = reopened.value.namedPoints[0]!;
+    expect(persistedB.id).toBe("point-2");
+    expect(persistedB.name).toBe("B");
+    expect(persistedB.revision).toBe(2);
+    expect(persistedB.createdAt).toBe("2026-12-18T10:00:00.000Z");
+    expect(persistedB.document.manifest.revision).toBe(2);
+    expect(persistedB.document.manifest.pages[0]!.nodes.map((node) => node.name)).toEqual([
+      "Frame 1",
+    ]);
+    expect(persistedB.document.manifest.pages[0]!.nodes[0]!.id.value).toBe("frame-1");
+    await reloadedRepo.close();
+  });
+
+  it("copies named point B into an isolated new project with stable node IDs, new identity and copied asset bytes", async () => {
+    const { idbEnv, createRepo } = createHarness();
+    const repo = createRepo("tab-rs04-copy");
+    const projectId = "proj-rs04-copy";
+    const sourceSha = await sha256Hex(SVG_MARK);
+    const created = await repo.createProject({
+      projectId,
+      documentId: "doc-rs04-copy",
+      title: "RS04 Source",
+      initialAssets: [
+        svgDraft(SVG_MARK, { license: "CC0-1.0", source: "LayoutHero fixture" }),
+      ],
+    });
+    expect(created.ok).toBe(true);
+    if (!created.ok) return;
+    const store = new DocumentStore({
+      document: created.value.document,
+      defaultActor: createOwnerActor("local-owner"),
+    });
+    const frameNode = makeRectNode("frame-copy", "Frame 1");
+    frameNode.asset_ref = sourceSha;
+    expect(
+      store.applyBatch({
+        expected_revision: 1,
+        operations: [{ kind: "CreateNode", node: frameNode }],
+      }).ok,
+    ).toBe(true);
+    const bDocument = store.getDocument();
+    const pageId = bDocument.manifest.pages[0]!.id.value;
+    const namedB: NamedPointSnapshot = {
+      id: "point-2",
+      name: "B",
+      revision: 2,
+      document: structuredClone(bDocument),
+      createdAt: "2026-12-18T10:00:00.000Z",
+    };
+    expect(
+      (
+        await repo.commit({
+          projectId,
+          expectedRevision: 1,
+          document: bDocument,
+          history: store.exportHistory(),
+          namedPoints: [namedB],
+        })
+      ).ok,
+    ).toBe(true);
+    expect(store.undo().ok).toBe(true);
+    expect(
+      store.applyBatch({
+        expected_revision: 3,
+        operations: [{ kind: "CreateNode", node: makeRectNode("text-copy", "Tekst 1") }],
+      }).ok,
+    ).toBe(true);
+    const cDocument = store.getDocument();
+    expect(cDocument.manifest.revision).toBe(4);
+    expect(cDocument.manifest.pages[0]!.nodes.map((node) => node.name)).toEqual(["Tekst 1"]);
+    const savedC = await repo.commit({
+      projectId,
+      expectedRevision: 2,
+      document: cDocument,
+      history: store.exportHistory(),
+      namedPoints: [namedB],
+    });
+    expect(savedC.ok).toBe(true);
+    if (!savedC.ok) return;
+    expect(savedC.value.revision).toBe(3);
+
+    const copied = await repo.copyNamedPoint({ projectId, pointId: "point-2" });
+    expect(copied.ok ? "ok" : `${copied.error.code}: ${copied.error.message}`).toBe("ok");
+    if (!copied.ok) return;
+    const copy = copied.value.project;
+    expect(copy.projectId).not.toBe(projectId);
+    expect(copy.projectId).not.toBe(copy.documentId);
+    expect(copy.documentId).not.toBe("doc-rs04-copy");
+    expect(copy.revision).toBe(1);
+    expect(copy.documentRevision).toBe(1);
+    expect(copy.document.manifest.revision).toBe(1);
+    expect(copy.document.manifest.project_id.value).toBe(copy.projectId);
+    expect(copy.document.manifest.document_id.value).toBe(copy.documentId);
+    expect(copy.title).toBe("RS04 Source — B");
+    expect(copy.history).toBeNull();
+    expect(copy.namedPoints).toEqual([]);
+    expect(copied.value.pointName).toBe("B");
+    expect(copied.value.sourceRevision).toBe(2);
+    expect(copied.value.copiedAssetHashes).toEqual([sourceSha]);
+    const copyPage = copy.document.manifest.pages[0]!;
+    expect(copyPage.id.value).toBe(pageId);
+    expect(copyPage.nodes.map((node) => node.name)).toEqual(["Frame 1"]);
+    expect(copyPage.nodes[0]!.id.value).toBe("frame-copy");
+    expect(copyPage.nodes[0]!.asset_ref).toBe(sourceSha);
+
+    const copyAssets = await repo.listProjectAssets(copy.projectId);
+    expect(copyAssets.ok).toBe(true);
+    if (!copyAssets.ok) return;
+    expect(copyAssets.value.assets).toHaveLength(1);
+    expect(copyAssets.value.assets[0]!.sha256).toBe(sourceSha);
+    expect(new TextDecoder().decode(copyAssets.value.assets[0]!.bytes)).toBe(SVG_MARK);
+    expect(copyAssets.value.assets[0]!.license).toBe("CC0-1.0");
+    expect(copyAssets.value.assets[0]!.source).toBe("LayoutHero fixture");
+    expect(idbEnv.readRawRecord("layouthero-test-db", "history", copy.projectId)).toBeUndefined();
+
+    // The source project stays on C: no replay of B, no changed assets or named points.
+    const original = await repo.reopen(projectId);
+    expect(original.ok).toBe(true);
+    if (!original.ok) return;
+    expect(original.value.revision).toBe(3);
+    expect(original.value.document.manifest.revision).toBe(4);
+    expect(original.value.document.manifest.pages[0]!.nodes.map((node) => node.name)).toEqual([
+      "Tekst 1",
+    ]);
+    expect(original.value.document.manifest.pages[0]!.nodes[0]!.id.value).toBe("text-copy");
+    expect(original.value.namedPoints).toHaveLength(1);
+    expect(original.value.namedPoints[0]!.name).toBe("B");
+    expect(original.value.namedPoints[0]!.revision).toBe(2);
+    expect(original.value.namedPoints[0]!.document.manifest.pages[0]!.nodes[0]!.id.value).toBe(
+      "frame-copy",
+    );
+    const rawOriginalProject = idbEnv.readRawRecord(
+      "layouthero-test-db",
+      "projects",
+      projectId,
+    ) as { documentJson: string; storageRevision: number; documentRevision: number };
+    expect(rawOriginalProject.storageRevision).toBe(3);
+    expect(rawOriginalProject.documentRevision).toBe(4);
+    expect(rawOriginalProject.documentJson).toContain("Tekst 1");
+    expect(rawOriginalProject.documentJson).not.toContain("Frame 1");
+
+    await repo.close();
+    const reopenedRepo = createRepo("tab-rs04-copy-reloaded");
+    const persistedCopy = await reopenedRepo.reopen(copy.projectId);
+    expect(persistedCopy.ok).toBe(true);
+    if (!persistedCopy.ok) return;
+    expect(persistedCopy.value.revision).toBe(1);
+    expect(persistedCopy.value.document.manifest.pages[0]!.nodes[0]!.id.value).toBe(
+      "frame-copy",
+    );
+    expect(persistedCopy.value.namedPoints).toEqual([]);
+    await reopenedRepo.close();
+  });
+
+  it("fails named point copy before creating anything when a referenced asset is missing", async () => {
+    const { idbEnv, createRepo } = createHarness();
+    const repo = createRepo("tab-rs04-missing");
+    const projectId = "proj-rs04-missing";
+    const sourceSha = await sha256Hex(SVG_MARK);
+    const created = await repo.createProject({
+      projectId,
+      documentId: "doc-rs04-missing",
+      title: "Missing Asset Source",
+      initialAssets: [svgDraft(SVG_MARK)],
+    });
+    expect(created.ok).toBe(true);
+    if (!created.ok) return;
+    const frameNode = makeRectNode("missing-frame", "Frame 1");
+    frameNode.asset_ref = sourceSha;
+    const bDocument = makeValidDoc({
+      projectId,
+      documentId: "doc-rs04-missing",
+      title: "Missing Asset Source",
+      revision: 2,
+      nodes: [frameNode],
+    });
+    const saved = await repo.commit({
+      projectId,
+      expectedRevision: 1,
+      document: bDocument,
+      namedPoints: [
+        {
+          id: "point-2",
+          name: "B",
+          revision: 2,
+          document: structuredClone(bDocument),
+          createdAt: "2026-12-18T10:00:00.000Z",
+        },
+      ],
+    });
+    expect(saved.ok).toBe(true);
+    idbEnv.deleteRawStoreRecord("layouthero-test-db", "assets", `${projectId}:${sourceSha}`);
+    const projectsBefore = idbEnv.readRawStoreKeys("layouthero-test-db", "projects");
+    const assetsBefore = idbEnv.readRawStoreKeys("layouthero-test-db", "assets");
+
+    const copied = await repo.copyNamedPoint({ projectId, pointId: "point-2" });
+    expect(copied.ok).toBe(false);
+    if (copied.ok) return;
+    expect(copied.error.code).toBe("NOT_FOUND");
+    expect(copied.error.details).toMatchObject({ missingAssetRefs: [sourceSha] });
+    expect(idbEnv.readRawStoreKeys("layouthero-test-db", "projects")).toEqual(projectsBefore);
+    expect(idbEnv.readRawStoreKeys("layouthero-test-db", "assets")).toEqual(assetsBefore);
+  });
+
+  it("bounds named points to the configured limit and rejects invalid snapshots atomically", async () => {
+    const { idbEnv, createRepo } = createHarness();
+    const repo = createRepo("tab-rs04-bound", { maxNamedPoints: 2 });
+    const projectId = "proj-rs04-bound";
+    const created = await repo.createProject({
+      projectId,
+      documentId: "doc-rs04-bound",
+      title: "Bound Named",
+    });
+    expect(created.ok).toBe(true);
+    if (!created.ok) return;
+    const points: NamedPointSnapshot[] = [2, 3, 4].map((revision) => ({
+      id: `point-${revision}`,
+      name: `P${revision}`,
+      revision,
+      document: makeValidDoc({
+        projectId,
+        documentId: "doc-rs04-bound",
+        title: "Bound Named",
+        revision,
+        nodes: [makeRectNode(`bound-node-${revision}`, `Node ${revision}`)],
+      }),
+      createdAt: "2026-12-18T10:00:00.000Z",
+    }));
+    const targetDoc = makeValidDoc({
+      projectId,
+      documentId: "doc-rs04-bound",
+      title: "Bound Named",
+      revision: 4,
+      nodes: [makeRectNode("bound-node-4", "Node 4")],
+    });
+    const saved = await repo.commit({
+      projectId,
+      expectedRevision: 1,
+      document: targetDoc,
+      namedPoints: points,
+    });
+    expect(saved.ok).toBe(true);
+    if (!saved.ok) return;
+    expect(saved.value.revision).toBe(2);
+    const reopened = await repo.reopen(projectId);
+    expect(reopened.ok).toBe(true);
+    if (!reopened.ok) return;
+    expect(reopened.value.namedPoints.map((point) => point.revision)).toEqual([3, 4]);
+    expect(reopened.value.namedPoints.map((point) => point.id)).toEqual(["point-3", "point-4"]);
+    const rawHistory = idbEnv.readRawRecord("layouthero-test-db", "history", projectId) as {
+      namedPoints: unknown[];
+    };
+    expect(rawHistory.namedPoints).toHaveLength(2);
+    const beforeReject = idbEnv.readRawRecord("layouthero-test-db", "history", projectId);
+
+    const mismatch = await repo.commit({
+      projectId,
+      expectedRevision: 2,
+      document: targetDoc,
+      namedPoints: [
+        {
+          id: "point-9",
+          name: "Bad",
+          revision: 9,
+          document: targetDoc,
+          createdAt: "2026-12-18T10:00:00.000Z",
+        },
+      ],
+    });
+    expect(mismatch.ok).toBe(false);
+    if (!mismatch.ok) expect(mismatch.error.code).toBe("VALIDATION");
+
+    const blankName = await repo.commit({
+      projectId,
+      expectedRevision: 2,
+      document: targetDoc,
+      namedPoints: [{ ...points[0]!, name: "   " }],
+    });
+    expect(blankName.ok).toBe(false);
+    if (!blankName.ok) expect(blankName.error.code).toBe("VALIDATION");
+
+    const duplicate = await repo.commit({
+      projectId,
+      expectedRevision: 2,
+      document: targetDoc,
+      namedPoints: [points[0]!, { ...points[0]!, name: "Duplicate" }],
+    });
+    expect(duplicate.ok).toBe(false);
+    if (!duplicate.ok) expect(duplicate.error.code).toBe("VALIDATION");
+
+    expect(idbEnv.readRawRecord("layouthero-test-db", "history", projectId)).toEqual(beforeReject);
+    const afterReject = await repo.reopen(projectId);
+    expect(afterReject.ok).toBe(true);
+    if (!afterReject.ok) return;
+    expect(afterReject.value.revision).toBe(2);
+    expect(afterReject.value.namedPoints.map((point) => point.revision)).toEqual([3, 4]);
+  });
+
+  it("loads legacy history without namedPoints as empty and ignores corrupt named points safely", async () => {
+    const { idbEnv, createRepo } = createHarness();
+    const repo = createRepo("tab-rs04-legacy");
+    const projectId = "proj-rs04-legacy";
+    const created = await repo.createProject({
+      projectId,
+      documentId: "doc-rs04-legacy",
+      title: "Legacy Named",
+    });
+    expect(created.ok).toBe(true);
+    if (!created.ok) return;
+    const document = makeValidDoc({
+      projectId,
+      documentId: "doc-rs04-legacy",
+      title: "Legacy Named",
+      revision: 2,
+      nodes: [makeRectNode("legacy-frame", "Frame 1")],
+    });
+    const saved = await repo.commit({
+      projectId,
+      expectedRevision: 1,
+      document,
+      namedPoints: [
+        {
+          id: "point-2",
+          name: "Legacy B",
+          revision: 2,
+          document: structuredClone(document),
+          createdAt: "2026-12-18T10:00:00.000Z",
+        },
+      ],
+    });
+    expect(saved.ok).toBe(true);
+    const raw = idbEnv.readRawRecord("layouthero-test-db", "history", projectId) as Record<
+      string,
+      unknown
+    > & { namedPoints: Array<Record<string, unknown>> };
+    const { namedPoints: _omitted, ...legacyRecord } = raw;
+    void _omitted;
+    idbEnv.corruptRawRecord("layouthero-test-db", "history", projectId, legacyRecord);
+    const legacy = await repo.reopen(projectId);
+    expect(legacy.ok).toBe(true);
+    if (!legacy.ok) return;
+    expect(legacy.value.namedPoints).toEqual([]);
+    expect(legacy.value.document.manifest.revision).toBe(2);
+
+    idbEnv.corruptRawRecord("layouthero-test-db", "history", projectId, {
+      ...raw,
+      namedPoints: [{ ...raw.namedPoints[0], documentJson: "{bad json" }],
+    });
+    const corrupt = await repo.open(projectId);
+    expect(corrupt.ok).toBe(true);
+    if (!corrupt.ok) return;
+    expect(corrupt.value.history).toBeNull();
+    expect(corrupt.value.namedPoints).toEqual([]);
+    expect(corrupt.value.document.manifest.pages[0]!.nodes.map((node) => node.name)).toEqual([
+      "Frame 1",
+    ]);
+  });
+
+  it("saves dirty named points before session-level copy and preserves them on later edits", async () => {
+    const { idbEnv, createRepo } = createHarness();
+    const repo = createRepo("tab-rs04-session");
+    const projectId = "proj-rs04-session";
+    const created = await repo.createProject({
+      projectId,
+      documentId: "doc-rs04-session",
+      title: "Session Named",
+    });
+    expect(created.ok).toBe(true);
+    if (!created.ok) return;
+    const session = createProjectSession({
+      repository: repo,
+      projectId,
+      initialProject: created.value,
+      autosaveDebounceMs: null,
+    });
+    const bDocument = makeValidDoc({
+      projectId,
+      documentId: "doc-rs04-session",
+      title: "Session Named",
+      revision: 2,
+      nodes: [makeRectNode("session-frame", "Frame 1")],
+    });
+    const namedB: NamedPointSnapshot = {
+      id: "point-2",
+      name: "Session B",
+      revision: 2,
+      document: structuredClone(bDocument),
+      createdAt: "2026-12-18T10:00:00.000Z",
+    };
+    session.markDirty(bDocument, null, [namedB]);
+    expect(session.getState()?.dirty).toBe(true);
+    const copied = await session.copyNamedPointToNewProject("point-2");
+    expect(copied.ok).toBe(true);
+    if (!copied.ok) return;
+    expect(copied.value.pointName).toBe("Session B");
+    expect(copied.value.project.projectId).not.toBe(projectId);
+    expect(copied.value.project.document.manifest.pages[0]!.nodes[0]!.id.value).toBe(
+      "session-frame",
+    );
+    const sourceAfterCopy = await repo.reopen(projectId);
+    expect(sourceAfterCopy.ok).toBe(true);
+    if (!sourceAfterCopy.ok) return;
+    expect(sourceAfterCopy.value.revision).toBe(2);
+    expect(sourceAfterCopy.value.namedPoints[0]?.name).toBe("Session B");
+    expect(sourceAfterCopy.value.document.manifest.pages[0]!.nodes[0]!.name).toBe("Frame 1");
+
+    const cDocument = makeValidDoc({
+      projectId,
+      documentId: "doc-rs04-session",
+      title: "Session Named",
+      revision: 3,
+      nodes: [makeRectNode("session-text", "Tekst 1")],
+    });
+    session.markDirty(cDocument);
+    const savedC = await session.save();
+    expect(savedC.ok).toBe(true);
+    const sourceAfterC = await repo.reopen(projectId);
+    expect(sourceAfterC.ok).toBe(true);
+    if (!sourceAfterC.ok) return;
+    expect(sourceAfterC.value.document.manifest.revision).toBe(3);
+    expect(sourceAfterC.value.namedPoints).toHaveLength(1);
+    expect(sourceAfterC.value.namedPoints[0]?.name).toBe("Session B");
+    expect(sourceAfterC.value.namedPoints[0]?.document.manifest.pages[0]!.nodes[0]?.name).toBe(
+      "Frame 1",
+    );
+
+    const projectsBefore = idbEnv.readRawStoreKeys("layouthero-test-db", "projects");
+    const missing = await session.copyNamedPointToNewProject("point-404");
+    expect(missing.ok).toBe(false);
+    if (!missing.ok) expect(missing.error.code).toBe("NOT_FOUND");
+    expect(idbEnv.readRawStoreKeys("layouthero-test-db", "projects")).toEqual(projectsBefore);
+    session.dispose();
   });
 });
 

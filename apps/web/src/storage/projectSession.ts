@@ -5,9 +5,11 @@ import {
   StorageError,
   type CommitResult,
   type ConflictNotification,
+  type CopyNamedPointResult,
   type ExportBackupResult,
   type LoadedAsset,
   type LoadedProject,
+  type NamedPointSnapshot,
   type ProjectAssetDraft,
   type ProjectAssetList,
   type ProjectSessionLoadOptions,
@@ -40,6 +42,7 @@ export class ProjectStorageSession {
 
   private state: ProjectSessionState | null = null;
   private history: DocumentHistorySnapshot | null = null;
+  private namedPoints: NamedPointSnapshot[] = [];
   private autosaveTimer: ReturnType<typeof setTimeout> | null = null;
   private operationQueue: Promise<void> = Promise.resolve();
   private activeSave: ActiveSaveHandle | null = null;
@@ -68,6 +71,7 @@ export class ProjectStorageSession {
       this.history = options.initialProject.history
         ? structuredClone(options.initialProject.history)
         : null;
+      this.namedPoints = structuredClone(options.initialProject.namedPoints ?? []);
       this.state = {
         projectId: options.initialProject.projectId,
         document: structuredClone(options.initialProject.document),
@@ -102,6 +106,10 @@ export class ProjectStorageSession {
 
   getState(): ProjectSessionState | null {
     return this.state ? cloneSessionState(this.state) : null;
+  }
+
+  getNamedPoints(): NamedPointSnapshot[] {
+    return structuredClone(this.namedPoints);
   }
 
   subscribe(listener: (state: ProjectSessionState) => void): () => void {
@@ -260,6 +268,7 @@ export class ProjectStorageSession {
 
     this.clearAutosaveTimer();
     this.history = res.value.history ? structuredClone(res.value.history) : null;
+    this.namedPoints = structuredClone(res.value.namedPoints ?? []);
     this.state = {
       projectId: res.value.projectId,
       document: structuredClone(res.value.document),
@@ -274,10 +283,17 @@ export class ProjectStorageSession {
     return res;
   }
 
-  markDirty(nextDocument: Document, history: DocumentHistorySnapshot | null = null): void {
+  markDirty(
+    nextDocument: Document,
+    history: DocumentHistorySnapshot | null = null,
+    namedPoints?: readonly NamedPointSnapshot[] | null,
+  ): void {
     if (this.disposed) return;
     this.localEditSeq += 1;
     this.history = history ? structuredClone(history) : null;
+    if (namedPoints !== undefined) {
+      this.namedPoints = namedPoints ? structuredClone([...namedPoints]) : [];
+    }
     const prevRevision = this.state?.revision ?? null;
     const prevSavedAt = this.state?.lastSavedAt ?? null;
     this.state = {
@@ -369,6 +385,7 @@ export class ProjectStorageSession {
 
     const docSnapshot = structuredClone(this.state.document);
     const historySnapshot = this.history ? structuredClone(this.history) : null;
+    const namedPointsSnapshot = structuredClone(this.namedPoints);
     const expectedRevision = this.state.revision;
     const editSeqAtStart = this.localEditSeq;
 
@@ -403,6 +420,7 @@ export class ProjectStorageSession {
         expectedRevision,
         document: docSnapshot,
         history: historySnapshot,
+        namedPoints: namedPointsSnapshot,
       });
 
       if (!res.ok) {
@@ -414,6 +432,7 @@ export class ProjectStorageSession {
       const stillDirty = this.localEditSeq !== editSeqAtStart;
       if (!stillDirty) {
         this.history = historySnapshot;
+        this.namedPoints = namedPointsSnapshot;
       }
 
       this.state = {
@@ -448,6 +467,22 @@ export class ProjectStorageSession {
       lastError: error,
     };
     this.emitState();
+  }
+
+  async copyNamedPointToNewProject(
+    pointId: string,
+  ): Promise<StorageResult<CopyNamedPointResult>> {
+    if (this.disposed) {
+      return {
+        ok: false,
+        error: new StorageError("VALIDATION", "Project session is closed"),
+      };
+    }
+    if (this.state?.dirty) {
+      const saved = await this.save();
+      if (!saved.ok) return saved;
+    }
+    return this.repository.copyNamedPoint({ projectId: this.projectId, pointId });
   }
 
   async listAssets(): Promise<StorageResult<ProjectAssetList>> {

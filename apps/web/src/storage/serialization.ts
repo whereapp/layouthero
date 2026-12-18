@@ -13,16 +13,20 @@ import {
   type DocumentHistorySnapshot,
 } from "@layouthero/core";
 import {
+  DEFAULT_MAX_NAMED_POINTS,
   DOCUMENT_HISTORY_SCHEMA_VERSION,
+  MAX_NAMED_POINT_NAME_LENGTH,
   RECOVERY_BUNDLE_TYPE,
   RECOVERY_BUNDLE_VERSION,
   StorageError,
   type CreateProjectInput,
+  type NamedPointSnapshot,
   type RecoveryBundleV1,
   type RecoveryCommittedFallback,
   type StorageResult,
   type StoredHistoryEntry,
   type StoredHistoryRecord,
+  type StoredNamedPointRecord,
 } from "./types.ts";
 
 // A bundle can hold two documents as JSON strings. Escaping their quotes and
@@ -478,26 +482,34 @@ export function parseRecoveryBundle(
   });
 }
 
+export interface SerializedHistoryPayload {
+  past: StoredHistoryEntry[];
+  future: StoredHistoryEntry[];
+  namedPoints: StoredNamedPointRecord[];
+}
+
 export function serializeDocumentHistory(
   history: DocumentHistorySnapshot | null | undefined,
   projectId: string,
   maxEntries: number,
-): StorageResult<{ past: StoredHistoryEntry[]; future: StoredHistoryEntry[] } | null> {
-  if (history === null || history === undefined) {
-    return storageOk(null);
-  }
-  if (typeof history !== "object" || Array.isArray(history)) {
+  namedPoints?: readonly NamedPointSnapshot[] | null,
+  maxNamedPoints: number = DEFAULT_MAX_NAMED_POINTS,
+): StorageResult<SerializedHistoryPayload | null> {
+  if (typeof history === "object" && history !== null && !Array.isArray(history)) {
+    if (!Array.isArray(history.past) || !Array.isArray(history.future)) {
+      return storageErr("VALIDATION", "Document history must contain past and future arrays");
+    }
+  } else if (history !== null && history !== undefined) {
     return storageErr("VALIDATION", "Document history must be an object");
-  }
-  if (!Array.isArray(history.past) || !Array.isArray(history.future)) {
-    return storageErr("VALIDATION", "Document history must contain past and future arrays");
   }
   if (!Number.isInteger(maxEntries) || maxEntries < 0) {
     return storageErr("VALIDATION", "History entry limit must be a non-negative integer");
   }
-  if (maxEntries === 0) {
-    return storageOk(null);
+  if (!Number.isInteger(maxNamedPoints) || maxNamedPoints < 0) {
+    return storageErr("VALIDATION", "Named point limit must be a non-negative integer");
   }
+  const rawPast = history === null || history === undefined || maxEntries === 0 ? [] : history.past;
+  const rawFuture = history === null || history === undefined || maxEntries === 0 ? [] : history.future;
 
   const encode = (
     rawEntries: unknown[],
@@ -556,14 +568,88 @@ export function serializeDocumentHistory(
     return storageOk(encoded);
   };
 
-  const past = encode(history.past, "past");
+  const past = encode(rawPast, "past");
   if (!past.ok) return past;
-  const future = encode(history.future, "future");
+  const future = encode(rawFuture, "future");
   if (!future.ok) return future;
-  if (past.value.length === 0 && future.value.length === 0) {
+
+  const rawNamedPoints = namedPoints ?? [];
+  if (!Array.isArray(rawNamedPoints)) {
+    return storageErr("VALIDATION", "Named points must be an array");
+  }
+  const encodedNamedPoints: StoredNamedPointRecord[] = [];
+  for (const raw of rawNamedPoints) {
+    if (!raw || typeof raw !== "object") {
+      return storageErr("VALIDATION", "Invalid named point");
+    }
+    const point = raw as Partial<NamedPointSnapshot>;
+    if (typeof point.id !== "string" || point.id.length === 0 || point.id.length > 128) {
+      return storageErr("VALIDATION", "Named point id must be a non-empty string up to 128 characters");
+    }
+    const pointIdSecret = assertNoSecretLeakage(point.id, "namedPoint.id");
+    if (pointIdSecret) return { ok: false, error: pointIdSecret };
+    if (typeof point.name !== "string") {
+      return storageErr("VALIDATION", "Named point name must be a string");
+    }
+    const name = point.name.trim();
+    if (name.length === 0 || name.length > MAX_NAMED_POINT_NAME_LENGTH) {
+      return storageErr(
+        "VALIDATION",
+        `Named point name must contain 1-${MAX_NAMED_POINT_NAME_LENGTH} characters`,
+      );
+    }
+    const nameSecret = assertNoSecretLeakage(name, "namedPoint.name");
+    if (nameSecret) return { ok: false, error: nameSecret };
+    if (!Number.isSafeInteger(point.revision) || (point.revision ?? 0) < 1) {
+      return storageErr("VALIDATION", "Named point revision must be a positive integer");
+    }
+    if (typeof point.createdAt !== "string" || point.createdAt.length === 0) {
+      return storageErr("VALIDATION", "Named point createdAt must be a non-empty string");
+    }
+    if (!point.document || typeof point.document !== "object") {
+      return storageErr("VALIDATION", "Named point must contain a document snapshot");
+    }
+    const serialized = validateAndSerializeDocument(point.document, projectId);
+    if (!serialized.ok) {
+      return storageErr(
+        "VALIDATION",
+        `Invalid named point document: ${serialized.error.message}`,
+        serialized.error.details,
+        serialized.error,
+      );
+    }
+    if (serialized.value.document.manifest.revision !== point.revision) {
+      return storageErr(
+        "VALIDATION",
+        `Named point revision ${point.revision} does not match document revision ${serialized.value.document.manifest.revision}`,
+      );
+    }
+    encodedNamedPoints.push({
+      pointId: point.id,
+      name,
+      revision: point.revision,
+      documentJson: serialized.value.json,
+      createdAt: point.createdAt,
+    });
+  }
+  encodedNamedPoints.sort((a, b) => a.revision - b.revision);
+  for (let i = 1; i < encodedNamedPoints.length; i += 1) {
+    const previous = encodedNamedPoints[i - 1]!;
+    const current = encodedNamedPoints[i]!;
+    if (previous.revision === current.revision || previous.pointId === current.pointId) {
+      return storageErr("VALIDATION", "Named points must have unique ids and revisions");
+    }
+  }
+  const retainedNamedPoints = maxNamedPoints === 0 ? [] : encodedNamedPoints.slice(-maxNamedPoints);
+
+  if (past.value.length === 0 && future.value.length === 0 && retainedNamedPoints.length === 0) {
     return storageOk(null);
   }
-  return storageOk({ past: past.value, future: future.value });
+  return storageOk({
+    past: past.value,
+    future: future.value,
+    namedPoints: retainedNamedPoints,
+  });
 }
 
 function isStoredHistoryEntry(raw: unknown): raw is StoredHistoryEntry {
@@ -580,6 +666,20 @@ function isStoredHistoryEntry(raw: unknown): raw is StoredHistoryEntry {
   );
 }
 
+function isStoredNamedPointRecord(raw: unknown): raw is StoredNamedPointRecord {
+  if (!raw || typeof raw !== "object") return false;
+  const point = raw as Partial<StoredNamedPointRecord>;
+  if (typeof point.pointId !== "string" || point.pointId.length === 0 || point.pointId.length > 128) {
+    return false;
+  }
+  if (typeof point.name !== "string") return false;
+  const name = point.name.trim();
+  if (name.length === 0 || name.length > MAX_NAMED_POINT_NAME_LENGTH) return false;
+  if (!Number.isSafeInteger(point.revision) || (point.revision ?? 0) < 1) return false;
+  if (typeof point.createdAt !== "string" || point.createdAt.length === 0) return false;
+  return typeof point.documentJson === "string";
+}
+
 function isStoredHistoryRecord(raw: unknown): raw is StoredHistoryRecord {
   if (!raw || typeof raw !== "object") return false;
   const record = raw as Partial<StoredHistoryRecord>;
@@ -594,21 +694,29 @@ function isStoredHistoryRecord(raw: unknown): raw is StoredHistoryRecord {
     Array.isArray(record.past) &&
     record.past.every(isStoredHistoryEntry) &&
     Array.isArray(record.future) &&
-    record.future.every(isStoredHistoryEntry)
+    record.future.every(isStoredHistoryEntry) &&
+    (record.namedPoints === undefined ||
+      (Array.isArray(record.namedPoints) && record.namedPoints.every(isStoredNamedPointRecord)))
   );
 }
 
+export interface DeserializedHistoryRecord {
+  history: DocumentHistorySnapshot;
+  namedPoints: NamedPointSnapshot[];
+}
+
 /**
- * Decode saved history only when its version and cursor match the stored document.
- * Missing, corrupt, future-version, or mismatched history is ignored so the document
- * still opens and the caller can show the explicit undo boundary.
+ * Decode saved history and named points only when the record version and cursor
+ * match the stored document. Missing, corrupt, future-version, or mismatched
+ * records are ignored so the document still opens safely.
  */
-export function deserializeDocumentHistory(
+export function deserializeHistoryRecord(
   raw: unknown,
   projectId: string,
   storageRevision: number,
   maxEntries: number,
-): DocumentHistorySnapshot | null {
+  maxNamedPoints: number = DEFAULT_MAX_NAMED_POINTS,
+): DeserializedHistoryRecord | null {
   if (!isStoredHistoryRecord(raw)) return null;
   if (
     raw.historyKey !== raw.projectId ||
@@ -618,11 +726,13 @@ export function deserializeDocumentHistory(
     return null;
   }
   const limit = Number.isInteger(maxEntries) && maxEntries >= 0 ? maxEntries : 0;
-  if (limit === 0) return null;
+  const pointLimit = Number.isInteger(maxNamedPoints) && maxNamedPoints >= 0 ? maxNamedPoints : 0;
+  if (limit === 0 && pointLimit === 0) return null;
 
   const decode = (entries: StoredHistoryEntry[]): DocumentHistoryEntry[] | null => {
     const decodedEntries: DocumentHistoryEntry[] = [];
-    for (const entry of entries.slice(-limit)) {
+    const retained = limit === 0 ? [] : entries.slice(-limit);
+    for (const entry of retained) {
       const decoded = deserializeAndValidateDocument(entry.documentJson, projectId);
       if (!decoded.ok) return null;
       const document = decoded.value.document;
@@ -641,5 +751,39 @@ export function deserializeDocumentHistory(
   if (!past) return null;
   const future = decode(raw.future);
   if (!future) return null;
-  return { past, future };
+
+  const decodedPoints: NamedPointSnapshot[] = [];
+  const rawPoints = raw.namedPoints ?? [];
+  const retainedPoints = pointLimit === 0 ? [] : rawPoints.slice(-pointLimit);
+  for (const point of retainedPoints) {
+    const decoded = deserializeAndValidateDocument(point.documentJson, projectId);
+    if (!decoded.ok) return null;
+    const document = decoded.value.document;
+    if (document.manifest.revision !== point.revision) return null;
+    decodedPoints.push({
+      id: point.pointId,
+      name: point.name.trim(),
+      revision: point.revision,
+      document,
+      createdAt: point.createdAt,
+    });
+  }
+
+  return { history: { past, future }, namedPoints: decodedPoints };
+}
+
+export function deserializeDocumentHistory(
+  raw: unknown,
+  projectId: string,
+  storageRevision: number,
+  maxEntries: number,
+  maxNamedPoints: number = DEFAULT_MAX_NAMED_POINTS,
+): DocumentHistorySnapshot | null {
+  return deserializeHistoryRecord(
+    raw,
+    projectId,
+    storageRevision,
+    maxEntries,
+    maxNamedPoints,
+  )?.history ?? null;
 }

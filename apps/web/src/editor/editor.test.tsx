@@ -1,7 +1,7 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { fireEvent, render, screen, waitFor, within } from "@testing-library/react";
-import { MemoryRouter, Route, Routes } from "react-router-dom";
-import { DocumentStore, FORMAT_VERSION } from "@layouthero/core";
+import { MemoryRouter, Route, Routes, useLocation } from "react-router-dom";
+import { DocumentStore, FORMAT_VERSION, type Document } from "@layouthero/core";
 import { LocalProjectContext } from "../components/LocalProjectContext.ts";
 import { ProjectDesign } from "../routes/ProjectDesign.tsx";
 import {
@@ -23,7 +23,7 @@ import {
   searchCommands,
   type EditorCommand,
 } from "./commands.ts";
-import { compareRevisions, nameRevision, openHistory, planRestore } from "./history.ts";
+import { compareRevisions, nameRevision, openHistory, planRestore, upsertNamedPoint } from "./history.ts";
 import { isIsolatedKeyEvent } from "./inputGuard.ts";
 
 const readyContext = {
@@ -108,6 +108,87 @@ describe("editor command search and history plans", () => {
     );
   });
 
+  it("upserts bounded named point snapshots with stable ids and validation", () => {
+    const doc2 = {
+      manifest: { revision: 2, pages: [{ nodes: [] }], components: [] },
+      components: [],
+    } as unknown as Document;
+    const doc3 = {
+      manifest: { revision: 3, pages: [{ nodes: [] }], components: [] },
+      components: [],
+    } as unknown as Document;
+    const created = upsertNamedPoint([], {
+      name: "  B  ",
+      document: doc2,
+      revision: 2,
+      createdAt: "2026-12-18T10:00:00.000Z",
+    });
+    expect(created.ok).toBe(true);
+    if (!created.ok) return;
+    expect(created.point).toMatchObject({
+      id: "point-2",
+      name: "B",
+      revision: 2,
+      createdAt: "2026-12-18T10:00:00.000Z",
+    });
+    expect(created.point.document).not.toBe(doc2);
+    expect(created.points).toHaveLength(1);
+
+    const renamed = upsertNamedPoint(created.points, {
+      name: "B po zmianie",
+      document: doc2,
+      revision: 2,
+      createdAt: "2026-12-19T10:00:00.000Z",
+    });
+    expect(renamed.ok).toBe(true);
+    if (!renamed.ok) return;
+    expect(renamed.point.id).toBe("point-2");
+    expect(renamed.point.createdAt).toBe("2026-12-18T10:00:00.000Z");
+    expect(renamed.point.name).toBe("B po zmianie");
+
+    expect(
+      upsertNamedPoint(renamed.points, {
+        name: "   ",
+        document: doc2,
+        revision: 2,
+        createdAt: "2026-12-18T10:00:00.000Z",
+      }).ok,
+    ).toBe(false);
+    expect(
+      upsertNamedPoint(renamed.points, {
+        name: "x".repeat(81),
+        document: doc2,
+        revision: 2,
+        createdAt: "2026-12-18T10:00:00.000Z",
+      }).ok,
+    ).toBe(false);
+    expect(
+      upsertNamedPoint(renamed.points, {
+        name: "Mismatch",
+        document: doc3,
+        revision: 2,
+        createdAt: "2026-12-18T10:00:00.000Z",
+      }).ok,
+    ).toBe(false);
+    const limited = upsertNamedPoint(renamed.points, {
+      name: "C",
+      document: doc3,
+      revision: 3,
+      createdAt: "2026-12-18T10:00:00.000Z",
+      maxPoints: 1,
+    });
+    expect(limited.ok).toBe(false);
+    if (!limited.ok) expect(limited.message).toMatch(/limit nazwanych punktów/);
+    const updateAtLimit = upsertNamedPoint(renamed.points, {
+      name: "B2",
+      document: doc2,
+      revision: 2,
+      createdAt: "2026-12-18T10:00:00.000Z",
+      maxPoints: 1,
+    });
+    expect(updateAtLimit.ok).toBe(true);
+  });
+
   it("isolates text fields and IME from editor shortcuts", () => {
     const input = document.createElement("input");
     const field = document.createElement("textarea");
@@ -129,6 +210,15 @@ interface Harness {
   commands: DocumentStore;
   created: LoadedProject;
   unmount: () => void;
+}
+
+function RouteLocationProbe() {
+  const location = useLocation();
+  return (
+    <span data-testid="route-location" hidden>
+      {location.pathname}
+    </span>
+  );
 }
 
 async function renderProject(maxHistoryEntries?: number): Promise<Harness> {
@@ -164,6 +254,7 @@ async function renderProject(maxHistoryEntries?: number): Promise<Harness> {
   const view = render(
     <LocalProjectContext.Provider value={{ opened: created.value, commands, session }}>
       <MemoryRouter initialEntries={[`/p/${created.value.projectId}/design/${pageId}`]}>
+        <RouteLocationProbe />
         <Routes>
           <Route path="/p/:projectId/design/:pageId" element={<ProjectDesign />} />
         </Routes>
@@ -457,6 +548,151 @@ describe("project route history, shortcuts and conflicts", () => {
       expect(screen.queryByRole("treeitem", { name: /Tekst 1, text/i })).not.toBeInTheDocument();
     } finally {
       harness.unmount();
+      harness.session.dispose();
+      await harness.repository.close();
+      await harness.other.close();
+    }
+  });
+
+  it("keeps named point B after undo and C, reloads it, and opens B as a separate project copy without changing C", async () => {
+    const harness = await renderProject();
+    let firstMounted = true;
+    let remounted: { unmount: () => void; session: ProjectStorageSession } | null = null;
+    try {
+      await createWithTool("Frame (F)");
+      await screen.findByRole("treeitem", { name: /Frame 1, frame/i });
+      fireEvent.click(screen.getByRole("button", { name: "Historia" }));
+      fireEvent.change(screen.getByLabelText("Nazwa punktu"), { target: { value: "B" } });
+      fireEvent.click(screen.getByRole("button", { name: "Nazwij bieżący punkt" }));
+      expect(await screen.findByText(/Nazwano punkt „B” przy rewizji 2/)).toBeInTheDocument();
+      await waitFor(async () => {
+        const saved = await harness.repository.open(harness.created.projectId);
+        expect(saved.ok).toBe(true);
+        if (!saved.ok) return;
+        expect(saved.value.namedPoints).toHaveLength(1);
+        expect(saved.value.namedPoints[0]).toMatchObject({ id: "point-2", name: "B", revision: 2 });
+        expect(saved.value.namedPoints[0]!.document.manifest.pages[0]!.nodes.map((node) => node.name)).toEqual([
+          "Frame 1",
+        ]);
+      });
+      fireEvent.click(screen.getByRole("button", { name: "Zamknij historię" }));
+
+      fireEvent.click(screen.getByRole("button", { name: "Cofnij" }));
+      expect(await screen.findByText("Cofnięto. Nowa rewizja 3.")).toBeInTheDocument();
+      expect(screen.getByRole("button", { name: "Ponów" })).toBeEnabled();
+      expect(screen.queryByRole("treeitem", { name: /Frame 1, frame/i })).not.toBeInTheDocument();
+      await createWithTool("Text (T)");
+      expect(await screen.findByRole("treeitem", { name: /Tekst 1, text/i })).toBeInTheDocument();
+      expect(screen.getByText("Revision 4")).toBeInTheDocument();
+      expect(screen.getByRole("button", { name: "Ponów" })).toBeDisabled();
+      expect(screen.queryByRole("treeitem", { name: /Frame 1, frame/i })).not.toBeInTheDocument();
+
+      let originalBeforeCopy: LoadedProject | null = null;
+      await waitFor(async () => {
+        const saved = await harness.repository.open(harness.created.projectId);
+        expect(saved.ok).toBe(true);
+        if (!saved.ok) return;
+        originalBeforeCopy = saved.value;
+        expect(saved.value.document.manifest.revision).toBe(4);
+        expect(saved.value.document.manifest.pages[0]!.nodes.map((node) => node.name)).toEqual([
+          "Tekst 1",
+        ]);
+        expect(saved.value.history?.future).toEqual([]);
+        expect(saved.value.namedPoints).toHaveLength(1);
+        expect(saved.value.namedPoints[0]?.name).toBe("B");
+        expect(saved.value.namedPoints[0]?.revision).toBe(2);
+        expect(saved.value.namedPoints[0]?.document.manifest.pages[0]!.nodes.map((node) => node.name)).toEqual([
+          "Frame 1",
+        ]);
+      });
+      expect(originalBeforeCopy).not.toBeNull();
+      if (!originalBeforeCopy) return;
+      const bNodeId = originalBeforeCopy.namedPoints[0]!.document.manifest.pages[0]!.nodes[0]!.id.value;
+
+      // Remount from IndexedDB as the normal editor route does after reload.
+      harness.unmount();
+      firstMounted = false;
+      harness.session.dispose();
+      const reopened = await harness.repository.reopen(harness.created.projectId);
+      expect(reopened.ok).toBe(true);
+      if (!reopened.ok) return;
+      expect(reopened.value.document.manifest.revision).toBe(4);
+      expect(reopened.value.namedPoints).toHaveLength(1);
+      expect(reopened.value.history?.future).toEqual([]);
+      const commands = new DocumentStore({
+        document: reopened.value.document,
+        history: reopened.value.history ?? undefined,
+      });
+      const session = createProjectSession({
+        repository: harness.repository,
+        projectId: reopened.value.projectId,
+        initialProject: reopened.value,
+        autosaveDebounceMs: null,
+      });
+      const pageId = reopened.value.document.manifest.pages[0]!.id.value;
+      const view = render(
+        <LocalProjectContext.Provider value={{ opened: reopened.value, commands, session }}>
+          <MemoryRouter initialEntries={[`/p/${reopened.value.projectId}/design/${pageId}`]}>
+            <RouteLocationProbe />
+            <Routes>
+              <Route path="/p/:projectId/design/:pageId" element={<ProjectDesign />} />
+            </Routes>
+          </MemoryRouter>
+        </LocalProjectContext.Provider>,
+      );
+      remounted = { unmount: view.unmount, session };
+      await screen.findByRole("application", { name: "Design canvas" });
+      expect(screen.getByText("Revision 4")).toBeInTheDocument();
+      expect(screen.getByRole("treeitem", { name: /Tekst 1, text/i })).toBeInTheDocument();
+      expect(screen.queryByRole("treeitem", { name: /Frame 1, frame/i })).not.toBeInTheDocument();
+      expect(screen.getByRole("button", { name: "Ponów" })).toBeDisabled();
+
+      fireEvent.click(screen.getByRole("button", { name: "Historia" }));
+      const pointSelect = screen.getByLabelText("Nazwany punkt");
+      expect(screen.getByRole("option", { name: /B — rewizja 2/ })).toBeInTheDocument();
+      fireEvent.change(pointSelect, { target: { value: "point-2" } });
+      fireEvent.click(screen.getByRole("button", { name: "Otwórz jako kopię projektu" }));
+      await waitFor(() => {
+        const pathname = screen.getByTestId("route-location").textContent ?? "";
+        expect(pathname).toMatch(/^\/p\/[^/]+\/design\/[^/]+$/);
+        expect(pathname).not.toBe(`/p/${harness.created.projectId}/design/${pageId}`);
+      });
+      const copyPath = screen.getByTestId("route-location").textContent ?? "";
+      const copiedProjectId = copyPath.split("/")[2]!;
+      expect(copiedProjectId).not.toBe(harness.created.projectId);
+
+      const copied = await harness.repository.open(copiedProjectId);
+      expect(copied.ok).toBe(true);
+      if (!copied.ok) return;
+      expect(copied.value.projectId).toBe(copiedProjectId);
+      expect(copied.value.documentId).not.toBe(reopened.value.documentId);
+      expect(copied.value.title).toBe("Historia — B");
+      expect(copied.value.revision).toBe(1);
+      expect(copied.value.documentRevision).toBe(1);
+      expect(copied.value.document.manifest.revision).toBe(1);
+      expect(copied.value.history).toBeNull();
+      expect(copied.value.namedPoints).toEqual([]);
+      expect(copied.value.document.manifest.pages[0]!.id.value).toBe(pageId);
+      expect(copied.value.document.manifest.pages[0]!.nodes.map((node) => node.name)).toEqual([
+        "Frame 1",
+      ]);
+      expect(copied.value.document.manifest.pages[0]!.nodes[0]!.id.value).toBe(bNodeId);
+
+      const originalAfterCopy = await harness.repository.open(harness.created.projectId);
+      expect(originalAfterCopy.ok).toBe(true);
+      if (!originalAfterCopy.ok) return;
+      expect(originalAfterCopy.value.revision).toBe(originalBeforeCopy.revision);
+      expect(originalAfterCopy.value.document.manifest.revision).toBe(4);
+      expect(originalAfterCopy.value.document.manifest.pages[0]!.nodes.map((node) => node.name)).toEqual([
+        "Tekst 1",
+      ]);
+      expect(originalAfterCopy.value.namedPoints).toHaveLength(1);
+      expect(originalAfterCopy.value.namedPoints[0]?.name).toBe("B");
+      expect(originalAfterCopy.value.namedPoints[0]?.revision).toBe(2);
+    } finally {
+      remounted?.unmount();
+      remounted?.session.dispose();
+      if (firstMounted) harness.unmount();
       harness.session.dispose();
       await harness.repository.close();
       await harness.other.close();

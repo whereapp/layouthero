@@ -18,7 +18,7 @@ import {
   buildRecoveryBundle,
   createBlankDocument,
   deserializeAndValidateDocument,
-  deserializeDocumentHistory,
+  deserializeHistoryRecord,
   generateTabId,
   parseRecoveryBundle,
   serializeDocumentHistory,
@@ -33,6 +33,7 @@ import {
   DEFAULT_DB_NAME,
   DEFAULT_MAX_CHECKPOINTS,
   DEFAULT_MAX_HISTORY_ENTRIES,
+  DEFAULT_MAX_NAMED_POINTS,
   DOCUMENT_HISTORY_SCHEMA_VERSION,
   STORAGE_SCHEMA_VERSION,
   StorageError,
@@ -43,6 +44,8 @@ import {
   type CommitResult,
   type ConflictListener,
   type ConflictNotification,
+  type CopyNamedPointInput,
+  type CopyNamedPointResult,
   type CreateProjectInput,
   type DeleteProjectAssetInput,
   type DeleteProjectInput,
@@ -195,6 +198,7 @@ export class IndexedDbCheckpointRepository {
   private readonly tabId: string;
   private readonly maxCheckpointsPerProject: number;
   private readonly maxHistoryEntriesPerProject: number;
+  private readonly maxNamedPointsPerProject: number;
   private readonly idbFactory: IDBFactory | undefined;
   private readonly broadcastChannelName: string | null;
   private readonly broadcastChannelFactory: BroadcastChannelFactory;
@@ -217,6 +221,11 @@ export class IndexedDbCheckpointRepository {
       Number.isInteger(maxHistory) && maxHistory >= 0
         ? maxHistory
         : DEFAULT_MAX_HISTORY_ENTRIES;
+    const maxNamed = options.maxNamedPoints ?? DEFAULT_MAX_NAMED_POINTS;
+    this.maxNamedPointsPerProject =
+      Number.isInteger(maxNamed) && maxNamed >= 0
+        ? maxNamed
+        : DEFAULT_MAX_NAMED_POINTS;
     this.idbFactory = options.indexedDB ?? resolveDefaultIndexedDb();
     this.broadcastChannelName =
       options.broadcastChannelName === undefined
@@ -586,6 +595,7 @@ export class IndexedDbCheckpointRepository {
       migrated: false,
       migrationBackup: null,
       history: null,
+      namedPoints: [],
     });
   }
 
@@ -658,11 +668,12 @@ export class IndexedDbCheckpointRepository {
     if (!decoded.ok) {
       return decoded;
     }
-    const history = deserializeDocumentHistory(
+    const historyRecord = deserializeHistoryRecord(
       rawHistory,
       record.projectId,
       record.storageRevision,
       this.maxHistoryEntriesPerProject,
+      this.maxNamedPointsPerProject,
     );
     return storageOk({
       projectId: record.projectId,
@@ -676,7 +687,8 @@ export class IndexedDbCheckpointRepository {
       updatedAt: record.updatedAt,
       migrated: decoded.value.migrated,
       migrationBackup: decoded.value.backup,
-      history,
+      history: historyRecord?.history ?? null,
+      namedPoints: historyRecord?.namedPoints ?? [],
     });
   }
 
@@ -743,6 +755,8 @@ export class IndexedDbCheckpointRepository {
       input.history,
       input.projectId,
       this.maxHistoryEntriesPerProject,
+      input.namedPoints,
+      this.maxNamedPointsPerProject,
     );
     if (!serializedHistory.ok) {
       return serializedHistory;
@@ -889,6 +903,7 @@ export class IndexedDbCheckpointRepository {
             storageRevision: nextStorageRevision,
             past: historyToStore.past,
             future: historyToStore.future,
+            namedPoints: historyToStore.namedPoints,
             updatedAt: nowIso,
           };
           await requestToPromise(historyStore.put(historyRecord));
@@ -1011,6 +1026,8 @@ export class IndexedDbCheckpointRepository {
       projectId: input.projectId,
       expectedRevision: input.expectedRevision,
       document: updatedDoc,
+      history: current.value.history,
+      namedPoints: current.value.namedPoints,
     });
     if (!commitRes.ok) {
       return commitRes;
@@ -1028,7 +1045,8 @@ export class IndexedDbCheckpointRepository {
       updatedAt: commitRes.value.updatedAt,
       migrated: current.value.migrated,
       migrationBackup: current.value.migrationBackup,
-      history: null,
+      history: current.value.history,
+      namedPoints: current.value.namedPoints,
     });
   }
 
@@ -1188,6 +1206,7 @@ export class IndexedDbCheckpointRepository {
             migrated: decoded.value.migrated,
             migrationBackup: decoded.value.backup,
             history: null,
+            namedPoints: [],
           },
           recoveredFromCheckpoint: true,
           discardedCorruptedRevisions,
@@ -1363,6 +1382,7 @@ export class IndexedDbCheckpointRepository {
         migrated: parsed.value.migrated,
         migrationBackup: parsed.value.migrationBackup,
         history: null,
+        namedPoints: [],
       });
     }
 
@@ -1410,6 +1430,124 @@ export class IndexedDbCheckpointRepository {
       migrated: parsed.value.migrated,
       migrationBackup: parsed.value.migrationBackup,
       history: null,
+      namedPoints: [],
+    });
+  }
+
+  async copyNamedPoint(input: CopyNamedPointInput): Promise<StorageResult<CopyNamedPointResult>> {
+    if (!isValidId(input.projectId)) {
+      return storageErr("VALIDATION", `Invalid projectId "${input.projectId}"`);
+    }
+    if (typeof input.pointId !== "string" || input.pointId.length === 0) {
+      return storageErr("VALIDATION", "pointId cannot be empty");
+    }
+
+    const opened = await this.open(input.projectId);
+    if (!opened.ok) return opened;
+    const point = opened.value.namedPoints.find((entry) => entry.id === input.pointId);
+    if (!point) {
+      return storageErr("NOT_FOUND", `Named point "${input.pointId}" was not found`, {
+        projectId: input.projectId,
+        pointId: input.pointId,
+      });
+    }
+
+    const sourceAssets = await this.listProjectAssets(input.projectId);
+    if (!sourceAssets.ok) return sourceAssets;
+    const assetBySha = new Map(sourceAssets.value.assets.map((asset) => [asset.sha256, asset]));
+    const referencedRefs = collectAssetRefs(point.document);
+    const missingAssetRefs = referencedRefs.filter((sha256) => !assetBySha.has(sha256));
+    if (missingAssetRefs.length > 0) {
+      return storageErr(
+        "NOT_FOUND",
+        `Cannot copy named point "${point.name}": missing referenced assets (${missingAssetRefs.join(", ")})`,
+        { projectId: input.projectId, pointId: point.id, missingAssetRefs },
+      );
+    }
+
+    const copy = structuredClone(point.document);
+    const reservedIds = collectDocumentIds(copy);
+    reservedIds.add(input.projectId);
+    if (input.newProjectId !== undefined) reservedIds.add(input.newProjectId);
+    if (input.newDocumentId !== undefined) reservedIds.add(input.newDocumentId);
+    const generateUniqueId = () => {
+      let id = createId().value;
+      while (reservedIds.has(id)) {
+        id = createId().value;
+      }
+      reservedIds.add(id);
+      return id;
+    };
+    let projectId: string;
+    let documentId: string;
+    try {
+      projectId = input.newProjectId ?? generateUniqueId();
+      documentId = input.newDocumentId ?? generateUniqueId();
+      if (collectDocumentIds(copy).has(projectId)) {
+        return storageErr(
+          "VALIDATION",
+          `newProjectId "${projectId}" collides with an existing id in the named point`,
+        );
+      }
+      if (projectId === documentId || collectDocumentIds(copy).has(documentId)) {
+        return storageErr(
+          "VALIDATION",
+          `newDocumentId "${documentId}" collides with an existing id or project id`,
+        );
+      }
+      copy.manifest.project_id = parseId(projectId);
+      copy.manifest.document_id = parseId(documentId);
+    } catch (cause) {
+      return storageErr(
+        "VALIDATION",
+        cause instanceof Error ? cause.message : "Invalid replacement id",
+        undefined,
+        cause,
+      );
+    }
+
+    const sourceTitle = opened.value.title.trim() || "Projekt";
+    const requestedTitle = input.newTitle === undefined ? null : input.newTitle.trim();
+    if (requestedTitle !== null && requestedTitle.length === 0) {
+      return storageErr("VALIDATION", "newTitle cannot be empty");
+    }
+    const title = requestedTitle ?? `${sourceTitle} — ${point.name}`.slice(0, 128).trim();
+    const nowIso = this.now().toISOString();
+    copy.manifest.title = title;
+    copy.manifest.created_at = nowIso;
+    copy.manifest.updated_at = nowIso;
+    copy.manifest.revision = 1;
+    const valid = validateStrict(copy);
+    if (!valid.ok) {
+      return storageErr("VALIDATION", valid.error.message, valid.error.details, valid.error);
+    }
+
+    const drafts = referencedRefs.map((sha256) => {
+      const asset = assetBySha.get(sha256)!;
+      return {
+        bytes: asset.bytes,
+        sha256: asset.sha256,
+        mimeType: asset.mimeType,
+        width: asset.width,
+        height: asset.height,
+        license: asset.license,
+        source: asset.source,
+      };
+    });
+    const created = await this.createProject({
+      projectId,
+      documentId,
+      title,
+      initialDocument: valid.value,
+      ...(drafts.length > 0 ? { initialAssets: drafts } : {}),
+    });
+    if (!created.ok) return created;
+
+    return storageOk({
+      project: created.value,
+      pointName: point.name,
+      sourceRevision: point.revision,
+      copiedAssetHashes: referencedRefs,
     });
   }
 
@@ -1626,6 +1764,41 @@ async function writePreparedAssets(
     };
     await requestToPromise(store.put(record));
   }
+}
+
+function collectAssetRefs(document: Document): string[] {
+  const refs = new Set<string>();
+  const addNodes = (nodes: readonly { asset_ref?: string | null }[]) => {
+    for (const node of nodes) {
+      if (typeof node.asset_ref === "string" && node.asset_ref.length > 0) {
+        refs.add(node.asset_ref);
+      }
+    }
+  };
+  for (const page of document.manifest.pages) {
+    addNodes(page.nodes);
+  }
+  for (const component of document.components) {
+    addNodes(component.nodes);
+  }
+  return [...refs].sort();
+}
+
+function collectDocumentIds(document: Document): Set<string> {
+  const ids = new Set<string>();
+  ids.add(document.manifest.project_id.value);
+  ids.add(document.manifest.document_id.value);
+  for (const page of document.manifest.pages) {
+    ids.add(page.id.value);
+    for (const node of page.nodes) ids.add(node.id.value);
+  }
+  for (const token of document.tokens) ids.add(token.id.value);
+  for (const component of document.components) {
+    ids.add(component.id.value);
+    ids.add(component.root_node_id.value);
+    for (const node of component.nodes) ids.add(node.id.value);
+  }
+  return ids;
 }
 
 export function createCheckpointRepository(

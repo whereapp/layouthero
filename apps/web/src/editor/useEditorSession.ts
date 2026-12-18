@@ -2,7 +2,11 @@ import * as React from "react";
 import type { ApplyResult, CommandResult, Document, DocumentStore } from "@layouthero/core";
 import { applyCanvasCommand } from "../canvas/connectCanvas.ts";
 import type { CanvasBatch } from "../canvas/types.ts";
-import type { ProjectSessionState, ProjectStorageSession } from "../storage/index.ts";
+import type {
+  NamedPointSnapshot,
+  ProjectSessionState,
+  ProjectStorageSession,
+} from "../storage/index.ts";
 import {
   appendHistory,
   countNodes,
@@ -10,6 +14,7 @@ import {
   nameRevision,
   openHistory,
   planRestore,
+  upsertNamedPoint,
   type SessionHistoryEntry,
 } from "./history.ts";
 import { commandConflictMessage, isBlockingCommandCode, storageStatusText } from "./messages.ts";
@@ -22,6 +27,7 @@ export interface EditorSession {
   undoTarget: number | null;
   historyUnavailable: boolean;
   history: SessionHistoryEntry[];
+  namedPoints: NamedPointSnapshot[];
   conflict: string | null;
   notice: string | null;
   apply: (batch: CanvasBatch) => CommandResult<ApplyResult>;
@@ -30,8 +36,19 @@ export interface EditorSession {
   save: () => void;
   notify: (message: string) => void;
   nameCheckpoint: (name: string) => string | null;
+  copyNamedPoint: (pointId: string) => Promise<CopyNamedPointOutcome>;
   restore: (entryId: string) => void;
 }
+
+export type CopyNamedPointOutcome =
+  | {
+      ok: true;
+      projectId: string;
+      pageId: string;
+      title: string;
+      copiedAssetHashes: string[];
+    }
+  | { ok: false; message: string };
 
 interface StackSnapshot {
   undo: number;
@@ -52,6 +69,11 @@ export function useEditorSession(
 
   const [storage, setStorage] = React.useState<ProjectSessionState | null>(() => session.getState());
   const [history, setHistory] = React.useState<SessionHistoryEntry[]>(() => openHistory(store.getDocument()));
+  const [namedPoints, setNamedPoints] = React.useState<NamedPointSnapshot[]>(() =>
+    session.getNamedPoints(),
+  );
+  const namedPointsRef = React.useRef(namedPoints);
+  namedPointsRef.current = namedPoints;
   const [revision, setRevision] = React.useState(() => store.getRevision());
   const [stacks, setStacks] = React.useState<StackSnapshot>(() => ({
     undo: initialHistory.past.length,
@@ -68,7 +90,16 @@ export function useEditorSession(
   const historyRef = React.useRef(history);
   historyRef.current = history;
 
-  React.useEffect(() => session.subscribe(setStorage), [session]);
+  React.useEffect(
+    () =>
+      session.subscribe((next) => {
+        setStorage(next);
+        const storedPoints = session.getNamedPoints();
+        namedPointsRef.current = storedPoints;
+        setNamedPoints(storedPoints);
+      }),
+    [session],
+  );
 
   const publishStacks = React.useCallback(() => {
     setStacks({
@@ -79,12 +110,12 @@ export function useEditorSession(
   }, []);
 
   const persist = React.useCallback(
-    (document: Document) => {
+    (document: Document, points: NamedPointSnapshot[] = namedPointsRef.current) => {
       const snapshot = store.exportHistory();
       undoTargets.current = snapshot.past.map((entry) => entry.target_revision);
       redoTargets.current = snapshot.future.map((entry) => entry.target_revision);
       publishStacks();
-      session.markDirty(document, snapshot);
+      session.markDirty(document, snapshot, points);
       void session.save();
     },
     [publishStacks, session, store],
@@ -221,13 +252,65 @@ export function useEditorSession(
 
   const nameCheckpoint = React.useCallback(
     (rawName: string): string | null => {
-      const result = nameRevision(historyRef.current, store.getRevision(), rawName);
+      const revision = store.getRevision();
+      const result = nameRevision(historyRef.current, revision, rawName);
       if (!result.ok) return result.message;
+      const pointResult = upsertNamedPoint(namedPointsRef.current, {
+        name: result.name,
+        document: store.getDocument(),
+        revision,
+        createdAt: new Date().toISOString(),
+      });
+      if (!pointResult.ok) return pointResult.message;
+      historyRef.current = result.log;
+      namedPointsRef.current = pointResult.points;
       setHistory(result.log);
-      setNotice(`Nazwano punkt „${result.name}” przy rewizji ${store.getRevision()}.`);
+      setNamedPoints(pointResult.points);
+      setConflict(null);
+      setNotice(`Nazwano punkt „${result.name}” przy rewizji ${revision}.`);
+      persist(store.getDocument(), pointResult.points);
       return null;
     },
-    [store],
+    [persist, store],
+  );
+
+  const copyNamedPoint = React.useCallback(
+    async (pointId: string): Promise<CopyNamedPointOutcome> => {
+      const state = session.getState();
+      if (state?.status === "conflict") {
+        const message = storageStatusText(state).text;
+        setConflict(message);
+        setNotice(null);
+        return { ok: false, message };
+      }
+      const result = await session.copyNamedPointToNewProject(pointId);
+      if (!result.ok) {
+        const message = commandConflictMessage(result.error) ?? result.error.message;
+        if (isBlockingCommandCode(result.error.code)) {
+          setConflict(message);
+          setNotice(null);
+        } else {
+          setNotice(message);
+        }
+        return { ok: false, message };
+      }
+      const pageId = result.value.project.document.manifest.pages[0]?.id.value;
+      if (!pageId) {
+        return { ok: false, message: "Kopia projektu nie zawiera żadnej strony." };
+      }
+      setConflict(null);
+      setNotice(
+        `Utworzono kopię projektu „${result.value.project.title}” z punktu „${result.value.pointName}”.`,
+      );
+      return {
+        ok: true,
+        projectId: result.value.project.projectId,
+        pageId,
+        title: result.value.project.title,
+        copiedAssetHashes: result.value.copiedAssetHashes,
+      };
+    },
+    [session],
   );
 
   const restore = React.useCallback(
@@ -295,6 +378,7 @@ export function useEditorSession(
     undoTarget: stacks.undoTarget,
     historyUnavailable,
     history,
+    namedPoints,
     conflict,
     notice,
     apply,
@@ -303,6 +387,7 @@ export function useEditorSession(
     save,
     notify,
     nameCheckpoint,
+    copyNamedPoint,
     restore,
   };
 }

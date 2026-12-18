@@ -1,0 +1,446 @@
+{
+  "ok": true,
+  "task": "RS04 / M1-10.02 branch history: named point B survives undo + C, reload, and copy as separate project",
+  "route": "/projects -> /projects/new -> /p/:projectId/plan -> /p/:projectId/design/:pageId; Historia named point and copy button; copy route /p/:copyProjectId/design/:pageId",
+  "account": "none (local project, no account or AI)",
+  "database": "layouthero-checkpoints",
+  "chromium": "140.0.7339.16",
+  "revisionGraph": {
+    "nodes": [
+      {
+        "revision": 1,
+        "label": "A",
+        "content": "empty page"
+      },
+      {
+        "revision": 2,
+        "label": "B",
+        "content": "Frame 1",
+        "namedPoint": "point-2",
+        "nodeId": "0e37ffe2-0522-4736-8713-6593ad7c11a7"
+      },
+      {
+        "revision": 3,
+        "label": "A after undo",
+        "content": "empty page",
+        "future": "would be B before C"
+      },
+      {
+        "revision": 4,
+        "label": "C",
+        "content": "Tekst 1",
+        "future": "cleared",
+        "namedPointStillAvailable": "B"
+      }
+    ],
+    "branches": [
+      {
+        "from": 1,
+        "to": 2,
+        "label": "A -> B",
+        "target": "Frame 1"
+      },
+      {
+        "from": 2,
+        "to": 3,
+        "label": "undo B -> A",
+        "target": "empty page"
+      },
+      {
+        "from": 3,
+        "to": 4,
+        "label": "new edit C",
+        "target": "Tekst 1; redo B disabled"
+      },
+      {
+        "from": "named B",
+        "to": "copy project",
+        "label": "copy point-2",
+        "target": "new identity, Frame 1, stable node IDs"
+      }
+    ]
+  },
+  "steps": [
+    {
+      "name": "chromium-launch",
+      "ok": true,
+      "version": "140.0.7339.16"
+    },
+    {
+      "name": "edit-b-frame",
+      "ok": true,
+      "expected": "A at revision 1 -> B at revision 2 with Frame 1",
+      "result": {
+        "dbVersion": 3,
+        "stores": [
+          "assets",
+          "checkpoints",
+          "history",
+          "projects"
+        ],
+        "projectId": "d29df10c-d19d-4cc9-8f4e-61b264a8ee27",
+        "documentId": "e32ff5d1-dda3-4257-8be8-89c90ee46489",
+        "title": "RS04 Branch",
+        "storageRevision": 2,
+        "documentRevision": 2,
+        "nodeNames": [
+          "Frame 1"
+        ],
+        "nodeIds": [
+          "0e37ffe2-0522-4736-8713-6593ad7c11a7"
+        ],
+        "pageId": "5847f800-4fd3-499b-8e07-0c798794e465",
+        "history": {
+          "schemaVersion": 1,
+          "storageRevision": 2,
+          "past": [
+            {
+              "targetRevision": 1,
+              "documentRevision": 1,
+              "changedIds": 1
+            }
+          ],
+          "future": [],
+          "namedPoints": []
+        }
+      },
+      "bNodeId": "0e37ffe2-0522-4736-8713-6593ad7c11a7"
+    },
+    {
+      "name": "name-point-b",
+      "ok": true,
+      "expected": "naming B stores point-2 snapshot (revision 2, Frame 1) separately in the history record",
+      "result": {
+        "dbVersion": 3,
+        "stores": [
+          "assets",
+          "checkpoints",
+          "history",
+          "projects"
+        ],
+        "projectId": "d29df10c-d19d-4cc9-8f4e-61b264a8ee27",
+        "documentId": "e32ff5d1-dda3-4257-8be8-89c90ee46489",
+        "title": "RS04 Branch",
+        "storageRevision": 3,
+        "documentRevision": 2,
+        "nodeNames": [
+          "Frame 1"
+        ],
+        "nodeIds": [
+          "0e37ffe2-0522-4736-8713-6593ad7c11a7"
+        ],
+        "pageId": "5847f800-4fd3-499b-8e07-0c798794e465",
+        "history": {
+          "schemaVersion": 1,
+          "storageRevision": 3,
+          "past": [
+            {
+              "targetRevision": 1,
+              "documentRevision": 1,
+              "changedIds": 1
+            }
+          ],
+          "future": [],
+          "namedPoints": [
+            {
+              "pointId": "point-2",
+              "name": "B",
+              "revision": 2,
+              "createdAt": "2026-12-18T14:42:41.356Z",
+              "documentRevision": 2,
+              "pageId": "5847f800-4fd3-499b-8e07-0c798794e465",
+              "nodeNames": [
+                "Frame 1"
+              ],
+              "nodeIds": [
+                "0e37ffe2-0522-4736-8713-6593ad7c11a7"
+              ]
+            }
+          ]
+        }
+      }
+    },
+    {
+      "name": "undo-then-edit-c",
+      "ok": true,
+      "expected": "undo to A at revision 3, then new edit C at revision 4 clears future; named B stays in namedPoints",
+      "result": {
+        "dbVersion": 3,
+        "stores": [
+          "assets",
+          "checkpoints",
+          "history",
+          "projects"
+        ],
+        "projectId": "d29df10c-d19d-4cc9-8f4e-61b264a8ee27",
+        "documentId": "e32ff5d1-dda3-4257-8be8-89c90ee46489",
+        "title": "RS04 Branch",
+        "storageRevision": 5,
+        "documentRevision": 4,
+        "nodeNames": [
+          "Tekst 1"
+        ],
+        "nodeIds": [
+          "a53095ec-90ea-46b5-8385-931e85c3dc0e"
+        ],
+        "pageId": "5847f800-4fd3-499b-8e07-0c798794e465",
+        "history": {
+          "schemaVersion": 1,
+          "storageRevision": 5,
+          "past": [
+            {
+              "targetRevision": 3,
+              "documentRevision": 3,
+              "changedIds": 1
+            }
+          ],
+          "future": [],
+          "namedPoints": [
+            {
+              "pointId": "point-2",
+              "name": "B",
+              "revision": 2,
+              "createdAt": "2026-12-18T14:42:41.356Z",
+              "documentRevision": 2,
+              "pageId": "5847f800-4fd3-499b-8e07-0c798794e465",
+              "nodeNames": [
+                "Frame 1"
+              ],
+              "nodeIds": [
+                "0e37ffe2-0522-4736-8713-6593ad7c11a7"
+              ]
+            }
+          ]
+        }
+      }
+    },
+    {
+      "name": "reload-after-c",
+      "ok": true,
+      "expected": "after reload: revision 4 Tekst 1 shown, Frame 1 absent, Ponów disabled, named point B option available",
+      "result": {
+        "revision": 4,
+        "redoDisabled": true,
+        "frameCount": 0,
+        "pointBText": "B — rewizja 2 (1 węzłów)",
+        "stored": {
+          "dbVersion": 3,
+          "stores": [
+            "assets",
+            "checkpoints",
+            "history",
+            "projects"
+          ],
+          "projectId": "d29df10c-d19d-4cc9-8f4e-61b264a8ee27",
+          "documentId": "e32ff5d1-dda3-4257-8be8-89c90ee46489",
+          "title": "RS04 Branch",
+          "storageRevision": 5,
+          "documentRevision": 4,
+          "nodeNames": [
+            "Tekst 1"
+          ],
+          "nodeIds": [
+            "a53095ec-90ea-46b5-8385-931e85c3dc0e"
+          ],
+          "pageId": "5847f800-4fd3-499b-8e07-0c798794e465",
+          "history": {
+            "schemaVersion": 1,
+            "storageRevision": 5,
+            "past": [
+              {
+                "targetRevision": 3,
+                "documentRevision": 3,
+                "changedIds": 1
+              }
+            ],
+            "future": [],
+            "namedPoints": [
+              {
+                "pointId": "point-2",
+                "name": "B",
+                "revision": 2,
+                "createdAt": "2026-12-18T14:42:41.356Z",
+                "documentRevision": 2,
+                "pageId": "5847f800-4fd3-499b-8e07-0c798794e465",
+                "nodeNames": [
+                  "Frame 1"
+                ],
+                "nodeIds": [
+                  "0e37ffe2-0522-4736-8713-6593ad7c11a7"
+                ]
+              }
+            ]
+          }
+        }
+      }
+    },
+    {
+      "name": "copy-named-b-as-new-project",
+      "ok": true,
+      "expected": "copy B via History UI: new project/document IDs, revision 1, Frame 1, stable node ID, no Tekst 1, no history replay",
+      "result": {
+        "copyUrl": "http://127.0.0.1:42891/p/6191e4db-d9d0-4ace-836c-bf8f8d6966bf/design/5847f800-4fd3-499b-8e07-0c798794e465",
+        "copyProjectId": "6191e4db-d9d0-4ace-836c-bf8f8d6966bf",
+        "stored": {
+          "dbVersion": 3,
+          "stores": [
+            "assets",
+            "checkpoints",
+            "history",
+            "projects"
+          ],
+          "projectId": "6191e4db-d9d0-4ace-836c-bf8f8d6966bf",
+          "documentId": "bff2036d-fb3d-4a0a-8a81-5145f07b1f00",
+          "title": "RS04 Branch — B",
+          "storageRevision": 1,
+          "documentRevision": 1,
+          "nodeNames": [
+            "Frame 1"
+          ],
+          "nodeIds": [
+            "0e37ffe2-0522-4736-8713-6593ad7c11a7"
+          ],
+          "pageId": "5847f800-4fd3-499b-8e07-0c798794e465",
+          "history": null
+        },
+        "projectKeys": [
+          "6191e4db-d9d0-4ace-836c-bf8f8d6966bf",
+          "d29df10c-d19d-4cc9-8f4e-61b264a8ee27"
+        ]
+      }
+    },
+    {
+      "name": "reload-copy",
+      "ok": true,
+      "expected": "reloading the copy still shows Frame 1 at revision 1 with the same new identity and node ID",
+      "result": {
+        "dbVersion": 3,
+        "stores": [
+          "assets",
+          "checkpoints",
+          "history",
+          "projects"
+        ],
+        "projectId": "6191e4db-d9d0-4ace-836c-bf8f8d6966bf",
+        "documentId": "bff2036d-fb3d-4a0a-8a81-5145f07b1f00",
+        "title": "RS04 Branch — B",
+        "storageRevision": 1,
+        "documentRevision": 1,
+        "nodeNames": [
+          "Frame 1"
+        ],
+        "nodeIds": [
+          "0e37ffe2-0522-4736-8713-6593ad7c11a7"
+        ],
+        "pageId": "5847f800-4fd3-499b-8e07-0c798794e465",
+        "history": null
+      }
+    },
+    {
+      "name": "original-c-isolation",
+      "ok": true,
+      "expected": "original project stays on C (revision 4, Tekst 1, storageRevision unchanged, future empty, named B unchanged); B was never replayed on C",
+      "result": {
+        "beforeCopy": {
+          "dbVersion": 3,
+          "stores": [
+            "assets",
+            "checkpoints",
+            "history",
+            "projects"
+          ],
+          "projectId": "d29df10c-d19d-4cc9-8f4e-61b264a8ee27",
+          "documentId": "e32ff5d1-dda3-4257-8be8-89c90ee46489",
+          "title": "RS04 Branch",
+          "storageRevision": 5,
+          "documentRevision": 4,
+          "nodeNames": [
+            "Tekst 1"
+          ],
+          "nodeIds": [
+            "a53095ec-90ea-46b5-8385-931e85c3dc0e"
+          ],
+          "pageId": "5847f800-4fd3-499b-8e07-0c798794e465",
+          "history": {
+            "schemaVersion": 1,
+            "storageRevision": 5,
+            "past": [
+              {
+                "targetRevision": 3,
+                "documentRevision": 3,
+                "changedIds": 1
+              }
+            ],
+            "future": [],
+            "namedPoints": [
+              {
+                "pointId": "point-2",
+                "name": "B",
+                "revision": 2,
+                "createdAt": "2026-12-18T14:42:41.356Z",
+                "documentRevision": 2,
+                "pageId": "5847f800-4fd3-499b-8e07-0c798794e465",
+                "nodeNames": [
+                  "Frame 1"
+                ],
+                "nodeIds": [
+                  "0e37ffe2-0522-4736-8713-6593ad7c11a7"
+                ]
+              }
+            ]
+          }
+        },
+        "afterCopy": {
+          "dbVersion": 3,
+          "stores": [
+            "assets",
+            "checkpoints",
+            "history",
+            "projects"
+          ],
+          "projectId": "d29df10c-d19d-4cc9-8f4e-61b264a8ee27",
+          "documentId": "e32ff5d1-dda3-4257-8be8-89c90ee46489",
+          "title": "RS04 Branch",
+          "storageRevision": 5,
+          "documentRevision": 4,
+          "nodeNames": [
+            "Tekst 1"
+          ],
+          "nodeIds": [
+            "a53095ec-90ea-46b5-8385-931e85c3dc0e"
+          ],
+          "pageId": "5847f800-4fd3-499b-8e07-0c798794e465",
+          "history": {
+            "schemaVersion": 1,
+            "storageRevision": 5,
+            "past": [
+              {
+                "targetRevision": 3,
+                "documentRevision": 3,
+                "changedIds": 1
+              }
+            ],
+            "future": [],
+            "namedPoints": [
+              {
+                "pointId": "point-2",
+                "name": "B",
+                "revision": 2,
+                "createdAt": "2026-12-18T14:42:41.356Z",
+                "documentRevision": 2,
+                "pageId": "5847f800-4fd3-499b-8e07-0c798794e465",
+                "nodeNames": [
+                  "Frame 1"
+                ],
+                "nodeIds": [
+                  "0e37ffe2-0522-4736-8713-6593ad7c11a7"
+                ]
+              }
+            ]
+          }
+        }
+      }
+    }
+  ],
+  "error": null
+}

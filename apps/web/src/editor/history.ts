@@ -1,4 +1,9 @@
 import type { Document, Operation } from "@layouthero/core";
+import {
+  DEFAULT_MAX_NAMED_POINTS,
+  MAX_NAMED_POINT_NAME_LENGTH,
+  type NamedPointSnapshot,
+} from "../storage/index.ts";
 
 export interface SessionHistoryEntry {
   id: string;
@@ -86,6 +91,55 @@ export function nameRevision(
   if (!current) return { ok: false, message: "Historia nie zawiera bieżącej rewizji." };
   next[index] = { ...current, name };
   return { ok: true, log: next, name };
+}
+
+export function upsertNamedPoint(
+  points: readonly NamedPointSnapshot[],
+  input: {
+    name: string;
+    document: Document;
+    revision: number;
+    createdAt: string;
+    maxPoints?: number;
+  },
+):
+  | { ok: true; points: NamedPointSnapshot[]; point: NamedPointSnapshot }
+  | { ok: false; message: string } {
+  const name = input.name.trim();
+  if (name.length === 0) return { ok: false, message: "Nazwa punktu nie może być pusta." };
+  if (name.length > MAX_NAMED_POINT_NAME_LENGTH) {
+    return {
+      ok: false,
+      message: `Nazwa punktu może mieć najwyżej ${MAX_NAMED_POINT_NAME_LENGTH} znaków.`,
+    };
+  }
+  if (input.document.manifest.revision !== input.revision) {
+    return { ok: false, message: "Rewizja punktu nie odpowiada dokumentowi." };
+  }
+  const maxPoints = input.maxPoints ?? DEFAULT_MAX_NAMED_POINTS;
+  const existingIndex = points.findIndex((point) => point.revision === input.revision);
+  const existing = existingIndex >= 0 ? points[existingIndex] : undefined;
+  if (!existing && points.length >= maxPoints) {
+    return {
+      ok: false,
+      message: `Osiągnięto limit nazwanych punktów (${maxPoints}).`,
+    };
+  }
+  const point: NamedPointSnapshot = {
+    id: existing?.id ?? `point-${input.revision}`,
+    name,
+    revision: input.revision,
+    document: structuredClone(input.document),
+    createdAt: existing?.createdAt ?? input.createdAt,
+  };
+  const next = points.slice();
+  if (existingIndex >= 0) {
+    next[existingIndex] = point;
+  } else {
+    next.push(point);
+  }
+  next.sort((a, b) => a.revision - b.revision);
+  return { ok: true, points: next, point };
 }
 
 export type RestorePlan = { ok: true; targetRevision: number } | { ok: false; message: string };

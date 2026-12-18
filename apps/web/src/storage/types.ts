@@ -6,6 +6,8 @@ export const ASSET_RECORD_SCHEMA_VERSION = 1 as const;
 /** Persistent undo/redo records. The IndexedDB database moves from version 2 to 3. */
 export const DOCUMENT_HISTORY_SCHEMA_VERSION = 1 as const;
 export const DEFAULT_MAX_HISTORY_ENTRIES = 50;
+export const DEFAULT_MAX_NAMED_POINTS = 20;
+export const MAX_NAMED_POINT_NAME_LENGTH = 80;
 export const RECOVERY_BUNDLE_VERSION = 1 as const;
 export const RECOVERY_BUNDLE_TYPE = "layouthero-recovery" as const;
 export const DEFAULT_DB_NAME = "layouthero-checkpoints";
@@ -83,6 +85,14 @@ export interface StoredHistoryEntry {
   idempotencyKey: string | null;
 }
 
+export interface StoredNamedPointRecord {
+  pointId: string;
+  name: string;
+  revision: number;
+  documentJson: string;
+  createdAt: string;
+}
+
 export interface StoredHistoryRecord {
   historyKey: string;
   schemaVersion: typeof DOCUMENT_HISTORY_SCHEMA_VERSION;
@@ -90,7 +100,17 @@ export interface StoredHistoryRecord {
   storageRevision: number;
   past: StoredHistoryEntry[];
   future: StoredHistoryEntry[];
+  /** Additive in schema version 1; old records without it load as an empty list. */
+  namedPoints?: StoredNamedPointRecord[];
   updatedAt: string;
+}
+
+export interface NamedPointSnapshot {
+  id: string;
+  name: string;
+  revision: number;
+  document: Document;
+  createdAt: string;
 }
 
 export interface LoadedProject {
@@ -107,6 +127,8 @@ export interface LoadedProject {
   migrationBackup: string | null;
   /** Null for legacy records without saved history or when saved history is invalid. */
   history: DocumentHistorySnapshot | null;
+  /** Bounded named points saved independently from the undo/redo cursor. */
+  namedPoints: NamedPointSnapshot[];
 }
 
 export interface RevisionInfo {
@@ -150,6 +172,11 @@ export interface CommitCheckpointInput {
    * Omit or pass null to clear saved history for this commit.
    */
   history?: DocumentHistorySnapshot | null;
+  /**
+   * Bounded named points saved in the same transaction as the document.
+   * Omit or pass null to clear named points for this commit.
+   */
+  namedPoints?: readonly NamedPointSnapshot[] | null;
 }
 
 export interface CommitResult {
@@ -331,11 +358,27 @@ export interface BeforeCommitHookContext {
   transaction: IDBTransaction;
 }
 
+export interface CopyNamedPointInput {
+  projectId: string;
+  pointId: string;
+  newProjectId?: string;
+  newDocumentId?: string;
+  newTitle?: string;
+}
+
+export interface CopyNamedPointResult {
+  project: LoadedProject;
+  pointName: string;
+  sourceRevision: number;
+  copiedAssetHashes: string[];
+}
+
 export interface IndexedDbRepositoryOptions {
   dbName?: string;
   tabId?: string;
   maxCheckpointsPerProject?: number;
   maxHistoryEntries?: number;
+  maxNamedPoints?: number;
   indexedDB?: IDBFactory;
   broadcastChannelName?: string | null;
   broadcastChannelFactory?: BroadcastChannelFactory;
