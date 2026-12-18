@@ -1,5 +1,12 @@
 import * as React from "react";
 import { Button } from "../components/Button";
+import {
+  nextDensityPreference,
+  nextThemePreference,
+  resetPreferences,
+  updatePreferences,
+  usePreferences,
+} from "../preferences";
 
 export const Review: React.FC = () => {
   return (
@@ -46,25 +53,41 @@ export const SettingsConnections: React.FC = () => {
 };
 
 export const SettingsPreferences: React.FC = () => {
+  const preferences = usePreferences();
   return (
     <div className="lh-route lh-settings">
       <h1>Preferences</h1>
       <p className="lh-subtitle">Appearance, keyboard shortcuts, and workspace settings.</p>
+      <p className="lh-hint" role="status" data-testid="preferences-status">
+        Motyw: {preferences.theme}. Gęstość: {preferences.density}.
+      </p>
       <div className="lh-settings-list">
         <article className="lh-setting-card">
           <h3>Theme</h3>
           <p>Light, dark, or system preference.</p>
-          <Button variant="ghost" disabled>Change theme</Button>
+          <Button
+            variant="ghost"
+            onClick={() => updatePreferences({ theme: nextThemePreference(preferences.theme) })}
+          >
+            Change theme
+          </Button>
         </article>
         <article className="lh-setting-card">
           <h3>Interface density</h3>
           <p>Compact or comfortable controls.</p>
-          <Button variant="ghost" disabled>Change density</Button>
+          <Button
+            variant="ghost"
+            onClick={() => updatePreferences({ density: nextDensityPreference(preferences.density) })}
+          >
+            Change density
+          </Button>
         </article>
         <article className="lh-setting-card">
           <h3>Reset workspace</h3>
           <p>Preferences affect chrome only. Project documents are not modified.</p>
-          <Button variant="danger" size="compact" disabled>Reset preferences</Button>
+          <Button variant="danger" size="compact" onClick={() => resetPreferences()}>
+            Reset preferences
+          </Button>
         </article>
       </div>
     </div>

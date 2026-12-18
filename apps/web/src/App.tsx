@@ -1,7 +1,8 @@
 import * as React from "react";
-import { BrowserRouter, Link, Routes, Route, Navigate, useMatch } from "react-router-dom";
+import { BrowserRouter, Link, Routes, Route, Navigate, matchPath, useLocation } from "react-router-dom";
 import { Shell } from "./components/Shell";
-import { HelpDrawer } from "./components/HelpDrawer";
+import { HelpDrawer, type HelpTutorialControls } from "./components/HelpDrawer";
+import { OnboardingHints, type TutorialPanelProps } from "./components/OnboardingHints";
 import { Projects, NewProject } from "./routes/Projects";
 import { Plan } from "./routes/Plan";
 import { Explore } from "./routes/Explore";
@@ -12,6 +13,19 @@ import { SettingsConnections, SettingsPreferences } from "./routes/Review";
 import { DocumentStore } from "@layouthero/core";
 import { createCheckpointRepository, createProjectSession, type ProjectStorageSession } from "./storage/index";
 import { LocalProjectContext, type LocalProject } from "./components/LocalProjectContext";
+import { modifierLabel } from "./editor/commands";
+import { resolveTheme, updatePreferences, usePreferences } from "./preferences";
+import {
+  TUTORIAL_STEPS,
+  advanceTutorialRecord,
+  currentTutorialStep,
+  isTutorialVisible,
+  pauseTutorialRecord,
+  readTutorialRecord,
+  resumeTutorialRecord,
+  saveTutorialRecord,
+  skipTutorialRecord,
+} from "./tutorial";
 
 const DEFAULT_PROJECT = { name: "Project", branch: "main" };
 
@@ -19,12 +33,13 @@ type ProjectLoad =
   | { id: string; value: LocalProject }
   | { id: string; error: string };
 
-function Workspace({ theme, onThemeToggle, onOpenHelp }: {
+function Workspace({ theme, onThemeToggle, onOpenHelp, tutorial }: {
   theme: "light" | "dark";
   onThemeToggle: () => void;
   onOpenHelp?: () => void;
+  tutorial?: TutorialPanelProps | null;
 }) {
-  const id = useMatch("/p/:projectId/*")?.params.projectId;
+  const id = matchPath("/p/:projectId/*", useLocation().pathname)?.params.projectId;
   const [load, setLoad] = React.useState<ProjectLoad | null>(null);
 
   React.useEffect(() => {
@@ -94,6 +109,9 @@ function Workspace({ theme, onThemeToggle, onOpenHelp }: {
   return (
     <LocalProjectContext.Provider value={opened}>
       <Shell project={header} theme={theme} onThemeToggle={onThemeToggle} onOpenHelp={onOpenHelp}>
+        {opened && tutorial ? (
+          <OnboardingHints modifierLabel={modifierLabel()} onDismiss={() => {}} tutorial={tutorial} />
+        ) : null}
         {id && !opened ? (
           current && "error" in current ? (
             <div className="lh-route">
@@ -122,25 +140,88 @@ function Workspace({ theme, onThemeToggle, onOpenHelp }: {
   );
 }
 
-export default function App() {
-  const [theme, setTheme] = React.useState<"light" | "dark">("light");
+function AppContent() {
+  const preferences = usePreferences();
+  const theme = resolveTheme(preferences.theme);
+  const location = useLocation();
+  const projectId = matchPath("/p/:projectId/*", location.pathname)?.params.projectId ?? null;
   const [helpDrawerOpen, setHelpDrawerOpen] = React.useState(false);
+  const [, refreshTutorial] = React.useReducer((count: number) => count + 1, 0);
 
   React.useEffect(() => {
     document.documentElement.classList.toggle("dark", theme === "dark");
     document.body.classList.toggle("dark", theme === "dark");
-  }, [theme]);
+    document.documentElement.dataset.theme = theme;
+    document.documentElement.dataset.themePreference = preferences.theme;
+    document.documentElement.dataset.density = preferences.density;
+  }, [preferences, theme]);
+
+  const tutorialRecord = projectId ? readTutorialRecord(projectId) : null;
+  const tutorialStepIndex = currentTutorialStep(tutorialRecord);
+  const tutorialVisible = projectId !== null && isTutorialVisible(tutorialRecord);
+  const activeStep = TUTORIAL_STEPS[tutorialStepIndex] ?? TUTORIAL_STEPS[0]!;
+
+  const tutorialPanel = tutorialVisible && projectId
+    ? {
+        step: tutorialStepIndex,
+        totalSteps: TUTORIAL_STEPS.length,
+        title: activeStep.title,
+        body: activeStep.body,
+        onNext: () => {
+          saveTutorialRecord(projectId, advanceTutorialRecord(tutorialRecord));
+          refreshTutorial();
+        },
+        onPause: () => {
+          saveTutorialRecord(projectId, pauseTutorialRecord(tutorialStepIndex));
+          refreshTutorial();
+        },
+        onSkip: () => {
+          saveTutorialRecord(projectId, skipTutorialRecord());
+          refreshTutorial();
+        },
+      }
+    : null;
+
+  const helpTutorial: HelpTutorialControls | null = projectId
+    ? {
+        status: tutorialRecord ? tutorialRecord.status : "not-started",
+        step: tutorialStepIndex,
+        totalSteps: TUTORIAL_STEPS.length,
+        onResume: () => {
+          saveTutorialRecord(projectId, resumeTutorialRecord(tutorialRecord));
+          refreshTutorial();
+          setHelpDrawerOpen(false);
+        },
+      }
+    : null;
+
+  const handleThemeToggle = () => {
+    updatePreferences({ theme: theme === "dark" ? "light" : "dark" });
+  };
 
   return (
-    <BrowserRouter>
+    <>
       <Workspace
         theme={theme}
-        onThemeToggle={() => setTheme((current) => current === "light" ? "dark" : "light")}
+        onThemeToggle={handleThemeToggle}
         onOpenHelp={() => setHelpDrawerOpen(true)}
+        tutorial={tutorialPanel}
       />
       {helpDrawerOpen && (
-        <HelpDrawer isOpen={helpDrawerOpen} onClose={() => setHelpDrawerOpen(false)} />
+        <HelpDrawer
+          isOpen={helpDrawerOpen}
+          onClose={() => setHelpDrawerOpen(false)}
+          tutorial={helpTutorial}
+        />
       )}
+    </>
+  );
+}
+
+export default function App() {
+  return (
+    <BrowserRouter>
+      <AppContent />
     </BrowserRouter>
   );
 }

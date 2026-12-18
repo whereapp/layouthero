@@ -1,31 +1,75 @@
 import * as React from "react";
 import { Button } from "./Button";
+import { safeStorageGet, safeStorageRemove, safeStorageSet } from "../preferences";
 
-const ONBOARDING_KEY = "layouthero:onboarding-dismissed-v1";
+export const ONBOARDING_STORAGE_KEY = "layouthero:onboarding-dismissed-v1";
+
+export interface TutorialPanelProps {
+  step: number;
+  totalSteps: number;
+  title: string;
+  body: string;
+  onNext: () => void;
+  onPause: () => void;
+  onSkip: () => void;
+}
 
 interface OnboardingHintsProps {
   onDismiss: () => void;
   modifierLabel: string;
+  tutorial?: TutorialPanelProps | null;
 }
 
-export const OnboardingHints: React.FC<OnboardingHintsProps> = ({ onDismiss, modifierLabel }) => {
+export const OnboardingHints: React.FC<OnboardingHintsProps> = ({
+  onDismiss,
+  modifierLabel,
+  tutorial,
+}) => {
   const [dismissed, setDismissed] = React.useState<boolean | null>(null);
 
   React.useEffect(() => {
-    const stored = localStorage.getItem(ONBOARDING_KEY);
+    const stored = safeStorageGet(ONBOARDING_STORAGE_KEY);
     setDismissed(stored === "1");
   }, []);
 
   const dismissAll = () => {
-    localStorage.setItem(ONBOARDING_KEY, "1");
+    safeStorageSet(ONBOARDING_STORAGE_KEY, "1");
     setDismissed(true);
     onDismiss();
   };
 
   const reset = () => {
-    localStorage.removeItem(ONBOARDING_KEY);
+    safeStorageRemove(ONBOARDING_STORAGE_KEY);
     setDismissed(false);
   };
+
+  if (tutorial) {
+    const isLast = tutorial.step >= tutorial.totalSteps - 1;
+    return (
+      <div className="lh-onboarding-hints lh-tutorial" role="region" aria-label="Samouczek projektu">
+        <div className="lh-onboarding-hint">
+          <p className="lh-tutorial-progress">
+            Krok {tutorial.step + 1} z {tutorial.totalSteps}
+          </p>
+          <h3 className="lh-onboarding-title">{tutorial.title}</h3>
+          <p className="lh-onboarding-body">{tutorial.body}</p>
+          <div className="lh-onboarding-actions">
+            <Button variant="primary" size="compact" onClick={tutorial.onNext}>
+              {isLast ? "Zakończ" : "Dalej"}
+            </Button>
+            {!isLast && (
+              <Button variant="ghost" size="compact" onClick={tutorial.onPause}>
+                Przerwij
+              </Button>
+            )}
+            <Button variant="ghost" size="compact" onClick={tutorial.onSkip}>
+              Pomiń samouczek
+            </Button>
+          </div>
+        </div>
+      </div>
+    );
+  }
 
   if (dismissed) return null;
 

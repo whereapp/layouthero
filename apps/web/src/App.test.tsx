@@ -1,4 +1,4 @@
-import { describe, it, expect, vi, beforeEach } from "vitest";
+import { describe, it, expect, vi, beforeEach, afterEach } from "vitest";
 import { render, screen, fireEvent, waitFor, act, within } from "@testing-library/react";
 import { BrowserRouter, MemoryRouter, Routes, Route } from "react-router-dom";
 import { ThemeToggle } from "./components/ThemeToggle";
@@ -12,6 +12,7 @@ import { Design } from "./routes/Design";
 import { Deliver } from "./routes/Deliver";
 import { Review, SettingsConnections, SettingsPreferences } from "./routes/Review";
 import { Drawer } from "./components/Drawer";
+import { PREFERENCES_STORAGE_KEY, resetPreferencesCacheForTests } from "./preferences";
 import * as React from "react";
 
 const DEFAULT_PROJECT = { name: "Forma", branch: "main" };
@@ -424,12 +425,51 @@ describe("Settings actions unavailable (M1-05)", () => {
     expect(screen.getByRole("button", { name: "Configure" })).toBeDisabled();
     expect(screen.getByRole("button", { name: "Manage" })).toBeDisabled();
   });
+});
 
-  it("preferences buttons are disabled", () => {
+describe("Settings preferences (M1-07.02)", () => {
+  beforeEach(() => {
+    localStorage.removeItem(PREFERENCES_STORAGE_KEY);
+    resetPreferencesCacheForTests();
+  });
+
+  afterEach(() => {
+    localStorage.removeItem(PREFERENCES_STORAGE_KEY);
+    resetPreferencesCacheForTests();
+  });
+
+  it("persists theme and density changes and resets preferences", () => {
     render(<BrowserRouter><SettingsPreferences /></BrowserRouter>);
-    expect(screen.getByRole("button", { name: "Change theme" })).toBeDisabled();
-    expect(screen.getByRole("button", { name: "Change density" })).toBeDisabled();
-    expect(screen.getByRole("button", { name: "Reset preferences" })).toBeDisabled();
+    expect(screen.getByTestId("preferences-status")).toHaveTextContent("Motyw: light. Gęstość: comfortable.");
+    expect(JSON.parse(localStorage.getItem(PREFERENCES_STORAGE_KEY) ?? "{}")).toMatchObject({
+      theme: "light",
+      density: "comfortable",
+    });
+
+    fireEvent.click(screen.getByRole("button", { name: "Change theme" }));
+    expect(screen.getByTestId("preferences-status")).toHaveTextContent("Motyw: dark. Gęstość: comfortable.");
+    fireEvent.click(screen.getByRole("button", { name: "Change theme" }));
+    expect(screen.getByTestId("preferences-status")).toHaveTextContent("Motyw: system. Gęstość: comfortable.");
+    fireEvent.click(screen.getByRole("button", { name: "Change theme" }));
+    expect(screen.getByTestId("preferences-status")).toHaveTextContent("Motyw: light. Gęstość: comfortable.");
+    expect(JSON.parse(localStorage.getItem(PREFERENCES_STORAGE_KEY) ?? "{}")).toMatchObject({
+      theme: "light",
+      density: "comfortable",
+    });
+
+    fireEvent.click(screen.getByRole("button", { name: "Change density" }));
+    expect(screen.getByTestId("preferences-status")).toHaveTextContent("Motyw: light. Gęstość: compact.");
+    expect(JSON.parse(localStorage.getItem(PREFERENCES_STORAGE_KEY) ?? "{}")).toMatchObject({
+      theme: "light",
+      density: "compact",
+    });
+
+    fireEvent.click(screen.getByRole("button", { name: "Reset preferences" }));
+    expect(screen.getByTestId("preferences-status")).toHaveTextContent("Motyw: system. Gęstość: comfortable.");
+    expect(JSON.parse(localStorage.getItem(PREFERENCES_STORAGE_KEY) ?? "{}")).toMatchObject({
+      theme: "system",
+      density: "comfortable",
+    });
   });
 });
 
