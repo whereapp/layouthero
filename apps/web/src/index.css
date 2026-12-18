@@ -990,6 +990,12 @@ body.dark .lh-drawer-backdrop { background: rgba(24, 27, 37, 0.6); }
   gap: var(--space-3);
 }
 
+.lh-dialog-form .lh-field input,
+.lh-dialog-form .lh-field select {
+  width: 100%;
+  box-sizing: border-box;
+}
+
 .lh-empty-state {
   display: flex;
   flex-direction: column;

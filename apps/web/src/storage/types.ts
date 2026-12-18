@@ -1,4 +1,4 @@
-import type { Document, DocumentHistorySnapshot, FormatVersion, Id, Operation } from "@layouthero/core";
+import type { ArtworkTheme, Document, DocumentHistorySnapshot, FormatVersion, Id, Operation } from "@layouthero/core";
 
 export const STORAGE_SCHEMA_VERSION = 1 as const;
 /** Asset object records. IndexedDB version 2 added the assets store (database is now version 3). */
@@ -250,6 +250,13 @@ export interface RenameProjectInput {
   projectId: string;
   expectedRevision: number;
   title: string;
+}
+
+export interface UpdateProjectSettingsInput {
+  projectId: string;
+  expectedRevision: number;
+  title?: string;
+  artworkTheme?: ArtworkTheme;
 }
 
 export interface DeleteProjectInput {

@@ -73,6 +73,7 @@ export {
   type StoredProjectRecord,
   type TrashedProjectRecord,
   type TrashedProjectSummary,
+  type UpdateProjectSettingsInput,
 } from "./types.ts";
 
 export {

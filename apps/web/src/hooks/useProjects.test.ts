@@ -157,6 +157,47 @@ describe("useProjects (M1-07)", () => {
     );
   });
 
+  it("updates project settings through the hook and refreshes the list", async () => {
+    const { result } = renderUseProjects();
+    const id = await act(async () => {
+      return await result.current.createProject("Projekt ustawień");
+    });
+    const updated = await act(async () => {
+      return await result.current.updateProjectSettings(id, 1, {
+        title: "Projekt po zmianie",
+        artworkTheme: "dark",
+      });
+    });
+    expect(updated).not.toBeNull();
+    if (!updated) return;
+    expect(updated.title).toBe("Projekt po zmianie");
+    expect(updated.document.manifest.title).toBe("Projekt po zmianie");
+    expect(updated.document.manifest.artwork_theme).toBe("dark");
+    expect(updated.revision).toBe(2);
+    expect(result.current.summaries[0].title).toBe("Projekt po zmianie");
+    expect(result.current.summaries[0].revision).toBe(2);
+    expect(result.current.status).toBe("idle");
+    expect(result.current.error).toBeNull();
+  });
+
+  it("reports a stale revision conflict when updating project settings", async () => {
+    const { result } = renderUseProjects();
+    const id = await act(async () => {
+      return await result.current.createProject("Konflikt ustawień");
+    });
+    await act(async () => {
+      await result.current.updateProjectSettings(id, 1, { artworkTheme: "dark" });
+    });
+    const stale = await act(async () => {
+      return await result.current.updateProjectSettings(id, 1, { title: "Nieaktualna nazwa" });
+    });
+    expect(stale).toBeNull();
+    expect(result.current.error).toBe(
+      "Projekt został zmieniony w innym miejscu. Odśwież listę i spróbuj ponownie.",
+    );
+    expect(result.current.summaries[0].title).toBe("Konflikt ustawień");
+  });
+
   it("deletes a project only after explicit action", async () => {
     const { repository, result } = renderUseProjects();
     const id = await act(async () => {

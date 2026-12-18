@@ -1,5 +1,5 @@
 import * as React from "react";
-import type { Document } from "@layouthero/core";
+import type { ArtworkTheme, Document } from "@layouthero/core";
 import {
   MAX_RECOVERY_BUNDLE_BYTES,
   StorageError,
@@ -11,6 +11,7 @@ import {
   type ProjectSummary,
   type RestoreProjectResult,
   type TrashedProjectSummary,
+  type UpdateProjectSettingsInput,
 } from "../storage/index.ts";
 
 export type ProjectsStatus = "idle" | "saving";
@@ -28,6 +29,11 @@ export interface ProjectsActions {
   ) => Promise<string | null>;
   openProject: (projectId: string) => Promise<LoadedProject | null>;
   renameProject: (projectId: string, expectedRevision: number, title: string) => Promise<boolean>;
+  updateProjectSettings: (
+    projectId: string,
+    expectedRevision: number,
+    settings: Pick<UpdateProjectSettingsInput, "title" | "artworkTheme">,
+  ) => Promise<LoadedProject | null>;
   duplicateProject: (
     projectId: string,
     expectedRevision: number,
@@ -174,6 +180,39 @@ export function useProjects({
       } catch (err) {
         setError(userMessage(err));
         return false;
+      } finally {
+        setStatus("idle");
+      }
+    },
+    [repo, load],
+  );
+
+  const updateProjectSettings = React.useCallback(
+    async (
+      projectId: string,
+      expectedRevision: number,
+      settings: { title?: string; artworkTheme?: ArtworkTheme },
+    ): Promise<LoadedProject | null> => {
+      setStatus("saving");
+      setError(null);
+      try {
+        const res = await repo.updateProjectSettings({
+          projectId,
+          expectedRevision,
+          ...(settings.title !== undefined ? { title: settings.title } : {}),
+          ...(settings.artworkTheme !== undefined
+            ? { artworkTheme: settings.artworkTheme }
+            : {}),
+        });
+        if (!res.ok) {
+          setError(userMessage(res.error));
+          return null;
+        }
+        await load();
+        return res.value;
+      } catch (err) {
+        setError(userMessage(err));
+        return null;
       } finally {
         setStatus("idle");
       }
@@ -355,6 +394,7 @@ export function useProjects({
     createProject,
     openProject,
     renameProject,
+    updateProjectSettings,
     duplicateProject,
     deleteProject,
     moveProjectToTrash,

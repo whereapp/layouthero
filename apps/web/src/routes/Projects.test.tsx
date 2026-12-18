@@ -414,6 +414,294 @@ describe("Projects route (M1-07)", () => {
     }
   });
 
+  it("edits project title and artwork theme in the Projects settings drawer, keeps copy settings independent, and preserves them through reload, trash and occupied-name restore", async () => {
+    const repository = createTestRepository();
+    const sourceDoc = documentWithEllipse();
+    const source = await repository.createProject({
+      title: "Projekt z motywem",
+      initialDocument: sourceDoc.value,
+    });
+    if (!source.ok) throw new Error(source.error.message);
+    const sourceId = source.value.projectId;
+    const prefKey = PREFERENCES_STORAGE_KEY;
+    const prefsBefore = window.localStorage.getItem(prefKey);
+    window.localStorage.setItem(
+      prefKey,
+      JSON.stringify({ theme: "dark", density: "compact", custom: "keep" }),
+    );
+    const prefsRaw = window.localStorage.getItem(prefKey);
+
+    const openSettings = async (card: HTMLElement) => {
+      fireEvent.click(within(card).getByTestId("project-settings-button"));
+      const dialog = await screen.findByRole("dialog", { name: "Ustawienia projektu" });
+      const titleInput = within(dialog).getByTestId("project-settings-title");
+      await waitFor(() => expect(titleInput).toHaveFocus());
+      return dialog;
+    };
+    const cardById = (projectId: string) =>
+      screen
+        .getAllByTestId("project-card")
+        .find((card) => card.getAttribute("data-project-id") === projectId)!;
+
+    try {
+      let view = renderApp(repository);
+      await waitFor(() => {
+        expect(screen.getAllByTestId("project-card")).toHaveLength(1);
+      });
+
+      // Cancel and Escape discard draft changes and leave the project untouched.
+      let dialog = await openSettings(cardById(sourceId));
+      expect(within(dialog).getByTestId("project-settings-title")).toHaveValue(
+        "Projekt z motywem",
+      );
+      expect(within(dialog).getByTestId("project-settings-theme")).toHaveValue("light");
+      expect(within(dialog).getByTestId("project-settings-save")).toBeDisabled();
+      fireEvent.change(within(dialog).getByTestId("project-settings-title"), {
+        target: { value: "Niezapisana nazwa" },
+      });
+      fireEvent.change(within(dialog).getByTestId("project-settings-theme"), {
+        target: { value: "dark" },
+      });
+      fireEvent.click(within(dialog).getByTestId("project-settings-cancel"));
+      await waitFor(() => {
+        expect(
+          screen.queryByRole("dialog", { name: "Ustawienia projektu" }),
+        ).not.toBeInTheDocument();
+      });
+      expect(cardById(sourceId)).toHaveAttribute("data-storage-revision", "1");
+      expect(within(cardById(sourceId)).getByTestId("project-title")).toHaveTextContent(
+        "Projekt z motywem",
+      );
+
+      dialog = await openSettings(cardById(sourceId));
+      fireEvent.change(within(dialog).getByTestId("project-settings-title"), {
+        target: { value: "Projekt ciemny" },
+      });
+      fireEvent.change(within(dialog).getByTestId("project-settings-theme"), {
+        target: { value: "dark" },
+      });
+      fireEvent.keyDown(document, { key: "Escape" });
+      await waitFor(() => {
+        expect(
+          screen.queryByRole("dialog", { name: "Ustawienia projektu" }),
+        ).not.toBeInTheDocument();
+      });
+      const untouchedSource = await repository.open(sourceId);
+      expect(untouchedSource.ok).toBe(true);
+      if (!untouchedSource.ok) return;
+      expect(untouchedSource.value.title).toBe("Projekt z motywem");
+      expect(untouchedSource.value.document.manifest.artwork_theme).toBeUndefined();
+      expect(untouchedSource.value.revision).toBe(1);
+
+      // Save real project settings through the drawer; only the project changes, not chrome prefs.
+      dialog = await openSettings(cardById(sourceId));
+      fireEvent.change(within(dialog).getByTestId("project-settings-title"), {
+        target: { value: "Projekt ciemny" },
+      });
+      fireEvent.change(within(dialog).getByTestId("project-settings-theme"), {
+        target: { value: "dark" },
+      });
+      fireEvent.click(within(dialog).getByTestId("project-settings-save"));
+      await waitFor(() => {
+        expect(
+          screen.queryByRole("dialog", { name: "Ustawienia projektu" }),
+        ).not.toBeInTheDocument();
+        expect(within(cardById(sourceId)).getByTestId("project-title")).toHaveTextContent(
+          "Projekt ciemny",
+        );
+      });
+      expect(screen.getByTestId("projects-notice")).toHaveTextContent(
+        /Zapisano ustawienia projektu „Projekt ciemny”/,
+      );
+      expect(cardById(sourceId)).toHaveAttribute("data-storage-revision", "2");
+      expect(cardById(sourceId)).toHaveAttribute("data-document-revision", "3");
+      expect(window.localStorage.getItem(prefKey)).toBe(prefsRaw);
+      const sourceLoaded = await repository.open(sourceId);
+      expect(sourceLoaded.ok).toBe(true);
+      if (!sourceLoaded.ok) return;
+      expect(sourceLoaded.value.title).toBe("Projekt ciemny");
+      expect(sourceLoaded.value.document.manifest.title).toBe("Projekt ciemny");
+      expect(sourceLoaded.value.document.manifest.artwork_theme).toBe("dark");
+      expect(sourceLoaded.value.revision).toBe(2);
+      expect(sourceLoaded.value.documentRevision).toBe(3);
+
+      // Reload the Projects page with a fresh render and verify settings persisted.
+      view.unmount();
+      view = renderApp(repository);
+      await waitFor(() => {
+        expect(screen.getAllByTestId("project-card")).toHaveLength(1);
+      });
+      dialog = await openSettings(cardById(sourceId));
+      expect(within(dialog).getByTestId("project-settings-title")).toHaveValue(
+        "Projekt ciemny",
+      );
+      expect(within(dialog).getByTestId("project-settings-theme")).toHaveValue("dark");
+      fireEvent.click(within(dialog).getByTestId("project-settings-cancel"));
+      await waitFor(() => {
+        expect(
+          screen.queryByRole("dialog", { name: "Ustawienia projektu" }),
+        ).not.toBeInTheDocument();
+      });
+
+      // Duplicate copies settings, then editing the copy leaves the source untouched.
+      fireEvent.click(within(cardById(sourceId)).getByTestId("duplicate-project-button"));
+      const duplicateDialog = screen.getByRole("dialog", { name: /Duplikuj projekt/i });
+      fireEvent.click(within(duplicateDialog).getByTestId("duplicate-dialog-save"));
+      await waitFor(() => {
+        expect(screen.getAllByTestId("project-card")).toHaveLength(2);
+      });
+      const copyCard = screen
+        .getAllByTestId("project-card")
+        .find((card) => card.getAttribute("data-project-id") !== sourceId)!;
+      const copyId = copyCard.getAttribute("data-project-id")!;
+      expect(within(copyCard).getByTestId("project-title")).toHaveTextContent(
+        "Projekt ciemny (kopia)",
+      );
+      const copiedLoaded = await repository.open(copyId);
+      expect(copiedLoaded.ok).toBe(true);
+      if (!copiedLoaded.ok) return;
+      expect(copiedLoaded.value.document.manifest.artwork_theme).toBe("dark");
+      expect(copiedLoaded.value.revision).toBe(1);
+      const sourceRawBeforeCopyEdit = JSON.stringify(sourceLoaded.value);
+
+      dialog = await openSettings(copyCard);
+      expect(within(dialog).getByTestId("project-settings-title")).toHaveValue(
+        "Projekt ciemny (kopia)",
+      );
+      expect(within(dialog).getByTestId("project-settings-theme")).toHaveValue("dark");
+      fireEvent.change(within(dialog).getByTestId("project-settings-title"), {
+        target: { value: "Kopia jasna" },
+      });
+      fireEvent.change(within(dialog).getByTestId("project-settings-theme"), {
+        target: { value: "light" },
+      });
+      fireEvent.click(within(dialog).getByTestId("project-settings-save"));
+      await waitFor(() => {
+        expect(
+          screen.queryByRole("dialog", { name: "Ustawienia projektu" }),
+        ).not.toBeInTheDocument();
+        expect(within(cardById(copyId)).getByTestId("project-title")).toHaveTextContent(
+          "Kopia jasna",
+        );
+      });
+      const copyLoaded = await repository.open(copyId);
+      expect(copyLoaded.ok).toBe(true);
+      if (!copyLoaded.ok) return;
+      expect(copyLoaded.value.title).toBe("Kopia jasna");
+      expect(copyLoaded.value.document.manifest.artwork_theme).toBe("light");
+      expect(copyLoaded.value.documentRevision).toBe(2);
+      const sourceAfterCopyEdit = await repository.open(sourceId);
+      expect(sourceAfterCopyEdit.ok).toBe(true);
+      if (!sourceAfterCopyEdit.ok) return;
+      expect(JSON.stringify(sourceAfterCopyEdit.value)).toBe(sourceRawBeforeCopyEdit);
+      expect(sourceAfterCopyEdit.value.document.manifest.artwork_theme).toBe("dark");
+      expect(window.localStorage.getItem(prefKey)).toBe(prefsRaw);
+
+      // Trash the copy and occupy its name with a new blank project.
+      fireEvent.click(within(cardById(copyId)).getByTestId("delete-project-button"));
+      const moveDialog = screen.getByRole("dialog", { name: /Usuń projekt/i });
+      fireEvent.click(within(moveDialog).getByTestId("delete-confirm"));
+      await waitFor(() => {
+        expect(screen.getAllByTestId("project-card")).toHaveLength(1);
+        expect(screen.getAllByTestId("trash-item")).toHaveLength(1);
+      });
+      fireEvent.click(screen.getByRole("link", { name: /Utwórz projekt/i }));
+      fireEvent.change(screen.getByLabelText(/Nazwa projektu/i), {
+        target: { value: "Kopia jasna" },
+      });
+      fireEvent.click(screen.getByRole("button", { name: /Utwórz projekt/i }));
+      await waitFor(() => {
+        expect(screen.getByRole("heading", { name: /Plan/i })).toBeInTheDocument();
+      });
+      await act(async () => {
+        await view.router.navigate("/projects");
+      });
+      await waitFor(() => {
+        expect(screen.getAllByTestId("project-card")).toHaveLength(2);
+        expect(screen.getAllByTestId("trash-item")).toHaveLength(1);
+      });
+      const occupierCard = screen
+        .getAllByTestId("project-card")
+        .find(
+          (card) =>
+            within(card).getByTestId("project-title").textContent === "Kopia jasna",
+        )!;
+      const occupierId = occupierCard.getAttribute("data-project-id")!;
+      expect(occupierId).not.toBe(copyId);
+      expect(occupierId).not.toBe(sourceId);
+      const occupierBefore = await repository.open(occupierId);
+      expect(occupierBefore.ok).toBe(true);
+      if (!occupierBefore.ok) return;
+
+      fireEvent.click(
+        within(screen.getByTestId("trash-item")).getByTestId("restore-trash-button"),
+      );
+      await waitFor(() => {
+        expect(screen.getAllByTestId("project-card")).toHaveLength(3);
+        expect(screen.queryByTestId("trash-item")).not.toBeInTheDocument();
+      });
+      const restoredCard = cardById(copyId);
+      expect(within(restoredCard).getByTestId("project-title")).toHaveTextContent(
+        "Kopia jasna (przywrócony)",
+      );
+      expect(restoredCard).toHaveAttribute("data-storage-revision", "3");
+      expect(restoredCard).toHaveAttribute("data-document-revision", "3");
+      const restoredLoaded = await repository.open(copyId);
+      expect(restoredLoaded.ok).toBe(true);
+      if (!restoredLoaded.ok) return;
+      expect(restoredLoaded.value.title).toBe("Kopia jasna (przywrócony)");
+      expect(restoredLoaded.value.document.manifest.artwork_theme).toBe("light");
+      expect(restoredLoaded.value.document.manifest.pages[0]!.nodes.map((node) => node.name)).toEqual([
+        "Elipsa 1",
+      ]);
+      expect(restoredLoaded.value.journal).toEqual({
+        baseDocumentRevision: 3,
+        baseStorageRevision: 3,
+        entryCount: 0,
+        discardedEntries: 0,
+        replayed: true,
+        lastOrder: null,
+      });
+      const sourceAfterRestore = await repository.open(sourceId);
+      expect(sourceAfterRestore.ok).toBe(true);
+      if (sourceAfterRestore.ok) {
+        expect(sourceAfterRestore.value.title).toBe("Projekt ciemny");
+        expect(sourceAfterRestore.value.document.manifest.artwork_theme).toBe("dark");
+        expect(sourceAfterRestore.value.revision).toBe(2);
+      }
+      const occupierAfter = await repository.open(occupierId);
+      expect(occupierAfter.ok).toBe(true);
+      if (occupierAfter.ok) {
+        expect(occupierAfter.value.title).toBe("Kopia jasna");
+        expect(occupierAfter.value.document.manifest.artwork_theme).toBeUndefined();
+        expect(occupierAfter.value.revision).toBe(1);
+      }
+      expect(window.localStorage.getItem(prefKey)).toBe(prefsRaw);
+
+      // Reload again and confirm the restored settings are shown by the real drawer.
+      view.unmount();
+      view = renderApp(repository);
+      await waitFor(() => {
+        expect(screen.getAllByTestId("project-card")).toHaveLength(3);
+      });
+      dialog = await openSettings(cardById(copyId));
+      expect(within(dialog).getByTestId("project-settings-title")).toHaveValue(
+        "Kopia jasna (przywrócony)",
+      );
+      expect(within(dialog).getByTestId("project-settings-theme")).toHaveValue("light");
+      fireEvent.click(within(dialog).getByTestId("project-settings-cancel"));
+      await waitFor(() => {
+        expect(
+          screen.queryByRole("dialog", { name: "Ustawienia projektu" }),
+        ).not.toBeInTheDocument();
+      });
+      expect(window.localStorage.getItem(prefKey)).toBe(prefsRaw);
+    } finally {
+      if (prefsBefore === null) window.localStorage.removeItem(prefKey);
+      else window.localStorage.setItem(prefKey, prefsBefore);
+    }
+  });
+
   it("filters projects by title and sorts the local list", async () => {
     const repository = createTestRepository();
     await seedProject(repository, "Alfa");

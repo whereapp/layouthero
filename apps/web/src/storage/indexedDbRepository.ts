@@ -7,6 +7,7 @@ import {
   toJson,
   validateStrict,
   type Document,
+  type Operation,
 } from "@layouthero/core";
 import {
   assetStorageKey,
@@ -92,6 +93,7 @@ import {
   type TrashedProjectRecord,
   type TrashedProjectSummary,
   type MoveProjectToTrashResult,
+  type UpdateProjectSettingsInput,
 } from "./types.ts";
 
 // Version 2 adds the per-project `assets` store. Version 3 adds the per-project
@@ -1459,6 +1461,126 @@ export class IndexedDbCheckpointRepository {
       history: current.value.history,
       namedPoints: current.value.namedPoints,
     });
+  }
+
+  async updateProjectSettings(
+    input: UpdateProjectSettingsInput,
+  ): Promise<StorageResult<LoadedProject>> {
+    if (!isValidId(input.projectId)) {
+      return storageErr("VALIDATION", `Invalid projectId \"${input.projectId}\"`);
+    }
+    if (!Number.isInteger(input.expectedRevision) || input.expectedRevision < 1) {
+      return storageErr(
+        "VALIDATION",
+        `expectedRevision must be a positive integer, got ${String(input.expectedRevision)}`,
+      );
+    }
+    if (input.title === undefined && input.artworkTheme === undefined) {
+      return storageErr("VALIDATION", "No project settings to update");
+    }
+    let trimmedTitle: string | undefined;
+    if (input.title !== undefined) {
+      trimmedTitle = input.title.trim();
+      if (trimmedTitle.length === 0) {
+        return storageErr("VALIDATION", "Project title cannot be empty");
+      }
+      const secretErr = assertNoSecretLeakage(trimmedTitle, "project.title");
+      if (secretErr) return { ok: false, error: secretErr };
+    }
+    if (
+      input.artworkTheme !== undefined &&
+      input.artworkTheme !== "light" &&
+      input.artworkTheme !== "dark"
+    ) {
+      return storageErr(
+        "VALIDATION",
+        `artworkTheme must be \"light\" or \"dark\", got ${String(input.artworkTheme)}`,
+      );
+    }
+
+    const current = await this.open(input.projectId);
+    if (!current.ok) return current;
+    if (current.value.revision !== input.expectedRevision) {
+      return storageErr(
+        "REVISION_CONFLICT",
+        `Stale revision conflict on \"${input.projectId}\": expected ${input.expectedRevision}, current is ${current.value.revision}`,
+        {
+          projectId: input.projectId,
+          expectedRevision: input.expectedRevision,
+          currentRevision: current.value.revision,
+        },
+      );
+    }
+
+    const existingDoc = current.value.document;
+    const existingTheme = existingDoc.manifest.artwork_theme ?? "light";
+    const titleChanged = trimmedTitle !== undefined && trimmedTitle !== existingDoc.manifest.title;
+    const themeChanged =
+      input.artworkTheme !== undefined && input.artworkTheme !== existingTheme;
+    if (!titleChanged && !themeChanged) {
+      return storageOk(current.value);
+    }
+
+    const nowIso = this.now().toISOString();
+    let nextDoc: Document;
+    if (themeChanged) {
+      const operations: Operation[] = [
+        { kind: "SetArtworkTheme", theme: input.artworkTheme! },
+      ];
+      const store = new DocumentStore({ document: structuredClone(existingDoc) });
+      const applied = store.applyBatch({
+        expected_revision: existingDoc.manifest.revision,
+        operations,
+      });
+      if (!applied.ok) {
+        return storageErr(
+          "VALIDATION",
+          `Project setting setArtworkTheme could not be applied: ${applied.error.message}`,
+          applied.error.details,
+          applied.error,
+        );
+      }
+      nextDoc = store.getDocument();
+      if (titleChanged) nextDoc.manifest.title = trimmedTitle!;
+      nextDoc.manifest.updated_at = nowIso;
+      const commitRes = await this.commit({
+        projectId: input.projectId,
+        expectedRevision: input.expectedRevision,
+        document: nextDoc,
+        history: current.value.history,
+        namedPoints: current.value.namedPoints,
+        // A title change is outside the editor batch journal, so start a new
+        // canonical snapshot boundary. A theme-only change is an ordinary
+        // validated operation and appends to the existing coherent journal.
+        journal: titleChanged
+          ? []
+          : [
+              {
+                baseRevision: existingDoc.manifest.revision,
+                operations,
+                idempotencyKey: null,
+                updatedAt: nowIso,
+              },
+            ],
+      });
+      if (!commitRes.ok) return commitRes;
+    } else {
+      nextDoc = structuredClone(existingDoc);
+      nextDoc.manifest.title = trimmedTitle!;
+      nextDoc.manifest.updated_at = nowIso;
+      nextDoc.manifest.revision = existingDoc.manifest.revision + 1;
+      const commitRes = await this.commit({
+        projectId: input.projectId,
+        expectedRevision: input.expectedRevision,
+        document: nextDoc,
+        history: current.value.history,
+        namedPoints: current.value.namedPoints,
+        journal: [],
+      });
+      if (!commitRes.ok) return commitRes;
+    }
+
+    return this.open(input.projectId);
   }
 
   async deleteProject(input: DeleteProjectInput): Promise<StorageResult<DeleteProjectResult>> {

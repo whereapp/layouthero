@@ -15,6 +15,7 @@ import {
   type TrashedProjectSummary,
 } from "../storage/index.ts";
 import type { RustRenderer } from "@layouthero/renderer";
+import { effectiveArtworkTheme, type ArtworkTheme } from "@layouthero/core";
 import { StarterTemplatePicker, type StarterSelection } from "../components/StarterTemplatePicker";
 import { getStarterKit, instantiateStarterKit, starterKitAssetDrafts } from "../kits/starterKits";
 
@@ -32,7 +33,9 @@ export const Projects: React.FC<{
     loading,
     status,
     error,
+    openProject,
     renameProject,
+    updateProjectSettings,
     duplicateProject,
     moveProjectToTrash,
     restoreFromTrash,
@@ -44,6 +47,18 @@ export const Projects: React.FC<{
   const [renameOpen, setRenameOpen] = React.useState<string | null>(null);
   const [renameTitle, setRenameTitle] = React.useState("");
   const [renamePendingId, setRenamePendingId] = React.useState<string | null>(null);
+  const [settingsOpen, setSettingsOpen] = React.useState<{
+    projectId: string;
+    expectedRevision: number;
+    originalTitle: string;
+    originalTheme: ArtworkTheme;
+  } | null>(null);
+  const [settingsTitle, setSettingsTitle] = React.useState("");
+  const [settingsTheme, setSettingsTheme] = React.useState<ArtworkTheme>("light");
+  const [settingsPending, setSettingsPending] = React.useState(false);
+  const closeSettings = React.useCallback(() => {
+    setSettingsOpen(null);
+  }, []);
   const [duplicateOpen, setDuplicateOpen] = React.useState<string | null>(null);
   const [duplicateTitle, setDuplicateTitle] = React.useState("");
   const [duplicatePendingId, setDuplicatePendingId] = React.useState<string | null>(null);
@@ -83,6 +98,42 @@ export const Projects: React.FC<{
       setRenameTitle("");
     }
     setRenamePendingId(null);
+  };
+
+  const handleOpenSettings = async (projectId: string) => {
+    setNotice(null);
+    const loaded = await openProject(projectId);
+    if (!loaded) return;
+    const theme = effectiveArtworkTheme(loaded.document);
+    setSettingsOpen({
+      projectId,
+      expectedRevision: loaded.revision,
+      originalTitle: loaded.title,
+      originalTheme: theme,
+    });
+    setSettingsTitle(loaded.title);
+    setSettingsTheme(theme);
+  };
+
+  const handleSettingsSubmit = async (event: React.FormEvent) => {
+    event.preventDefault();
+    const draft = settingsOpen;
+    if (!draft) return;
+    const title = settingsTitle.trim();
+    if (!title) return;
+    setSettingsPending(true);
+    setNotice(null);
+    const result = await updateProjectSettings(draft.projectId, draft.expectedRevision, {
+      ...(title !== draft.originalTitle ? { title } : {}),
+      ...(settingsTheme !== draft.originalTheme ? { artworkTheme: settingsTheme } : {}),
+    });
+    setSettingsPending(false);
+    if (result) {
+      setSettingsOpen(null);
+      setNotice(
+        `Zapisano ustawienia projektu „${result.title}”. Motyw grafiki projektu jest osobny od motywu i gęstości interfejsu.`,
+      );
+    }
   };
 
   const handleDuplicateSubmit = async (event: React.FormEvent) => {
@@ -363,6 +414,14 @@ export const Projects: React.FC<{
                     Duplikuj projekt
                   </button>
                   <button
+                    data-testid="project-settings-button"
+                    className="lh-button lh-button--ghost lh-button--comfortable"
+                    onClick={() => void handleOpenSettings(summary.projectId)}
+                    disabled={status === "saving"}
+                  >
+                    Ustawienia projektu
+                  </button>
+                  <button
                     data-testid="rename-project-button"
                     className="lh-button lh-button--ghost lh-button--comfortable"
                     onClick={() => {
@@ -575,6 +634,73 @@ export const Projects: React.FC<{
                 disabled={!duplicateTitle.trim() || status === "saving" || duplicatePendingId !== null}
               >
                 {duplicatePendingId !== null ? "Duplikowanie…" : "Duplikuj"}
+              </button>
+            </div>
+          </form>
+        )}
+      </Drawer>
+
+      <Drawer
+        isOpen={settingsOpen !== null}
+        onClose={closeSettings}
+        title="Ustawienia projektu"
+      >
+        {settingsOpen !== null && (
+          <form onSubmit={handleSettingsSubmit} className="lh-dialog-form">
+            <div className="lh-field">
+              <label htmlFor="project-settings-title">Nazwa projektu</label>
+              <input
+                id="project-settings-title"
+                data-testid="project-settings-title"
+                data-autofocus
+                value={settingsTitle}
+                onChange={(event) => setSettingsTitle(event.target.value)}
+                autoFocus
+                required
+                maxLength={128}
+                disabled={settingsPending}
+              />
+            </div>
+            <div className="lh-field">
+              <label htmlFor="project-settings-theme">Motyw grafiki</label>
+              <select
+                id="project-settings-theme"
+                data-testid="project-settings-theme"
+                value={settingsTheme}
+                onChange={(event) => setSettingsTheme(event.target.value as ArtworkTheme)}
+                disabled={settingsPending}
+              >
+                <option value="light">Jasny</option>
+                <option value="dark">Ciemny</option>
+              </select>
+            </div>
+            <p className="lh-project-meta">
+              Motyw grafiki należy do projektu i zmienia wyłącznie grafikę dokumentu.
+              Motyw i gęstość interfejsu ustawiasz osobno w widoku Ustawienia.
+            </p>
+            <div className="lh-form-actions">
+              <button
+                type="button"
+                data-testid="project-settings-cancel"
+                className="lh-button lh-button--ghost lh-button--comfortable"
+                onClick={closeSettings}
+                disabled={settingsPending}
+              >
+                Anuluj
+              </button>
+              <button
+                data-testid="project-settings-save"
+                className="lh-button lh-button--primary lh-button--comfortable"
+                type="submit"
+                disabled={
+                  !settingsTitle.trim() ||
+                  (settingsTitle.trim() === settingsOpen.originalTitle &&
+                    settingsTheme === settingsOpen.originalTheme) ||
+                  settingsPending ||
+                  status === "saving"
+                }
+              >
+                {settingsPending ? "Zapisywanie…" : "Zapisz"}
               </button>
             </div>
           </form>

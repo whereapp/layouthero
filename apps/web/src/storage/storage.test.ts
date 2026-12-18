@@ -5379,6 +5379,449 @@ describe("Project duplicate and restorable trash (V4 M1-07.04)", () => {
     };
     expect(toJson(replayed.value.document)).toBe(retriedProject.documentJson);
   });
+
+  it("updates project title and artwork theme with CAS, preserved assets/history/named points, and coherent journal", async () => {
+    const { idbEnv, createRepo } = createHarness();
+    const repo = createRepo("tab-settings");
+    const projectId = "proj-settings";
+    const sourceSha = await sha256Hex(SVG_MARK);
+    const created = await repo.createProject({
+      projectId,
+      documentId: "doc-settings",
+      title: "Ustawienia źródła",
+      initialAssets: [svgDraft(SVG_MARK, { license: "CC0-1.0", source: "LayoutHero fixture" })],
+    });
+    expect(created.ok).toBe(true);
+    if (!created.ok) return;
+    const store = new DocumentStore({ document: created.value.document });
+    const node = makeRectNode("settings-node", "Treść ustawień");
+    node.asset_ref = sourceSha;
+    const operations: Operation[] = [{ kind: "CreateNode", node }];
+    expect(store.applyBatch({ expected_revision: 1, operations }).ok).toBe(true);
+    const namedPoints: NamedPointSnapshot[] = [
+      {
+        id: "point-settings",
+        name: "Widok ustawień",
+        revision: 2,
+        document: structuredClone(store.getDocument()),
+        createdAt: "2026-12-18T10:00:00.000Z",
+      },
+    ];
+    const committed = await repo.commit({
+      projectId,
+      expectedRevision: 1,
+      document: store.getDocument(),
+      history: store.exportHistory(),
+      namedPoints,
+      journal: [
+        {
+          baseRevision: 1,
+          operations,
+          idempotencyKey: "settings-seed-edit",
+          updatedAt: store.getDocument().manifest.updated_at,
+        },
+      ],
+    });
+    expect(committed.ok).toBe(true);
+    if (!committed.ok) return;
+    expect(committed.value.revision).toBe(2);
+    const rawProjectBefore = idbEnv.readRawRecord(DB, "projects", projectId);
+    const rawAssetsBefore = idbEnv.readRawStoreKeys(DB, "assets").sort();
+
+    const badInputs: Parameters<typeof repo.updateProjectSettings>[0][] = [
+      { projectId: "", expectedRevision: 2, title: "X" },
+      { projectId, expectedRevision: 0, title: "X" },
+      { projectId, expectedRevision: 2 },
+      { projectId, expectedRevision: 2, title: "   " },
+      { projectId, expectedRevision: 2, artworkTheme: "sepia" as never },
+      { projectId, expectedRevision: 1, title: "X" },
+    ];
+    for (const badInput of badInputs) {
+      const result = await repo.updateProjectSettings(badInput);
+      expect(result.ok).toBe(false);
+      if (!result.ok) {
+        expect(result.error.code).toBe(
+          badInput.expectedRevision === 1 ? "REVISION_CONFLICT" : "VALIDATION",
+        );
+      }
+    }
+    expect(idbEnv.readRawRecord(DB, "projects", projectId)).toEqual(rawProjectBefore);
+    expect(idbEnv.readRawStoreKeys(DB, "assets").sort()).toEqual(rawAssetsBefore);
+
+    const themeOnly = await repo.updateProjectSettings({
+      projectId,
+      expectedRevision: 2,
+      artworkTheme: "dark",
+    });
+    expect(themeOnly.ok ? "ok" : `${themeOnly.error.code}: ${themeOnly.error.message}`).toBe("ok");
+    if (!themeOnly.ok) return;
+    expect(themeOnly.value.revision).toBe(3);
+    expect(themeOnly.value.documentRevision).toBe(3);
+    expect(themeOnly.value.title).toBe("Ustawienia źródła");
+    expect(themeOnly.value.document.manifest.title).toBe("Ustawienia źródła");
+    expect(themeOnly.value.document.manifest.artwork_theme).toBe("dark");
+    expect(themeOnly.value.document.manifest.project_id.value).toBe(projectId);
+    expect(themeOnly.value.document.manifest.document_id.value).toBe("doc-settings");
+    expect(themeOnly.value.history).not.toBeNull();
+    expect(themeOnly.value.namedPoints).toMatchObject([
+      { id: "point-settings", name: "Widok ustawień", revision: 2 },
+    ]);
+    expect(themeOnly.value.document.manifest.pages[0]!.nodes[0]).toMatchObject({
+      id: parseId("settings-node"),
+      name: "Treść ustawień",
+      asset_ref: sourceSha,
+    });
+    expect(idbEnv.readRawStoreKeys(DB, "assets").sort()).toEqual(rawAssetsBefore);
+
+    const journalAfterTheme = idbEnv.readRawRecord(DB, "journal", projectId) as StoredJournalRecord;
+    expect(journalAfterTheme).toMatchObject({
+      baseStorageRevision: 1,
+      baseDocumentRevision: 1,
+      storageRevision: 3,
+    });
+    expect(journalAfterTheme.entries).toHaveLength(2);
+    expect(journalAfterTheme.entries[0]).toMatchObject({
+      order: 1,
+      baseRevision: 1,
+      resultRevision: 2,
+    });
+    expect(journalAfterTheme.entries[1]).toMatchObject({
+      order: 2,
+      baseRevision: 2,
+      resultRevision: 3,
+    });
+    const replayedTheme = await replayJournalRecord(journalAfterTheme, projectId);
+    expect(replayedTheme.ok).toBe(true);
+    if (!replayedTheme.ok) return;
+    expect(replayedTheme.value.corruptTail).toBe(false);
+    expect(replayedTheme.value.validEntries).toBe(2);
+    const projectAfterTheme = idbEnv.readRawRecord(DB, "projects", projectId) as {
+      documentJson: string;
+    };
+    expect(toJson(replayedTheme.value.document)).toBe(projectAfterTheme.documentJson);
+
+    const combined = await repo.updateProjectSettings({
+      projectId,
+      expectedRevision: 3,
+      title: "  Nowa nazwa projektu  ",
+      artworkTheme: "light",
+    });
+    expect(combined.ok ? "ok" : `${combined.error.code}: ${combined.error.message}`).toBe("ok");
+    if (!combined.ok) return;
+    expect(combined.value.revision).toBe(4);
+    expect(combined.value.documentRevision).toBe(4);
+    expect(combined.value.title).toBe("Nowa nazwa projektu");
+    expect(combined.value.document.manifest.title).toBe("Nowa nazwa projektu");
+    expect(combined.value.document.manifest.artwork_theme).toBe("light");
+    expect(combined.value.namedPoints).toMatchObject([
+      { id: "point-settings", name: "Widok ustawień", revision: 2 },
+    ]);
+    expect(idbEnv.readRawStoreKeys(DB, "assets").sort()).toEqual(rawAssetsBefore);
+
+    const projectAfterCombined = idbEnv.readRawRecord(DB, "projects", projectId) as {
+      documentJson: string;
+    };
+    const journalAfterCombined = idbEnv.readRawRecord(
+      DB,
+      "journal",
+      projectId,
+    ) as StoredJournalRecord;
+    expect(journalAfterCombined).toMatchObject({
+      storageRevision: 4,
+      baseStorageRevision: 4,
+      baseDocumentRevision: 4,
+      entries: [],
+    });
+    expect(journalAfterCombined.baseDocumentJson).toBe(projectAfterCombined.documentJson);
+    const replayedCombined = await replayJournalRecord(journalAfterCombined, projectId);
+    expect(replayedCombined.ok).toBe(true);
+    if (!replayedCombined.ok) return;
+    expect(replayedCombined.value.corruptTail).toBe(false);
+    expect(replayedCombined.value.validEntries).toBe(0);
+    expect(toJson(replayedCombined.value.document)).toBe(projectAfterCombined.documentJson);
+
+    const reopened = await repo.reopen(projectId);
+    expect(reopened.ok).toBe(true);
+    if (!reopened.ok) return;
+    expect(reopened.value.title).toBe("Nowa nazwa projektu");
+    expect(reopened.value.document.manifest.artwork_theme).toBe("light");
+    expect(reopened.value.journal).toEqual({
+      baseDocumentRevision: 4,
+      baseStorageRevision: 4,
+      entryCount: 0,
+      discardedEntries: 0,
+      replayed: true,
+      lastOrder: null,
+    });
+  });
+
+  it("duplicates project settings independently and keeps source settings and assets intact", async () => {
+    const { idbEnv, createRepo } = createHarness();
+    const repo = createRepo("tab-settings-duplicate");
+    const sourceId = "proj-settings-source";
+    const copyId = "proj-settings-copy";
+    const sourceSha = await sha256Hex(SVG_MARK);
+    const created = await repo.createProject({
+      projectId: sourceId,
+      documentId: "doc-settings-source",
+      title: "Źródło ustawień",
+      initialAssets: [svgDraft(SVG_MARK, { license: "CC0-1.0", source: "LayoutHero fixture" })],
+    });
+    expect(created.ok).toBe(true);
+    if (!created.ok) return;
+    const store = new DocumentStore({ document: created.value.document });
+    const imageNode = makeRectNode("settings-duplicate-image", "Obraz źródła");
+    imageNode.asset_ref = sourceSha;
+    expect(
+      store.applyBatch({
+        expected_revision: 1,
+        operations: [{ kind: "CreateNode", node: imageNode }],
+      }).ok,
+    ).toBe(true);
+    expect(
+      (await repo.commit({ projectId: sourceId, expectedRevision: 1, document: store.getDocument() })).ok,
+    ).toBe(true);
+    const sourceSettings = await repo.updateProjectSettings({
+      projectId: sourceId,
+      expectedRevision: 2,
+      title: "Źródło ciemne",
+      artworkTheme: "dark",
+    });
+    expect(sourceSettings.ok).toBe(true);
+    if (!sourceSettings.ok) return;
+    expect(sourceSettings.value.revision).toBe(3);
+    expect(sourceSettings.value.document.manifest.artwork_theme).toBe("dark");
+
+    const rawSourceProject = idbEnv.readRawRecord(DB, "projects", sourceId);
+    const rawSourceAssets = idbEnv
+      .readRawStoreKeys(DB, "assets")
+      .filter((key) => key.startsWith(`${sourceId}:`))
+      .sort()
+      .map((key) => [key, idbEnv.readRawRecord(DB, "assets", key)]);
+
+    const duplicated = await repo.duplicateProject({
+      projectId: sourceId,
+      expectedRevision: 3,
+      newProjectId: copyId,
+      newDocumentId: "doc-settings-copy",
+    });
+    expect(duplicated.ok ? "ok" : `${duplicated.error.code}: ${duplicated.error.message}`).toBe("ok");
+    if (!duplicated.ok) return;
+    const copy = duplicated.value.project;
+    expect(copy.projectId).toBe(copyId);
+    expect(copy.documentId).toBe("doc-settings-copy");
+    expect(copy.title).toBe("Źródło ciemne (kopia)");
+    expect(copy.document.manifest.artwork_theme).toBe("dark");
+    expect(copy.revision).toBe(1);
+    expect(copy.documentRevision).toBe(1);
+    expect(copy.history).toBeNull();
+    expect(copy.journal).toBeNull();
+    expect(copy.document.manifest.project_id.value).toBe(copyId);
+    expect(idbEnv.readRawRecord(DB, "projects", sourceId)).toEqual(rawSourceProject);
+    expect(
+      idbEnv
+        .readRawStoreKeys(DB, "assets")
+        .filter((key) => key.startsWith(`${sourceId}:`))
+        .sort()
+        .map((key) => [key, idbEnv.readRawRecord(DB, "assets", key)]),
+    ).toEqual(rawSourceAssets);
+
+    const copySettings = await repo.updateProjectSettings({
+      projectId: copyId,
+      expectedRevision: 1,
+      title: "Kopia jasna",
+      artworkTheme: "light",
+    });
+    expect(copySettings.ok ? "ok" : `${copySettings.error.code}: ${copySettings.error.message}`).toBe("ok");
+    if (!copySettings.ok) return;
+    expect(copySettings.value.title).toBe("Kopia jasna");
+    expect(copySettings.value.document.manifest.artwork_theme).toBe("light");
+    expect(copySettings.value.document.manifest.project_id.value).toBe(copyId);
+    expect(copySettings.value.document.manifest.document_id.value).toBe("doc-settings-copy");
+    const copyAssets = await repo.listProjectAssets(copyId);
+    expect(copyAssets.ok).toBe(true);
+    if (!copyAssets.ok) return;
+    expect(copyAssets.value.assets).toHaveLength(1);
+    expect(copyAssets.value.assets[0]!.projectId).toBe(copyId);
+    expect(copyAssets.value.assets[0]!.sha256).toBe(sourceSha);
+    expect(new TextDecoder().decode(copyAssets.value.assets[0]!.bytes)).toBe(SVG_MARK);
+    expect(idbEnv.readRawStoreKeys(DB, "assets")).toContain(`${copyId}:${sourceSha}`);
+
+    const sourceAfterCopyEdit = await repo.reopen(sourceId);
+    expect(sourceAfterCopyEdit.ok).toBe(true);
+    if (!sourceAfterCopyEdit.ok) return;
+    expect(sourceAfterCopyEdit.value.title).toBe("Źródło ciemne");
+    expect(sourceAfterCopyEdit.value.document.manifest.artwork_theme).toBe("dark");
+    expect(sourceAfterCopyEdit.value.revision).toBe(3);
+    expect(idbEnv.readRawRecord(DB, "projects", sourceId)).toEqual(rawSourceProject);
+    expect(
+      idbEnv
+        .readRawStoreKeys(DB, "assets")
+        .filter((key) => key.startsWith(`${sourceId}:`))
+        .sort()
+        .map((key) => [key, idbEnv.readRawRecord(DB, "assets", key)]),
+    ).toEqual(rawSourceAssets);
+
+    const copyJournal = idbEnv.readRawRecord(DB, "journal", copyId) as StoredJournalRecord;
+    expect(copyJournal).toMatchObject({
+      storageRevision: 2,
+      baseStorageRevision: 2,
+      baseDocumentRevision: 2,
+      entries: [],
+    });
+    const replayedCopy = await replayJournalRecord(copyJournal, copyId);
+    expect(replayedCopy.ok).toBe(true);
+    if (!replayedCopy.ok) return;
+    expect(replayedCopy.value.corruptTail).toBe(false);
+    expect(toJson(replayedCopy.value.document)).toBe(
+      (idbEnv.readRawRecord(DB, "projects", copyId) as { documentJson: string }).documentJson,
+    );
+  });
+
+  it("preserves restored artwork theme through trash and occupied-name restore without touching the occupier", async () => {
+    const { idbEnv, createRepo } = createHarness();
+    const repo = createRepo("tab-settings-restore");
+    const projectId = "proj-settings-restore";
+    const occupierId = "proj-settings-occupier";
+    const sourceSha = await sha256Hex(SVG_MARK);
+    const created = await repo.createProject({
+      projectId,
+      documentId: "doc-settings-restore",
+      title: "Wspólna nazwa",
+      initialAssets: [svgDraft(SVG_MARK, { license: "CC0-1.0", source: "LayoutHero fixture" })],
+    });
+    expect(created.ok).toBe(true);
+    if (!created.ok) return;
+    const store = new DocumentStore({ document: created.value.document });
+    const node = makeRectNode("settings-restore-node", "Treść z ciemnym motywem");
+    node.asset_ref = sourceSha;
+    const operations: Operation[] = [{ kind: "CreateNode", node }];
+    expect(store.applyBatch({ expected_revision: 1, operations }).ok).toBe(true);
+    const namedPoints: NamedPointSnapshot[] = [
+      {
+        id: "point-settings-restore",
+        name: "Widok przed koszem",
+        revision: 2,
+        document: structuredClone(store.getDocument()),
+        createdAt: "2026-12-18T10:00:00.000Z",
+      },
+    ];
+    const committed = await repo.commit({
+      projectId,
+      expectedRevision: 1,
+      document: store.getDocument(),
+      history: store.exportHistory(),
+      namedPoints,
+      journal: [
+        {
+          baseRevision: 1,
+          operations,
+          idempotencyKey: "settings-restore-edit",
+          updatedAt: store.getDocument().manifest.updated_at,
+        },
+      ],
+    });
+    expect(committed.ok).toBe(true);
+    if (!committed.ok) return;
+    const themeSettings = await repo.updateProjectSettings({
+      projectId,
+      expectedRevision: 2,
+      artworkTheme: "dark",
+    });
+    expect(themeSettings.ok).toBe(true);
+    if (!themeSettings.ok) return;
+    expect(themeSettings.value.revision).toBe(3);
+    expect(themeSettings.value.document.manifest.artwork_theme).toBe("dark");
+
+    const moved = await repo.moveProjectToTrash({ projectId, expectedRevision: 3 });
+    expect(moved.ok).toBe(true);
+    const occupier = await repo.createProject({
+      projectId: occupierId,
+      documentId: "doc-settings-occupier",
+      title: "Wspólna nazwa",
+    });
+    expect(occupier.ok).toBe(true);
+    if (!occupier.ok) return;
+    const occupierRawBefore = idbEnv.readRawRecord(DB, "projects", occupierId);
+    const occupierAssetsBefore = idbEnv
+      .readRawStoreKeys(DB, "assets")
+      .filter((key) => key.startsWith(`${occupierId}:`));
+
+    const restored = await repo.restoreProjectFromTrash({
+      projectId,
+      expectedTrashRevision: 1,
+    });
+    expect(restored.ok ? "ok" : `${restored.error.code}: ${restored.error.message}`).toBe("ok");
+    if (!restored.ok) return;
+    expect(restored.value.titleAdjusted).toBe(true);
+    expect(restored.value.project.title).toBe("Wspólna nazwa (przywrócony)");
+    expect(restored.value.project.revision).toBe(4);
+    expect(restored.value.project.documentRevision).toBe(4);
+    expect(restored.value.project.document.manifest.title).toBe("Wspólna nazwa (przywrócony)");
+    expect(restored.value.project.document.manifest.artwork_theme).toBe("dark");
+    expect(restored.value.project.document.manifest.pages[0]!.nodes[0]).toMatchObject({
+      id: parseId("settings-restore-node"),
+      name: "Treść z ciemnym motywem",
+      asset_ref: sourceSha,
+    });
+    expect(restored.value.project.namedPoints).toMatchObject([
+      { id: "point-settings-restore", name: "Widok przed koszem", revision: 2 },
+    ]);
+    expect(restored.value.project.history).not.toBeNull();
+    expect(restored.value.project.journal).toEqual({
+      baseDocumentRevision: 4,
+      baseStorageRevision: 4,
+      entryCount: 0,
+      discardedEntries: 0,
+      replayed: true,
+      lastOrder: null,
+    });
+    const projectAfterRestore = idbEnv.readRawRecord(DB, "projects", projectId) as {
+      documentJson: string;
+    };
+    const journalAfterRestore = idbEnv.readRawRecord(
+      DB,
+      "journal",
+      projectId,
+    ) as StoredJournalRecord;
+    expect(journalAfterRestore).toMatchObject({
+      storageRevision: 4,
+      baseStorageRevision: 4,
+      baseDocumentRevision: 4,
+      entries: [],
+    });
+    expect(journalAfterRestore.baseDocumentJson).toBe(projectAfterRestore.documentJson);
+    const replayedRestore = await replayJournalRecord(journalAfterRestore, projectId);
+    expect(replayedRestore.ok).toBe(true);
+    if (!replayedRestore.ok) return;
+    expect(replayedRestore.value.corruptTail).toBe(false);
+    expect(toJson(replayedRestore.value.document)).toBe(projectAfterRestore.documentJson);
+    expect(idbEnv.readRawStoreKeys(DB, "assets")).toContain(`${projectId}:${sourceSha}`);
+    expect(idbEnv.readRawRecord(DB, "projects", occupierId)).toEqual(occupierRawBefore);
+    expect(
+      idbEnv
+        .readRawStoreKeys(DB, "assets")
+        .filter((key) => key.startsWith(`${occupierId}:`)),
+    ).toEqual(occupierAssetsBefore);
+
+    const occupierAfter = await repo.reopen(occupierId);
+    expect(occupierAfter.ok).toBe(true);
+    if (!occupierAfter.ok) return;
+    expect(occupierAfter.value.title).toBe("Wspólna nazwa");
+    expect(occupierAfter.value.document.manifest.artwork_theme).toBeUndefined();
+    expect(occupierAfter.value.revision).toBe(1);
+
+    const restoredReopened = await repo.reopen(projectId);
+    expect(restoredReopened.ok).toBe(true);
+    if (!restoredReopened.ok) return;
+    expect(restoredReopened.value.title).toBe("Wspólna nazwa (przywrócony)");
+    expect(restoredReopened.value.document.manifest.artwork_theme).toBe("dark");
+    const restoredAssets = await repo.listProjectAssets(projectId);
+    expect(restoredAssets.ok).toBe(true);
+    if (!restoredAssets.ok) return;
+    expect(restoredAssets.value.assets).toHaveLength(1);
+    expect(restoredAssets.value.assets[0]!.sha256).toBe(sourceSha);
+  });
 });
 
 // Ensure class type export works cleanly without lint issues.

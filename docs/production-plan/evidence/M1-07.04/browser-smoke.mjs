@@ -255,6 +255,7 @@ async function readProjectSnapshot(page, projectId) {
             documentId: document.manifest.document_id,
             title: document.manifest.title,
             revision: document.manifest.revision,
+            artworkTheme: document.manifest.artwork_theme ?? null,
             nodeIds,
             nodeNames,
             assetRefs: Array.from(refs).sort(),
@@ -290,13 +291,17 @@ async function readProjectSnapshot(page, projectId) {
       const journalRecord = recordByProject(journals, "projectId");
       const trashEntry = recordByProject(trash, "projectId");
       let journalBaseDocumentTitle = null;
+      let journalBaseDocumentTheme = null;
       try {
-        journalBaseDocumentTitle =
+        const baseManifest =
           journalRecord && typeof journalRecord.baseDocumentJson === "string"
-            ? JSON.parse(journalRecord.baseDocumentJson).manifest.title
+            ? JSON.parse(journalRecord.baseDocumentJson).manifest
             : null;
+        journalBaseDocumentTitle = baseManifest?.title ?? null;
+        journalBaseDocumentTheme = baseManifest?.artwork_theme ?? null;
       } catch {
         journalBaseDocumentTitle = null;
+        journalBaseDocumentTheme = null;
       }
       const journalSummary = journalRecord
         ? {
@@ -307,6 +312,7 @@ async function readProjectSnapshot(page, projectId) {
             baseStorageRevision: journalRecord.baseStorageRevision,
             baseDocumentRevision: journalRecord.baseDocumentRevision,
             baseDocumentTitle: journalBaseDocumentTitle,
+            baseDocumentTheme: journalBaseDocumentTheme,
             entryCount: Array.isArray(journalRecord.entries) ? journalRecord.entries.length : null,
             entryOrders: Array.isArray(journalRecord.entries)
               ? journalRecord.entries.map((entry) => entry.order)
@@ -478,7 +484,7 @@ try {
     async () => (await readProjectSnapshot(page, sourceId)).project !== null,
     "source project was not persisted",
   );
-  const sourceBefore = await readProjectSnapshot(page, sourceId);
+  let sourceBefore = await readProjectSnapshot(page, sourceId);
   assert.equal(sourceBefore.dbVersion, 5);
   assert.deepEqual(
     [...sourceBefore.stores].sort(),
@@ -500,8 +506,62 @@ try {
     assetCount: sourceBefore.assets.length,
     assetRefs: sourceBefore.project.document.assetRefs,
     nodeCount: sourceBefore.project.document.nodeNames.length,
+    artworkTheme: sourceBefore.project.document.artworkTheme,
     preferencesRaw: preferencesBefore,
     screenshot: sourceShot,
+  });
+
+  // 1b. Save the existing artwork theme project setting through the real Projects settings drawer.
+  await sourceCard.getByTestId("project-settings-button").click();
+  const sourceSettingsDialog = page.getByRole("dialog", { name: "Ustawienia projektu" });
+  await sourceSettingsDialog.waitFor();
+  const sourceSettingsTitleInput = sourceSettingsDialog.getByTestId("project-settings-title");
+  await poll(
+    async () => sourceSettingsTitleInput.evaluate((element) => element === document.activeElement),
+    "project settings title input did not receive focus",
+  );
+  assert.equal(await sourceSettingsTitleInput.inputValue(), sourceTitle);
+  assert.equal(
+    await sourceSettingsDialog.getByTestId("project-settings-theme").inputValue(),
+    "light",
+  );
+  await sourceSettingsDialog.getByTestId("project-settings-theme").selectOption("dark");
+  const sourceSettingsShot = await shot("01b-project-settings-drawer.png");
+  await sourceSettingsDialog.getByTestId("project-settings-save").click();
+  await sourceSettingsDialog.waitFor({ state: "detached" });
+  await poll(async () => {
+    const snapshot = await readProjectSnapshot(page, sourceId);
+    return (
+      snapshot.project?.storageRevision === 2 &&
+      snapshot.project?.documentRevision === 2 &&
+      snapshot.project?.document.artworkTheme === "dark" &&
+      snapshot.journal?.storageRevision === 2 &&
+      snapshot.journal?.entryCount === 1
+    );
+  }, "source project artwork theme setting was not saved");
+  sourceBefore = await readProjectSnapshot(page, sourceId);
+  assert.equal(sourceBefore.project.title, sourceTitle);
+  assert.equal(sourceBefore.project.storageRevision, 2);
+  assert.equal(sourceBefore.project.documentRevision, 2);
+  assert.equal(sourceBefore.project.document.artworkTheme, "dark");
+  assert.equal(sourceBefore.journal?.storageRevision, 2);
+  assert.equal(sourceBefore.journal?.baseStorageRevision, 1);
+  assert.equal(sourceBefore.journal?.baseDocumentRevision, 1);
+  assert.equal(sourceBefore.journal?.entryCount, 1);
+  assert.equal(sourceBefore.journal?.baseDocumentMatchesProject, false);
+  assert.equal(await readPreferences(), preferencesBefore);
+  assert.equal(await page.locator("body.dark").count(), 1);
+  recordStep("save-source-artwork-theme-in-project-settings-drawer", {
+    expected:
+      "Ustawienia projektu exposes the existing project title and artwork_theme; saving dark artwork theme bumps revisions and appends a coherent journal entry while leaving global chrome preferences untouched",
+    sourceProjectId: sourceId,
+    title: sourceBefore.project.document.title,
+    artworkTheme: sourceBefore.project.document.artworkTheme,
+    storageRevision: sourceBefore.project.storageRevision,
+    documentRevision: sourceBefore.project.documentRevision,
+    journal: sourceBefore.journal,
+    preferencesUnchanged: true,
+    screenshot: sourceSettingsShot,
   });
 
   // 2. Duplicate from the Projects UI: keyboard Escape cancels, then confirm creates an isolated copy.
@@ -554,6 +614,7 @@ try {
     copyAfterDuplicate.project.document.assetRefs,
     sourceBefore.project.document.assetRefs,
   );
+  assert.equal(copyAfterDuplicate.project.document.artworkTheme, "dark");
   assert.equal(copyAfterDuplicate.historyHash, null);
   assert.equal(copyAfterDuplicate.journalHash, null);
   assert.equal(copyAfterDuplicate.checkpoints.length, 1);
@@ -582,6 +643,7 @@ try {
     copyProjectId: copyId,
     copyDocumentId: copyAfterDuplicate.project.documentId,
     copyTitle: copyAfterDuplicate.project.title,
+    copyArtworkTheme: copyAfterDuplicate.project.document.artworkTheme,
     copiedAssets: copyAfterDuplicate.assets,
     sourceDataUnchanged: true,
     copyHasHistory: copyAfterDuplicate.historyHash !== null,
@@ -631,9 +693,61 @@ try {
     );
   }, "copy editor batch was not saved into the journal");
   await backToProjects();
-  const copyBeforeTrash = await readProjectSnapshot(page, copyId);
-  assert.equal(copyBeforeTrash.checkpoints.length, 2);
-  assert.equal(copyBeforeTrash.journal?.entryCount, 1);
+  const copyAfterEditor = await readProjectSnapshot(page, copyId);
+  assert.equal(copyAfterEditor.checkpoints.length, 2);
+  assert.equal(copyAfterEditor.journal?.entryCount, 1);
+  assert.equal(copyAfterEditor.project?.document.artworkTheme, "dark");
+
+  // 2c. Change only the copy's artwork theme through the Projects settings drawer.
+  await copyCard.getByTestId("project-settings-button").click();
+  const copySettingsDialog = page.getByRole("dialog", { name: "Ustawienia projektu" });
+  await copySettingsDialog.waitFor();
+  assert.equal(await copySettingsDialog.getByTestId("project-settings-title").inputValue(), copyTitle);
+  assert.equal(
+    await copySettingsDialog.getByTestId("project-settings-theme").inputValue(),
+    "dark",
+  );
+  await copySettingsDialog.getByTestId("project-settings-theme").selectOption("light");
+  const copySettingsShot = await shot("02b-copy-settings-drawer.png");
+  await copySettingsDialog.getByTestId("project-settings-save").click();
+  await copySettingsDialog.waitFor({ state: "detached" });
+  await poll(async () => {
+    const snapshot = await readProjectSnapshot(page, copyId);
+    return (
+      snapshot.project?.storageRevision === 3 &&
+      snapshot.project?.documentRevision === 3 &&
+      snapshot.project?.document.artworkTheme === "light" &&
+      snapshot.journal?.storageRevision === 3 &&
+      snapshot.journal?.entryCount === 2
+    );
+  }, "copy artwork theme setting was not saved");
+  let copyBeforeTrash = await readProjectSnapshot(page, copyId);
+  assert.equal(copyBeforeTrash.checkpoints.length, 3);
+  assert.equal(copyBeforeTrash.journal?.entryCount, 2);
+  assert.equal(copyBeforeTrash.journal?.storageRevision, 3);
+  assert.equal(copyBeforeTrash.journal?.baseStorageRevision, 1);
+  assert.equal(copyBeforeTrash.journal?.baseDocumentRevision, 1);
+  assert.equal(copyBeforeTrash.journal?.baseDocumentMatchesProject, false);
+  assert.equal(copyBeforeTrash.project.document.artworkTheme, "light");
+  const sourceAfterCopySettings = await readProjectSnapshot(page, sourceId);
+  assert.deepEqual(sourceData(sourceAfterCopySettings), sourceData(sourceBefore));
+  assert.equal(sourceAfterCopySettings.project.document.artworkTheme, "dark");
+  assert.equal(await readPreferences(), preferencesBefore);
+  recordStep("edit-copy-artwork-theme-independently", {
+    expected:
+      "changing the copy's artwork theme through Ustawienia projektu appends a coherent journal entry and leaves the source project's dark artwork theme, data and assets byte-for-byte unchanged",
+    copyProjectId: copyId,
+    copyArtworkTheme: copyBeforeTrash.project.document.artworkTheme,
+    sourceArtworkTheme: sourceAfterCopySettings.project.document.artworkTheme,
+    copyRevisions: {
+      storage: copyBeforeTrash.project.storageRevision,
+      document: copyBeforeTrash.project.documentRevision,
+    },
+    copyJournal: copyBeforeTrash.journal,
+    sourceDataUnchanged: true,
+    preferencesUnchanged: true,
+    screenshot: copySettingsShot,
+  });
 
   // 3. Move the copy to restorable trash through the confirmation drawer.
   await copyCard.getByTestId("delete-project-button").click();
@@ -665,17 +779,18 @@ try {
   assert.ok(copyAfterTrash.trashEntry, "trash store must hold the moved snapshot");
   assert.equal(copyAfterTrash.trashEntry.title, copyTitle);
   assert.equal(copyAfterTrash.trashEntry.trashRevision, 1);
-  assert.equal(copyAfterTrash.trashEntry.storageRevision, 2);
-  assert.equal(copyAfterTrash.trashEntry.documentRevision, 2);
+  assert.equal(copyAfterTrash.trashEntry.storageRevision, 3);
+  assert.equal(copyAfterTrash.trashEntry.documentRevision, 3);
   assert.equal(copyAfterTrash.trashEntry.projectRecordHash, copyBeforeTrash.project.recordHash);
   assert.equal(copyAfterTrash.trashEntry.assetKeys.length, copyBeforeTrash.assets.length);
   assert.deepEqual([...copyAfterTrash.trashEntry.checkpointKeys].sort(), [
     `${copyId}:1`,
     `${copyId}:2`,
+    `${copyId}:3`,
   ]);
   assert.equal(copyAfterTrash.trashEntry.hasJournal, true);
-  assert.equal(copyAfterTrash.trashEntry.journal?.entryCount, 1);
-  assert.equal(copyAfterTrash.trashEntry.journal?.storageRevision, 2);
+  assert.equal(copyAfterTrash.trashEntry.journal?.entryCount, 2);
+  assert.equal(copyAfterTrash.trashEntry.journal?.storageRevision, 3);
   assert.equal(copyAfterTrash.trashEntry.journal?.baseStorageRevision, 1);
   assert.equal(copyAfterTrash.trashEntry.journal?.baseDocumentRevision, 1);
   assert.equal(await readPreferences(), preferencesBefore);
@@ -720,10 +835,48 @@ try {
       (await page.getByTestId("trash-item").count()) === 1,
     "occupying active project or trash item missing",
   );
+  const occupierCard = page.locator(
+    `article[data-testid="project-card"][data-project-id="${occupierId}"]`,
+  );
+  await occupierCard.waitFor();
+  await occupierCard.getByTestId("project-settings-button").click();
+  const occupierSettingsDialog = page.getByRole("dialog", { name: "Ustawienia projektu" });
+  await occupierSettingsDialog.waitFor();
+  assert.equal(await occupierSettingsDialog.getByTestId("project-settings-title").inputValue(), copyTitle);
+  assert.equal(
+    await occupierSettingsDialog.getByTestId("project-settings-theme").inputValue(),
+    "light",
+  );
+  await occupierSettingsDialog.getByTestId("project-settings-theme").selectOption("dark");
+  const occupierSettingsShot = await shot("05a-occupier-settings-drawer.png");
+  await occupierSettingsDialog.getByTestId("project-settings-save").click();
+  await occupierSettingsDialog.waitFor({ state: "detached" });
+  await poll(async () => {
+    const snapshot = await readProjectSnapshot(page, occupierId);
+    return (
+      snapshot.project?.storageRevision === 2 &&
+      snapshot.project?.documentRevision === 2 &&
+      snapshot.project?.document.artworkTheme === "dark"
+    );
+  }, "occupier artwork theme setting was not saved");
   const occupierBefore = await readProjectSnapshot(page, occupierId);
   assert.equal(occupierBefore.project.title, copyTitle);
+  assert.equal(occupierBefore.project.document.artworkTheme, "dark");
+  assert.equal(occupierBefore.project.storageRevision, 2);
+  assert.equal(occupierBefore.project.documentRevision, 2);
+  assert.equal(occupierBefore.journal?.entryCount, 1);
+  recordStep("save-occupier-artwork-theme", {
+    expected:
+      "the active occupier project can save its own dark artwork theme setting before the trashed copy is restored",
+    occupierProjectId: occupierId,
+    occupierArtworkTheme: occupierBefore.project.document.artworkTheme,
+    storageRevision: occupierBefore.project.storageRevision,
+    documentRevision: occupierBefore.project.documentRevision,
+    screenshot: occupierSettingsShot,
+  });
   const sourceBeforeRestore = await readProjectSnapshot(page, sourceId);
   assert.deepEqual(sourceData(sourceBeforeRestore), sourceData(sourceBefore));
+  assert.equal(sourceBeforeRestore.project.document.artworkTheme, "dark");
 
   await page.getByTestId("trash-item").getByTestId("restore-trash-button").click();
   await poll(
@@ -739,8 +892,8 @@ try {
   );
   await restoredCard.waitFor();
   assert.equal(await restoredCard.getByTestId("project-title").textContent(), restoredTitle);
-  assert.equal(await restoredCard.getAttribute("data-storage-revision"), "3");
-  assert.equal(await restoredCard.getAttribute("data-document-revision"), "3");
+  assert.equal(await restoredCard.getAttribute("data-storage-revision"), "4");
+  assert.equal(await restoredCard.getAttribute("data-document-revision"), "4");
 
   const sourceAfterRestore = await readProjectSnapshot(page, sourceId);
   assert.deepEqual(sourceData(sourceAfterRestore), sourceData(sourceBefore));
@@ -751,8 +904,13 @@ try {
   assert.equal(restoredSnapshot.project.projectId, copyId);
   assert.equal(restoredSnapshot.project.title, restoredTitle);
   assert.equal(restoredSnapshot.project.document.title, restoredTitle);
-  assert.equal(restoredSnapshot.project.storageRevision, 3);
-  assert.equal(restoredSnapshot.project.documentRevision, 3);
+  assert.equal(restoredSnapshot.project.storageRevision, 4);
+  assert.equal(restoredSnapshot.project.documentRevision, 4);
+  assert.equal(restoredSnapshot.project.document.artworkTheme, "light");
+  assert.notEqual(
+    restoredSnapshot.project.document.artworkTheme,
+    occupierAfterRestore.project.document.artworkTheme,
+  );
   assert.deepEqual(restoredSnapshot.project.document.nodeIds, copyBeforeTrash.project.document.nodeIds);
   assert.deepEqual(restoredSnapshot.project.document.nodeNames, copyBeforeTrash.project.document.nodeNames);
   assert.deepEqual(
@@ -766,10 +924,11 @@ try {
     assert.equal(asset.bytesHash, originalAsset.bytesHash);
     assert.equal(asset.byteSize, originalAsset.byteSize);
   }
-  assert.equal(restoredSnapshot.journal?.storageRevision, 3);
-  assert.equal(restoredSnapshot.journal?.baseStorageRevision, 3);
-  assert.equal(restoredSnapshot.journal?.baseDocumentRevision, 3);
+  assert.equal(restoredSnapshot.journal?.storageRevision, 4);
+  assert.equal(restoredSnapshot.journal?.baseStorageRevision, 4);
+  assert.equal(restoredSnapshot.journal?.baseDocumentRevision, 4);
   assert.equal(restoredSnapshot.journal?.baseDocumentTitle, restoredTitle);
+  assert.equal(restoredSnapshot.journal?.baseDocumentTheme, "light");
   assert.equal(restoredSnapshot.journal?.entryCount, 0);
   assert.deepEqual(restoredSnapshot.journal?.entryOrders, []);
   assert.equal(restoredSnapshot.journal?.baseDocumentMatchesProject, true);
@@ -778,11 +937,14 @@ try {
   const restoredShot = await shot("05-restored-occupied-name.png");
   recordStep("restore-at-occupied-name-without-overwriting", {
     expected:
-      "restore succeeds when another active project already uses the name; the restored copy gets a unique title and preserved content/assets, while the occupier, original and app settings stay unchanged",
+      "restore succeeds when another active project already uses the name; the restored copy gets a unique title and preserved content/assets/artwork theme, while the occupier's and original project's settings, data and app preferences stay unchanged",
     copyProjectId: copyId,
     restoredTitle,
+    restoredArtworkTheme: restoredSnapshot.project.document.artworkTheme,
     occupierProjectId: occupierId,
     occupierTitleAfter: occupierAfterRestore.project.title,
+    occupierArtworkThemeAfter: occupierAfterRestore.project.document.artworkTheme,
+    sourceArtworkThemeAfter: sourceAfterRestore.project.document.artworkTheme,
     storageRevision: restoredSnapshot.project.storageRevision,
     documentRevision: restoredSnapshot.project.documentRevision,
     restoredAssetCount: restoredSnapshot.assets.length,
@@ -815,13 +977,35 @@ try {
   assert.equal(await readPreferences(), preferencesBefore);
   assert.equal(await page.locator("body.dark").count(), 1);
   const reloadShot = await shot("06-restored-reloaded.png");
+  await restoredCardReloaded.getByTestId("project-settings-button").click();
+  const reloadedSettingsDialog = page.getByRole("dialog", { name: "Ustawienia projektu" });
+  await reloadedSettingsDialog.waitFor();
+  assert.equal(
+    await reloadedSettingsDialog.getByTestId("project-settings-title").inputValue(),
+    restoredTitle,
+  );
+  assert.equal(
+    await reloadedSettingsDialog.getByTestId("project-settings-theme").inputValue(),
+    "light",
+  );
+  const reloadedSettingsShot = await shot("06b-restored-settings-drawer.png");
+  await reloadedSettingsDialog.getByTestId("project-settings-cancel").click();
+  await reloadedSettingsDialog.waitFor({ state: "detached" });
+  assert.deepEqual(
+    sourceData(await readProjectSnapshot(page, copyId)),
+    sourceData(restoredSnapshot),
+  );
   recordStep("reload-persists-restored-copy-and-settings", {
     expected:
-      "full page reload keeps the restored copy with unique title, assets and revisions, and keeps original/occupier data and theme preference unchanged",
+      "full page reload keeps the restored copy with unique title, preserved artwork theme, assets and revisions; the real settings drawer reopens with the restored values, while original/occupier data/settings and global chrome preferences stay unchanged",
     copyProjectId: copyId,
     restoredTitle,
+    restoredArtworkTheme: "light",
+    sourceArtworkTheme: "dark",
+    occupierArtworkTheme: "dark",
+    restoredSettingsDrawerVerified: true,
     preferencesUnchanged: true,
-    screenshot: reloadShot,
+    screenshots: [reloadShot, reloadedSettingsShot],
   });
 
   // 7. Permanent deletion from trash requires explicit confirmation and removes only the trashed copy.
