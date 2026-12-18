@@ -2157,6 +2157,8 @@ export class IndexedDbCheckpointRepository {
         let historyRecord: StoredHistoryRecord | null =
           rawTrash.history === null ? null : structuredClone(rawTrash.history);
         let checkpointsToWrite: StoredCheckpointRecord[] = structuredClone(rawTrash.checkpoints);
+        let journalRecordToWrite: StoredJournalRecord | null =
+          rawTrash.journal === null ? null : structuredClone(rawTrash.journal);
 
         if (documentNeedsRename) {
           const renamedDoc = structuredClone(storedDoc);
@@ -2166,6 +2168,28 @@ export class IndexedDbCheckpointRepository {
           const serialized = validateAndSerializeDocument(renamedDoc, input.projectId);
           if (!serialized.ok) return serialized;
           const nextStorageRevision = rawTrash.storageRevision + 1;
+          // A forced rename changes manifest.title and revisions outside the
+          // editor batch journal, so the restored document cannot replay from
+          // the old base snapshot. Reuse the repository's snapshot-boundary
+          // semantics (as resetPlan does) instead of keeping obsolete entries.
+          // Retention tradeoff: pre-trash journal entries are dropped, while
+          // the durable document, history, named points, checkpoints and assets
+          // are preserved; later editor saves append entries from this boundary.
+          // Legacy or corrupt journal records are replaced by this valid
+          // boundary rather than being replayed or failing the restore.
+          if (journalRecordToWrite !== null) {
+            journalRecordToWrite = {
+              journalKey: input.projectId,
+              schemaVersion: DOCUMENT_JOURNAL_SCHEMA_VERSION,
+              projectId: input.projectId,
+              storageRevision: nextStorageRevision,
+              baseStorageRevision: nextStorageRevision,
+              baseDocumentRevision: renamedDoc.manifest.revision,
+              baseDocumentJson: serialized.value.json,
+              entries: [],
+              updatedAt: nowIso,
+            };
+          }
           projectRecord = {
             ...structuredClone(rawTrash.project),
             title: restoredTitle,
@@ -2241,8 +2265,8 @@ export class IndexedDbCheckpointRepository {
         if (historyRecord !== null) {
           await requestToPromise(historyStore.put(historyRecord));
         }
-        if (rawTrash.journal !== null) {
-          await requestToPromise(journalStore.put(structuredClone(rawTrash.journal)));
+        if (journalRecordToWrite !== null) {
+          await requestToPromise(journalStore.put(journalRecordToWrite));
         }
         await requestToPromise(trashStore.delete(input.projectId));
 

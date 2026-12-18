@@ -113,7 +113,7 @@ const report = {
     "Evidence ran in the M1-07.04 working tree on top of the recorded commit, before the local scoped evidence commit.",
   runtime: { node: process.version, platform: `${process.platform}/${process.arch}` },
   route:
-    "/settings/preferences -> /projects -> /projects/new -> /p/:projectId/plan -> /projects -> /projects/new -> /p/:projectId/plan -> /projects",
+    "/settings/preferences -> /projects -> /projects/new -> /p/:projectId/plan -> /projects -> /p/:projectId/design/overview -> /projects -> /projects/new -> /p/:projectId/plan -> /projects",
   routeObserved: [],
   chromium: null,
   chromiumPath: null,
@@ -289,6 +289,34 @@ async function readProjectSnapshot(page, projectId) {
       const historyRecord = recordByProject(histories, "projectId");
       const journalRecord = recordByProject(journals, "projectId");
       const trashEntry = recordByProject(trash, "projectId");
+      let journalBaseDocumentTitle = null;
+      try {
+        journalBaseDocumentTitle =
+          journalRecord && typeof journalRecord.baseDocumentJson === "string"
+            ? JSON.parse(journalRecord.baseDocumentJson).manifest.title
+            : null;
+      } catch {
+        journalBaseDocumentTitle = null;
+      }
+      const journalSummary = journalRecord
+        ? {
+            journalKey: journalRecord.journalKey,
+            projectId: journalRecord.projectId,
+            schemaVersion: journalRecord.schemaVersion,
+            storageRevision: journalRecord.storageRevision,
+            baseStorageRevision: journalRecord.baseStorageRevision,
+            baseDocumentRevision: journalRecord.baseDocumentRevision,
+            baseDocumentTitle: journalBaseDocumentTitle,
+            entryCount: Array.isArray(journalRecord.entries) ? journalRecord.entries.length : null,
+            entryOrders: Array.isArray(journalRecord.entries)
+              ? journalRecord.entries.map((entry) => entry.order)
+              : [],
+            baseDocumentMatchesProject:
+              projectRecord && typeof journalRecord.baseDocumentJson === "string"
+                ? journalRecord.baseDocumentJson === projectRecord.documentJson
+                : null,
+          }
+        : null;
 
       return {
         dbVersion: version,
@@ -308,6 +336,7 @@ async function readProjectSnapshot(page, projectId) {
         ),
         historyHash: historyRecord ? await hashText(JSON.stringify(historyRecord)) : null,
         journalHash: journalRecord ? await hashText(JSON.stringify(journalRecord)) : null,
+        journal: journalSummary,
         trashEntry: trashEntry
           ? {
               projectId: trashEntry.projectId,
@@ -327,6 +356,16 @@ async function readProjectSnapshot(page, projectId) {
               ),
               hasHistory: trashEntry.history !== null,
               hasJournal: trashEntry.journal !== null,
+              journal: trashEntry.journal
+                ? {
+                    storageRevision: trashEntry.journal.storageRevision,
+                    baseStorageRevision: trashEntry.journal.baseStorageRevision,
+                    baseDocumentRevision: trashEntry.journal.baseDocumentRevision,
+                    entryCount: Array.isArray(trashEntry.journal.entries)
+                      ? trashEntry.journal.entries.length
+                      : null,
+                  }
+                : null,
             }
           : null,
       };
@@ -342,6 +381,7 @@ function sourceData(snapshot) {
     checkpoints: snapshot.checkpoints,
     historyHash: snapshot.historyHash,
     journalHash: snapshot.journalHash,
+    journal: snapshot.journal,
   };
 }
 
@@ -550,6 +590,51 @@ try {
     screenshot: duplicateShot,
   });
 
+  // 2b. Commit one real editor batch on the copy so its trash snapshot carries a journal.
+  await page.goto(`${server.url}/p/${encodeURIComponent(copyId)}/design/overview`, {
+    waitUntil: "networkidle",
+  });
+  const copyCanvas = page.getByRole("application", { name: "Design canvas" });
+  await copyCanvas.waitFor();
+  const frameButton = page.getByRole("button", { name: "Frame (F)", exact: true });
+  await frameButton.click();
+  await poll(
+    async () => (await frameButton.getAttribute("aria-pressed")) === "true",
+    "copy frame tool was not selected",
+  );
+  await copyCanvas.focus();
+  await page.keyboard.press("Enter");
+  const copyNodeIdsBeforeEdit = copyAfterDuplicate.project.document.nodeIds;
+  await poll(
+    async () =>
+      (await readProjectSnapshot(page, copyId)).project?.document.nodeIds.length ===
+      copyNodeIdsBeforeEdit.length + 1,
+    "copy editor frame was not created",
+  );
+  const copySaveButton = page.getByRole("button", { name: "Zapisz", exact: true });
+  await poll(
+    async () =>
+      (await copySaveButton.isEnabled()) ||
+      (await readProjectSnapshot(page, copyId)).project?.storageRevision === 2,
+    "copy save action did not become available",
+  );
+  if (await copySaveButton.isEnabled()) await copySaveButton.click();
+  await poll(async () => {
+    const snapshot = await readProjectSnapshot(page, copyId);
+    return (
+      snapshot.project?.storageRevision === 2 &&
+      snapshot.project?.documentRevision === 2 &&
+      snapshot.journal?.entryCount === 1 &&
+      snapshot.journal?.storageRevision === 2 &&
+      snapshot.journal?.baseStorageRevision === 1 &&
+      snapshot.journal?.baseDocumentRevision === 1
+    );
+  }, "copy editor batch was not saved into the journal");
+  await backToProjects();
+  const copyBeforeTrash = await readProjectSnapshot(page, copyId);
+  assert.equal(copyBeforeTrash.checkpoints.length, 2);
+  assert.equal(copyBeforeTrash.journal?.entryCount, 1);
+
   // 3. Move the copy to restorable trash through the confirmation drawer.
   await copyCard.getByTestId("delete-project-button").click();
   const moveDialog = page.getByRole("dialog", { name: "Usuń projekt" });
@@ -580,11 +665,19 @@ try {
   assert.ok(copyAfterTrash.trashEntry, "trash store must hold the moved snapshot");
   assert.equal(copyAfterTrash.trashEntry.title, copyTitle);
   assert.equal(copyAfterTrash.trashEntry.trashRevision, 1);
-  assert.equal(copyAfterTrash.trashEntry.storageRevision, 1);
-  assert.equal(copyAfterTrash.trashEntry.documentRevision, 1);
-  assert.equal(copyAfterTrash.trashEntry.projectRecordHash, copyAfterDuplicate.project.recordHash);
-  assert.equal(copyAfterTrash.trashEntry.assetKeys.length, copyAfterDuplicate.assets.length);
-  assert.deepEqual(copyAfterTrash.trashEntry.checkpointKeys, [`${copyId}:1`]);
+  assert.equal(copyAfterTrash.trashEntry.storageRevision, 2);
+  assert.equal(copyAfterTrash.trashEntry.documentRevision, 2);
+  assert.equal(copyAfterTrash.trashEntry.projectRecordHash, copyBeforeTrash.project.recordHash);
+  assert.equal(copyAfterTrash.trashEntry.assetKeys.length, copyBeforeTrash.assets.length);
+  assert.deepEqual([...copyAfterTrash.trashEntry.checkpointKeys].sort(), [
+    `${copyId}:1`,
+    `${copyId}:2`,
+  ]);
+  assert.equal(copyAfterTrash.trashEntry.hasJournal, true);
+  assert.equal(copyAfterTrash.trashEntry.journal?.entryCount, 1);
+  assert.equal(copyAfterTrash.trashEntry.journal?.storageRevision, 2);
+  assert.equal(copyAfterTrash.trashEntry.journal?.baseStorageRevision, 1);
+  assert.equal(copyAfterTrash.trashEntry.journal?.baseDocumentRevision, 1);
   assert.equal(await readPreferences(), preferencesBefore);
   const trashShot = await shot("03-copy-in-trash.png");
 
@@ -646,8 +739,8 @@ try {
   );
   await restoredCard.waitFor();
   assert.equal(await restoredCard.getByTestId("project-title").textContent(), restoredTitle);
-  assert.equal(await restoredCard.getAttribute("data-storage-revision"), "2");
-  assert.equal(await restoredCard.getAttribute("data-document-revision"), "2");
+  assert.equal(await restoredCard.getAttribute("data-storage-revision"), "3");
+  assert.equal(await restoredCard.getAttribute("data-document-revision"), "3");
 
   const sourceAfterRestore = await readProjectSnapshot(page, sourceId);
   assert.deepEqual(sourceData(sourceAfterRestore), sourceData(sourceBefore));
@@ -658,21 +751,28 @@ try {
   assert.equal(restoredSnapshot.project.projectId, copyId);
   assert.equal(restoredSnapshot.project.title, restoredTitle);
   assert.equal(restoredSnapshot.project.document.title, restoredTitle);
-  assert.equal(restoredSnapshot.project.storageRevision, 2);
-  assert.equal(restoredSnapshot.project.documentRevision, 2);
-  assert.deepEqual(restoredSnapshot.project.document.nodeIds, copyAfterDuplicate.project.document.nodeIds);
-  assert.deepEqual(restoredSnapshot.project.document.nodeNames, copyAfterDuplicate.project.document.nodeNames);
+  assert.equal(restoredSnapshot.project.storageRevision, 3);
+  assert.equal(restoredSnapshot.project.documentRevision, 3);
+  assert.deepEqual(restoredSnapshot.project.document.nodeIds, copyBeforeTrash.project.document.nodeIds);
+  assert.deepEqual(restoredSnapshot.project.document.nodeNames, copyBeforeTrash.project.document.nodeNames);
   assert.deepEqual(
     restoredSnapshot.project.document.assetRefs,
-    copyAfterDuplicate.project.document.assetRefs,
+    copyBeforeTrash.project.document.assetRefs,
   );
-  assert.equal(restoredSnapshot.assets.length, copyAfterDuplicate.assets.length);
+  assert.equal(restoredSnapshot.assets.length, copyBeforeTrash.assets.length);
   for (const asset of restoredSnapshot.assets) {
-    const originalAsset = copyAfterDuplicate.assets.find((item) => item.sha256 === asset.sha256);
+    const originalAsset = copyBeforeTrash.assets.find((item) => item.sha256 === asset.sha256);
     assert.ok(originalAsset, "restored project must keep its copied assets");
     assert.equal(asset.bytesHash, originalAsset.bytesHash);
     assert.equal(asset.byteSize, originalAsset.byteSize);
   }
+  assert.equal(restoredSnapshot.journal?.storageRevision, 3);
+  assert.equal(restoredSnapshot.journal?.baseStorageRevision, 3);
+  assert.equal(restoredSnapshot.journal?.baseDocumentRevision, 3);
+  assert.equal(restoredSnapshot.journal?.baseDocumentTitle, restoredTitle);
+  assert.equal(restoredSnapshot.journal?.entryCount, 0);
+  assert.deepEqual(restoredSnapshot.journal?.entryOrders, []);
+  assert.equal(restoredSnapshot.journal?.baseDocumentMatchesProject, true);
   assert.deepEqual(restoredSnapshot.trashKeys, []);
   assert.equal(await readPreferences(), preferencesBefore);
   const restoredShot = await shot("05-restored-occupied-name.png");
@@ -687,6 +787,7 @@ try {
     documentRevision: restoredSnapshot.project.documentRevision,
     restoredAssetCount: restoredSnapshot.assets.length,
     nodeNamesPreserved: restoredSnapshot.project.document.nodeNames,
+    restoredJournal: restoredSnapshot.journal,
     originalAndOccupierUnchanged: true,
     preferencesUnchanged: true,
     screenshot: restoredShot,

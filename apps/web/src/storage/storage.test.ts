@@ -27,6 +27,7 @@ import {
   utf8ByteLength,
   type NamedPointSnapshot,
   type StoredHistoryRecord,
+  type StoredJournalRecord,
 } from "./index.ts";
 import {
   MockIndexedDbEnvironment,
@@ -4899,6 +4900,484 @@ describe("Project duplicate and restorable trash (V4 M1-07.04)", () => {
     const activeStillThere = await repo.open(secondId);
     expect(activeStillThere.ok).toBe(true);
     if (activeStillThere.ok) expect(activeStillThere.value.title).toBe("Nowy aktywny");
+  });
+
+  it("rewrites the journal boundary coherently on occupied-name restore, then appends and replays later edits", async () => {
+    const { idbEnv, createRepo } = createHarness();
+    const repo = createRepo("tab-trash-journal");
+    const projectId = "proj-trash-journal";
+    const occupierId = "proj-trash-journal-occupier";
+    const sourceSha = await sha256Hex(SVG_MARK);
+    const created = await repo.createProject({
+      projectId,
+      documentId: "doc-trash-journal",
+      title: "Zajęta nazwa z dziennikiem",
+      initialAssets: [svgDraft(SVG_MARK, { license: "CC0-1.0", source: "LayoutHero fixture" })],
+    });
+    expect(created.ok).toBe(true);
+    if (!created.ok) return;
+    const session = createProjectSession({
+      repository: repo,
+      projectId,
+      initialProject: created.value,
+      autosaveDebounceMs: null,
+    });
+    const store = new DocumentStore({
+      document: created.value.document,
+      defaultActor: createOwnerActor("local-owner"),
+    });
+    const node = makeRectNode("trash-journal-node", "Treść z dziennika");
+    node.asset_ref = sourceSha;
+    const operations: Operation[] = [{ kind: "CreateNode", node }];
+    expect(store.applyBatch({ expected_revision: 1, operations }).ok).toBe(true);
+    const namedPoints: NamedPointSnapshot[] = [
+      {
+        id: "point-trash-journal",
+        name: "Punkt z kosza",
+        revision: 2,
+        document: structuredClone(store.getDocument()),
+        createdAt: "2026-12-18T10:00:00.000Z",
+      },
+    ];
+    session.markDirty(store.getDocument(), store.exportHistory(), namedPoints, {
+      baseRevision: 1,
+      operations,
+      idempotencyKey: "trash-journal-edit",
+      updatedAt: store.getDocument().manifest.updated_at,
+    });
+    const saved = await session.save();
+    expect(saved.ok ? "ok" : `${saved.error.code}: ${saved.error.message}`).toBe("ok");
+    session.dispose();
+    const sourceJournal = idbEnv.readRawRecord(DB, "journal", projectId) as StoredJournalRecord;
+    expect(sourceJournal.entries).toHaveLength(1);
+    expect(sourceJournal.storageRevision).toBe(2);
+
+    const moved = await repo.moveProjectToTrash({ projectId, expectedRevision: 2 });
+    expect(moved.ok).toBe(true);
+    if (!moved.ok) return;
+    const occupier = await repo.createProject({
+      projectId: occupierId,
+      documentId: "doc-trash-journal-occupier",
+      title: "Zajęta nazwa z dziennikiem",
+    });
+    expect(occupier.ok).toBe(true);
+    if (!occupier.ok) return;
+    const occupierBefore = idbEnv.readRawRecord(DB, "projects", occupierId);
+
+    const restored = await repo.restoreProjectFromTrash({
+      projectId,
+      expectedTrashRevision: 1,
+    });
+    expect(restored.ok ? "ok" : `${restored.error.code}: ${restored.error.message}`).toBe("ok");
+    if (!restored.ok) return;
+    const restoredTitle = "Zajęta nazwa z dziennikiem (przywrócony)";
+    expect(restored.value.titleAdjusted).toBe(true);
+    expect(restored.value.project.title).toBe(restoredTitle);
+    expect(restored.value.project.revision).toBe(3);
+    expect(restored.value.project.documentRevision).toBe(3);
+    expect(restored.value.project.document.manifest.title).toBe(restoredTitle);
+    expect(restored.value.project.document.manifest.revision).toBe(3);
+    expect(restored.value.project.document.manifest.pages[0]!.nodes[0]!.name).toBe(
+      "Treść z dziennika",
+    );
+    expect(restored.value.project.history).not.toBeNull();
+    expect(restored.value.project.namedPoints).toMatchObject([
+      { id: "point-trash-journal", name: "Punkt z kosza", revision: 2 },
+    ]);
+    expect(restored.value.project.journal).toEqual({
+      baseDocumentRevision: 3,
+      baseStorageRevision: 3,
+      entryCount: 0,
+      discardedEntries: 0,
+      replayed: true,
+      lastOrder: null,
+    });
+    const projectAfterRestore = idbEnv.readRawRecord(DB, "projects", projectId) as {
+      documentJson: string;
+    };
+    const journalAfterRestore = idbEnv.readRawRecord(
+      DB,
+      "journal",
+      projectId,
+    ) as StoredJournalRecord;
+    expect(journalAfterRestore).toMatchObject({
+      journalKey: projectId,
+      projectId,
+      storageRevision: 3,
+      baseStorageRevision: 3,
+      baseDocumentRevision: 3,
+      entries: [],
+    });
+    expect(journalAfterRestore.baseDocumentJson).toBe(projectAfterRestore.documentJson);
+    const replayedBoundary = await replayJournalRecord(journalAfterRestore, projectId);
+    expect(replayedBoundary.ok).toBe(true);
+    if (!replayedBoundary.ok) return;
+    expect(replayedBoundary.value.corruptTail).toBe(false);
+    expect(replayedBoundary.value.validEntries).toBe(0);
+    expect(toJson(replayedBoundary.value.document)).toBe(projectAfterRestore.documentJson);
+    expect(idbEnv.readRawRecord(DB, "projects", occupierId)).toEqual(occupierBefore);
+    expect(idbEnv.readRawStoreKeys(DB, "assets")).toContain(`${projectId}:${sourceSha}`);
+
+    const reopened = await repo.reopen(projectId);
+    expect(reopened.ok ? "ok" : `${reopened.error.code}: ${reopened.error.message}`).toBe("ok");
+    if (!reopened.ok) return;
+    expect(reopened.value.title).toBe(restoredTitle);
+    expect(reopened.value.revision).toBe(3);
+    expect(reopened.value.documentRevision).toBe(3);
+    expect(reopened.value.history).not.toBeNull();
+    expect(reopened.value.namedPoints).toMatchObject([
+      { id: "point-trash-journal", name: "Punkt z kosza", revision: 2 },
+    ]);
+    expect(reopened.value.journal).toEqual(restored.value.project.journal);
+
+    const editSession = createProjectSession({
+      repository: repo,
+      projectId,
+      initialProject: reopened.value,
+      autosaveDebounceMs: null,
+    });
+    const editStore = new DocumentStore({
+      document: reopened.value.document,
+      defaultActor: createOwnerActor("local-owner"),
+    });
+    const nextOperations: Operation[] = [
+      { kind: "UpdateNode", id: node.id, patch: { name: "Treść po przywróceniu" } },
+    ];
+    expect(editStore.applyBatch({ expected_revision: 3, operations: nextOperations }).ok).toBe(true);
+    editSession.markDirty(
+      editStore.getDocument(),
+      editStore.exportHistory(),
+      reopened.value.namedPoints,
+      {
+        baseRevision: 3,
+        operations: nextOperations,
+        idempotencyKey: "trash-journal-after-restore",
+        updatedAt: editStore.getDocument().manifest.updated_at,
+      },
+    );
+    const editSaved = await editSession.save();
+    expect(editSaved.ok ? "ok" : `${editSaved.error.code}: ${editSaved.error.message}`).toBe(
+      "ok",
+    );
+    editSession.dispose();
+    if (!editSaved.ok) return;
+    expect(editSaved.value.revision).toBe(4);
+    expect(editSaved.value.documentRevision).toBe(4);
+
+    const projectAfterEdit = idbEnv.readRawRecord(DB, "projects", projectId) as {
+      documentJson: string;
+    };
+    const journalAfterEdit = idbEnv.readRawRecord(
+      DB,
+      "journal",
+      projectId,
+    ) as StoredJournalRecord;
+    expect(journalAfterEdit.baseStorageRevision).toBe(3);
+    expect(journalAfterEdit.baseDocumentRevision).toBe(3);
+    expect(journalAfterEdit.baseDocumentJson).toBe(journalAfterRestore.baseDocumentJson);
+    expect(journalAfterEdit.storageRevision).toBe(4);
+    expect(journalAfterEdit.entries).toHaveLength(1);
+    expect(journalAfterEdit.entries[0]).toMatchObject({
+      order: 1,
+      baseRevision: 3,
+      resultRevision: 4,
+      storageRevision: 4,
+      idempotencyKey: "trash-journal-after-restore",
+    });
+    expect(journalAfterEdit.entries[0]!.checksum).toMatch(/^[0-9a-f]{64}$/);
+    const replayedAfterEdit = await replayJournalRecord(journalAfterEdit, projectId);
+    expect(replayedAfterEdit.ok).toBe(true);
+    if (!replayedAfterEdit.ok) return;
+    expect(replayedAfterEdit.value.corruptTail).toBe(false);
+    expect(replayedAfterEdit.value.validEntries).toBe(1);
+    expect(replayedAfterEdit.value.discardedEntries).toBe(0);
+    expect(toJson(replayedAfterEdit.value.document)).toBe(projectAfterEdit.documentJson);
+
+    const finalOpen = await repo.reopen(projectId);
+    expect(finalOpen.ok).toBe(true);
+    if (!finalOpen.ok) return;
+    expect(finalOpen.value.document.manifest.pages[0]!.nodes[0]!.name).toBe(
+      "Treść po przywróceniu",
+    );
+    expect(finalOpen.value.namedPoints).toMatchObject([
+      { id: "point-trash-journal", name: "Punkt z kosza", revision: 2 },
+    ]);
+    expect(finalOpen.value.journal).toEqual({
+      baseDocumentRevision: 3,
+      baseStorageRevision: 3,
+      entryCount: 1,
+      discardedEntries: 0,
+      replayed: true,
+      lastOrder: 1,
+    });
+    expect(toJson(finalOpen.value.document)).toBe(toJson(replayedAfterEdit.value.document));
+    expect(idbEnv.readRawRecord(DB, "projects", occupierId)).toEqual(occupierBefore);
+    expect(idbEnv.readRawStoreKeys(DB, "assets")).toContain(`${projectId}:${sourceSha}`);
+  });
+
+  it("replaces corrupt and legacy journal tails with a coherent boundary on occupied-name restore", async () => {
+    const { idbEnv, createRepo } = createHarness();
+    const repo = createRepo("tab-trash-tail");
+    const projectId = "proj-trash-tail";
+    const created = await repo.createProject({
+      projectId,
+      documentId: "doc-trash-tail",
+      title: "Zajęta nazwa z ogonem",
+    });
+    expect(created.ok).toBe(true);
+    if (!created.ok) return;
+    const store = new DocumentStore({ document: created.value.document });
+    const node = makeRectNode("trash-tail-node", "Treść z ogona");
+    const operations: Operation[] = [{ kind: "CreateNode", node }];
+    expect(store.applyBatch({ expected_revision: 1, operations }).ok).toBe(true);
+    const committed = await repo.commit({
+      projectId,
+      expectedRevision: 1,
+      document: store.getDocument(),
+      history: store.exportHistory(),
+      journal: [
+        {
+          baseRevision: 1,
+          operations,
+          idempotencyKey: "trash-tail-edit",
+          updatedAt: store.getDocument().manifest.updated_at,
+        },
+      ],
+    });
+    expect(committed.ok).toBe(true);
+    expect((await repo.moveProjectToTrash({ projectId, expectedRevision: 2 })).ok).toBe(true);
+    expect(
+      (
+        await repo.createProject({
+          projectId: "proj-trash-tail-occupier",
+          documentId: "doc-trash-tail-occupier",
+          title: "Zajęta nazwa z ogonem",
+        })
+      ).ok,
+    ).toBe(true);
+
+    const trashedWithCorruptTail = idbEnv.readRawRecord(DB, "trash", projectId) as {
+      journal: StoredJournalRecord;
+    };
+    const corruptJournal = structuredClone(trashedWithCorruptTail.journal);
+    corruptJournal.entries[0]!.checksum = "0".repeat(64);
+    idbEnv.corruptRawRecord(DB, "trash", projectId, {
+      ...trashedWithCorruptTail,
+      journal: corruptJournal,
+    });
+    const restoredCorrupt = await repo.restoreProjectFromTrash({ projectId });
+    expect(
+      restoredCorrupt.ok
+        ? "ok"
+        : `${restoredCorrupt.error.code}: ${restoredCorrupt.error.message}`,
+    ).toBe("ok");
+    if (!restoredCorrupt.ok) return;
+    expect(restoredCorrupt.value.project.title).toBe("Zajęta nazwa z ogonem (przywrócony)");
+    expect(restoredCorrupt.value.project.revision).toBe(3);
+    expect(restoredCorrupt.value.project.documentRevision).toBe(3);
+    expect(restoredCorrupt.value.project.document.manifest.pages[0]!.nodes[0]!.name).toBe(
+      "Treść z ogona",
+    );
+    expect(restoredCorrupt.value.project.journal).toEqual({
+      baseDocumentRevision: 3,
+      baseStorageRevision: 3,
+      entryCount: 0,
+      discardedEntries: 0,
+      replayed: true,
+      lastOrder: null,
+    });
+    const corruptBoundary = idbEnv.readRawRecord(
+      DB,
+      "journal",
+      projectId,
+    ) as StoredJournalRecord;
+    expect(corruptBoundary).toMatchObject({
+      storageRevision: 3,
+      baseStorageRevision: 3,
+      baseDocumentRevision: 3,
+      entries: [],
+    });
+    expect((await replayJournalRecord(corruptBoundary, projectId)).ok).toBe(true);
+
+    const legacyId = "proj-trash-legacy-tail";
+    expect(
+      (
+        await repo.createProject({
+          projectId: legacyId,
+          documentId: "doc-trash-legacy-tail",
+          title: "Zajęta nazwa legacy",
+        })
+      ).ok,
+    ).toBe(true);
+    expect((await repo.moveProjectToTrash({ projectId: legacyId, expectedRevision: 1 })).ok).toBe(
+      true,
+    );
+    expect(
+      (
+        await repo.createProject({
+          projectId: "proj-trash-legacy-occupier",
+          documentId: "doc-trash-legacy-occupier",
+          title: "Zajęta nazwa legacy",
+        })
+      ).ok,
+    ).toBe(true);
+    const trashedLegacy = idbEnv.readRawRecord(DB, "trash", legacyId) as {
+      journal: unknown;
+    };
+    idbEnv.corruptRawRecord(DB, "trash", legacyId, {
+      ...trashedLegacy,
+      journal: { journalKey: legacyId, schemaVersion: 0, projectId: legacyId, legacy: true },
+    });
+    const restoredLegacy = await repo.restoreProjectFromTrash({ projectId: legacyId });
+    expect(
+      restoredLegacy.ok
+        ? "ok"
+        : `${restoredLegacy.error.code}: ${restoredLegacy.error.message}`,
+    ).toBe("ok");
+    if (!restoredLegacy.ok) return;
+    expect(restoredLegacy.value.project.title).toBe("Zajęta nazwa legacy (przywrócony)");
+    expect(restoredLegacy.value.project.revision).toBe(2);
+    expect(restoredLegacy.value.project.journal).toEqual({
+      baseDocumentRevision: 2,
+      baseStorageRevision: 2,
+      entryCount: 0,
+      discardedEntries: 0,
+      replayed: true,
+      lastOrder: null,
+    });
+    const legacyBoundary = idbEnv.readRawRecord(
+      DB,
+      "journal",
+      legacyId,
+    ) as StoredJournalRecord;
+    expect(legacyBoundary).toMatchObject({
+      storageRevision: 2,
+      baseStorageRevision: 2,
+      baseDocumentRevision: 2,
+      entries: [],
+    });
+    expect((await replayJournalRecord(legacyBoundary, legacyId)).ok).toBe(true);
+  });
+
+  it("preserves durable state and trash on aborted occupied-name restore, then succeeds on retry", async () => {
+    const { idbEnv, createRepo } = createHarness();
+    const repo = createRepo("tab-trash-abort");
+    const projectId = "proj-trash-abort";
+    const occupierId = "proj-trash-abort-occupier";
+    const created = await repo.createProject({
+      projectId,
+      documentId: "doc-trash-abort",
+      title: "Zajęta nazwa awaria",
+    });
+    expect(created.ok).toBe(true);
+    if (!created.ok) return;
+    const store = new DocumentStore({ document: created.value.document });
+    const node = makeRectNode("trash-abort-node", "Treść po awarii");
+    const operations: Operation[] = [{ kind: "CreateNode", node }];
+    expect(store.applyBatch({ expected_revision: 1, operations }).ok).toBe(true);
+    expect(
+      (
+        await repo.commit({
+          projectId,
+          expectedRevision: 1,
+          document: store.getDocument(),
+          history: store.exportHistory(),
+          journal: [
+            {
+              baseRevision: 1,
+              operations,
+              idempotencyKey: "trash-abort-edit",
+              updatedAt: store.getDocument().manifest.updated_at,
+            },
+          ],
+        })
+      ).ok,
+    ).toBe(true);
+    expect((await repo.moveProjectToTrash({ projectId, expectedRevision: 2 })).ok).toBe(true);
+    expect(
+      (
+        await repo.createProject({
+          projectId: occupierId,
+          documentId: "doc-trash-abort-occupier",
+          title: "Zajęta nazwa awaria",
+        })
+      ).ok,
+    ).toBe(true);
+
+    const trashBefore = idbEnv.readRawRecord(DB, "trash", projectId);
+    const occupierBefore = idbEnv.readRawRecord(DB, "projects", occupierId);
+    const durableBefore = {
+      projects: idbEnv.readRawStoreKeys(DB, "projects"),
+      checkpoints: idbEnv.readRawStoreKeys(DB, "checkpoints"),
+      history: idbEnv.readRawStoreKeys(DB, "history"),
+      journal: idbEnv.readRawStoreKeys(DB, "journal"),
+      assets: idbEnv.readRawStoreKeys(DB, "assets"),
+      trash: idbEnv.readRawStoreKeys(DB, "trash"),
+    };
+
+    idbEnv.failNextPutWithQuota = true;
+    const quotaFailed = await repo.restoreProjectFromTrash({ projectId });
+    expect(quotaFailed.ok).toBe(false);
+    if (!quotaFailed.ok) expect(quotaFailed.error.code).toBe("QUOTA_EXCEEDED");
+    expect(idbEnv.readRawRecord(DB, "trash", projectId)).toEqual(trashBefore);
+    expect(idbEnv.readRawRecord(DB, "projects", occupierId)).toEqual(occupierBefore);
+    expect({
+      projects: idbEnv.readRawStoreKeys(DB, "projects"),
+      checkpoints: idbEnv.readRawStoreKeys(DB, "checkpoints"),
+      history: idbEnv.readRawStoreKeys(DB, "history"),
+      journal: idbEnv.readRawStoreKeys(DB, "journal"),
+      assets: idbEnv.readRawStoreKeys(DB, "assets"),
+      trash: idbEnv.readRawStoreKeys(DB, "trash"),
+    }).toEqual(durableBefore);
+
+    idbEnv.failNextCommitWith = "AbortError";
+    const aborted = await repo.restoreProjectFromTrash({ projectId });
+    expect(aborted.ok).toBe(false);
+    if (!aborted.ok) expect(aborted.error.code).toBe("TRANSACTION_ABORTED");
+    expect(idbEnv.readRawRecord(DB, "trash", projectId)).toEqual(trashBefore);
+    expect(idbEnv.readRawRecord(DB, "projects", occupierId)).toEqual(occupierBefore);
+    expect({
+      projects: idbEnv.readRawStoreKeys(DB, "projects"),
+      checkpoints: idbEnv.readRawStoreKeys(DB, "checkpoints"),
+      history: idbEnv.readRawStoreKeys(DB, "history"),
+      journal: idbEnv.readRawStoreKeys(DB, "journal"),
+      assets: idbEnv.readRawStoreKeys(DB, "assets"),
+      trash: idbEnv.readRawStoreKeys(DB, "trash"),
+    }).toEqual(durableBefore);
+
+    const retried = await repo.restoreProjectFromTrash({ projectId });
+    expect(retried.ok ? "ok" : `${retried.error.code}: ${retried.error.message}`).toBe("ok");
+    if (!retried.ok) return;
+    expect(retried.value.project.title).toBe("Zajęta nazwa awaria (przywrócony)");
+    expect(retried.value.project.revision).toBe(3);
+    expect(retried.value.project.documentRevision).toBe(3);
+    expect(retried.value.project.document.manifest.pages[0]!.nodes[0]!.name).toBe(
+      "Treść po awarii",
+    );
+    expect(retried.value.project.journal).toEqual({
+      baseDocumentRevision: 3,
+      baseStorageRevision: 3,
+      entryCount: 0,
+      discardedEntries: 0,
+      replayed: true,
+      lastOrder: null,
+    });
+    expect(idbEnv.readRawStoreKeys(DB, "trash")).toEqual([]);
+    expect(idbEnv.readRawRecord(DB, "projects", occupierId)).toEqual(occupierBefore);
+    const retriedJournal = idbEnv.readRawRecord(DB, "journal", projectId) as StoredJournalRecord;
+    expect(retriedJournal).toMatchObject({
+      storageRevision: 3,
+      baseStorageRevision: 3,
+      baseDocumentRevision: 3,
+      entries: [],
+    });
+    const replayed = await replayJournalRecord(retriedJournal, projectId);
+    expect(replayed.ok).toBe(true);
+    if (!replayed.ok) return;
+    const retriedProject = idbEnv.readRawRecord(DB, "projects", projectId) as {
+      documentJson: string;
+    };
+    expect(toJson(replayed.value.document)).toBe(retriedProject.documentJson);
   });
 });
 

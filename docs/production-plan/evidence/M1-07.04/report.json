@@ -1,24 +1,26 @@
 {
   "schema": "layouthero-m1-07.04-browser-proof-v1",
   "ok": true,
-  "startedAt": "2026-12-18T22:53:38.576Z",
-  "finishedAt": "2026-12-18T22:53:45.552Z",
+  "startedAt": "2026-12-18T23:08:07.106Z",
+  "finishedAt": "2026-12-18T23:08:15.271Z",
   "branch": "fix/recovery-ci",
-  "commit": "4447a6b55472fe9bc339baefb0503ee58cdd034b",
+  "commit": "d0a760305939dff01255941cdb3adec35140d46a",
   "worktreeNote": "Evidence ran in the M1-07.04 working tree on top of the recorded commit, before the local scoped evidence commit.",
   "runtime": {
     "node": "v22.23.5",
     "platform": "linux/x64"
   },
-  "route": "/settings/preferences -> /projects -> /projects/new -> /p/:projectId/plan -> /projects -> /projects/new -> /p/:projectId/plan -> /projects",
+  "route": "/settings/preferences -> /projects -> /projects/new -> /p/:projectId/plan -> /projects -> /p/:projectId/design/overview -> /projects -> /projects/new -> /p/:projectId/plan -> /projects",
   "routeObserved": [
     "/settings/preferences",
     "/projects",
     "/projects/new",
-    "/p/d70a8e2a-3377-41b1-8b30-ff7534015d7c/plan",
+    "/p/a249ff28-ff86-4239-8425-4ea6a781f875/plan",
+    "/projects",
+    "/p/11c55310-8037-48f5-8dba-25fd1c8c3dc4/design/overview",
     "/projects",
     "/projects/new",
-    "/p/418f3289-377d-403f-870d-14da24b99333/plan",
+    "/p/b72c4ed0-91f2-40f4-8485-ef9e04932875/plan",
     "/projects"
   ],
   "chromium": "160.0.8195.19",
@@ -32,9 +34,9 @@
   "sourceTitle": "Projekt M1-07.04",
   "copyTitle": "Projekt M1-07.04 (kopia)",
   "restoredTitle": "Projekt M1-07.04 (kopia) (przywrócony)",
-  "sourceProjectId": "d70a8e2a-3377-41b1-8b30-ff7534015d7c",
-  "copyProjectId": "245cf6b1-5d49-43aa-8720-f9632022b0e6",
-  "occupierProjectId": "418f3289-377d-403f-870d-14da24b99333",
+  "sourceProjectId": "a249ff28-ff86-4239-8425-4ea6a781f875",
+  "copyProjectId": "11c55310-8037-48f5-8dba-25fd1c8c3dc4",
+  "occupierProjectId": "b72c4ed0-91f2-40f4-8485-ef9e04932875",
   "preferencesRaw": "{\"theme\":\"dark\",\"density\":\"compact\"}",
   "network": {
     "externalRequests": [],
@@ -59,8 +61,8 @@
       "name": "create-source-project-with-asset",
       "ok": true,
       "expected": "real UI creates a version-5 IndexedDB project with a referenced SVG asset and an initial dark app preference",
-      "sourceProjectId": "d70a8e2a-3377-41b1-8b30-ff7534015d7c",
-      "documentId": "a38d9d8c-636e-4b1c-8782-a3aa1270940c",
+      "sourceProjectId": "a249ff28-ff86-4239-8425-4ea6a781f875",
+      "documentId": "37423b38-2841-4247-8352-d0c102d18360",
       "dbVersion": 5,
       "stores": [
         "assets",
@@ -82,14 +84,14 @@
       "name": "duplicate-from-ui-with-isolated-identity-and-assets",
       "ok": true,
       "expected": "Duplikuj opens an accessible dialog (Escape cancels); confirming creates a copy with new project/document ids, copied referenced asset bytes, no copied history/journal, and an untouched original plus app preferences",
-      "sourceProjectId": "d70a8e2a-3377-41b1-8b30-ff7534015d7c",
-      "copyProjectId": "245cf6b1-5d49-43aa-8720-f9632022b0e6",
-      "copyDocumentId": "723c235c-d8e0-431f-8860-fca706928b1a",
+      "sourceProjectId": "a249ff28-ff86-4239-8425-4ea6a781f875",
+      "copyProjectId": "11c55310-8037-48f5-8dba-25fd1c8c3dc4",
+      "copyDocumentId": "1d457f15-9630-42b0-876e-8ddb577bd5b1",
       "copyTitle": "Projekt M1-07.04 (kopia)",
       "copiedAssets": [
         {
-          "assetKey": "245cf6b1-5d49-43aa-8720-f9632022b0e6:1ec0647eef89c8d27c72390f32c2966fd504c06ede55de04af68247f42ea05be",
-          "projectId": "245cf6b1-5d49-43aa-8720-f9632022b0e6",
+          "assetKey": "11c55310-8037-48f5-8dba-25fd1c8c3dc4:1ec0647eef89c8d27c72390f32c2966fd504c06ede55de04af68247f42ea05be",
+          "projectId": "11c55310-8037-48f5-8dba-25fd1c8c3dc4",
           "sha256": "1ec0647eef89c8d27c72390f32c2966fd504c06ede55de04af68247f42ea05be",
           "mimeType": "image/svg+xml",
           "byteSize": 247,
@@ -110,20 +112,21 @@
       "name": "move-copy-to-restorable-trash-and-check-narrow-layout",
       "ok": true,
       "expected": "confirmation moves the full copy snapshot atomically to IndexedDB trash, preserves original data/settings, and the projects/trash layout fits 390px",
-      "copyProjectId": "245cf6b1-5d49-43aa-8720-f9632022b0e6",
+      "copyProjectId": "11c55310-8037-48f5-8dba-25fd1c8c3dc4",
       "trashEntry": {
-        "projectId": "245cf6b1-5d49-43aa-8720-f9632022b0e6",
+        "projectId": "11c55310-8037-48f5-8dba-25fd1c8c3dc4",
         "title": "Projekt M1-07.04 (kopia)",
-        "deletedAt": "2026-12-18T22:53:42.241Z",
+        "deletedAt": "2026-12-18T23:08:12.050Z",
         "trashRevision": 1,
-        "storageRevision": 1,
-        "documentRevision": 1,
-        "projectRecordHash": "71fd5ddfbc8030f4e03be1a9adf4bf23739fdd50598eed55e24d68a1f61b6d6f",
+        "storageRevision": 2,
+        "documentRevision": 2,
+        "projectRecordHash": "3e86c4da8f6bb11dc75e8334fa144c9485ef1c6e2f216c52986dca3aefdcfb30",
         "checkpointKeys": [
-          "245cf6b1-5d49-43aa-8720-f9632022b0e6:1"
+          "11c55310-8037-48f5-8dba-25fd1c8c3dc4:1",
+          "11c55310-8037-48f5-8dba-25fd1c8c3dc4:2"
         ],
         "assetKeys": [
-          "245cf6b1-5d49-43aa-8720-f9632022b0e6:1ec0647eef89c8d27c72390f32c2966fd504c06ede55de04af68247f42ea05be"
+          "11c55310-8037-48f5-8dba-25fd1c8c3dc4:1ec0647eef89c8d27c72390f32c2966fd504c06ede55de04af68247f42ea05be"
         ],
         "assetBytesHashes": [
           {
@@ -131,14 +134,20 @@
             "bytesHash": "1ec0647eef89c8d27c72390f32c2966fd504c06ede55de04af68247f42ea05be"
           }
         ],
-        "hasHistory": false,
-        "hasJournal": false
+        "hasHistory": true,
+        "hasJournal": true,
+        "journal": {
+          "storageRevision": 2,
+          "baseStorageRevision": 1,
+          "baseDocumentRevision": 1,
+          "entryCount": 1
+        }
       },
       "activeProjectKeys": [
-        "d70a8e2a-3377-41b1-8b30-ff7534015d7c"
+        "a249ff28-ff86-4239-8425-4ea6a781f875"
       ],
       "trashKeys": [
-        "245cf6b1-5d49-43aa-8720-f9632022b0e6"
+        "11c55310-8037-48f5-8dba-25fd1c8c3dc4"
       ],
       "sourceDataUnchanged": true,
       "preferencesUnchanged": true,
@@ -152,12 +161,12 @@
       "name": "restore-at-occupied-name-without-overwriting",
       "ok": true,
       "expected": "restore succeeds when another active project already uses the name; the restored copy gets a unique title and preserved content/assets, while the occupier, original and app settings stay unchanged",
-      "copyProjectId": "245cf6b1-5d49-43aa-8720-f9632022b0e6",
+      "copyProjectId": "11c55310-8037-48f5-8dba-25fd1c8c3dc4",
       "restoredTitle": "Projekt M1-07.04 (kopia) (przywrócony)",
-      "occupierProjectId": "418f3289-377d-403f-870d-14da24b99333",
+      "occupierProjectId": "b72c4ed0-91f2-40f4-8485-ef9e04932875",
       "occupierTitleAfter": "Projekt M1-07.04 (kopia)",
-      "storageRevision": 2,
-      "documentRevision": 2,
+      "storageRevision": 3,
+      "documentRevision": 3,
       "restoredAssetCount": 1,
       "nodeNamesPreserved": [
         "Dashboard Shell",
@@ -171,9 +180,22 @@
         "Trial Conversion",
         "Action Bar",
         "Export Report CTA",
+        "Frame 7",
         "Button Frame",
         "Label"
       ],
+      "restoredJournal": {
+        "journalKey": "11c55310-8037-48f5-8dba-25fd1c8c3dc4",
+        "projectId": "11c55310-8037-48f5-8dba-25fd1c8c3dc4",
+        "schemaVersion": 1,
+        "storageRevision": 3,
+        "baseStorageRevision": 3,
+        "baseDocumentRevision": 3,
+        "baseDocumentTitle": "Projekt M1-07.04 (kopia) (przywrócony)",
+        "entryCount": 0,
+        "entryOrders": [],
+        "baseDocumentMatchesProject": true
+      },
       "originalAndOccupierUnchanged": true,
       "preferencesUnchanged": true,
       "screenshot": "screenshots/05-restored-occupied-name.png"
@@ -182,7 +204,7 @@
       "name": "reload-persists-restored-copy-and-settings",
       "ok": true,
       "expected": "full page reload keeps the restored copy with unique title, assets and revisions, and keeps original/occupier data and theme preference unchanged",
-      "copyProjectId": "245cf6b1-5d49-43aa-8720-f9632022b0e6",
+      "copyProjectId": "11c55310-8037-48f5-8dba-25fd1c8c3dc4",
       "restoredTitle": "Projekt M1-07.04 (kopia) (przywrócony)",
       "preferencesUnchanged": true,
       "screenshot": "screenshots/06-restored-reloaded.png"
@@ -191,10 +213,10 @@
       "name": "permanent-delete-from-trash-only-after-confirmation",
       "ok": true,
       "expected": "cancel keeps the trash entry; confirming permanent delete removes only the trashed copy and leaves both active projects and app settings intact",
-      "deletedProjectId": "245cf6b1-5d49-43aa-8720-f9632022b0e6",
+      "deletedProjectId": "11c55310-8037-48f5-8dba-25fd1c8c3dc4",
       "remainingActiveProjectIds": [
-        "418f3289-377d-403f-870d-14da24b99333",
-        "d70a8e2a-3377-41b1-8b30-ff7534015d7c"
+        "a249ff28-ff86-4239-8425-4ea6a781f875",
+        "b72c4ed0-91f2-40f4-8485-ef9e04932875"
       ],
       "trashEmpty": true,
       "preferencesUnchanged": true,
