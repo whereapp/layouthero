@@ -32,7 +32,13 @@ import {
   searchCommands,
   type EditorCommand,
 } from "./commands.ts";
-import { compareRevisions, nameRevision, openHistory, planRestore, upsertNamedPoint } from "./history.ts";
+import {
+  compareRevisionDocuments,
+  nameRevision,
+  openHistory,
+  planRestore,
+  upsertNamedPoint,
+} from "./history.ts";
 import { isIsolatedKeyEvent } from "./inputGuard.ts";
 
 const readyContext = {
@@ -112,9 +118,83 @@ describe("editor command search and history plans", () => {
     expect(missing.ok).toBe(false);
     if (!missing.ok) expect(missing.message).toMatch(/dostępnej historii/);
     expect(planRestore({ currentRevision: 2, selected, availableRevisions: [1, 2] }).ok).toBe(false);
-    expect(compareRevisions(named.log[0]!, { ...named.log[0]!, revision: 2, nodeCount: 3 })).toMatch(
-      /Różnica węzłów: \+3/,
+  });
+
+  it("opens history with durable stored snapshots and compares actual revision content", () => {
+    const page = { id: { type: "uuid", value: "page-1" }, name: "Page 1" };
+    const frame = {
+      id: { type: "uuid", value: "node-1" },
+      kind: "frame",
+      name: "Frame 1",
+      parent_id: null,
+      children: [],
+      visible: true,
+      locked: false,
+    };
+    const docA = {
+      manifest: {
+        revision: 1,
+        title: "Historia",
+        pages: [{ ...page, nodes: [], ordered_root_ids: [] }],
+      },
+      tokens: [],
+      components: [],
+    } as unknown as Document;
+    const docB = {
+      manifest: {
+        revision: 2,
+        title: "Historia",
+        pages: [{ ...page, nodes: [frame], ordered_root_ids: [frame.id] }],
+      },
+      tokens: [],
+      components: [],
+    } as unknown as Document;
+    const renamedB = {
+      ...docB,
+      manifest: {
+        ...docB.manifest,
+        revision: 3,
+        pages: [{ ...page, nodes: [{ ...frame, name: "Frame 2" }], ordered_root_ids: [frame.id] }],
+      },
+    } as unknown as Document;
+
+    const opened = openHistory(docB, {
+      past: [{ target_revision: 1, document: docA, changed_ids: [] }],
+      future: [{ target_revision: 3, document: renamedB, changed_ids: [] }],
+    });
+    expect(opened.map((entry) => [entry.revision, entry.kind, entry.nodeCount])).toEqual([
+      [1, "stored", 0],
+      [2, "open", 1],
+      [3, "stored", 1],
+    ]);
+
+    const added = compareRevisionDocuments(
+      { revision: 2, document: docB },
+      { revision: 1, document: docA },
     );
+    expect(added.sameContent).toBe(false);
+    expect(added.onlyCurrent).toEqual(["Frame 1"]);
+    expect(added.onlySelected).toEqual([]);
+    expect(added.changed).toEqual([]);
+    expect(added.summary).toMatch(/Porównanie: bieżąca rewizja 2/);
+    expect(added.summary).toMatch(/Tylko w bieżącej: Frame 1/);
+
+    const sameCountChanged = compareRevisionDocuments(
+      { revision: 3, document: renamedB },
+      { revision: 2, document: docB },
+    );
+    expect(sameCountChanged.sameContent).toBe(false);
+    expect(sameCountChanged.onlyCurrent).toEqual([]);
+    expect(sameCountChanged.onlySelected).toEqual([]);
+    expect(sameCountChanged.changed).toHaveLength(1);
+    expect(sameCountChanged.summary).toMatch(/Zmienione w obu:/);
+
+    const sameContent = compareRevisionDocuments(
+      { revision: 5, document: docB },
+      { revision: 2, document: docB },
+    );
+    expect(sameContent.sameContent).toBe(true);
+    expect(sameContent.summary).toMatch(/Zawartość identyczna/);
   });
 
   it("upserts bounded named point snapshots with stable ids and validation", () => {
@@ -770,6 +850,199 @@ describe("project route history, shortcuts and conflicts", () => {
       expect(screen.getByRole("treeitem", { name: /Tekst 1, text/i })).toBeInTheDocument();
       expect(screen.getByRole("treeitem", { name: /Elipsa 1, ellipse/i })).toBeInTheDocument();
       expect(harness.commands.getRevision()).toBe(6);
+    } finally {
+      harness.unmount();
+      harness.session.dispose();
+      await harness.repository.close();
+      await harness.other.close();
+    }
+  });
+
+  it("compares stored snapshots read-only, restores A as C, and keeps B reachable after reopen", async () => {
+    const harness = await renderProject();
+    let firstMounted = true;
+    let remounted: { unmount: () => void; session: ProjectStorageSession } | null = null;
+    try {
+      await createWithTool("Frame (F)");
+      await screen.findByRole("treeitem", { name: /Frame 1, frame/i });
+      await waitFor(async () => {
+        const saved = await harness.repository.open(harness.created.projectId);
+        expect(saved.ok).toBe(true);
+        if (!saved.ok) return;
+        expect(saved.value.document.manifest.revision).toBe(2);
+        expect(saved.value.history?.past.map((entry) => entry.target_revision)).toEqual([1]);
+        expect(harness.session.getState()?.status).toBe("clean");
+      });
+      const beforePreview = await harness.repository.open(harness.created.projectId);
+      expect(beforePreview.ok).toBe(true);
+      if (!beforePreview.ok) return;
+      const bNodeId = beforePreview.value.document.manifest.pages[0]!.nodes[0]!.id.value;
+
+      fireEvent.click(screen.getByRole("button", { name: "Historia" }));
+      fireEvent.click(screen.getByRole("button", { name: /Rewizja 1:/ }));
+      const dialog = screen.getByRole("dialog", { name: "Historia" });
+      const compare = within(dialog).getByLabelText("Porównanie rewizji");
+      expect(compare).toHaveTextContent(/Porównanie: bieżąca rewizja 2/);
+      expect(compare).toHaveTextContent(/rewizja 1/);
+      expect(compare).toHaveTextContent(/Tylko w bieżącej: Frame 1/);
+      expect(harness.commands.getRevision()).toBe(2);
+      expect(harness.session.getState()?.dirty).toBe(false);
+      const afterPreview = await harness.repository.open(harness.created.projectId);
+      expect(afterPreview.ok).toBe(true);
+      if (!afterPreview.ok) return;
+      expect(afterPreview.value.revision).toBe(beforePreview.value.revision);
+      expect(afterPreview.value.document.manifest.revision).toBe(2);
+      expect(afterPreview.value.history).toEqual(beforePreview.value.history);
+      expect(afterPreview.value.document.manifest.pages[0]!.nodes.map((node) => node.name)).toEqual([
+        "Frame 1",
+      ]);
+
+      fireEvent.click(screen.getByRole("button", { name: "Przywróć zaznaczony punkt" }));
+      expect(await screen.findByText("Przywrócono rewizję 1 jako nową rewizję 3.")).toBeInTheDocument();
+      expect(screen.getByText("Revision 3")).toBeInTheDocument();
+      expect(screen.queryByRole("treeitem", { name: /Frame 1, frame/i })).not.toBeInTheDocument();
+      await waitFor(async () => {
+        const saved = await harness.repository.open(harness.created.projectId);
+        expect(saved.ok).toBe(true);
+        if (!saved.ok) return;
+        expect(saved.value.document.manifest.revision).toBe(3);
+        expect(saved.value.document.manifest.pages[0]!.nodes).toHaveLength(0);
+        expect(saved.value.history?.past.map((entry) => entry.target_revision)).toEqual([1, 2]);
+        const bEntry = saved.value.history?.past.find((entry) => entry.target_revision === 2);
+        expect(bEntry?.document.manifest.pages[0]!.nodes.map((node) => node.name)).toEqual(["Frame 1"]);
+        expect(bEntry?.document.manifest.pages[0]!.nodes[0]!.id.value).toBe(bNodeId);
+      });
+      fireEvent.click(screen.getByRole("button", { name: "Zamknij historię" }));
+
+      // Reopen the normal editor route from durable IndexedDB state as after reload/restart.
+      harness.unmount();
+      firstMounted = false;
+      harness.session.dispose();
+      const reopened = await harness.repository.reopen(harness.created.projectId);
+      expect(reopened.ok).toBe(true);
+      if (!reopened.ok) return;
+      expect(reopened.value.document.manifest.revision).toBe(3);
+      expect(reopened.value.history?.past.map((entry) => entry.target_revision)).toEqual([1, 2]);
+      const commands = new DocumentStore({
+        document: reopened.value.document,
+        history: reopened.value.history ?? undefined,
+      });
+      const session = createProjectSession({
+        repository: harness.repository,
+        projectId: reopened.value.projectId,
+        initialProject: reopened.value,
+        autosaveDebounceMs: 0,
+      });
+      const pageId = reopened.value.document.manifest.pages[0]!.id.value;
+      const view = render(
+        <LocalProjectContext.Provider value={{ opened: reopened.value, commands, session }}>
+          <MemoryRouter initialEntries={[`/p/${reopened.value.projectId}/design/${pageId}`]}>
+            <Routes>
+              <Route path="/p/:projectId/design/:pageId" element={<ProjectDesign />} />
+            </Routes>
+          </MemoryRouter>
+        </LocalProjectContext.Provider>,
+      );
+      remounted = { unmount: view.unmount, session };
+      await screen.findByRole("application", { name: "Design canvas" });
+      expect(screen.getByText("Revision 3")).toBeInTheDocument();
+      expect(screen.queryByRole("treeitem", { name: /Frame 1, frame/i })).not.toBeInTheDocument();
+
+      fireEvent.click(screen.getByRole("button", { name: "Historia" }));
+      expect(screen.getByRole("button", { name: /Rewizja 1:/ })).toBeInTheDocument();
+      expect(screen.getByRole("button", { name: /Rewizja 2:/ })).toBeInTheDocument();
+      expect(screen.getByRole("button", { name: /Rewizja 3:/ })).toBeInTheDocument();
+      const reopenedDialog = screen.getByRole("dialog", { name: "Historia" });
+      const storedBeforePreview = await harness.repository.open(harness.created.projectId);
+      expect(storedBeforePreview.ok).toBe(true);
+      if (!storedBeforePreview.ok) return;
+      fireEvent.click(screen.getByRole("button", { name: /Rewizja 2:/ }));
+      expect(within(reopenedDialog).getByLabelText("Porównanie rewizji")).toHaveTextContent(
+        /Tylko w wybranej: Frame 1/,
+      );
+      expect(session.getState()?.dirty).toBe(false);
+      expect(commands.getRevision()).toBe(3);
+      const storedAfterPreview = await harness.repository.open(harness.created.projectId);
+      expect(storedAfterPreview.ok).toBe(true);
+      if (!storedAfterPreview.ok) return;
+      expect(storedAfterPreview.value.revision).toBe(storedBeforePreview.value.revision);
+      expect(storedAfterPreview.value.history).toEqual(storedBeforePreview.value.history);
+
+      fireEvent.click(screen.getByRole("button", { name: "Przywróć zaznaczony punkt" }));
+      expect(screen.getByText("Revision 4")).toBeInTheDocument();
+      expect(screen.getByRole("treeitem", { name: /Frame 1, frame/i })).toBeInTheDocument();
+      await waitFor(async () => {
+        const saved = await harness.repository.open(harness.created.projectId);
+        expect(saved.ok).toBe(true);
+        if (!saved.ok) return;
+        expect(saved.value.document.manifest.revision).toBe(4);
+        expect(saved.value.document.manifest.pages[0]!.nodes.map((node) => node.name)).toEqual(["Frame 1"]);
+        expect(saved.value.document.manifest.pages[0]!.nodes[0]!.id.value).toBe(bNodeId);
+        expect(saved.value.history?.past.map((entry) => entry.target_revision)).toEqual([1, 2, 3]);
+      });
+      fireEvent.click(screen.getByRole("button", { name: "Zamknij historię" }));
+      fireEvent.click(screen.getByRole("button", { name: "Cofnij" }));
+      expect(await screen.findByText("Cofnięto. Nowa rewizja 5.")).toBeInTheDocument();
+      expect(screen.queryByRole("treeitem", { name: /Frame 1, frame/i })).not.toBeInTheDocument();
+      expect(commands.getRevision()).toBe(5);
+    } finally {
+      remounted?.unmount();
+      remounted?.session.dispose();
+      if (firstMounted) harness.unmount();
+      harness.session.dispose();
+      await harness.repository.close();
+      await harness.other.close();
+    }
+  });
+
+  it("keeps history preview read-only and blocks restore when the permission hook denies undo", async () => {
+    const harness = await renderProject();
+    try {
+      await createWithTool("Frame (F)");
+      await screen.findByRole("treeitem", { name: /Frame 1, frame/i });
+      await waitFor(async () => {
+        const saved = await harness.repository.open(harness.created.projectId);
+        expect(saved.ok).toBe(true);
+        if (!saved.ok) return;
+        expect(saved.value.history?.past).toHaveLength(1);
+        expect(harness.session.getState()?.status).toBe("clean");
+      });
+      const before = await harness.repository.open(harness.created.projectId);
+      expect(before.ok).toBe(true);
+      if (!before.ok) return;
+      fireEvent.click(screen.getByRole("button", { name: "Historia" }));
+      fireEvent.click(screen.getByRole("button", { name: /Rewizja 1:/ }));
+      const dialog = screen.getByRole("dialog", { name: "Historia" });
+      expect(within(dialog).getByLabelText("Porównanie rewizji")).toHaveTextContent(
+        /Tylko w bieżącej: Frame 1/,
+      );
+      expect(harness.commands.getRevision()).toBe(2);
+      expect(harness.session.getState()?.dirty).toBe(false);
+      const afterPreview = await harness.repository.open(harness.created.projectId);
+      expect(afterPreview.ok).toBe(true);
+      if (!afterPreview.ok) return;
+      expect(afterPreview.value.revision).toBe(before.value.revision);
+      expect(afterPreview.value.history).toEqual(before.value.history);
+      expect(afterPreview.value.document.manifest.pages[0]!.nodes.map((node) => node.name)).toEqual([
+        "Frame 1",
+      ]);
+      expect(harness.commands.getDocument().manifest.pages[0]!.nodes.map((node) => node.name)).toEqual([
+        "Frame 1",
+      ]);
+
+      harness.commands.setPermissionHook(() => ({ ok: false, reason: "undo_redo denied in test" }));
+      fireEvent.click(screen.getByRole("button", { name: "Przywróć zaznaczony punkt" }));
+      expect(
+        await within(dialog).findByText("To polecenie jest zablokowane dla bieżącej roli."),
+      ).toBeInTheDocument();
+      expect(harness.commands.getRevision()).toBe(2);
+      expect(screen.getByRole("treeitem", { name: /Frame 1, frame/i })).toBeInTheDocument();
+      expect(harness.session.getState()?.dirty).toBe(false);
+      const afterDenied = await harness.repository.open(harness.created.projectId);
+      expect(afterDenied.ok).toBe(true);
+      if (!afterDenied.ok) return;
+      expect(afterDenied.value.revision).toBe(before.value.revision);
+      expect(afterDenied.value.history).toEqual(before.value.history);
     } finally {
       harness.unmount();
       harness.session.dispose();

@@ -10,12 +10,14 @@ import type {
 } from "../storage/index.ts";
 import {
   appendHistory,
+  compareRevisionDocuments,
   countNodes,
   labelForOperations,
   nameRevision,
   openHistory,
   planRestore,
   upsertNamedPoint,
+  type RevisionComparison,
   type SessionHistoryEntry,
 } from "./history.ts";
 import { commandConflictMessage, isBlockingCommandCode, storageStatusText } from "./messages.ts";
@@ -39,6 +41,8 @@ export interface EditorSession {
   nameCheckpoint: (name: string) => string | null;
   copyNamedPoint: (pointId: string) => Promise<CopyNamedPointOutcome>;
   restore: (entryId: string) => void;
+  /** Read-only compare of the current document with a stored revision snapshot. */
+  compareRevision: (revision: number) => RevisionComparison | null;
 }
 
 export type CopyNamedPointOutcome =
@@ -69,7 +73,9 @@ export function useEditorSession(
   const initialHistory = initialHistoryRef.current;
 
   const [storage, setStorage] = React.useState<ProjectSessionState | null>(() => session.getState());
-  const [history, setHistory] = React.useState<SessionHistoryEntry[]>(() => openHistory(store.getDocument()));
+  const [history, setHistory] = React.useState<SessionHistoryEntry[]>(() =>
+    openHistory(store.getDocument(), initialHistory),
+  );
   const [namedPoints, setNamedPoints] = React.useState<NamedPointSnapshot[]>(() =>
     session.getNamedPoints(),
   );
@@ -90,6 +96,36 @@ export function useEditorSession(
   const redoTargets = React.useRef<number[]>(initialHistory.future.map((entry) => entry.target_revision));
   const historyRef = React.useRef(history);
   historyRef.current = history;
+
+  const snapshotDocument = React.useCallback(
+    (revision: number): Document | null => {
+      const currentDocument = store.getDocument();
+      if (currentDocument.manifest.revision === revision) return currentDocument;
+      const snapshot = store.exportHistory();
+      for (const entry of snapshot.future) {
+        if (entry.target_revision === revision) return structuredClone(entry.document);
+      }
+      for (const entry of snapshot.past) {
+        if (entry.target_revision === revision) return structuredClone(entry.document);
+      }
+      const point = namedPointsRef.current.find((entry) => entry.revision === revision);
+      return point ? structuredClone(point.document) : null;
+    },
+    [store],
+  );
+
+  const compareRevision = React.useCallback(
+    (revision: number): RevisionComparison | null => {
+      const currentDocument = store.getDocument();
+      const selectedDocument = snapshotDocument(revision);
+      if (!selectedDocument) return null;
+      return compareRevisionDocuments(
+        { revision: currentDocument.manifest.revision, document: currentDocument },
+        { revision, document: selectedDocument },
+      );
+    },
+    [snapshotDocument, store],
+  );
 
   React.useEffect(
     () =>
@@ -400,5 +436,6 @@ export function useEditorSession(
     nameCheckpoint,
     copyNamedPoint,
     restore,
+    compareRevision,
   };
 }

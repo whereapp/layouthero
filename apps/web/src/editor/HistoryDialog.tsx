@@ -1,5 +1,5 @@
 import * as React from "react";
-import { compareRevisions, countNodes } from "./history.ts";
+import { countNodes } from "./history.ts";
 import type { EditorSession } from "./useEditorSession.ts";
 import { EditorDialog } from "./EditorDialog.tsx";
 
@@ -23,7 +23,7 @@ export const HistoryDialog: React.FC<HistoryDialogProps> = ({
   const [copyError, setCopyError] = React.useState<string | null>(null);
   const [copying, setCopying] = React.useState(false);
   const selected = editor.history.find((entry) => entry.id === selectedId) ?? null;
-  const current = [...editor.history].reverse().find((entry) => entry.revision === editor.revision) ?? null;
+  const comparison = selected ? editor.compareRevision(selected.revision) : null;
   const copyTargetId = editor.namedPoints.some((point) => point.id === copyPointId)
     ? copyPointId
     : editor.namedPoints[0]?.id ?? "";
@@ -94,9 +94,11 @@ export const HistoryDialog: React.FC<HistoryDialogProps> = ({
             );
           })}
         </ul>
-        <p role="status">
-          {current && selected
-            ? compareRevisions(current, selected)
+        <p role="status" aria-label="Porównanie rewizji">
+          {selected
+            ? comparison
+              ? comparison.summary
+              : `Podgląd niedostępny: migawka rewizji ${selected.revision} nie jest już w historii.`
             : "Wybierz rewizję, aby porównać ją z bieżącą."}
         </p>
         <label>
