@@ -1,0 +1,66 @@
+{
+  "task": "M1-07 local project lifecycle (create, reload, rename, frame save/reopen, recovery export, trash, restore, permanent delete)",
+  "startedAt": "2026-12-18T23:57:30.532Z",
+  "node": "v22.23.5",
+  "commit": "b398d37",
+  "steps": [
+    {
+      "name": "create-reload-reopen",
+      "projectId": "8021fb1f-41e1-4b9e-8547-fe43f7e66c13",
+      "workspacePath": "/p/8021fb1f-41e1-4b9e-8547-fe43f7e66c13/plan"
+    },
+    {
+      "name": "rename-keeps-id",
+      "title": "Projekt po zmianie",
+      "workspacePath": "/p/8021fb1f-41e1-4b9e-8547-fe43f7e66c13/plan"
+    },
+    {
+      "name": "frame-save-reopen",
+      "documentRevision": 3,
+      "storageRevision": 3,
+      "nodeNames": [
+        "Frame 1"
+      ]
+    },
+    {
+      "name": "recovery-export",
+      "suggestedFilename": "layouthero-recovery-8021fb1f-41e1-4b9e-8547-fe43f7e66c13.json"
+    },
+    {
+      "name": "trash-cancel",
+      "activeProjectStillPresent": true,
+      "trashEmpty": true
+    },
+    {
+      "name": "trash-persisted",
+      "trashRevision": 1,
+      "snapshotNodeNames": [
+        "Frame 1"
+      ],
+      "documentRevision": 3
+    },
+    {
+      "name": "trash-restore",
+      "restoredTitle": "Projekt po zmianie",
+      "documentRevision": 3,
+      "nodeNames": [
+        "Frame 1"
+      ],
+      "openedRestoredProjectRoute": true
+    },
+    {
+      "name": "permanent-delete-cancel",
+      "trashStillPresent": true,
+      "trashRevision": 1
+    },
+    {
+      "name": "permanent-delete-confirmed",
+      "activeProjectRemoved": true,
+      "trashEntryRemoved": true,
+      "oldRouteReportsMissing": true
+    }
+  ],
+  "ok": true,
+  "chromium": "160.0.8195.19",
+  "finishedAt": "2026-12-18T23:57:34.542Z"
+}
