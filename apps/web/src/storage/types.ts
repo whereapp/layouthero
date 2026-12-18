@@ -8,6 +8,8 @@ export const DOCUMENT_HISTORY_SCHEMA_VERSION = 1 as const;
 /** Committed editor batch journal. The IndexedDB database moves from version 3 to 4. */
 export const DOCUMENT_JOURNAL_SCHEMA_VERSION = 1 as const;
 export const DEFAULT_MAX_HISTORY_ENTRIES = 50;
+/** UTF-8 JSON byte budget for one stored project history record. */
+export const DEFAULT_MAX_HISTORY_BYTES = 8 * 1024 * 1024;
 export const DEFAULT_MAX_JOURNAL_ENTRIES = 200;
 export const DEFAULT_MAX_NAMED_POINTS = 20;
 export const MAX_NAMED_POINT_NAME_LENGTH = 80;
@@ -433,6 +435,7 @@ export interface IndexedDbRepositoryOptions {
   tabId?: string;
   maxCheckpointsPerProject?: number;
   maxHistoryEntries?: number;
+  maxHistoryBytes?: number;
   maxJournalEntries?: number;
   maxNamedPoints?: number;
   indexedDB?: IDBFactory;

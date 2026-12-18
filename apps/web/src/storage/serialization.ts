@@ -488,6 +488,88 @@ export interface SerializedHistoryPayload {
   namedPoints: StoredNamedPointRecord[];
 }
 
+export interface CompactHistoryInput {
+  payload: SerializedHistoryPayload | null;
+  projectId: string;
+  storageRevision: number;
+  updatedAt: string;
+  maxBytes: number;
+}
+
+/** Build the exact record shape used for both storage and byte measurement. */
+export function buildStoredHistoryRecord(
+  projectId: string,
+  storageRevision: number,
+  payload: SerializedHistoryPayload,
+  updatedAt: string,
+): StoredHistoryRecord {
+  return {
+    historyKey: projectId,
+    schemaVersion: DOCUMENT_HISTORY_SCHEMA_VERSION,
+    projectId,
+    storageRevision,
+    past: payload.past,
+    future: payload.future,
+    namedPoints: payload.namedPoints,
+    updatedAt,
+  };
+}
+
+/**
+ * Keep every retained named point, then retain the newest past entries and
+ * finally the newest future entries that fit in the explicit UTF-8 JSON byte
+ * budget. If protected named points alone exceed the budget, fail explicitly
+ * instead of silently dropping a pinned point.
+ */
+export function compactHistoryPayload(input: CompactHistoryInput): StorageResult<SerializedHistoryPayload | null> {
+  if (!Number.isInteger(input.maxBytes) || input.maxBytes < 0) {
+    return storageErr("VALIDATION", "History byte limit must be a non-negative integer");
+  }
+  if (input.payload === null) return storageOk(null);
+
+  const { projectId, storageRevision, updatedAt, maxBytes } = input;
+  const namedPoints = input.payload.namedPoints;
+  const bytesFor = (
+    past: StoredHistoryEntry[],
+    future: StoredHistoryEntry[],
+    points: StoredNamedPointRecord[],
+  ): number =>
+    utf8ByteLength(
+      JSON.stringify(buildStoredHistoryRecord(projectId, storageRevision, { past, future, namedPoints: points }, updatedAt)),
+    );
+
+  const protectedBytes = bytesFor([], [], namedPoints);
+  if (namedPoints.length > 0 && protectedBytes > maxBytes) {
+    return storageErr(
+      "QUOTA_EXCEEDED",
+      `History record for project "${projectId}" needs ${protectedBytes} bytes for protected named points, exceeding maxHistoryBytes (${maxBytes})`,
+      {
+        projectId,
+        reason: "HISTORY_PROTECTED_BYTES",
+        maxHistoryBytes: maxBytes,
+        protectedBytes,
+        protectedNamedPoints: namedPoints.length,
+        pastEntries: input.payload.past.length,
+        futureEntries: input.payload.future.length,
+      },
+    );
+  }
+
+  let past = input.payload.past.slice();
+  while (past.length > 0 && bytesFor(past, [], namedPoints) > maxBytes) {
+    past = past.slice(1);
+  }
+  let future = input.payload.future.slice();
+  while (future.length > 0 && bytesFor(past, future, namedPoints) > maxBytes) {
+    future = future.slice(1);
+  }
+
+  if (past.length === 0 && future.length === 0 && namedPoints.length === 0) {
+    return storageOk(null);
+  }
+  return storageOk({ past, future, namedPoints });
+}
+
 export function serializeDocumentHistory(
   history: DocumentHistorySnapshot | null | undefined,
   projectId: string,

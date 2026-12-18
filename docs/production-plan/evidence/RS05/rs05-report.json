@@ -1,0 +1,375 @@
+{
+  "ok": true,
+  "task": "RS05 history compaction: explicit byte budget, protected named points and asset bytes, injected interruption rollback",
+  "route": "/p/:projectId/design/:pageId -> Historia named points -> Otwórz jako kopię projektu -> /p/:copyProjectId/design/:pageId",
+  "account": "none (local project, no account or AI)",
+  "database": "layouthero-checkpoints",
+  "maxHistoryBytes": 3300,
+  "chromium": "140.0.7339.16",
+  "steps": [
+    {
+      "name": "seed-and-compact-over-budget",
+      "ok": true,
+      "expected": "6 revisions with 2 pinned points and a 3300-byte budget compact to <=3300 bytes, retaining both pinned points and only the newest past entry; PNG asset bytes stay stored",
+      "result": {
+        "dbVersion": 4,
+        "stores": [
+          "assets",
+          "checkpoints",
+          "history",
+          "journal",
+          "projects"
+        ],
+        "project": {
+          "projectId": "proj-rs05",
+          "documentId": "doc-rs05",
+          "title": "RS05 Source",
+          "storageRevision": 3,
+          "documentRevision": 6,
+          "nodes": [
+            {
+              "id": "img-oldest",
+              "name": "Edycja 6",
+              "kind": "image",
+              "asset_ref": "6b7fa434f92a8b80aab02d9bf1a12e49ffcae424e4013a1c4f68b67e3d2bbcd0"
+            }
+          ]
+        },
+        "history": {
+          "schemaVersion": 1,
+          "storageRevision": 3,
+          "pastRevisions": [
+            5
+          ],
+          "futureRevisions": [],
+          "namedPoints": [
+            {
+              "id": "point-2",
+              "name": "Oldest image",
+              "revision": 2,
+              "referencesImage": true
+            },
+            {
+              "id": "point-5",
+              "name": "Pinned 5",
+              "revision": 5,
+              "referencesImage": true
+            }
+          ],
+          "bytes": 3115
+        },
+        "checkpoints": [
+          {
+            "checkpointKey": "proj-rs05:1",
+            "storageRevision": 1,
+            "documentRevision": 1
+          },
+          {
+            "checkpointKey": "proj-rs05:2",
+            "storageRevision": 2,
+            "documentRevision": 2
+          },
+          {
+            "checkpointKey": "proj-rs05:3",
+            "storageRevision": 3,
+            "documentRevision": 6
+          }
+        ],
+        "asset": {
+          "sha256": "6b7fa434f92a8b80aab02d9bf1a12e49ffcae424e4013a1c4f68b67e3d2bbcd0",
+          "mimeType": "image/png",
+          "byteSize": 70,
+          "bytesBase64": "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg=="
+        }
+      }
+    },
+    {
+      "name": "interrupted-compaction-rollback",
+      "ok": true,
+      "expected": "aborting the compaction transaction returns TRANSACTION_ABORTED and leaves projects, history, checkpoints and assets byte-identical; reopening still sees revision 2 and the original PNG",
+      "result": {
+        "abortOutcome": {
+          "ok": false,
+          "code": "TRANSACTION_ABORTED"
+        },
+        "rawStateEqualBeforeAfter": true,
+        "before": {
+          "dbVersion": 4,
+          "stores": [
+            "assets",
+            "checkpoints",
+            "history",
+            "journal",
+            "projects"
+          ],
+          "project": {
+            "projectId": "proj-rs05-interrupt",
+            "documentId": "doc-rs05-interrupt",
+            "title": "RS05 Interrupt",
+            "storageRevision": 2,
+            "documentRevision": 2,
+            "nodes": [
+              {
+                "id": "img-oldest",
+                "name": "Obraz źródłowy",
+                "kind": "image",
+                "asset_ref": "6b7fa434f92a8b80aab02d9bf1a12e49ffcae424e4013a1c4f68b67e3d2bbcd0"
+              }
+            ]
+          },
+          "history": {
+            "schemaVersion": 1,
+            "storageRevision": 2,
+            "pastRevisions": [
+              1
+            ],
+            "futureRevisions": [],
+            "namedPoints": [
+              {
+                "id": "point-2",
+                "name": "Oldest image",
+                "revision": 2,
+                "referencesImage": true
+              }
+            ],
+            "bytes": 1723
+          },
+          "checkpoints": [
+            {
+              "checkpointKey": "proj-rs05-interrupt:1",
+              "storageRevision": 1,
+              "documentRevision": 1
+            },
+            {
+              "checkpointKey": "proj-rs05-interrupt:2",
+              "storageRevision": 2,
+              "documentRevision": 2
+            }
+          ],
+          "asset": {
+            "sha256": "6b7fa434f92a8b80aab02d9bf1a12e49ffcae424e4013a1c4f68b67e3d2bbcd0",
+            "mimeType": "image/png",
+            "byteSize": 70,
+            "bytesBase64": "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg=="
+          }
+        },
+        "afterAbort": {
+          "dbVersion": 4,
+          "stores": [
+            "assets",
+            "checkpoints",
+            "history",
+            "journal",
+            "projects"
+          ],
+          "project": {
+            "projectId": "proj-rs05-interrupt",
+            "documentId": "doc-rs05-interrupt",
+            "title": "RS05 Interrupt",
+            "storageRevision": 2,
+            "documentRevision": 2,
+            "nodes": [
+              {
+                "id": "img-oldest",
+                "name": "Obraz źródłowy",
+                "kind": "image",
+                "asset_ref": "6b7fa434f92a8b80aab02d9bf1a12e49ffcae424e4013a1c4f68b67e3d2bbcd0"
+              }
+            ]
+          },
+          "history": {
+            "schemaVersion": 1,
+            "storageRevision": 2,
+            "pastRevisions": [
+              1
+            ],
+            "futureRevisions": [],
+            "namedPoints": [
+              {
+                "id": "point-2",
+                "name": "Oldest image",
+                "revision": 2,
+                "referencesImage": true
+              }
+            ],
+            "bytes": 1723
+          },
+          "checkpoints": [
+            {
+              "checkpointKey": "proj-rs05-interrupt:1",
+              "storageRevision": 1,
+              "documentRevision": 1
+            },
+            {
+              "checkpointKey": "proj-rs05-interrupt:2",
+              "storageRevision": 2,
+              "documentRevision": 2
+            }
+          ],
+          "asset": {
+            "sha256": "6b7fa434f92a8b80aab02d9bf1a12e49ffcae424e4013a1c4f68b67e3d2bbcd0",
+            "mimeType": "image/png",
+            "byteSize": 70,
+            "bytesBase64": "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg=="
+          }
+        },
+        "reloaded": {
+          "ok": true,
+          "storageRevision": 2,
+          "documentRevision": 2,
+          "nodeNames": [
+            "Obraz źródłowy"
+          ],
+          "namedPoints": [
+            "point-2"
+          ],
+          "historyPast": [
+            1
+          ],
+          "assetBytesBase64": "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg=="
+        }
+      }
+    },
+    {
+      "name": "retry-compaction-after-abort",
+      "ok": true,
+      "expected": "retrying the same commit after the injected abort succeeds, compacts the history to <=3300 bytes, keeps both pinned points and preserves PNG bytes",
+      "result": {
+        "dbVersion": 4,
+        "stores": [
+          "assets",
+          "checkpoints",
+          "history",
+          "journal",
+          "projects"
+        ],
+        "project": {
+          "projectId": "proj-rs05-interrupt",
+          "documentId": "doc-rs05-interrupt",
+          "title": "RS05 Interrupt",
+          "storageRevision": 3,
+          "documentRevision": 6,
+          "nodes": [
+            {
+              "id": "img-oldest",
+              "name": "Edycja 6",
+              "kind": "image",
+              "asset_ref": "6b7fa434f92a8b80aab02d9bf1a12e49ffcae424e4013a1c4f68b67e3d2bbcd0"
+            }
+          ]
+        },
+        "history": {
+          "schemaVersion": 1,
+          "storageRevision": 3,
+          "pastRevisions": [
+            5
+          ],
+          "futureRevisions": [],
+          "namedPoints": [
+            {
+              "id": "point-2",
+              "name": "Oldest image",
+              "revision": 2,
+              "referencesImage": true
+            },
+            {
+              "id": "point-5",
+              "name": "Pinned 5",
+              "revision": 5,
+              "referencesImage": true
+            }
+          ],
+          "bytes": 3204
+        },
+        "checkpoints": [
+          {
+            "checkpointKey": "proj-rs05-interrupt:1",
+            "storageRevision": 1,
+            "documentRevision": 1
+          },
+          {
+            "checkpointKey": "proj-rs05-interrupt:2",
+            "storageRevision": 2,
+            "documentRevision": 2
+          },
+          {
+            "checkpointKey": "proj-rs05-interrupt:3",
+            "storageRevision": 3,
+            "documentRevision": 6
+          }
+        ],
+        "asset": {
+          "sha256": "6b7fa434f92a8b80aab02d9bf1a12e49ffcae424e4013a1c4f68b67e3d2bbcd0",
+          "mimeType": "image/png",
+          "byteSize": 70,
+          "bytesBase64": "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg=="
+        }
+      }
+    },
+    {
+      "name": "ui-open-oldest-pinned-point-copy",
+      "ok": true,
+      "expected": "History dialog lists both retained pinned points in the compacted project; selecting the oldest point and copying it opens revision 1 with the original image node and an asset copy whose bytes equal the original PNG",
+      "result": {
+        "sourceOptions": [
+          "Oldest image — rewizja 2 (1 węzłów)",
+          "Pinned 5 — rewizja 5 (1 węzłów)"
+        ],
+        "copyUrl": "http://127.0.0.1:45547/p/2b8dfdc8-63d7-4e4b-8b71-1d1059185cc4/design/bb8d6b8f-c1f1-40e0-8374-bda078a5a743",
+        "copyProjectId": "2b8dfdc8-63d7-4e4b-8b71-1d1059185cc4",
+        "copyState": {
+          "dbVersion": 4,
+          "stores": [
+            "assets",
+            "checkpoints",
+            "history",
+            "journal",
+            "projects"
+          ],
+          "project": {
+            "projectId": "2b8dfdc8-63d7-4e4b-8b71-1d1059185cc4",
+            "documentId": "2af31568-8b08-4689-80dd-f9f1a3830dc2",
+            "title": "RS05 Source — Oldest image",
+            "storageRevision": 1,
+            "documentRevision": 1,
+            "nodes": [
+              {
+                "id": "img-oldest",
+                "name": "Obraz źródłowy",
+                "kind": "image",
+                "asset_ref": "6b7fa434f92a8b80aab02d9bf1a12e49ffcae424e4013a1c4f68b67e3d2bbcd0"
+              }
+            ]
+          },
+          "history": null,
+          "checkpoints": [
+            {
+              "checkpointKey": "2b8dfdc8-63d7-4e4b-8b71-1d1059185cc4:1",
+              "storageRevision": 1,
+              "documentRevision": 1
+            }
+          ],
+          "asset": {
+            "sha256": "6b7fa434f92a8b80aab02d9bf1a12e49ffcae424e4013a1c4f68b67e3d2bbcd0",
+            "mimeType": "image/png",
+            "byteSize": 70,
+            "bytesBase64": "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg=="
+          }
+        },
+        "copyListedAssets": {
+          "ok": true,
+          "assets": [
+            {
+              "sha256": "6b7fa434f92a8b80aab02d9bf1a12e49ffcae424e4013a1c4f68b67e3d2bbcd0",
+              "mimeType": "image/png",
+              "byteSize": 70,
+              "bytesBase64": "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg=="
+            }
+          ]
+        },
+        "sourceUnchangedByCopy": true
+      }
+    }
+  ],
+  "error": null
+}

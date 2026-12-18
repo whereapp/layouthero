@@ -22,6 +22,8 @@ import {
 import {
   assertNoSecretLeakage,
   buildRecoveryBundle,
+  buildStoredHistoryRecord,
+  compactHistoryPayload,
   createBlankDocument,
   deserializeAndValidateDocument,
   deserializeHistoryRecord,
@@ -38,10 +40,10 @@ import {
   DEFAULT_BROADCAST_CHANNEL,
   DEFAULT_DB_NAME,
   DEFAULT_MAX_CHECKPOINTS,
+  DEFAULT_MAX_HISTORY_BYTES,
   DEFAULT_MAX_HISTORY_ENTRIES,
   DEFAULT_MAX_JOURNAL_ENTRIES,
   DEFAULT_MAX_NAMED_POINTS,
-  DOCUMENT_HISTORY_SCHEMA_VERSION,
   DOCUMENT_JOURNAL_SCHEMA_VERSION,
   STORAGE_SCHEMA_VERSION,
   StorageError,
@@ -76,7 +78,6 @@ import {
   type StorageResult,
   type StoredAssetRecord,
   type StoredCheckpointRecord,
-  type StoredHistoryRecord,
   type StoredJournalEntry,
   type StoredJournalRecord,
   type StoredProjectRecord,
@@ -211,6 +212,7 @@ export class IndexedDbCheckpointRepository {
   private readonly tabId: string;
   private readonly maxCheckpointsPerProject: number;
   private readonly maxHistoryEntriesPerProject: number;
+  private readonly maxHistoryBytesPerProject: number;
   private readonly maxJournalEntriesPerProject: number;
   private readonly maxNamedPointsPerProject: number;
   private readonly idbFactory: IDBFactory | undefined;
@@ -235,6 +237,11 @@ export class IndexedDbCheckpointRepository {
       Number.isInteger(maxHistory) && maxHistory >= 0
         ? maxHistory
         : DEFAULT_MAX_HISTORY_ENTRIES;
+    const maxHistoryBytes = options.maxHistoryBytes ?? DEFAULT_MAX_HISTORY_BYTES;
+    this.maxHistoryBytesPerProject =
+      Number.isInteger(maxHistoryBytes) && maxHistoryBytes >= 0
+        ? maxHistoryBytes
+        : DEFAULT_MAX_HISTORY_BYTES;
     const maxJournal = options.maxJournalEntries ?? DEFAULT_MAX_JOURNAL_ENTRIES;
     this.maxJournalEntriesPerProject =
       Number.isInteger(maxJournal) && maxJournal >= 0
@@ -1061,7 +1068,7 @@ export class IndexedDbCheckpointRepository {
     if (!serializedHistory.ok) {
       return serializedHistory;
     }
-    const historyToStore = serializedHistory.value;
+    const historyPayload = serializedHistory.value;
     const nowIso = this.now().toISOString();
 
     const assetBatch = preparedAssets ?? [];
@@ -1174,6 +1181,18 @@ export class IndexedDbCheckpointRepository {
           createdAt = rawExisting.createdAt;
         }
 
+        const compactedHistory = compactHistoryPayload({
+          payload: historyPayload,
+          projectId: input.projectId,
+          storageRevision: nextStorageRevision,
+          updatedAt: nowIso,
+          maxBytes: this.maxHistoryBytesPerProject,
+        });
+        if (!compactedHistory.ok) {
+          return compactedHistory;
+        }
+        const historyToStore = compactedHistory.value;
+
         const nextRecord: StoredProjectRecord = {
           schemaVersion: STORAGE_SCHEMA_VERSION,
           projectId: input.projectId,
@@ -1203,16 +1222,12 @@ export class IndexedDbCheckpointRepository {
         await requestToPromise(projectsStore.put(nextRecord));
         await requestToPromise(checkpointsStore.put(checkpointRecord));
         if (historyToStore) {
-          const historyRecord: StoredHistoryRecord = {
-            historyKey: input.projectId,
-            schemaVersion: DOCUMENT_HISTORY_SCHEMA_VERSION,
-            projectId: input.projectId,
-            storageRevision: nextStorageRevision,
-            past: historyToStore.past,
-            future: historyToStore.future,
-            namedPoints: historyToStore.namedPoints,
-            updatedAt: nowIso,
-          };
+          const historyRecord = buildStoredHistoryRecord(
+            input.projectId,
+            nextStorageRevision,
+            historyToStore,
+            nowIso,
+          );
           await requestToPromise(historyStore.put(historyRecord));
         } else {
           await requestToPromise(historyStore.delete(input.projectId));

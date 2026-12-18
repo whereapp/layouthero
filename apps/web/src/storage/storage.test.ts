@@ -16,13 +16,17 @@ import {
   IndexedDbCheckpointRepository,
   ProjectStorageSession,
   buildRecoveryBundle,
+  buildStoredHistoryRecord,
+  compactHistoryPayload,
   compareConflictDocuments,
   createBlankDocument,
   createCheckpointRepository,
   createProjectSession,
   parseRecoveryBundle,
   replayJournalRecord,
+  utf8ByteLength,
   type NamedPointSnapshot,
+  type StoredHistoryRecord,
 } from "./index.ts";
 import {
   MockIndexedDbEnvironment,
@@ -104,6 +108,7 @@ function createHarness() {
         transaction: IDBTransaction;
       }) => void;
       maxHistoryEntries?: number;
+      maxHistoryBytes?: number;
       maxJournalEntries?: number;
       maxNamedPoints?: number;
     } = {}
@@ -116,6 +121,7 @@ function createHarness() {
       now,
       onBeforeCommit: extra.onBeforeCommit,
       maxHistoryEntries: extra.maxHistoryEntries,
+      maxHistoryBytes: extra.maxHistoryBytes,
       maxJournalEntries: extra.maxJournalEntries,
       maxNamedPoints: extra.maxNamedPoints,
     });
@@ -2532,6 +2538,415 @@ describe("IndexedDB named points and project copy isolation (RS04 / M1-10.02)", 
     if (!missing.ok) expect(missing.error.code).toBe("NOT_FOUND");
     expect(idbEnv.readRawStoreKeys("layouthero-test-db", "projects")).toEqual(projectsBefore);
     session.dispose();
+  });
+});
+
+describe("IndexedDB history byte budget and compaction (RS05)", () => {
+  function makeImageNode(id: string, name: string, sha256: string): Node {
+    return {
+      id: parseId(id),
+      kind: "image",
+      name,
+      parent_id: null,
+      children: [],
+      visible: true,
+      locked: false,
+      geometry: { x: 0, y: 0, width: 32, height: 32, rotation: 0 },
+      layout: { kind: "none" },
+      size_mode: ["fixed", "fixed"],
+      min: [0, 0],
+      max: [1000, 1000],
+      paint: { kind: "none" },
+      asset_ref: sha256,
+      component_ref: null,
+      overrides: {},
+      semantic_role: null,
+    };
+  }
+
+  async function seedImageProject(
+    createRepo: ReturnType<typeof createHarness>["createRepo"],
+    projectId: string,
+    documentId: string,
+  ) {
+    const repo = createRepo("tab-rs05-seed");
+    const sha256 = await sha256Hex(TINY_PNG);
+    const created = await repo.createProject({
+      projectId,
+      documentId,
+      title: "RS05 Image",
+      initialAssets: [
+        { bytes: TINY_PNG, mimeType: "image/png", width: 1, height: 1 },
+      ],
+    });
+    expect(created.ok).toBe(true);
+    if (!created.ok) throw new Error(created.error.message);
+    const store = new DocumentStore({
+      document: created.value.document,
+      defaultActor: createOwnerActor("local-owner"),
+    });
+    const edit = store.applyBatch({
+      expected_revision: 1,
+      operations: [
+        { kind: "CreateNode", node: makeImageNode("img-oldest", "Obraz źródłowy", sha256) },
+      ],
+    });
+    expect(edit.ok).toBe(true);
+    const point2: NamedPointSnapshot = {
+      id: "point-2",
+      name: "Oldest image",
+      revision: 2,
+      document: structuredClone(store.getDocument()),
+      createdAt: "2026-12-18T10:00:01.000Z",
+    };
+    const saved = await repo.commit({
+      projectId,
+      expectedRevision: 1,
+      document: store.getDocument(),
+      history: store.exportHistory(),
+      namedPoints: [point2],
+    });
+    expect(saved.ok).toBe(true);
+    if (!saved.ok) throw new Error(saved.error.message);
+    return { repo, store, sha256, point2 };
+  }
+
+  function editNodeName(store: DocumentStore, expectedRevision: number, name: string): void {
+    const result = store.applyBatch({
+      expected_revision: expectedRevision,
+      operations: [{ kind: "UpdateNode", id: parseId("img-oldest"), patch: { name } }],
+    });
+    expect(result.ok).toBe(true);
+  }
+
+  it("compacts over-budget history, keeps the oldest pinned point and copies it with original image bytes", async () => {
+    const { idbEnv, createRepo } = createHarness();
+    const projectId = "proj-rs05-compact";
+    const documentId = "doc-rs05-compact";
+    const seeded = await seedImageProject(createRepo, projectId, documentId);
+    const { store, sha256, point2 } = seeded;
+
+    editNodeName(store, 2, "Edycja 3");
+    editNodeName(store, 3, "Edycja 4");
+    editNodeName(store, 4, "Edycja 5");
+    const point5: NamedPointSnapshot = {
+      id: "point-5",
+      name: "Pinned 5",
+      revision: 5,
+      document: structuredClone(store.getDocument()),
+      createdAt: "2026-12-18T10:00:02.000Z",
+    };
+    editNodeName(store, 5, "Edycja 6");
+
+    const budgetRepo = createRepo("tab-rs05-budget", { maxHistoryBytes: 3200 });
+    const committed = await budgetRepo.commit({
+      projectId,
+      expectedRevision: 2,
+      document: store.getDocument(),
+      history: store.exportHistory(),
+      namedPoints: [point2, point5],
+    });
+    expect(committed.ok).toBe(true);
+    if (!committed.ok) return;
+    expect(committed.value.revision).toBe(3);
+    expect(committed.value.documentRevision).toBe(6);
+
+    const rawHistory = idbEnv.readRawRecord(
+      "layouthero-test-db",
+      "history",
+      projectId,
+    ) as StoredHistoryRecord;
+    expect(utf8ByteLength(JSON.stringify(rawHistory))).toBeLessThanOrEqual(3200);
+    expect(rawHistory.past.map((entry) => entry.targetRevision)).toEqual([5]);
+    expect(rawHistory.future).toEqual([]);
+    expect(rawHistory.namedPoints?.map((point) => point.pointId)).toEqual(["point-2", "point-5"]);
+    expect(rawHistory.namedPoints?.[0]?.documentJson).toContain(sha256);
+
+    const reopened = await budgetRepo.reopen(projectId);
+    expect(reopened.ok).toBe(true);
+    if (!reopened.ok) return;
+    expect(reopened.value.document.manifest.revision).toBe(6);
+    expect(reopened.value.history?.past.map((entry) => entry.target_revision)).toEqual([5]);
+    expect(reopened.value.history?.future).toEqual([]);
+    expect(reopened.value.namedPoints.map((point) => point.id)).toEqual(["point-2", "point-5"]);
+
+    const copied = await budgetRepo.copyNamedPoint({
+      projectId,
+      pointId: "point-2",
+      newProjectId: "proj-rs05-copy",
+      newDocumentId: "doc-rs05-copy",
+    });
+    expect(copied.ok).toBe(true);
+    if (!copied.ok) return;
+    expect(copied.value.pointName).toBe("Oldest image");
+    expect(copied.value.copiedAssetHashes).toEqual([sha256]);
+    const copiedNode = copied.value.project.document.manifest.pages[0]!.nodes[0]!;
+    expect(copiedNode.name).toBe("Obraz źródłowy");
+    expect(copiedNode.asset_ref).toBe(sha256);
+    const copiedAssets = await budgetRepo.listProjectAssets("proj-rs05-copy");
+    expect(copiedAssets.ok).toBe(true);
+    if (!copiedAssets.ok) return;
+    expect(copiedAssets.value.assets).toHaveLength(1);
+    expect(copiedAssets.value.assets[0]?.sha256).toBe(sha256);
+    expect(copiedAssets.value.assets[0]?.bytes).toEqual(TINY_PNG);
+    const sourceAssets = await budgetRepo.listProjectAssets(projectId);
+    expect(sourceAssets.ok).toBe(true);
+    if (!sourceAssets.ok) return;
+    expect(sourceAssets.value.assets[0]?.bytes).toEqual(TINY_PNG);
+  });
+
+  it("rejects over-budget protected named points explicitly and leaves durable index and assets unchanged", async () => {
+    const { idbEnv, createRepo } = createHarness();
+    const projectId = "proj-rs05-protect";
+    const documentId = "doc-rs05-protect";
+    const seeded = await seedImageProject(createRepo, projectId, documentId);
+    const { store, sha256, point2 } = seeded;
+    editNodeName(store, 2, "Edycja 3");
+    const point3: NamedPointSnapshot = {
+      id: "point-3",
+      name: "Third",
+      revision: 3,
+      document: structuredClone(store.getDocument()),
+      createdAt: "2026-12-18T10:00:02.000Z",
+    };
+    const historyBefore = idbEnv.readRawRecord("layouthero-test-db", "history", projectId);
+    const projectBefore = idbEnv.readRawRecord("layouthero-test-db", "projects", projectId);
+    const checkpointsBefore = idbEnv.readRawStoreKeys("layouthero-test-db", "checkpoints");
+    const assetKeysBefore = idbEnv.readRawStoreKeys("layouthero-test-db", "assets");
+    const assetBefore = idbEnv.readRawRecord(
+      "layouthero-test-db",
+      "assets",
+      `${projectId}:${sha256}`,
+    );
+
+    const tightRepo = createRepo("tab-rs05-tight", { maxHistoryBytes: 1200 });
+    const rejected = await tightRepo.commit({
+      projectId,
+      expectedRevision: 2,
+      document: store.getDocument(),
+      history: store.exportHistory(),
+      namedPoints: [point2, point3],
+    });
+    expect(rejected.ok).toBe(false);
+    if (rejected.ok) return;
+    expect(rejected.error.code).toBe("QUOTA_EXCEEDED");
+    expect(rejected.error.details).toMatchObject({
+      projectId,
+      reason: "HISTORY_PROTECTED_BYTES",
+      maxHistoryBytes: 1200,
+      protectedNamedPoints: 2,
+    });
+
+    expect(idbEnv.readRawRecord("layouthero-test-db", "history", projectId)).toEqual(historyBefore);
+    expect(idbEnv.readRawRecord("layouthero-test-db", "projects", projectId)).toEqual(projectBefore);
+    expect(idbEnv.readRawStoreKeys("layouthero-test-db", "checkpoints")).toEqual(checkpointsBefore);
+    expect(idbEnv.readRawStoreKeys("layouthero-test-db", "assets")).toEqual(assetKeysBefore);
+    expect(idbEnv.readRawRecord("layouthero-test-db", "assets", `${projectId}:${sha256}`)).toEqual(assetBefore);
+
+    const reopened = await seeded.repo.reopen(projectId);
+    expect(reopened.ok).toBe(true);
+    if (!reopened.ok) return;
+    expect(reopened.value.revision).toBe(2);
+    expect(reopened.value.document.manifest.revision).toBe(2);
+    expect(reopened.value.document.manifest.pages[0]!.nodes[0]!.name).toBe("Obraz źródłowy");
+    expect(reopened.value.namedPoints.map((point) => point.id)).toEqual(["point-2"]);
+    expect(reopened.value.history?.past.map((entry) => entry.target_revision)).toEqual([1]);
+    const assets = await seeded.repo.listProjectAssets(projectId);
+    expect(assets.ok).toBe(true);
+    if (!assets.ok) return;
+    expect(assets.value.assets[0]?.bytes).toEqual(TINY_PNG);
+  });
+
+  it("rolls back interrupted compaction and keeps old durable history, checkpoints and assets", async () => {
+    const { idbEnv, createRepo } = createHarness();
+    const projectId = "proj-rs05-abort";
+    const documentId = "doc-rs05-abort";
+    const seeded = await seedImageProject(createRepo, projectId, documentId);
+    const { store, sha256, point2 } = seeded;
+    editNodeName(store, 2, "Edycja 3");
+    editNodeName(store, 3, "Edycja 4");
+    editNodeName(store, 4, "Edycja 5");
+    const point5: NamedPointSnapshot = {
+      id: "point-5",
+      name: "Pinned 5",
+      revision: 5,
+      document: structuredClone(store.getDocument()),
+      createdAt: "2026-12-18T10:00:02.000Z",
+    };
+    editNodeName(store, 5, "Edycja 6");
+
+    const historyBefore = idbEnv.readRawRecord("layouthero-test-db", "history", projectId);
+    const projectBefore = idbEnv.readRawRecord("layouthero-test-db", "projects", projectId);
+    const checkpointsBefore = idbEnv.readRawStoreKeys("layouthero-test-db", "checkpoints");
+    const assetKeysBefore = idbEnv.readRawStoreKeys("layouthero-test-db", "assets");
+    const assetBefore = idbEnv.readRawRecord(
+      "layouthero-test-db",
+      "assets",
+      `${projectId}:${sha256}`,
+    );
+
+    let abortArmed = true;
+    const abortRepo = createRepo("tab-rs05-abort", {
+      maxHistoryBytes: 3200,
+      onBeforeCommit: ({ transaction }) => {
+        if (abortArmed) {
+          abortArmed = false;
+          transaction.abort();
+        }
+      },
+    });
+    const aborted = await abortRepo.commit({
+      projectId,
+      expectedRevision: 2,
+      document: store.getDocument(),
+      history: store.exportHistory(),
+      namedPoints: [point2, point5],
+    });
+    expect(aborted.ok).toBe(false);
+    if (!aborted.ok) expect(aborted.error.code).toBe("TRANSACTION_ABORTED");
+    await abortRepo.close();
+
+    expect(idbEnv.readRawRecord("layouthero-test-db", "history", projectId)).toEqual(historyBefore);
+    expect(idbEnv.readRawRecord("layouthero-test-db", "projects", projectId)).toEqual(projectBefore);
+    expect(idbEnv.readRawStoreKeys("layouthero-test-db", "checkpoints")).toEqual(checkpointsBefore);
+    expect(idbEnv.readRawStoreKeys("layouthero-test-db", "assets")).toEqual(assetKeysBefore);
+    expect(idbEnv.readRawRecord("layouthero-test-db", "assets", `${projectId}:${sha256}`)).toEqual(assetBefore);
+
+    const reopened = await seeded.repo.reopen(projectId);
+    expect(reopened.ok).toBe(true);
+    if (!reopened.ok) return;
+    expect(reopened.value.revision).toBe(2);
+    expect(reopened.value.document.manifest.revision).toBe(2);
+    expect(reopened.value.document.manifest.pages[0]!.nodes[0]!.name).toBe("Obraz źródłowy");
+    expect(reopened.value.namedPoints.map((point) => point.id)).toEqual(["point-2"]);
+    expect(reopened.value.history?.past.map((entry) => entry.target_revision)).toEqual([1]);
+
+    const retryRepo = createRepo("tab-rs05-retry", { maxHistoryBytes: 3200 });
+    const retried = await retryRepo.commit({
+      projectId,
+      expectedRevision: 2,
+      document: store.getDocument(),
+      history: store.exportHistory(),
+      namedPoints: [point2, point5],
+    });
+    expect(retried.ok).toBe(true);
+    if (!retried.ok) return;
+    const rawHistory = idbEnv.readRawRecord(
+      "layouthero-test-db",
+      "history",
+      projectId,
+    ) as StoredHistoryRecord;
+    expect(utf8ByteLength(JSON.stringify(rawHistory))).toBeLessThanOrEqual(3200);
+    expect(rawHistory.past.map((entry) => entry.targetRevision)).toEqual([5]);
+    expect(rawHistory.namedPoints?.map((point) => point.pointId)).toEqual(["point-2", "point-5"]);
+    const copied = await retryRepo.copyNamedPoint({
+      projectId,
+      pointId: "point-2",
+      newProjectId: "proj-rs05-abort-copy",
+      newDocumentId: "doc-rs05-abort-copy",
+    });
+    expect(copied.ok).toBe(true);
+    if (!copied.ok) return;
+    expect(copied.value.copiedAssetHashes).toEqual([sha256]);
+    const copiedAssets = await retryRepo.listProjectAssets("proj-rs05-abort-copy");
+    expect(copiedAssets.ok).toBe(true);
+    if (!copiedAssets.ok) return;
+    expect(copiedAssets.value.assets[0]?.bytes).toEqual(TINY_PNG);
+  });
+
+  it("retains newest past before newest future and fails only when protected named points exceed budget", () => {
+    const projectId = "proj-rs05-policy";
+    const updatedAt = "2026-12-18T10:00:00.000Z";
+    const entry = (targetRevision: number, padding: number) => ({
+      targetRevision,
+      changedIds: [],
+      documentJson: JSON.stringify({ targetRevision, padding: "x".repeat(padding) }),
+      idempotencyKey: null,
+    });
+    const namedPoints = [
+      {
+        pointId: "point-1",
+        name: "Pinned",
+        revision: 1,
+        documentJson: JSON.stringify({ point: 1 }),
+        createdAt: updatedAt,
+      },
+    ];
+    const payload = {
+      past: [entry(1, 20), entry(2, 20), entry(3, 20)],
+      future: [entry(4, 20), entry(5, 20)],
+      namedPoints,
+    };
+    const bytesFor = (
+      past: typeof payload.past,
+      future: typeof payload.future,
+      points: typeof namedPoints,
+    ) =>
+      utf8ByteLength(
+        JSON.stringify(
+          buildStoredHistoryRecord(
+            projectId,
+            9,
+            { past, future, namedPoints: points },
+            updatedAt,
+          ),
+        ),
+      );
+
+    const onlyNewestPastBytes = bytesFor(payload.past.slice(-1), [], namedPoints);
+    const trimmedFuture = compactHistoryPayload({
+      payload,
+      projectId,
+      storageRevision: 9,
+      updatedAt,
+      maxBytes: onlyNewestPastBytes,
+    });
+    expect(trimmedFuture.ok).toBe(true);
+    if (!trimmedFuture.ok || !trimmedFuture.value) return;
+    expect(trimmedFuture.value.past.map((item) => item.targetRevision)).toEqual([3]);
+    expect(trimmedFuture.value.future).toEqual([]);
+    expect(trimmedFuture.value.namedPoints).toEqual(namedPoints);
+
+    const newestOfBothBytes = bytesFor(payload.past.slice(-1), payload.future.slice(-1), namedPoints);
+    const bothNewest = compactHistoryPayload({
+      payload,
+      projectId,
+      storageRevision: 9,
+      updatedAt,
+      maxBytes: newestOfBothBytes,
+    });
+    expect(bothNewest.ok).toBe(true);
+    if (!bothNewest.ok || !bothNewest.value) return;
+    expect(bothNewest.value.past.map((item) => item.targetRevision)).toEqual([3]);
+    expect(bothNewest.value.future.map((item) => item.targetRevision)).toEqual([5]);
+
+    const protectedBytes = bytesFor([], [], namedPoints);
+    const rejected = compactHistoryPayload({
+      payload,
+      projectId,
+      storageRevision: 9,
+      updatedAt,
+      maxBytes: protectedBytes - 1,
+    });
+    expect(rejected.ok).toBe(false);
+    if (rejected.ok) return;
+    expect(rejected.error.code).toBe("QUOTA_EXCEEDED");
+    expect(rejected.error.details).toMatchObject({
+      projectId,
+      reason: "HISTORY_PROTECTED_BYTES",
+      maxHistoryBytes: protectedBytes - 1,
+      protectedBytes,
+      protectedNamedPoints: 1,
+    });
+
+    const unpinned = compactHistoryPayload({
+      payload: { past: [entry(1, 20)], future: [], namedPoints: [] },
+      projectId,
+      storageRevision: 9,
+      updatedAt,
+      maxBytes: 0,
+    });
+    expect(unpinned).toEqual({ ok: true, value: null });
   });
 });
 
