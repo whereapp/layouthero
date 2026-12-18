@@ -1,11 +1,14 @@
-import type { Document, DocumentHistorySnapshot, FormatVersion, Id } from "@layouthero/core";
+import type { Document, DocumentHistorySnapshot, FormatVersion, Id, Operation } from "@layouthero/core";
 
 export const STORAGE_SCHEMA_VERSION = 1 as const;
 /** Asset object records. IndexedDB version 2 added the assets store (database is now version 3). */
 export const ASSET_RECORD_SCHEMA_VERSION = 1 as const;
 /** Persistent undo/redo records. The IndexedDB database moves from version 2 to 3. */
 export const DOCUMENT_HISTORY_SCHEMA_VERSION = 1 as const;
+/** Committed editor batch journal. The IndexedDB database moves from version 3 to 4. */
+export const DOCUMENT_JOURNAL_SCHEMA_VERSION = 1 as const;
 export const DEFAULT_MAX_HISTORY_ENTRIES = 50;
+export const DEFAULT_MAX_JOURNAL_ENTRIES = 200;
 export const DEFAULT_MAX_NAMED_POINTS = 20;
 export const MAX_NAMED_POINT_NAME_LENGTH = 80;
 export const RECOVERY_BUNDLE_VERSION = 1 as const;
@@ -114,6 +117,47 @@ export interface NamedPointSnapshot {
   createdAt: string;
 }
 
+export interface JournalBatchInput {
+  /** Document revision before this batch. */
+  baseRevision: number;
+  operations: Operation[];
+  idempotencyKey?: string | null;
+  /** Resulting document updated_at value, kept so replay is canonical. */
+  updatedAt: string;
+}
+
+export interface StoredJournalEntry {
+  order: number;
+  baseRevision: number;
+  resultRevision: number;
+  storageRevision: number;
+  operationsJson: string;
+  idempotencyKey: string | null;
+  updatedAt: string;
+  checksum: string;
+}
+
+export interface StoredJournalRecord {
+  journalKey: string;
+  schemaVersion: typeof DOCUMENT_JOURNAL_SCHEMA_VERSION;
+  projectId: string;
+  storageRevision: number;
+  baseStorageRevision: number;
+  baseDocumentRevision: number;
+  baseDocumentJson: string;
+  entries: StoredJournalEntry[];
+  updatedAt: string;
+}
+
+export interface LoadedJournal {
+  baseDocumentRevision: number;
+  baseStorageRevision: number;
+  entryCount: number;
+  discardedEntries: number;
+  replayed: boolean;
+  lastOrder: number | null;
+}
+
 export interface LoadedProject {
   projectId: string;
   documentId: string;
@@ -130,6 +174,8 @@ export interface LoadedProject {
   history: DocumentHistorySnapshot | null;
   /** Bounded named points saved independently from the undo/redo cursor. */
   namedPoints: NamedPointSnapshot[];
+  /** Verified operation journal summary when a journal record exists. */
+  journal?: LoadedJournal | null;
 }
 
 export interface RevisionInfo {
@@ -178,6 +224,12 @@ export interface CommitCheckpointInput {
    * Omit or pass null to clear named points for this commit.
    */
   namedPoints?: readonly NamedPointSnapshot[] | null;
+  /**
+   * Editor batches committed with this document. Omit for non-journaled
+   * repository writes; pass an empty list to preserve or reset the journal
+   * according to whether the document changed.
+   */
+  journal?: readonly JournalBatchInput[];
 }
 
 export interface CommitResult {
@@ -285,6 +337,8 @@ export interface RecoverResult {
   project: LoadedProject;
   recoveredFromCheckpoint: boolean;
   discardedCorruptedRevisions: number[];
+  recoveredFromJournal?: boolean;
+  discardedJournalEntries?: number;
 }
 
 export interface RecoverySnapshotPayload {
@@ -379,6 +433,7 @@ export interface IndexedDbRepositoryOptions {
   tabId?: string;
   maxCheckpointsPerProject?: number;
   maxHistoryEntries?: number;
+  maxJournalEntries?: number;
   maxNamedPoints?: number;
   indexedDB?: IDBFactory;
   broadcastChannelName?: string | null;

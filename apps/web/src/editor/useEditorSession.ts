@@ -3,6 +3,7 @@ import type { ApplyResult, CommandResult, Document, DocumentStore } from "@layou
 import { applyCanvasCommand } from "../canvas/connectCanvas.ts";
 import type { CanvasBatch } from "../canvas/types.ts";
 import type {
+  JournalBatchInput,
   NamedPointSnapshot,
   ProjectSessionState,
   ProjectStorageSession,
@@ -114,22 +115,23 @@ export function useEditorSession(
       document: Document,
       points: NamedPointSnapshot[] = namedPointsRef.current,
       immediate = false,
+      journalEntry: JournalBatchInput | null = null,
     ) => {
       const snapshot = store.exportHistory();
       undoTargets.current = snapshot.past.map((entry) => entry.target_revision);
       redoTargets.current = snapshot.future.map((entry) => entry.target_revision);
       publishStacks();
-      session.markDirty(document, snapshot, points);
+      session.markDirty(document, snapshot, points, journalEntry);
       if (immediate) void session.save();
     },
     [publishStacks, session, store],
   );
 
   const publishDocument = React.useCallback(
-    (document: Document) => {
+    (document: Document, journalEntry: JournalBatchInput | null = null) => {
       setDocument(document);
       setRevision(document.manifest.revision);
-      persist(document);
+      persist(document, namedPointsRef.current, false, journalEntry);
     },
     [persist, setDocument],
   );
@@ -231,7 +233,12 @@ export function useEditorSession(
       );
       setConflict(null);
       setNotice(null);
-      publishDocument(document);
+      publishDocument(document, {
+        baseRevision: batch.expected_revision,
+        operations: structuredClone(batch.operations),
+        idempotencyKey: batch.idempotency_key ?? null,
+        updatedAt: document.manifest.updated_at,
+      });
       return result;
     },
     [publishDocument, store],

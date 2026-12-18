@@ -14,14 +14,15 @@
     {
       "name": "normal-edit-a-to-b-and-save",
       "ok": true,
-      "projectId": "9fdc557a-0328-4939-80b0-d062f87e932e",
+      "projectId": "632822ea-358d-4849-88a2-18d098e68de3",
       "expected": "document A (revision 1) -> B with Frame 1 (revision 2); history past=1 saved in same record revision",
       "result": {
-        "dbVersion": 3,
+        "dbVersion": 4,
         "stores": [
           "assets",
           "checkpoints",
           "history",
+          "journal",
           "projects"
         ],
         "storageRevision": 2,
@@ -46,6 +47,7 @@
         "assets",
         "checkpoints",
         "history",
+        "journal",
         "projects"
       ]
     },
@@ -68,11 +70,12 @@
         "redoDisabled": true,
         "legacyBoundaryVisible": false,
         "stored": {
-          "dbVersion": 3,
+          "dbVersion": 4,
           "stores": [
             "assets",
             "checkpoints",
             "history",
+            "journal",
             "projects"
           ],
           "storageRevision": 2,
@@ -100,11 +103,12 @@
       "ok": true,
       "expected": "Cofnij after restart restores content A as new revision 3 and saves future history for B",
       "result": {
-        "dbVersion": 3,
+        "dbVersion": 4,
         "stores": [
           "assets",
           "checkpoints",
           "history",
+          "journal",
           "projects"
         ],
         "storageRevision": 3,
@@ -129,11 +133,12 @@
       "ok": true,
       "expected": "Ponów restores content B as new revision 4 and saves the updated history cursor",
       "result": {
-        "dbVersion": 3,
+        "dbVersion": 4,
         "stores": [
           "assets",
           "checkpoints",
           "history",
+          "journal",
           "projects"
         ],
         "storageRevision": 4,
@@ -160,11 +165,12 @@
       "ok": true,
       "expected": "after second process restart, B at revision 4 is shown with undo history still available",
       "result": {
-        "dbVersion": 3,
+        "dbVersion": 4,
         "stores": [
           "assets",
           "checkpoints",
           "history",
+          "journal",
           "projects"
         ],
         "storageRevision": 4,
@@ -198,13 +204,14 @@
           "projects"
         ],
         "historyStorePresent": false,
-        "projectId": "f8d20956-a519-4254-87c9-63cf3d101a32",
+        "projectId": "503e9afc-6943-4142-80dc-a760edc79fd9",
         "beforeSeed": {
-          "dbVersion": 3,
+          "dbVersion": 4,
           "stores": [
             "assets",
             "checkpoints",
             "history",
+            "journal",
             "projects"
           ],
           "storageRevision": 2,
@@ -231,18 +238,19 @@
     {
       "name": "legacy-open-after-restart",
       "ok": true,
-      "expected": "old v2 project opens after DB upgrade to v3 without history: revision 2 and Frame 1 stay intact, Cofnij/Ponów disabled, explicit boundary shown, history record stays null",
+      "expected": "old v2 project opens after DB upgrade to v4 without history: revision 2 and Frame 1 stay intact, Cofnij/Ponów disabled, explicit boundary shown, history record stays null, journal store present",
       "result": {
         "revision": 2,
         "undoDisabled": true,
         "redoDisabled": true,
         "boundaryText": "Historia sprzed ponownego otwarcia jest niedostępna. Zostaje bieżąca rewizja.",
         "stored": {
-          "dbVersion": 3,
+          "dbVersion": 4,
           "stores": [
             "assets",
             "checkpoints",
             "history",
+            "journal",
             "projects"
           ],
           "storageRevision": 2,

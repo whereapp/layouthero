@@ -8,6 +8,7 @@ import {
   type ConflictNotification,
   type CopyNamedPointResult,
   type ExportBackupResult,
+  type JournalBatchInput,
   type LoadedAsset,
   type LoadedProject,
   type NamedPointSnapshot,
@@ -47,6 +48,9 @@ export class ProjectStorageSession {
   private state: ProjectSessionState | null = null;
   private history: DocumentHistorySnapshot | null = null;
   private namedPoints: NamedPointSnapshot[] = [];
+  private pendingJournal: JournalBatchInput[] = [];
+  private journalEpoch = 0;
+  private journalBarrier = false;
   private autosaveTimer: ReturnType<typeof setTimeout> | null = null;
   private autosaveMaxWaitTimer: ReturnType<typeof setTimeout> | null = null;
   private operationQueue: Promise<void> = Promise.resolve();
@@ -286,6 +290,9 @@ export class ProjectStorageSession {
     this.clearAutosaveTimer();
     this.history = res.value.history ? structuredClone(res.value.history) : null;
     this.namedPoints = structuredClone(res.value.namedPoints ?? []);
+    this.pendingJournal = [];
+    this.journalEpoch += 1;
+    this.journalBarrier = false;
     this.state = {
       projectId: res.value.projectId,
       document: structuredClone(res.value.document),
@@ -304,12 +311,30 @@ export class ProjectStorageSession {
     nextDocument: Document,
     history: DocumentHistorySnapshot | null = null,
     namedPoints?: readonly NamedPointSnapshot[] | null,
+    journalEntry?: JournalBatchInput | null,
   ): void {
     if (this.disposed) return;
     this.localEditSeq += 1;
     this.history = history ? structuredClone(history) : null;
     if (namedPoints !== undefined) {
       this.namedPoints = namedPoints ? structuredClone([...namedPoints]) : [];
+    }
+    const previousDocument = this.state?.document ?? null;
+    if (journalEntry) {
+      if (!this.journalBarrier) {
+        this.pendingJournal.push(structuredClone(journalEntry));
+      }
+    } else if (
+      previousDocument &&
+      (previousDocument.manifest.revision !== nextDocument.manifest.revision ||
+        previousDocument.manifest.updated_at !== nextDocument.manifest.updated_at)
+    ) {
+      // Undo, redo, restore or a non-batch document change starts a new
+      // journal boundary. Batches from the abandoned branch must not replay;
+      // later batches wait for the next commit to establish a new baseline.
+      this.pendingJournal = [];
+      this.journalEpoch += 1;
+      this.journalBarrier = true;
     }
     const prevRevision = this.state?.revision ?? null;
     const prevSavedAt = this.state?.lastSavedAt ?? null;
@@ -413,6 +438,9 @@ export class ProjectStorageSession {
     const docSnapshot = structuredClone(this.state.document);
     const historySnapshot = this.history ? structuredClone(this.history) : null;
     const namedPointsSnapshot = structuredClone(this.namedPoints);
+    const journalSnapshot = structuredClone(this.pendingJournal);
+    const journalEpochAtStart = this.journalEpoch;
+    const journalCountAtStart = this.pendingJournal.length;
     const expectedRevision = this.state.revision;
     const editSeqAtStart = this.localEditSeq;
 
@@ -448,6 +476,7 @@ export class ProjectStorageSession {
         document: docSnapshot,
         history: historySnapshot,
         namedPoints: namedPointsSnapshot,
+        journal: journalSnapshot,
       });
 
       if (!res.ok) {
@@ -455,8 +484,17 @@ export class ProjectStorageSession {
         return res;
       }
 
+      // Remove only the batches included in this commit. Batches added while
+      // the commit was in flight stay pending for the next save.
+      if (this.journalEpoch === journalEpochAtStart) {
+        this.pendingJournal = this.pendingJournal.slice(journalCountAtStart);
+      }
+
       // Check whether markDirty happened again while the commit was in-flight.
       const stillDirty = this.localEditSeq !== editSeqAtStart;
+      if (!stillDirty) {
+        this.journalBarrier = false;
+      }
       if (!stillDirty) {
         this.history = historySnapshot;
         this.namedPoints = namedPointsSnapshot;
@@ -561,6 +599,9 @@ export class ProjectStorageSession {
 
   dispose(): void {
     this.disposed = true;
+    this.pendingJournal = [];
+    this.journalEpoch += 1;
+    this.journalBarrier = false;
     this.clearAutosaveTimer();
     this.unsubscribeBroadcast?.();
     this.unsubscribeBroadcast = null;

@@ -7,6 +7,7 @@ import {
   toJson,
   type Document,
   type Node,
+  type Operation,
 } from "@layouthero/core";
 import { describe, expect, it, vi } from "vitest";
 import {
@@ -19,6 +20,7 @@ import {
   createCheckpointRepository,
   createProjectSession,
   parseRecoveryBundle,
+  replayJournalRecord,
   type NamedPointSnapshot,
 } from "./index.ts";
 import {
@@ -101,6 +103,7 @@ function createHarness() {
         transaction: IDBTransaction;
       }) => void;
       maxHistoryEntries?: number;
+      maxJournalEntries?: number;
       maxNamedPoints?: number;
     } = {}
   ) =>
@@ -112,6 +115,7 @@ function createHarness() {
       now,
       onBeforeCommit: extra.onBeforeCommit,
       maxHistoryEntries: extra.maxHistoryEntries,
+      maxJournalEntries: extra.maxJournalEntries,
       maxNamedPoints: extra.maxNamedPoints,
     });
 
@@ -2811,6 +2815,837 @@ describe("IndexedDB project assets (M2-02 / C2-04)", () => {
     if (!listed.ok) return;
     expect(listed.value.assets).toEqual([]);
     expect(listed.value.rejected[0]?.reason).toMatch(/SHA-256|size/i);
+  });
+});
+
+describe("IndexedDB operation journal (RS02)", () => {
+  it("replays 100 real session edits from the journal and matches canonical committed state", async () => {
+    const { idbEnv, createRepo } = createHarness();
+    const repo = createRepo("tab-rs02-100");
+    const projectId = "proj-rs02-100";
+    const created = await repo.createProject({
+      projectId,
+      documentId: "doc-rs02-100",
+      title: "Journal 100",
+    });
+    expect(created.ok).toBe(true);
+    if (!created.ok) return;
+    const session = createProjectSession({
+      repository: repo,
+      projectId,
+      initialProject: created.value,
+      autosaveDebounceMs: null,
+    });
+    const store = new DocumentStore({
+      document: created.value.document,
+      defaultActor: createOwnerActor("local-owner"),
+    });
+    const node = makeRectNode("journal-100-node", "Edit 1");
+    for (let i = 1; i <= 100; i += 1) {
+      const baseRevision = store.getRevision();
+      const operations: Operation[] =
+        i === 1
+          ? [{ kind: "CreateNode", node }]
+          : [{ kind: "UpdateNode", id: node.id, patch: { name: `Edit ${i}` } }];
+      const idempotencyKey = i % 10 === 0 ? `edit-${i}` : null;
+      const applied = store.applyBatch({
+        expected_revision: baseRevision,
+        operations,
+        ...(idempotencyKey ? { idempotency_key: idempotencyKey } : {}),
+      });
+      expect(applied.ok).toBe(true);
+      if (!applied.ok) return;
+      session.markDirty(store.getDocument(), store.exportHistory(), null, {
+        baseRevision,
+        operations,
+        idempotencyKey,
+        updatedAt: store.getDocument().manifest.updated_at,
+      });
+      const saved = await session.save();
+      expect(saved.ok).toBe(true);
+      if (!saved.ok) return;
+    }
+    const rawJournal = idbEnv.readRawRecord("layouthero-test-db", "journal", projectId) as {
+      baseDocumentRevision: number;
+      baseStorageRevision: number;
+      storageRevision: number;
+      entries: Array<{
+        order: number;
+        baseRevision: number;
+        resultRevision: number;
+        storageRevision: number;
+        idempotencyKey: string | null;
+        checksum: string;
+      }>;
+    };
+    expect(rawJournal.entries).toHaveLength(100);
+    expect(rawJournal.entries.map((entry) => entry.order)).toEqual(
+      Array.from({ length: 100 }, (_, index) => index + 1),
+    );
+    expect(rawJournal.entries[0]).toMatchObject({
+      baseRevision: 1,
+      resultRevision: 2,
+      storageRevision: 2,
+    });
+    expect(rawJournal.entries[99]).toMatchObject({
+      baseRevision: 100,
+      resultRevision: 101,
+      storageRevision: 101,
+      idempotencyKey: "edit-100",
+    });
+    expect(rawJournal.entries.every((entry) => /^[0-9a-f]{64}$/.test(entry.checksum))).toBe(true);
+    expect(rawJournal.baseDocumentRevision).toBe(1);
+    expect(rawJournal.storageRevision).toBe(101);
+
+    const replayed = await replayJournalRecord(rawJournal, projectId);
+    expect(replayed.ok).toBe(true);
+    if (!replayed.ok) return;
+    expect(replayed.value.corruptTail).toBe(false);
+    expect(replayed.value.validEntries).toBe(100);
+    const opened = await repo.open(projectId);
+    expect(opened.ok).toBe(true);
+    if (!opened.ok) return;
+    expect(opened.value.revision).toBe(101);
+    expect(opened.value.document.manifest.revision).toBe(101);
+    expect(toJson(replayed.value.document)).toBe(toJson(opened.value.document));
+    expect(replayed.value.document.manifest.pages[0]!.nodes[0]!.name).toBe("Edit 100");
+    expect(opened.value.journal).toMatchObject({
+      baseDocumentRevision: 1,
+      baseStorageRevision: 1,
+      entryCount: 100,
+      discardedEntries: 0,
+      replayed: true,
+      lastOrder: 100,
+    });
+    expect(opened.value.history?.past).toHaveLength(50);
+    session.dispose();
+  }, 20000);
+
+  it("keeps all 100 coalesced edits in one commit and replays the batch chain canonically", async () => {
+    const { idbEnv, createRepo } = createHarness();
+    const repo = createRepo("tab-rs02-coalesced");
+    const projectId = "proj-rs02-coalesced";
+    const created = await repo.createProject({
+      projectId,
+      documentId: "doc-rs02-coalesced",
+      title: "Journal Coalesced",
+    });
+    expect(created.ok).toBe(true);
+    if (!created.ok) return;
+    const session = createProjectSession({
+      repository: repo,
+      projectId,
+      initialProject: created.value,
+      autosaveDebounceMs: null,
+    });
+    const store = new DocumentStore({
+      document: created.value.document,
+      defaultActor: createOwnerActor("local-owner"),
+    });
+    const node = makeRectNode("journal-coalesced-node", "Coalesced 1");
+    for (let i = 1; i <= 100; i += 1) {
+      const baseRevision = store.getRevision();
+      const operations: Operation[] =
+        i === 1
+          ? [{ kind: "CreateNode", node }]
+          : [{ kind: "UpdateNode", id: node.id, patch: { name: `Coalesced ${i}` } }];
+      const applied = store.applyBatch({
+        expected_revision: baseRevision,
+        operations,
+        idempotency_key: `coalesced-${i}`,
+      });
+      expect(applied.ok).toBe(true);
+      if (!applied.ok) return;
+      session.markDirty(store.getDocument(), store.exportHistory(), null, {
+        baseRevision,
+        operations,
+        idempotencyKey: `coalesced-${i}`,
+        updatedAt: store.getDocument().manifest.updated_at,
+      });
+    }
+    expect(session.getState()?.dirty).toBe(true);
+    const saved = await session.save();
+    expect(saved.ok).toBe(true);
+    if (!saved.ok) return;
+    expect(saved.value.revision).toBe(2);
+    const rawJournal = idbEnv.readRawRecord("layouthero-test-db", "journal", projectId) as {
+      entries: Array<{ order: number; baseRevision: number; resultRevision: number; storageRevision: number }>;
+    };
+    expect(rawJournal.entries).toHaveLength(100);
+    expect(rawJournal.entries[0]).toMatchObject({
+      order: 1,
+      baseRevision: 1,
+      resultRevision: 2,
+      storageRevision: 2,
+    });
+    expect(rawJournal.entries[99]).toMatchObject({
+      order: 100,
+      baseRevision: 100,
+      resultRevision: 101,
+      storageRevision: 2,
+    });
+    expect(rawJournal.entries.every((entry) => entry.storageRevision === 2)).toBe(true);
+    const replayed = await replayJournalRecord(rawJournal, projectId);
+    expect(replayed.ok).toBe(true);
+    if (!replayed.ok) return;
+    const opened = await repo.open(projectId);
+    expect(opened.ok).toBe(true);
+    if (!opened.ok) return;
+    expect(toJson(replayed.value.document)).toBe(toJson(opened.value.document));
+    expect(opened.value.journal).toMatchObject({ entryCount: 100, discardedEntries: 0, replayed: true });
+    session.dispose();
+  }, 20000);
+
+  it("resets the journal baseline when a non-batch undo and a new batch coalesce into one save", async () => {
+    const { idbEnv, createRepo } = createHarness();
+    const repo = createRepo("tab-rs02-undo-coalesce");
+    const projectId = "proj-rs02-undo-coalesce";
+    const created = await repo.createProject({
+      projectId,
+      documentId: "doc-rs02-undo-coalesce",
+      title: "Journal Undo Coalesce",
+    });
+    expect(created.ok).toBe(true);
+    if (!created.ok) return;
+    const session = createProjectSession({
+      repository: repo,
+      projectId,
+      initialProject: created.value,
+      autosaveDebounceMs: null,
+    });
+    const store = new DocumentStore({ document: created.value.document });
+    const firstNode = makeRectNode("undo-coalesce-frame", "Frame 1");
+    const firstOperations: Operation[] = [{ kind: "CreateNode", node: firstNode }];
+    expect(
+      store.applyBatch({ expected_revision: 1, operations: firstOperations }).ok,
+    ).toBe(true);
+    session.markDirty(store.getDocument(), store.exportHistory(), null, {
+      baseRevision: 1,
+      operations: firstOperations,
+      idempotencyKey: null,
+      updatedAt: store.getDocument().manifest.updated_at,
+    });
+    expect((await session.save()).ok).toBe(true);
+
+    // Undo (non-batch) followed immediately by a batch before the save timer
+    // fires: the commit must reset the baseline instead of replaying a gap.
+    const undone = store.undo();
+    expect(undone.ok).toBe(true);
+    session.markDirty(store.getDocument(), store.exportHistory(), null);
+    const secondNode = makeRectNode("undo-coalesce-text", "Tekst 1");
+    const secondOperations: Operation[] = [{ kind: "CreateNode", node: secondNode }];
+    expect(
+      store.applyBatch({ expected_revision: store.getRevision(), operations: secondOperations }).ok,
+    ).toBe(true);
+    session.markDirty(store.getDocument(), store.exportHistory(), null, {
+      baseRevision: 3,
+      operations: secondOperations,
+      idempotencyKey: null,
+      updatedAt: store.getDocument().manifest.updated_at,
+    });
+    const saved = await session.save();
+    expect(saved.ok).toBe(true);
+    if (!saved.ok) return;
+    expect(saved.value.revision).toBe(3);
+    expect(saved.value.documentRevision).toBe(4);
+    const rawJournal = idbEnv.readRawRecord("layouthero-test-db", "journal", projectId) as {
+      baseDocumentRevision: number;
+      entries: unknown[];
+    };
+    expect(rawJournal.baseDocumentRevision).toBe(4);
+    expect(rawJournal.entries).toHaveLength(0);
+    const replayed = await replayJournalRecord(rawJournal, projectId);
+    expect(replayed.ok).toBe(true);
+    if (!replayed.ok) return;
+    const opened = await repo.open(projectId);
+    expect(opened.ok).toBe(true);
+    if (!opened.ok) return;
+    expect(toJson(replayed.value.document)).toBe(toJson(opened.value.document));
+    expect(opened.value.document.manifest.pages[0]!.nodes.map((node) => node.name)).toEqual([
+      "Tekst 1",
+    ]);
+
+    // The next real batch starts a fresh order from the new baseline.
+    const thirdNode = makeRectNode("undo-coalesce-extra", "Frame 2");
+    const thirdOperations: Operation[] = [{ kind: "CreateNode", node: thirdNode }];
+    expect(
+      store.applyBatch({ expected_revision: store.getRevision(), operations: thirdOperations }).ok,
+    ).toBe(true);
+    session.markDirty(store.getDocument(), store.exportHistory(), null, {
+      baseRevision: 4,
+      operations: thirdOperations,
+      idempotencyKey: null,
+      updatedAt: store.getDocument().manifest.updated_at,
+    });
+    const savedNext = await session.save();
+    expect(savedNext.ok).toBe(true);
+    const rawJournalNext = idbEnv.readRawRecord(
+      "layouthero-test-db",
+      "journal",
+      projectId,
+    ) as { baseDocumentRevision: number; entries: Array<{ order: number; baseRevision: number }> };
+    expect(rawJournalNext.baseDocumentRevision).toBe(4);
+    expect(rawJournalNext.entries).toHaveLength(1);
+    expect(rawJournalNext.entries[0]).toMatchObject({ order: 1, baseRevision: 4 });
+    const replayedNext = await replayJournalRecord(rawJournalNext, projectId);
+    expect(replayedNext.ok).toBe(true);
+    if (replayedNext.ok) {
+      const openedNext = await repo.open(projectId);
+      expect(openedNext.ok).toBe(true);
+      if (openedNext.ok) {
+        expect(toJson(replayedNext.value.document)).toBe(toJson(openedNext.value.document));
+      }
+    }
+    session.dispose();
+  });
+
+  it("keeps journal batches added during an in-flight save for the next commit", async () => {
+    const { idbEnv, createRepo } = createHarness();
+    const repo = createRepo("tab-rs02-inflight");
+    const projectId = "proj-rs02-inflight";
+    const created = await repo.createProject({
+      projectId,
+      documentId: "doc-rs02-inflight",
+      title: "Journal In-flight",
+    });
+    expect(created.ok).toBe(true);
+    if (!created.ok) return;
+    const session = createProjectSession({
+      repository: repo,
+      projectId,
+      initialProject: created.value,
+      autosaveDebounceMs: null,
+    });
+    const store = new DocumentStore({ document: created.value.document });
+    const node = makeRectNode("journal-inflight-node", "In-flight 1");
+    let releaseFirst!: () => void;
+    const firstGate = new Promise<void>((resolve) => {
+      releaseFirst = resolve;
+    });
+    let enteredFirst!: () => void;
+    const firstEntered = new Promise<void>((resolve) => {
+      enteredFirst = resolve;
+    });
+    let calls = 0;
+    const origCommit = repo.commit.bind(repo);
+    const spy = vi.spyOn(repo, "commit").mockImplementation(async (input) => {
+      calls += 1;
+      if (calls === 1) {
+        enteredFirst();
+        await firstGate;
+      }
+      return origCommit(input);
+    });
+
+    const firstBase = store.getRevision();
+    const firstOperations: Operation[] = [{ kind: "CreateNode", node }];
+    expect(store.applyBatch({ expected_revision: firstBase, operations: firstOperations }).ok).toBe(true);
+    session.markDirty(store.getDocument(), store.exportHistory(), null, {
+      baseRevision: firstBase,
+      operations: firstOperations,
+      idempotencyKey: null,
+      updatedAt: store.getDocument().manifest.updated_at,
+    });
+    const firstSave = session.save();
+    await firstEntered;
+
+    const secondBase = store.getRevision();
+    const secondOperations: Operation[] = [
+      { kind: "UpdateNode", id: node.id, patch: { name: "In-flight 2" } },
+    ];
+    expect(store.applyBatch({ expected_revision: secondBase, operations: secondOperations }).ok).toBe(true);
+    session.markDirty(store.getDocument(), store.exportHistory(), null, {
+      baseRevision: secondBase,
+      operations: secondOperations,
+      idempotencyKey: null,
+      updatedAt: store.getDocument().manifest.updated_at,
+    });
+    expect(session.getState()?.dirty).toBe(true);
+
+    releaseFirst();
+    const firstResult = await firstSave;
+    expect(firstResult.ok).toBe(true);
+    const secondResult = await session.save();
+    expect(secondResult.ok).toBe(true);
+    if (!secondResult.ok) return;
+    spy.mockRestore();
+
+    const rawJournal = idbEnv.readRawRecord("layouthero-test-db", "journal", projectId) as {
+      entries: Array<{ order: number; baseRevision: number; resultRevision: number; storageRevision: number }>;
+    };
+    expect(rawJournal.entries).toHaveLength(2);
+    expect(rawJournal.entries[0]).toMatchObject({
+      order: 1,
+      baseRevision: 1,
+      resultRevision: 2,
+      storageRevision: 2,
+    });
+    expect(rawJournal.entries[1]).toMatchObject({
+      order: 2,
+      baseRevision: 2,
+      resultRevision: 3,
+      storageRevision: 3,
+    });
+    const replayed = await replayJournalRecord(rawJournal, projectId);
+    expect(replayed.ok).toBe(true);
+    if (!replayed.ok) return;
+    const opened = await repo.open(projectId);
+    expect(opened.ok).toBe(true);
+    if (!opened.ok) return;
+    expect(toJson(replayed.value.document)).toBe(toJson(opened.value.document));
+    expect(opened.value.document.manifest.pages[0]!.nodes[0]!.name).toBe("In-flight 2");
+    session.dispose();
+  });
+
+  it("isolates a corrupt journal tail, keeps the valid prefix, and recovers the last consistent state", async () => {
+    const { idbEnv, createRepo } = createHarness();
+    const repo = createRepo("tab-rs02-corrupt");
+    const projectId = "proj-rs02-corrupt";
+    const created = await repo.createProject({
+      projectId,
+      documentId: "doc-rs02-corrupt",
+      title: "Journal Corrupt",
+    });
+    expect(created.ok).toBe(true);
+    if (!created.ok) return;
+    const session = createProjectSession({
+      repository: repo,
+      projectId,
+      initialProject: created.value,
+      autosaveDebounceMs: null,
+    });
+    const store = new DocumentStore({ document: created.value.document });
+    const node = makeRectNode("journal-corrupt-node", "Valid 1");
+    for (let i = 1; i <= 3; i += 1) {
+      const baseRevision = store.getRevision();
+      const operations: Operation[] =
+        i === 1
+          ? [{ kind: "CreateNode", node }]
+          : [{ kind: "UpdateNode", id: node.id, patch: { name: `Valid ${i}` } }];
+      expect(store.applyBatch({ expected_revision: baseRevision, operations }).ok).toBe(true);
+      session.markDirty(store.getDocument(), store.exportHistory(), null, {
+        baseRevision,
+        operations,
+        idempotencyKey: null,
+        updatedAt: store.getDocument().manifest.updated_at,
+      });
+      const saved = await session.save();
+      expect(saved.ok).toBe(true);
+    }
+    session.dispose();
+
+    const validJournal = idbEnv.readRawRecord("layouthero-test-db", "journal", projectId) as {
+      entries: Array<Record<string, unknown>>;
+    };
+    const corruptedJournal = structuredClone(validJournal);
+    corruptedJournal.entries[2]!.checksum = "0".repeat(64);
+    idbEnv.corruptRawRecord("layouthero-test-db", "journal", projectId, corruptedJournal);
+
+    const openedWithTail = await repo.open(projectId);
+    expect(openedWithTail.ok).toBe(true);
+    if (!openedWithTail.ok) return;
+    expect(openedWithTail.value.document.manifest.revision).toBe(4);
+    expect(openedWithTail.value.document.manifest.pages[0]!.nodes[0]!.name).toBe("Valid 3");
+    expect(openedWithTail.value.journal).toMatchObject({
+      entryCount: 2,
+      discardedEntries: 1,
+      replayed: false,
+      lastOrder: 2,
+    });
+
+    const replayedPrefix = await replayJournalRecord(corruptedJournal, projectId);
+    expect(replayedPrefix.ok).toBe(true);
+    if (!replayedPrefix.ok) return;
+    expect(replayedPrefix.value.corruptTail).toBe(true);
+    expect(replayedPrefix.value.validEntries).toBe(2);
+    expect(replayedPrefix.value.discardedEntries).toBe(1);
+    expect(replayedPrefix.value.document.manifest.revision).toBe(3);
+    expect(replayedPrefix.value.document.manifest.pages[0]!.nodes[0]!.name).toBe("Valid 2");
+
+    const rawProject = idbEnv.readRawRecord(
+      "layouthero-test-db",
+      "projects",
+      projectId,
+    ) as Record<string, unknown>;
+    idbEnv.corruptRawRecord("layouthero-test-db", "projects", projectId, {
+      ...rawProject,
+      documentJson: "{bad json",
+    });
+    const recovered = await repo.recover(projectId);
+    expect(recovered.ok).toBe(true);
+    if (!recovered.ok) return;
+    expect(recovered.value.recoveredFromJournal).toBe(true);
+    expect(recovered.value.recoveredFromCheckpoint).toBe(false);
+    expect(recovered.value.discardedJournalEntries).toBe(1);
+    expect(recovered.value.discardedCorruptedRevisions).toContain(4);
+    expect(recovered.value.project.document.manifest.revision).toBe(3);
+    expect(recovered.value.project.document.manifest.pages[0]!.nodes[0]!.name).toBe("Valid 2");
+    expect(recovered.value.project.revision).toBe(3);
+    expect(recovered.value.project.journal).toMatchObject({
+      entryCount: 2,
+      discardedEntries: 1,
+      replayed: false,
+    });
+  });
+
+  it("recovers the full journal state when only the project record is corrupt, and falls back to checkpoints when the journal is absent", async () => {
+    const { idbEnv, createRepo } = createHarness();
+    const repo = createRepo("tab-rs02-recover");
+    const projectId = "proj-rs02-recover";
+    const created = await repo.createProject({
+      projectId,
+      documentId: "doc-rs02-recover",
+      title: "Journal Recover",
+    });
+    expect(created.ok).toBe(true);
+    if (!created.ok) return;
+    const session = createProjectSession({
+      repository: repo,
+      projectId,
+      initialProject: created.value,
+      autosaveDebounceMs: null,
+    });
+    const store = new DocumentStore({ document: created.value.document });
+    const node = makeRectNode("journal-recover-node", "Recovered 1");
+    const baseRevision = store.getRevision();
+    const operations: Operation[] = [{ kind: "CreateNode", node }];
+    expect(store.applyBatch({ expected_revision: baseRevision, operations }).ok).toBe(true);
+    session.markDirty(store.getDocument(), store.exportHistory(), null, {
+      baseRevision,
+      operations,
+      idempotencyKey: null,
+      updatedAt: store.getDocument().manifest.updated_at,
+    });
+    expect((await session.save()).ok).toBe(true);
+    session.dispose();
+
+    const rawProject = idbEnv.readRawRecord(
+      "layouthero-test-db",
+      "projects",
+      projectId,
+    ) as Record<string, unknown>;
+    idbEnv.corruptRawRecord("layouthero-test-db", "projects", projectId, {
+      ...rawProject,
+      documentJson: "{bad json",
+    });
+    const recovered = await repo.recover(projectId);
+    expect(recovered.ok).toBe(true);
+    if (!recovered.ok) return;
+    expect(recovered.value.recoveredFromJournal).toBe(true);
+    expect(recovered.value.discardedJournalEntries).toBe(0);
+    expect(recovered.value.project.document.manifest.revision).toBe(2);
+    expect(recovered.value.project.document.manifest.pages[0]!.nodes[0]!.name).toBe("Recovered 1");
+    expect(recovered.value.project.journal).toMatchObject({ entryCount: 1, replayed: true });
+
+    const directId = "proj-rs02-checkpoint-only";
+    const directDoc1 = makeValidDoc({
+      projectId: directId,
+      documentId: "doc-rs02-checkpoint-only",
+      title: "Checkpoint Only",
+      revision: 1,
+      nodes: [makeRectNode("checkpoint-node", "Checkpoint 1")],
+    });
+    const directDoc2 = makeValidDoc({
+      projectId: directId,
+      documentId: "doc-rs02-checkpoint-only",
+      title: "Checkpoint Only",
+      revision: 2,
+      nodes: [makeRectNode("checkpoint-node", "Checkpoint 2")],
+    });
+    expect((await repo.commit({ projectId: directId, expectedRevision: null, document: directDoc1 })).ok).toBe(true);
+    expect((await repo.commit({ projectId: directId, expectedRevision: 1, document: directDoc2 })).ok).toBe(true);
+    expect(idbEnv.readRawRecord("layouthero-test-db", "journal", directId)).toBeUndefined();
+    idbEnv.corruptRawRecord("layouthero-test-db", "projects", directId, {
+      ...(idbEnv.readRawRecord("layouthero-test-db", "projects", directId) as Record<string, unknown>),
+      documentJson: "{bad json",
+    });
+    const fallback = await repo.recover(directId);
+    expect(fallback.ok).toBe(true);
+    if (!fallback.ok) return;
+    expect(fallback.value.recoveredFromCheckpoint).toBe(true);
+    expect(fallback.value.recoveredFromJournal).toBeUndefined();
+    expect(fallback.value.project.document.manifest.revision).toBe(2);
+    expect(fallback.value.project.document.manifest.pages[0]!.nodes[0]!.name).toBe("Checkpoint 2");
+    expect(fallback.value.discardedCorruptedRevisions).toEqual([2]);
+  });
+
+  it("writes the journal atomically with the document on abort and quota failure, then validates bad batches before writing", async () => {
+    const { idbEnv, createRepo } = createHarness();
+    let abortNext = false;
+    const repo = createRepo("tab-rs02-atomic", {
+      onBeforeCommit: ({ transaction }) => {
+        if (abortNext) {
+          abortNext = false;
+          transaction.abort();
+        }
+      },
+    });
+    const projectId = "proj-rs02-atomic";
+    const created = await repo.createProject({
+      projectId,
+      documentId: "doc-rs02-atomic",
+      title: "Journal Atomic",
+    });
+    expect(created.ok).toBe(true);
+    if (!created.ok) return;
+    const store = new DocumentStore({ document: created.value.document });
+    let node: Node | undefined;
+
+    const applyEdit = (name: string): Operation[] => {
+      const baseRevision = store.getRevision();
+      const operations: Operation[] = node
+        ? [{ kind: "UpdateNode", id: node.id, patch: { name } }]
+        : [{ kind: "CreateNode", node: makeRectNode("journal-atomic-node", name) }];
+      const applied = store.applyBatch({ expected_revision: baseRevision, operations });
+      expect(applied.ok).toBe(true);
+      node = store.getDocument().manifest.pages[0]!.nodes[0]!;
+      return operations;
+    };
+
+    const operations1 = applyEdit("Atomic 1");
+    const first = await repo.commit({
+      projectId,
+      expectedRevision: 1,
+      document: store.getDocument(),
+      history: store.exportHistory(),
+      journal: [
+        {
+          baseRevision: 1,
+          operations: operations1,
+          idempotencyKey: null,
+          updatedAt: store.getDocument().manifest.updated_at,
+        },
+      ],
+    });
+    expect(first.ok).toBe(true);
+    const rawJournalBefore = idbEnv.readRawRecord("layouthero-test-db", "journal", projectId);
+    expect(rawJournalBefore).toBeDefined();
+
+    const operations2 = applyEdit("Atomic 2");
+    abortNext = true;
+    const aborted = await repo.commit({
+      projectId,
+      expectedRevision: 2,
+      document: store.getDocument(),
+      history: store.exportHistory(),
+      journal: [
+        {
+          baseRevision: 2,
+          operations: operations2,
+          idempotencyKey: null,
+          updatedAt: store.getDocument().manifest.updated_at,
+        },
+      ],
+    });
+    expect(aborted.ok).toBe(false);
+    if (!aborted.ok) expect(aborted.error.code).toBe("TRANSACTION_ABORTED");
+    expect(idbEnv.readRawRecord("layouthero-test-db", "journal", projectId)).toEqual(rawJournalBefore);
+
+    idbEnv.failNextCommitWith = "QuotaExceededError";
+    const quota = await repo.commit({
+      projectId,
+      expectedRevision: 2,
+      document: store.getDocument(),
+      history: store.exportHistory(),
+      journal: [
+        {
+          baseRevision: 2,
+          operations: operations2,
+          idempotencyKey: null,
+          updatedAt: store.getDocument().manifest.updated_at,
+        },
+      ],
+    });
+    expect(quota.ok).toBe(false);
+    if (!quota.ok) expect(quota.error.code).toBe("QUOTA_EXCEEDED");
+    expect(idbEnv.readRawRecord("layouthero-test-db", "journal", projectId)).toEqual(rawJournalBefore);
+    const afterFailure = await repo.open(projectId);
+    expect(afterFailure.ok).toBe(true);
+    if (!afterFailure.ok) return;
+    expect(afterFailure.value.revision).toBe(2);
+    expect(afterFailure.value.document.manifest.pages[0]!.nodes[0]!.name).toBe("Atomic 1");
+    expect(afterFailure.value.journal).toMatchObject({ entryCount: 1, replayed: true });
+
+    const badBatch = await repo.commit({
+      projectId,
+      expectedRevision: 2,
+      document: store.getDocument(),
+      history: store.exportHistory(),
+      journal: [
+        {
+          baseRevision: 1,
+          operations: operations2,
+          idempotencyKey: null,
+          updatedAt: store.getDocument().manifest.updated_at,
+        },
+      ],
+    });
+    expect(badBatch.ok).toBe(false);
+    if (!badBatch.ok) expect(badBatch.error.code).toBe("VALIDATION");
+    expect(idbEnv.readRawRecord("layouthero-test-db", "journal", projectId)).toEqual(rawJournalBefore);
+
+    const retried = await repo.commit({
+      projectId,
+      expectedRevision: 2,
+      document: store.getDocument(),
+      history: store.exportHistory(),
+      journal: [
+        {
+          baseRevision: 2,
+          operations: operations2,
+          idempotencyKey: null,
+          updatedAt: store.getDocument().manifest.updated_at,
+        },
+      ],
+    });
+    expect(retried.ok).toBe(true);
+    if (!retried.ok) return;
+    expect(retried.value.revision).toBe(3);
+    const rawJournalAfter = idbEnv.readRawRecord("layouthero-test-db", "journal", projectId) as {
+      entries: unknown[];
+    };
+    expect(rawJournalAfter.entries).toHaveLength(2);
+  });
+
+  it("bounds journal entries by compacting the oldest entries into a newer canonical base snapshot", async () => {
+    const { idbEnv, createRepo } = createHarness();
+    const repo = createRepo("tab-rs02-bound", { maxJournalEntries: 3 });
+    const projectId = "proj-rs02-bound";
+    const created = await repo.createProject({
+      projectId,
+      documentId: "doc-rs02-bound",
+      title: "Journal Bound",
+    });
+    expect(created.ok).toBe(true);
+    if (!created.ok) return;
+    const session = createProjectSession({
+      repository: repo,
+      projectId,
+      initialProject: created.value,
+      autosaveDebounceMs: null,
+    });
+    const store = new DocumentStore({ document: created.value.document });
+    const node = makeRectNode("journal-bound-node", "Bound 1");
+    for (let i = 1; i <= 5; i += 1) {
+      const baseRevision = store.getRevision();
+      const operations: Operation[] =
+        i === 1
+          ? [{ kind: "CreateNode", node }]
+          : [{ kind: "UpdateNode", id: node.id, patch: { name: `Bound ${i}` } }];
+      expect(store.applyBatch({ expected_revision: baseRevision, operations }).ok).toBe(true);
+      session.markDirty(store.getDocument(), store.exportHistory(), null, {
+        baseRevision,
+        operations,
+        idempotencyKey: null,
+        updatedAt: store.getDocument().manifest.updated_at,
+      });
+      expect((await session.save()).ok).toBe(true);
+    }
+    session.dispose();
+    const rawJournal = idbEnv.readRawRecord("layouthero-test-db", "journal", projectId) as {
+      baseDocumentRevision: number;
+      baseStorageRevision: number;
+      storageRevision: number;
+      baseDocumentJson: string;
+      entries: Array<{ order: number; storageRevision: number }>;
+    };
+    expect(rawJournal.baseDocumentRevision).toBe(3);
+    expect(rawJournal.baseStorageRevision).toBe(3);
+    expect(rawJournal.storageRevision).toBe(6);
+    expect(rawJournal.entries.map((entry) => entry.order)).toEqual([3, 4, 5]);
+    expect(rawJournal.entries.map((entry) => entry.storageRevision)).toEqual([4, 5, 6]);
+    const baseJson = JSON.parse(rawJournal.baseDocumentJson) as Document;
+    expect(baseJson.manifest.revision).toBe(3);
+    expect(baseJson.manifest.pages[0]!.nodes[0]!.name).toBe("Bound 2");
+    const replayed = await replayJournalRecord(rawJournal, projectId);
+    expect(replayed.ok).toBe(true);
+    if (!replayed.ok) return;
+    expect(replayed.value.discardedEntries).toBe(0);
+    expect(replayed.value.document.manifest.revision).toBe(6);
+    expect(replayed.value.document.manifest.pages[0]!.nodes[0]!.name).toBe("Bound 5");
+    const opened = await repo.open(projectId);
+    expect(opened.ok).toBe(true);
+    if (!opened.ok) return;
+    expect(toJson(replayed.value.document)).toBe(toJson(opened.value.document));
+    expect(opened.value.journal).toMatchObject({
+      baseDocumentRevision: 3,
+      baseStorageRevision: 3,
+      entryCount: 3,
+      discardedEntries: 0,
+      replayed: true,
+      lastOrder: 5,
+    });
+  });
+
+  it("upgrades a version 2 database to add the journal store without history and starts a journal on the next edit", async () => {
+    const { idbEnv, createRepo } = createHarness();
+    const projectId = "proj-rs02-legacy-v2";
+    const legacyDoc = makeValidDoc({
+      projectId,
+      documentId: "doc-rs02-legacy-v2",
+      title: "Legacy V2 Journal",
+      revision: 2,
+      nodes: [makeRectNode("legacy-journal-node", "Legacy Node")],
+    });
+    await seedVersion2Database(idbEnv, "layouthero-test-db", {
+      schemaVersion: 1,
+      projectId,
+      documentId: "doc-rs02-legacy-v2",
+      title: "Legacy V2 Journal",
+      formatVersion: FORMAT_VERSION,
+      storageRevision: 2,
+      documentRevision: 2,
+      documentJson: toJson(legacyDoc),
+      writerTabId: "tab-legacy-v2-journal",
+      createdAt: "2026-12-17T10:00:00.000Z",
+      updatedAt: "2026-12-17T10:00:00.000Z",
+    });
+    const repo = createRepo("tab-rs02-v4");
+    const opened = await repo.open(projectId);
+    expect(opened.ok).toBe(true);
+    if (!opened.ok) return;
+    expect(opened.value.document.manifest.revision).toBe(2);
+    expect(opened.value.history).toBeNull();
+    expect(opened.value.journal).toBeNull();
+    expect(idbEnv.readRawStoreKeys("layouthero-test-db", "history")).toEqual([]);
+    expect(idbEnv.readRawStoreKeys("layouthero-test-db", "journal")).toEqual([]);
+
+    const session = createProjectSession({
+      repository: repo,
+      projectId,
+      initialProject: opened.value,
+      autosaveDebounceMs: null,
+    });
+    const store = new DocumentStore({ document: opened.value.document });
+    const node = opened.value.document.manifest.pages[0]!.nodes[0]!;
+    const baseRevision = store.getRevision();
+    const operations: Operation[] = [
+      { kind: "UpdateNode", id: node.id, patch: { name: "Legacy Edit" } },
+    ];
+    expect(store.applyBatch({ expected_revision: baseRevision, operations }).ok).toBe(true);
+    session.markDirty(store.getDocument(), store.exportHistory(), null, {
+      baseRevision,
+      operations,
+      idempotencyKey: null,
+      updatedAt: store.getDocument().manifest.updated_at,
+    });
+    const saved = await session.save();
+    expect(saved.ok).toBe(true);
+    session.dispose();
+    const rawJournal = idbEnv.readRawRecord("layouthero-test-db", "journal", projectId) as {
+      baseDocumentRevision: number;
+      entries: unknown[];
+    };
+    expect(rawJournal.baseDocumentRevision).toBe(2);
+    expect(rawJournal.entries).toHaveLength(1);
+    const replayed = await replayJournalRecord(rawJournal, projectId);
+    expect(replayed.ok).toBe(true);
+    if (!replayed.ok) return;
+    const reopened = await repo.open(projectId);
+    expect(reopened.ok).toBe(true);
+    if (!reopened.ok) return;
+    expect(toJson(replayed.value.document)).toBe(toJson(reopened.value.document));
+    expect(reopened.value.document.manifest.pages[0]!.nodes[0]!.name).toBe("Legacy Edit");
   });
 });
 

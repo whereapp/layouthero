@@ -5,8 +5,10 @@ export {
   DEFAULT_DB_NAME,
   DEFAULT_MAX_CHECKPOINTS,
   DEFAULT_MAX_HISTORY_ENTRIES,
+  DEFAULT_MAX_JOURNAL_ENTRIES,
   DEFAULT_MAX_NAMED_POINTS,
   DOCUMENT_HISTORY_SCHEMA_VERSION,
+  DOCUMENT_JOURNAL_SCHEMA_VERSION,
   MAX_NAMED_POINT_NAME_LENGTH,
   RECOVERY_BUNDLE_TYPE,
   RECOVERY_BUNDLE_VERSION,
@@ -30,7 +32,9 @@ export {
   type ExportBackupResult,
   type ImportRecoveryInput,
   type IndexedDbRepositoryOptions,
+  type JournalBatchInput,
   type LoadedAsset,
+  type LoadedJournal,
   type LoadedProject,
   type NamedPointSnapshot,
   type ProjectAssetDraft,
@@ -52,6 +56,8 @@ export {
   type StoredCheckpointRecord,
   type StoredHistoryEntry,
   type StoredHistoryRecord,
+  type StoredJournalEntry,
+  type StoredJournalRecord,
   type StoredNamedPointRecord,
   type StoredProjectRecord,
 } from "./types.ts";
@@ -79,6 +85,13 @@ export {
   IndexedDbCheckpointRepository,
   createCheckpointRepository,
 } from "./indexedDbRepository.ts";
+
+export {
+  buildJournalEntry,
+  computeJournalEntryChecksum,
+  replayJournalRecord,
+  type JournalReplayResult,
+} from "./journal.ts";
 
 export {
   ProjectStorageSession,

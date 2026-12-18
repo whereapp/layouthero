@@ -13,7 +13,7 @@ Lokalny dowód realizacji RS03 / M1-10: trwały stos cofania i ponawiania jest z
 ## Zakres i format
 
 - `DocumentStore` eksportuje ograniczony kursor historii (`past`/`future` z migawkami dokumentów, `target_revision`, `changed_ids` i opcjonalnym `idempotency_key`) i przyjmuje go przy otwarciu. Limit domyślny: 50 pozycji na stos.
-- IndexedDB awansuje z wersji 2 do 3 i tworzy magazyn `history` z rekordami w wersji schematu 1. Rekord historii jest zapisywany lub czyszczony w tej samej transakcji co rekord projektu i punkt kontrolny; usunięcie projektu usuwa też historię.
+- IndexedDB awansuje z wersji 2 do 4: magazyn `history` z rekordami w wersji schematu 1 pochodzi z RS03, a addytywny magazyn `journal` dodaje RS02. Rekord historii jest zapisywany lub czyszczony w tej samej transakcji co rekord projektu i punkt kontrolny; usunięcie projektu usuwa też historię.
 - Odczyt weryfikuje zgodność `historyKey`/`projectId`, `storageRevision`, wersji schematu i ścisłą walidację dokumentów migawek. Brak rekordu, niezgodny kurs, uszkodzone dane lub nowsza wersja schematu są bezpiecznie ignorowane, a dokument nadal się otwiera.
 - Brak zmian publicznego formatu dokumentu i kopii odzyskiwania. Dziennik nazwanych punktów pozostaje historią sesyjną i jest osobny od trwałego stosu cofania (RS04 poza zakresem).
 - Stary projekt bez historii otwiera się z jawną granicą cofania: `Historia sprzed ponownego otwarcia jest niedostępna. Zostaje bieżąca rewizja.`
@@ -35,7 +35,7 @@ Wynik: wszystkie kroki PASS, bez błędów strony, konsoli i nieudanych żądań
 
 Osobny profil zawiera projekt zapisany najpierw jako rewizja 2, następnie ten sam rekord projektu jest umieszczany w rzeczywistej bazie IndexedDB w wersji 2 bez magazynu `history` (magazyny `projects`, `checkpoints`, `assets`). Po restarcie Chromium:
 
-- aplikacja aktualizuje bazę z wersji 2 do 3 i tworzy magazyn `history`,
+- aplikacja aktualizuje bazę z wersji 2 do 4 i tworzy magazyny `history` oraz `journal`,
 - dokument otwiera się bez utraty danych (`Revision 2`, `Frame 1`),
 - `Cofnij` i `Ponów` są wyłączone,
 - dialog `Historia` pokazuje jawny komunikat granicy cofania,
@@ -45,7 +45,7 @@ Wynik: PASS, bez błędów strony, konsoli i nieudanych żądań HTTP.
 
 ## Testy i checki
 
-- `pnpm --filter web exec vitest run src/storage/storage.test.ts src/editor/editor.test.tsx src/routes/designAssets.test.tsx` — 41 testów PASS (w tym nowe testy trwałego kursora, atomowości transakcji, limitu, uszkodzonych/niezgodnych rekordów, migracji bazy v2 bez historii, ponownego otwarcia edytora, granicy starego pliku i wyłączania cofania po wyczerpaniu ograniczonego stosu).
+- `pnpm --filter web exec vitest run src/storage/storage.test.ts src/editor/editor.test.tsx src/routes/designAssets.test.tsx` — 64 testy PASS (w tym testy RS03 trwałego kursora, atomowości transakcji, limitu, uszkodzonych/niezgodnych rekordów, migracji bazy v2 bez historii, ponownego otwarcia edytora, granicy starego pliku i wyłączania cofania po wyczerpaniu ograniczonego stosu oraz testy RS02 dziennika i izolacji uszkodzonego ogona).
 - `pnpm --filter @layouthero/core exec vitest run src/commands.test.ts` — 23 testy PASS (w tym eksport/ograniczenie/hydracja historii i odrzucanie uszkodzonych wpisów).
 - `pnpm run typecheck` — PASS.
 - `pnpm run build` — PASS (ostrzeżenie Vite o chunku powyżej 500 kB).

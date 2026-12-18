@@ -1,12 +1,13 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { MemoryRouter, Route, Routes, useLocation } from "react-router-dom";
-import { DocumentStore, FORMAT_VERSION, type Document } from "@layouthero/core";
+import { DocumentStore, FORMAT_VERSION, toJson, type Document } from "@layouthero/core";
 import { LocalProjectContext } from "../components/LocalProjectContext.ts";
 import { ProjectDesign } from "../routes/ProjectDesign.tsx";
 import {
   createCheckpointRepository,
   createProjectSession,
+  replayJournalRecord,
   type IndexedDbCheckpointRepository,
   type LoadedProject,
   type ProjectStorageSession,
@@ -916,6 +917,48 @@ describe("project route history, shortcuts and conflicts", () => {
       ).toBeInTheDocument();
       const layers = screen.getByRole("tree", { name: "Layers" });
       expect(within(layers).getByRole("treeitem", { name: /Frame 1, frame/i })).toBeInTheDocument();
+    } finally {
+      harness.unmount();
+      harness.session.dispose();
+      await harness.repository.close();
+      await harness.other.close();
+    }
+  });
+
+  it("journals a real editor batch and replays it to the committed canonical document", async () => {
+    const harness = await renderProject(undefined, null);
+    try {
+      await createWithTool("Frame (F)");
+      await screen.findByRole("treeitem", { name: /Frame 1, frame/i });
+      fireEvent.click(screen.getByRole("button", { name: "Zapisz" }));
+      await waitFor(async () => {
+        const saved = await harness.repository.open(harness.created.projectId);
+        expect(saved.ok && saved.value.revision).toBe(2);
+      });
+      const saved = await harness.repository.open(harness.created.projectId);
+      expect(saved.ok).toBe(true);
+      if (!saved.ok) return;
+      const rawJournal = harness.idbEnv.readRawRecord(
+        harness.dbName,
+        "journal",
+        harness.created.projectId,
+      );
+      expect(rawJournal).toBeDefined();
+      const replayed = await replayJournalRecord(rawJournal, harness.created.projectId);
+      expect(replayed.ok).toBe(true);
+      if (!replayed.ok) return;
+      expect(replayed.value.corruptTail).toBe(false);
+      expect(replayed.value.record.entries).toHaveLength(1);
+      expect(replayed.value.record.entries[0]).toMatchObject({
+        order: 1,
+        baseRevision: 1,
+        resultRevision: 2,
+        storageRevision: 2,
+      });
+      expect(replayed.value.record.entries[0]?.idempotencyKey).toMatch(/^create-frame:/);
+      expect(replayed.value.record.entries[0]?.checksum).toMatch(/^[0-9a-f]{64}$/);
+      expect(toJson(replayed.value.document)).toBe(toJson(saved.value.document));
+      expect(saved.value.journal).toMatchObject({ entryCount: 1, replayed: true });
     } finally {
       harness.unmount();
       harness.session.dispose();

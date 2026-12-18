@@ -1,8 +1,10 @@
 import {
+  DocumentStore,
   createId,
   isValidId,
   parseId,
   sha256Hex,
+  toJson,
   validateStrict,
   type Document,
 } from "@layouthero/core";
@@ -13,6 +15,10 @@ import {
   prepareProjectAssets,
   toLoadedAsset,
 } from "./assets.ts";
+import {
+  buildJournalEntry,
+  replayJournalRecord,
+} from "./journal.ts";
 import {
   assertNoSecretLeakage,
   buildRecoveryBundle,
@@ -33,8 +39,10 @@ import {
   DEFAULT_DB_NAME,
   DEFAULT_MAX_CHECKPOINTS,
   DEFAULT_MAX_HISTORY_ENTRIES,
+  DEFAULT_MAX_JOURNAL_ENTRIES,
   DEFAULT_MAX_NAMED_POINTS,
   DOCUMENT_HISTORY_SCHEMA_VERSION,
+  DOCUMENT_JOURNAL_SCHEMA_VERSION,
   STORAGE_SCHEMA_VERSION,
   StorageError,
   type BeforeCommitHookContext,
@@ -55,6 +63,7 @@ import {
   type ImportRecoveryInput,
   type IndexedDbRepositoryOptions,
   type LoadedAsset,
+  type LoadedJournal,
   type LoadedProject,
   type PreparedProjectAsset,
   type ProjectAssetList,
@@ -68,17 +77,21 @@ import {
   type StoredAssetRecord,
   type StoredCheckpointRecord,
   type StoredHistoryRecord,
+  type StoredJournalEntry,
+  type StoredJournalRecord,
   type StoredProjectRecord,
 } from "./types.ts";
 
 // Version 2 adds the per-project `assets` store. Version 3 adds the per-project
-// `history` store. Older project, checkpoint and asset records stay readable;
-// each upgrade only creates the missing object store.
-const IDB_VERSION = 3;
+// `history` store. Version 4 adds the per-project `journal` store. Older
+// project, checkpoint, asset and history records stay readable; each upgrade
+// only creates the missing object store.
+const IDB_VERSION = 4;
 const STORE_PROJECTS = "projects";
 const STORE_CHECKPOINTS = "checkpoints";
 const STORE_ASSETS = "assets";
 const STORE_HISTORY = "history";
+const STORE_JOURNAL = "journal";
 const INDEX_PROJECTS_UPDATED_AT = "updatedAt";
 const INDEX_CHECKPOINTS_PROJECT_ID = "projectId";
 const INDEX_ASSETS_PROJECT_ID = "projectId";
@@ -198,6 +211,7 @@ export class IndexedDbCheckpointRepository {
   private readonly tabId: string;
   private readonly maxCheckpointsPerProject: number;
   private readonly maxHistoryEntriesPerProject: number;
+  private readonly maxJournalEntriesPerProject: number;
   private readonly maxNamedPointsPerProject: number;
   private readonly idbFactory: IDBFactory | undefined;
   private readonly broadcastChannelName: string | null;
@@ -221,6 +235,11 @@ export class IndexedDbCheckpointRepository {
       Number.isInteger(maxHistory) && maxHistory >= 0
         ? maxHistory
         : DEFAULT_MAX_HISTORY_ENTRIES;
+    const maxJournal = options.maxJournalEntries ?? DEFAULT_MAX_JOURNAL_ENTRIES;
+    this.maxJournalEntriesPerProject =
+      Number.isInteger(maxJournal) && maxJournal >= 0
+        ? maxJournal
+        : DEFAULT_MAX_JOURNAL_ENTRIES;
     const maxNamed = options.maxNamedPoints ?? DEFAULT_MAX_NAMED_POINTS;
     this.maxNamedPointsPerProject =
       Number.isInteger(maxNamed) && maxNamed >= 0
@@ -357,6 +376,11 @@ export class IndexedDbCheckpointRepository {
         if (!db.objectStoreNames.contains(STORE_HISTORY)) {
           db.createObjectStore(STORE_HISTORY, {
             keyPath: "historyKey",
+          });
+        }
+        if (!db.objectStoreNames.contains(STORE_JOURNAL)) {
+          db.createObjectStore(STORE_JOURNAL, {
+            keyPath: "journalKey",
           });
         }
       };
@@ -607,8 +631,9 @@ export class IndexedDbCheckpointRepository {
     const txRes = await this.withTransaction<{
       project: StoredProjectRecord;
       history: unknown;
+      journal: unknown;
     } | undefined>(
-      [STORE_PROJECTS, STORE_HISTORY],
+      [STORE_PROJECTS, STORE_HISTORY, STORE_JOURNAL],
       "readonly",
       async (tx) => {
         const store = tx.objectStore(STORE_PROJECTS);
@@ -625,7 +650,10 @@ export class IndexedDbCheckpointRepository {
         const history = await requestToPromise<unknown>(
           tx.objectStore(STORE_HISTORY).get(projectId)
         );
-        return storageOk({ project: record, history });
+        const journal = await requestToPromise<unknown>(
+          tx.objectStore(STORE_JOURNAL).get(projectId)
+        );
+        return storageOk({ project: record, history, journal });
       }
     );
 
@@ -636,7 +664,11 @@ export class IndexedDbCheckpointRepository {
       return storageErr("NOT_FOUND", `Project "${projectId}" was not found`, { projectId });
     }
 
-    return this.recordToLoadedProject(txRes.value.project, txRes.value.history);
+    return this.recordToLoadedProject(
+      txRes.value.project,
+      txRes.value.history,
+      txRes.value.journal,
+    );
   }
 
   async reopen(projectId: string): Promise<StorageResult<LoadedProject>> {
@@ -660,10 +692,11 @@ export class IndexedDbCheckpointRepository {
     }
   }
 
-  private recordToLoadedProject(
+  private async recordToLoadedProject(
     record: StoredProjectRecord,
     rawHistory: unknown = undefined,
-  ): StorageResult<LoadedProject> {
+    rawJournal: unknown = undefined,
+  ): Promise<StorageResult<LoadedProject>> {
     const decoded = deserializeAndValidateDocument(record.documentJson, record.projectId);
     if (!decoded.ok) {
       return decoded;
@@ -675,6 +708,27 @@ export class IndexedDbCheckpointRepository {
       this.maxHistoryEntriesPerProject,
       this.maxNamedPointsPerProject,
     );
+    let journal: LoadedJournal | null = null;
+    if (rawJournal !== undefined) {
+      const replayed = await replayJournalRecord(rawJournal, record.projectId);
+      if (replayed.ok) {
+        const matches =
+          replayed.value.discardedEntries === 0 &&
+          replayed.value.record.storageRevision === record.storageRevision &&
+          toJson(replayed.value.document) === record.documentJson;
+        journal = {
+          baseDocumentRevision: replayed.value.record.baseDocumentRevision,
+          baseStorageRevision: replayed.value.record.baseStorageRevision,
+          entryCount: replayed.value.validEntries,
+          discardedEntries: replayed.value.discardedEntries,
+          replayed: matches,
+          lastOrder:
+            replayed.value.validEntries > 0
+              ? replayed.value.record.entries[replayed.value.validEntries - 1]!.order
+              : null,
+        };
+      }
+    }
     return storageOk({
       projectId: record.projectId,
       documentId: decoded.value.document.manifest.document_id.value,
@@ -689,6 +743,7 @@ export class IndexedDbCheckpointRepository {
       migrationBackup: decoded.value.backup,
       history: historyRecord?.history ?? null,
       namedPoints: historyRecord?.namedPoints ?? [],
+      journal,
     });
   }
 
@@ -726,6 +781,251 @@ export class IndexedDbCheckpointRepository {
 
   async save(input: CommitCheckpointInput): Promise<StorageResult<CommitResult>> {
     return this.commit(input);
+  }
+
+  private async prepareJournalPlan(
+    input: CommitCheckpointInput,
+    document: Document,
+    documentJson: string,
+    nowIso: string,
+  ): Promise<StorageResult<JournalPlan>> {
+    const journalInput = input.journal;
+    if (journalInput === undefined) {
+      return storageOk({ mode: "delete" });
+    }
+    if (!Array.isArray(journalInput)) {
+      return storageErr("VALIDATION", "journal must be an array of editor batches");
+    }
+
+    const preflight = await this.withTransaction<{ project: unknown; journal: unknown }>(
+      [STORE_PROJECTS, STORE_JOURNAL],
+      "readonly",
+      async (tx) => {
+        const project = await requestToPromise<unknown>(
+          tx.objectStore(STORE_PROJECTS).get(input.projectId),
+        );
+        const journal = await requestToPromise<unknown>(
+          tx.objectStore(STORE_JOURNAL).get(input.projectId),
+        );
+        return storageOk({ project, journal });
+      },
+    );
+    if (!preflight.ok) return preflight;
+
+    const rawProject = preflight.value.project;
+    const rawJournal = preflight.value.journal;
+    if (rawProject !== undefined && !isValidStoredProjectRecord(rawProject)) {
+      return storageErr(
+        "CORRUPTED_DATA",
+        `Existing project record for "${input.projectId}" is corrupted`,
+      );
+    }
+    const existingProject = rawProject as StoredProjectRecord | undefined;
+    if (existingProject) {
+      const conflict = existingProjectConflictError(existingProject, input.expectedRevision, this.tabId);
+      if (conflict) return { ok: false, error: conflict };
+    } else if (input.expectedRevision !== null && input.expectedRevision !== 0) {
+      return storageErr(
+        "NOT_FOUND",
+        `Cannot commit expectedRevision ${input.expectedRevision}: project "${input.projectId}" does not exist or was deleted`,
+        { projectId: input.projectId, expectedRevision: input.expectedRevision },
+      );
+    }
+
+    const nextStorageRevision = existingProject ? existingProject.storageRevision + 1 : 1;
+    let existingDocument: Document | null = null;
+    if (existingProject) {
+      const decoded = deserializeAndValidateDocument(existingProject.documentJson, input.projectId);
+      if (decoded.ok) existingDocument = decoded.value.document;
+    }
+
+    const resetPlan = (): StorageResult<JournalPlan> =>
+      storageOk({
+        mode: "put",
+        record: {
+          journalKey: input.projectId,
+          schemaVersion: DOCUMENT_JOURNAL_SCHEMA_VERSION,
+          projectId: input.projectId,
+          storageRevision: nextStorageRevision,
+          baseStorageRevision: nextStorageRevision,
+          baseDocumentRevision: document.manifest.revision,
+          baseDocumentJson: documentJson,
+          entries: [],
+          updatedAt: nowIso,
+        },
+      });
+
+    if (journalInput.length === 0) {
+      if (existingProject && existingDocument && existingProject.documentJson === documentJson) {
+        if (rawJournal === undefined) {
+          return storageOk({ mode: "delete" });
+        }
+        const replayed = await replayJournalRecord(rawJournal, input.projectId);
+        if (
+          replayed.ok &&
+          replayed.value.discardedEntries === 0 &&
+          replayed.value.record.storageRevision === existingProject.storageRevision &&
+          toJson(replayed.value.document) === documentJson
+        ) {
+          return storageOk({
+            mode: "put",
+            record: {
+              ...replayed.value.record,
+              storageRevision: nextStorageRevision,
+              updatedAt: nowIso,
+            },
+          });
+        }
+        return resetPlan();
+      }
+      return resetPlan();
+    }
+
+    if (!existingProject || !existingDocument) {
+      return storageErr(
+        "VALIDATION",
+        "Journal batches require an existing valid project document",
+      );
+    }
+
+    let baseDocument = existingDocument;
+    let baseDocumentJson = existingProject.documentJson;
+    let baseDocumentRevision = existingDocument.manifest.revision;
+    let baseStorageRevision = existingProject.storageRevision;
+    let existingEntries: StoredJournalEntry[] = [];
+    let existingStates: Document[] = [];
+    let currentDocument = existingDocument;
+    let lastOrder = 0;
+    let lastStorageRevision = existingProject.storageRevision;
+
+    if (rawJournal !== undefined) {
+      const replayed = await replayJournalRecord(rawJournal, input.projectId);
+      if (
+        replayed.ok &&
+        replayed.value.discardedEntries === 0 &&
+        replayed.value.record.storageRevision === existingProject.storageRevision &&
+        toJson(replayed.value.document) === existingProject.documentJson
+      ) {
+        baseDocument = replayed.value.baseDocument;
+        baseDocumentJson = replayed.value.record.baseDocumentJson;
+        baseDocumentRevision = replayed.value.record.baseDocumentRevision;
+        baseStorageRevision = replayed.value.record.baseStorageRevision;
+        existingEntries = replayed.value.record.entries;
+        existingStates = replayed.value.states;
+        currentDocument = replayed.value.document;
+        lastOrder = existingEntries.at(-1)?.order ?? 0;
+        lastStorageRevision = existingEntries.at(-1)?.storageRevision ?? baseStorageRevision;
+      }
+    }
+
+    const newEntries: StoredJournalEntry[] = [];
+    const newStates: Document[] = [];
+    for (const batch of journalInput) {
+      if (!batch || typeof batch !== "object") {
+        return storageErr("VALIDATION", "Invalid journal batch");
+      }
+      if (batch.baseRevision !== currentDocument.manifest.revision) {
+        return storageErr(
+          "VALIDATION",
+          `Journal batch base revision ${batch.baseRevision} does not match current revision ${currentDocument.manifest.revision}`,
+        );
+      }
+      if (nextStorageRevision < lastStorageRevision) {
+        return storageErr("VALIDATION", "Journal storage revision moved backwards");
+      }
+      const order = lastOrder + 1;
+      const built = await buildJournalEntry({
+        projectId: input.projectId,
+        order,
+        baseRevision: batch.baseRevision,
+        storageRevision: nextStorageRevision,
+        batch,
+      });
+      if (!built.ok) return built;
+
+      const store = new DocumentStore({ document: currentDocument });
+      const applied = store.applyBatch({
+        expected_revision: batch.baseRevision,
+        operations: batch.operations,
+        ...(batch.idempotencyKey ? { idempotency_key: batch.idempotencyKey } : {}),
+      });
+      if (!applied.ok) {
+        return storageErr(
+          "VALIDATION",
+          `Journal batch ${order} cannot replay: ${applied.error.message}`,
+          applied.error.details,
+          applied.error,
+        );
+      }
+      if (applied.value.revision !== built.value.resultRevision) {
+        return storageErr(
+          "VALIDATION",
+          `Journal batch ${order} produced revision ${applied.value.revision}`,
+        );
+      }
+      const nextDocument = store.getDocument();
+      nextDocument.manifest.updated_at = batch.updatedAt;
+      const validated = validateStrict(nextDocument);
+      if (!validated.ok) {
+        return storageErr(
+          "VALIDATION",
+          `Journal batch ${order} produced an invalid document: ${validated.error.message}`,
+          validated.error.details,
+          validated.error,
+        );
+      }
+      currentDocument = validated.value;
+      newEntries.push(built.value);
+      newStates.push(currentDocument);
+      lastOrder = order;
+      lastStorageRevision = nextStorageRevision;
+    }
+
+    if (toJson(currentDocument) !== documentJson) {
+      return storageErr("VALIDATION", "Journal batches do not reproduce the committed document");
+    }
+
+    const combinedEntries = [...existingEntries, ...newEntries];
+    const combinedStates = [...existingStates, ...newStates];
+    let finalBaseDocument = baseDocument;
+    let finalBaseDocumentJson = baseDocumentJson;
+    let finalBaseDocumentRevision = baseDocumentRevision;
+    let finalBaseStorageRevision = baseStorageRevision;
+    let finalEntries = combinedEntries;
+
+    if (combinedEntries.length > this.maxJournalEntriesPerProject) {
+      const excess = combinedEntries.length - this.maxJournalEntriesPerProject;
+      if (this.maxJournalEntriesPerProject === 0) {
+        finalBaseDocument = currentDocument;
+        finalBaseDocumentJson = documentJson;
+        finalBaseDocumentRevision = currentDocument.manifest.revision;
+        finalBaseStorageRevision = nextStorageRevision;
+        finalEntries = [];
+      } else {
+        finalBaseDocument = combinedStates[excess - 1]!;
+        const serializedBase = validateAndSerializeDocument(finalBaseDocument, input.projectId);
+        if (!serializedBase.ok) return serializedBase;
+        finalBaseDocumentJson = serializedBase.value.json;
+        finalBaseDocumentRevision = finalBaseDocument.manifest.revision;
+        finalBaseStorageRevision = combinedEntries[excess - 1]!.storageRevision;
+        finalEntries = combinedEntries.slice(excess);
+      }
+    }
+
+    return storageOk({
+      mode: "put",
+      record: {
+        journalKey: input.projectId,
+        schemaVersion: DOCUMENT_JOURNAL_SCHEMA_VERSION,
+        projectId: input.projectId,
+        storageRevision: nextStorageRevision,
+        baseStorageRevision: finalBaseStorageRevision,
+        baseDocumentRevision: finalBaseDocumentRevision,
+        baseDocumentJson: finalBaseDocumentJson,
+        entries: finalEntries,
+        updatedAt: nowIso,
+      },
+    });
   }
 
   async commit(
@@ -774,10 +1074,16 @@ export class IndexedDbCheckpointRepository {
       }
     }
 
+    const journalPlanRes = await this.prepareJournalPlan(input, validDoc, documentJson, nowIso);
+    if (!journalPlanRes.ok) {
+      return journalPlanRes;
+    }
+    const journalPlan = journalPlanRes.value;
+
     const storeNames =
       assetBatch.length > 0
-        ? [STORE_PROJECTS, STORE_CHECKPOINTS, STORE_HISTORY, STORE_ASSETS]
-        : [STORE_PROJECTS, STORE_CHECKPOINTS, STORE_HISTORY];
+        ? [STORE_PROJECTS, STORE_CHECKPOINTS, STORE_HISTORY, STORE_JOURNAL, STORE_ASSETS]
+        : [STORE_PROJECTS, STORE_CHECKPOINTS, STORE_HISTORY, STORE_JOURNAL];
 
     const txRes = await this.withTransaction<CommitResult>(
       storeNames,
@@ -786,6 +1092,7 @@ export class IndexedDbCheckpointRepository {
         const projectsStore = tx.objectStore(STORE_PROJECTS);
         const checkpointsStore = tx.objectStore(STORE_CHECKPOINTS);
         const historyStore = tx.objectStore(STORE_HISTORY);
+        const journalStore = tx.objectStore(STORE_JOURNAL);
 
         const rawExisting = await requestToPromise<unknown>(projectsStore.get(input.projectId));
 
@@ -909,6 +1216,11 @@ export class IndexedDbCheckpointRepository {
           await requestToPromise(historyStore.put(historyRecord));
         } else {
           await requestToPromise(historyStore.delete(input.projectId));
+        }
+        if (journalPlan.mode === "put") {
+          await requestToPromise(journalStore.put(journalPlan.record));
+        } else {
+          await requestToPromise(journalStore.delete(input.projectId));
         }
         if (assetBatch.length > 0) {
           await writePreparedAssets(tx, assetBatch, nowIso);
@@ -1056,13 +1368,14 @@ export class IndexedDbCheckpointRepository {
     }
 
     const txRes = await this.withTransaction<DeleteProjectResult>(
-      [STORE_PROJECTS, STORE_CHECKPOINTS, STORE_ASSETS, STORE_HISTORY],
+      [STORE_PROJECTS, STORE_CHECKPOINTS, STORE_ASSETS, STORE_HISTORY, STORE_JOURNAL],
       "readwrite",
       async (tx) => {
         const projectsStore = tx.objectStore(STORE_PROJECTS);
         const checkpointsStore = tx.objectStore(STORE_CHECKPOINTS);
         const assetsStore = tx.objectStore(STORE_ASSETS);
         const historyStore = tx.objectStore(STORE_HISTORY);
+        const journalStore = tx.objectStore(STORE_JOURNAL);
 
         const rawExisting = await requestToPromise<unknown>(projectsStore.get(input.projectId));
         if (rawExisting === undefined) {
@@ -1100,6 +1413,7 @@ export class IndexedDbCheckpointRepository {
 
         await requestToPromise(projectsStore.delete(input.projectId));
         await requestToPromise(historyStore.delete(input.projectId));
+        await requestToPromise(journalStore.delete(input.projectId));
         const checkpointsIndex = checkpointsStore.index(INDEX_CHECKPOINTS_PROJECT_ID);
         const checkpoints = await requestToPromise<StoredCheckpointRecord[]>(
           checkpointsIndex.getAll(input.projectId)
@@ -1147,7 +1461,8 @@ export class IndexedDbCheckpointRepository {
       projectRecord: unknown;
       checkpoints: StoredCheckpointRecord[];
       history: unknown;
-    }>([STORE_PROJECTS, STORE_CHECKPOINTS, STORE_HISTORY], "readonly", async (tx) => {
+      journal: unknown;
+    }>([STORE_PROJECTS, STORE_CHECKPOINTS, STORE_HISTORY, STORE_JOURNAL], "readonly", async (tx) => {
       const projectsStore = tx.objectStore(STORE_PROJECTS);
       const checkpointsStore = tx.objectStore(STORE_CHECKPOINTS);
       const checkpointsIndex = checkpointsStore.index(INDEX_CHECKPOINTS_PROJECT_ID);
@@ -1159,7 +1474,10 @@ export class IndexedDbCheckpointRepository {
       const history = await requestToPromise<unknown>(
         tx.objectStore(STORE_HISTORY).get(projectId)
       );
-      return storageOk({ projectRecord, checkpoints, history });
+      const journal = await requestToPromise<unknown>(
+        tx.objectStore(STORE_JOURNAL).get(projectId)
+      );
+      return storageOk({ projectRecord, checkpoints, history, journal });
     });
 
     if (!txRes.ok) {
@@ -1167,10 +1485,53 @@ export class IndexedDbCheckpointRepository {
     }
 
     const discardedCorruptedRevisions: number[] = [];
-    const { projectRecord, checkpoints, history } = txRes.value;
+    const { projectRecord, checkpoints, history, journal } = txRes.value;
+    const journalRes = journal !== undefined ? await replayJournalRecord(journal, projectId) : null;
+    const journalRecovery = (): StorageResult<RecoverResult> | null => {
+      if (!journalRes?.ok) return null;
+      const replayed = journalRes.value;
+      const lastEntry =
+        replayed.validEntries > 0
+          ? replayed.record.entries[replayed.validEntries - 1]!
+          : null;
+      const project: LoadedProject = {
+        projectId,
+        documentId: replayed.document.manifest.document_id.value,
+        title: replayed.document.manifest.title,
+        document: replayed.document,
+        revision: lastEntry?.storageRevision ?? replayed.record.baseStorageRevision,
+        documentRevision: replayed.document.manifest.revision,
+        writerTabId: isValidStoredProjectRecord(projectRecord)
+          ? projectRecord.writerTabId
+          : "journal-recovery",
+        createdAt: isValidStoredProjectRecord(projectRecord)
+          ? projectRecord.createdAt
+          : replayed.document.manifest.created_at,
+        updatedAt: lastEntry?.updatedAt ?? replayed.document.manifest.updated_at,
+        migrated: false,
+        migrationBackup: null,
+        history: null,
+        namedPoints: [],
+        journal: {
+          baseDocumentRevision: replayed.record.baseDocumentRevision,
+          baseStorageRevision: replayed.record.baseStorageRevision,
+          entryCount: replayed.validEntries,
+          discardedEntries: replayed.discardedEntries,
+          replayed: replayed.discardedEntries === 0,
+          lastOrder: lastEntry?.order ?? null,
+        },
+      };
+      return storageOk({
+        project,
+        recoveredFromCheckpoint: false,
+        recoveredFromJournal: true,
+        discardedJournalEntries: replayed.discardedEntries,
+        discardedCorruptedRevisions,
+      });
+    };
 
     if (isValidStoredProjectRecord(projectRecord)) {
-      const loaded = this.recordToLoadedProject(projectRecord, history);
+      const loaded = await this.recordToLoadedProject(projectRecord, history, journal);
       if (loaded.ok) {
         return storageOk({
           project: loaded.value,
@@ -1179,6 +1540,11 @@ export class IndexedDbCheckpointRepository {
         });
       }
       discardedCorruptedRevisions.push(projectRecord.storageRevision);
+    }
+
+    const recoveredJournal = journalRecovery();
+    if (recoveredJournal) {
+      return recoveredJournal;
     }
 
     const sorted = [...checkpoints].sort((a, b) => b.storageRevision - a.storageRevision);
@@ -1676,6 +2042,70 @@ export class IndexedDbCheckpointRepository {
       },
     );
   }
+}
+
+type JournalPlan =
+  | { mode: "delete" }
+  | { mode: "put"; record: StoredJournalRecord };
+
+function existingProjectConflictError(
+  record: StoredProjectRecord,
+  expectedRevision: number | null,
+  tabId: string,
+): StorageError | null {
+  if (expectedRevision === null || expectedRevision === 0) {
+    if (record.writerTabId !== tabId) {
+      return new StorageError(
+        "TAB_CONFLICT",
+        `Another tab ("${record.writerTabId}") already created project "${record.projectId}" at revision ${record.storageRevision}`,
+        {
+          projectId: record.projectId,
+          expectedRevision,
+          currentRevision: record.storageRevision,
+          currentWriterTabId: record.writerTabId,
+          localTabId: tabId,
+          currentUpdatedAt: record.updatedAt,
+        },
+      );
+    }
+    return new StorageError(
+      "REVISION_CONFLICT",
+      `Project "${record.projectId}" already exists at revision ${record.storageRevision}`,
+      {
+        projectId: record.projectId,
+        expectedRevision,
+        currentRevision: record.storageRevision,
+        localTabId: tabId,
+      },
+    );
+  }
+  if (record.storageRevision !== expectedRevision) {
+    if (record.writerTabId !== tabId) {
+      return new StorageError(
+        "TAB_CONFLICT",
+        `Tab conflict on "${record.projectId}": expected revision ${expectedRevision}, but tab "${record.writerTabId}" already committed revision ${record.storageRevision}`,
+        {
+          projectId: record.projectId,
+          expectedRevision,
+          currentRevision: record.storageRevision,
+          currentWriterTabId: record.writerTabId,
+          localTabId: tabId,
+          currentUpdatedAt: record.updatedAt,
+        },
+      );
+    }
+    return new StorageError(
+      "REVISION_CONFLICT",
+      `Stale revision conflict on "${record.projectId}": expected ${expectedRevision}, current is ${record.storageRevision}`,
+      {
+        projectId: record.projectId,
+        expectedRevision,
+        currentRevision: record.storageRevision,
+        localTabId: tabId,
+      },
+    );
+  }
+  return null;
 }
 
 function assetLeaseError(
