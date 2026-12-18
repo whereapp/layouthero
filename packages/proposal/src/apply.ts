@@ -207,7 +207,13 @@ export class ProposalEngine {
   // ---- isolated operation application on a cloned document (no store) ----
   private applyOperationToDoc(doc: Document, op: Operation): string | null {
     switch (op.kind) {
+      case "CreatePage":
+      case "RenamePage":
+        return `Unsupported operation kind ${op.kind}`;
       case "CreateNode": {
+        if (op.page_id != null) {
+          return "Unsupported operation: CreateNode.page_id";
+        }
         const idExists = (doc: Document, id: Id): boolean => {
           if (doc.manifest.document_id.value === id.value || doc.manifest.project_id.value === id.value) return true;
           if (doc.manifest.pages.some((p) => p.id.value === id.value || p.nodes.some((n) => n.id.value === id.value))) return true;
