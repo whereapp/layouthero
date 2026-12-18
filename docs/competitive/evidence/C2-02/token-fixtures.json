@@ -1,0 +1,189 @@
+{
+  "manifest": {
+    "format_version": 1,
+    "document_id": "doc-m2-03-tokens",
+    "project_id": "proj-m2-03-tokens",
+    "title": "M2-03 Typed Design Tokens & Themes Fixture",
+    "created_at": "2026-12-17T00:00:00Z",
+    "updated_at": "2026-12-17T00:00:00Z",
+    "artwork_theme": "light",
+    "pages": [
+      {
+        "id": "page-1",
+        "name": "Library Specimen",
+        "nodes": [
+          {
+            "id": "card-root",
+            "kind": "frame",
+            "name": "Card",
+            "parent_id": null,
+            "children": ["heading-text", "override-chip"],
+            "visible": true,
+            "locked": false,
+            "geometry": { "x": 0, "y": 0, "width": 360, "height": 180, "rotation": 0 },
+            "layout": {
+              "column": {
+                "gap": 8,
+                "padding": { "top": 8, "right": 8, "bottom": 8, "left": 8 },
+                "align": "start"
+              }
+            },
+            "size_mode": ["fixed", "fixed"],
+            "min": [0, 0],
+            "max": [10000, 10000],
+            "paint": { "solid": { "r": 255, "g": 255, "b": 255, "a": 255 } },
+            "asset_ref": null,
+            "component_ref": null,
+            "overrides": {},
+            "semantic_role": "card",
+            "token_bindings": {
+              "fill": "tok-surface-card",
+              "gap": "tok-space-md",
+              "padding": "tok-space-md",
+              "radius": "tok-radius-card"
+            }
+          },
+          {
+            "id": "heading-text",
+            "kind": "text",
+            "name": "Heading",
+            "parent_id": "card-root",
+            "children": [],
+            "visible": true,
+            "locked": false,
+            "geometry": { "x": 16, "y": 16, "width": 280, "height": 32, "rotation": 0 },
+            "layout": "none",
+            "size_mode": ["fixed", "fixed"],
+            "min": [0, 0],
+            "max": [10000, 10000],
+            "paint": { "solid": { "r": 32, "g": 36, "b": 59, "a": 255 } },
+            "asset_ref": null,
+            "component_ref": null,
+            "overrides": {},
+            "semantic_role": "heading",
+            "text": {
+              "characters": "Design System",
+              "font_size": 16,
+              "font_id": "inter-regular-4.0"
+            },
+            "token_bindings": {
+              "fill": "tok-text-primary",
+              "typography": "tok-type-title"
+            }
+          },
+          {
+            "id": "override-chip",
+            "kind": "rect",
+            "name": "Local Override Badge",
+            "parent_id": "card-root",
+            "children": [],
+            "visible": true,
+            "locked": false,
+            "geometry": { "x": 16, "y": 64, "width": 96, "height": 28, "rotation": 0 },
+            "layout": "none",
+            "size_mode": ["fixed", "fixed"],
+            "min": [0, 0],
+            "max": [10000, 10000],
+            "paint": { "solid": { "r": 179, "g": 62, "b": 71, "a": 255 } },
+            "asset_ref": null,
+            "component_ref": null,
+            "overrides": {
+              "paint": { "solid": { "r": 179, "g": 62, "b": 71, "a": 255 } }
+            },
+            "semantic_role": "badge",
+            "token_bindings": {
+              "fill": "tok-semantic-accent",
+              "radius": "tok-radius-card"
+            }
+          }
+        ],
+        "ordered_root_ids": ["card-root"]
+      }
+    ],
+    "active_branch": null,
+    "revision": 1
+  },
+  "tokens": [
+    {
+      "id": "tok-palette-indigo",
+      "name": "palette.indigo",
+      "kind": "color",
+      "value": { "r": 88, "g": 73, "b": 213, "a": 255 },
+      "alias": null,
+      "modes": {
+        "light": { "r": 88, "g": 73, "b": 213, "a": 255 },
+        "dark": { "r": 178, "g": 169, "b": 255, "a": 255 }
+      }
+    },
+    {
+      "id": "tok-palette-snow",
+      "name": "palette.snow",
+      "kind": "color",
+      "value": { "r": 255, "g": 255, "b": 255, "a": 255 },
+      "alias": null
+    },
+    {
+      "id": "tok-palette-slate",
+      "name": "palette.slate",
+      "kind": "color",
+      "value": { "r": 32, "g": 36, "b": 49, "a": 255 },
+      "alias": null
+    },
+    {
+      "id": "tok-surface-card",
+      "name": "surface.card",
+      "kind": "color",
+      "value": { "r": 255, "g": 255, "b": 255, "a": 255 },
+      "alias": null,
+      "modes": {
+        "light": { "alias": "tok-palette-snow" },
+        "dark": { "alias": "tok-palette-slate" }
+      }
+    },
+    {
+      "id": "tok-text-primary",
+      "name": "text.primary",
+      "kind": "color",
+      "value": { "r": 32, "g": 36, "b": 59, "a": 255 },
+      "alias": null,
+      "modes": {
+        "light": { "r": 32, "g": 36, "b": 59, "a": 255 },
+        "dark": { "r": 244, "g": 245, "b": 251, "a": 255 }
+      }
+    },
+    {
+      "id": "tok-semantic-accent",
+      "name": "semantic.accent",
+      "kind": "color",
+      "value": { "r": 88, "g": 73, "b": 213, "a": 255 },
+      "alias": "tok-palette-indigo"
+    },
+    {
+      "id": "tok-type-title",
+      "name": "type.title",
+      "kind": "typography",
+      "value": {
+        "font_family": "Inter",
+        "font_size": 20,
+        "line_height": 28,
+        "font_weight": 600
+      },
+      "alias": null
+    },
+    {
+      "id": "tok-space-md",
+      "name": "space.md",
+      "kind": "spacing",
+      "value": 16,
+      "alias": null
+    },
+    {
+      "id": "tok-radius-card",
+      "name": "radius.card",
+      "kind": "radius",
+      "value": 12,
+      "alias": null
+    }
+  ],
+  "components": []
+}

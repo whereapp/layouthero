@@ -1,6 +1,18 @@
 // LayoutHero document v1 schema — TypeScript canonical model.
 // Framework-independent: no DOM, React, SDK, or network imports.
 
+import {
+  validateComponents,
+  type ComponentVariant,
+  type VariantAxis,
+} from "./components";
+import {
+  validateTokensAndBindings,
+  type ArtworkTheme,
+  type TokenBindings,
+  type TokenModes,
+} from "./tokens";
+
 export type FormatVersion = 1;
 
 export const FORMAT_VERSION: FormatVersion = 1;
@@ -8,6 +20,7 @@ export const FORMAT_VERSION: FormatVersion = 1;
 export const MAX_DOCUMENT_BYTES = 50 * 1024 * 1024;
 export const MAX_NODE_DEPTH = 64;
 export const MAX_COORDINATE = 1_000_000_000;
+export const MAX_GRID_COLUMNS = 12;
 
 export interface Id {
   value: string;
@@ -75,11 +88,28 @@ export interface LayoutColumn {
   align: Alignment;
 }
 
+export interface LayoutWrap {
+  kind: "wrap";
+  gap: number;
+  row_gap: number;
+  padding: Padding;
+  align: Alignment;
+}
+
+export interface LayoutGrid {
+  kind: "grid";
+  columns: number;
+  gap: number;
+  row_gap: number;
+  padding: Padding;
+  align: Alignment;
+}
+
 export interface LayoutNone {
   kind: "none";
 }
 
-export type Layout = LayoutRow | LayoutColumn | LayoutNone;
+export type Layout = LayoutRow | LayoutColumn | LayoutWrap | LayoutGrid | LayoutNone;
 
 export interface PaintSolid {
   kind: "solid";
@@ -129,6 +159,8 @@ export interface Node {
   semantic_role: string | null;
   /** Absent on documents written before the unpublished text body. */
   text?: TextBody | null;
+  token_bindings?: TokenBindings | null;
+  variant?: Record<string, string> | null;
 }
 
 export interface TokenKindColor {
@@ -151,6 +183,7 @@ export interface Token {
   kind: TokenKind;
   value: unknown;
   alias: Id | null;
+  modes?: TokenModes | null;
 }
 
 export interface Component {
@@ -159,7 +192,12 @@ export interface Component {
   root_node_id: Id;
   nodes: Node[];
   overrides_whitelist: string[];
+  group?: string | null;
+  variant_axes?: VariantAxis[] | null;
+  variants?: ComponentVariant[] | null;
 }
+
+export type ComponentDefinition = Component;
 
 export interface Page {
   id: Id;
@@ -178,6 +216,7 @@ export interface Manifest {
   pages: Page[];
   active_branch: string | null;
   revision: number;
+  artwork_theme?: ArtworkTheme | null;
 }
 
 export interface Document {
@@ -351,9 +390,23 @@ function validateNodeStructure(raw: unknown, context: string): ValidationError |
   if (!isPlainObject(raw.layout) || typeof raw.layout.kind !== "string") {
     return fail("INVALID_TYPE", `Expected layout object at ${context}.layout`, { context });
   }
-  if (raw.layout.kind === "row" || raw.layout.kind === "column") {
+  if (
+    raw.layout.kind === "row" ||
+    raw.layout.kind === "column" ||
+    raw.layout.kind === "wrap" ||
+    raw.layout.kind === "grid"
+  ) {
     if (typeof raw.layout.gap !== "number") {
       return fail("INVALID_TYPE", `Expected number at ${context}.layout.gap`, { context });
+    }
+    if (
+      (raw.layout.kind === "wrap" || raw.layout.kind === "grid") &&
+      typeof raw.layout.row_gap !== "number"
+    ) {
+      return fail("INVALID_TYPE", `Expected number at ${context}.layout.row_gap`, { context });
+    }
+    if (raw.layout.kind === "grid" && typeof raw.layout.columns !== "number") {
+      return fail("INVALID_TYPE", `Expected number at ${context}.layout.columns`, { context });
     }
     if (typeof raw.layout.align !== "string" || !VALID_ALIGNMENTS.has(raw.layout.align)) {
       return fail("INVALID_TYPE", `Invalid alignment at ${context}.layout.align`, { context });
@@ -429,6 +482,39 @@ function validateNodeStructure(raw: unknown, context: string): ValidationError |
     const textErr = validateTextBody(raw.text, context);
     if (textErr) return textErr;
   }
+  if (raw.token_bindings != null) {
+    if (!isPlainObject(raw.token_bindings)) {
+      return fail("INVALID_TYPE", `Expected object at ${context}.token_bindings`, { context });
+    }
+    for (const key of Object.keys(raw.token_bindings)) {
+      if (
+        key !== "fill" &&
+        key !== "typography" &&
+        key !== "gap" &&
+        key !== "padding" &&
+        key !== "radius"
+      ) {
+        return fail("INVALID_TYPE", `Unexpected key '${key}' at ${context}.token_bindings`, {
+          context,
+        });
+      }
+      const val = raw.token_bindings[key];
+      if (val != null) {
+        const idErr = checkIdShape(val, `${context}.token_bindings.${key}`);
+        if (idErr) return idErr;
+      }
+    }
+  }
+  if (raw.variant != null) {
+    if (!isPlainObject(raw.variant)) {
+      return fail("INVALID_TYPE", `Expected object at ${context}.variant`, { context });
+    }
+    for (const [k, v] of Object.entries(raw.variant)) {
+      if (typeof v !== "string") {
+        return fail("INVALID_TYPE", `Expected string at ${context}.variant.${k}`, { context });
+      }
+    }
+  }
   return null;
 }
 
@@ -485,6 +571,14 @@ function validateDocumentStructure(raw: unknown): ValidationError | null {
   if (m.active_branch !== null && typeof m.active_branch !== "string") {
     return fail("INVALID_TYPE", "manifest.active_branch must be string or null");
   }
+  if (
+    m.artwork_theme !== undefined &&
+    m.artwork_theme !== null &&
+    m.artwork_theme !== "light" &&
+    m.artwork_theme !== "dark"
+  ) {
+    return fail("INVALID_TYPE", "manifest.artwork_theme must be 'light', 'dark', or null");
+  }
   if (typeof m.revision !== "number" || !Number.isSafeInteger(m.revision) || m.revision < 0) {
     return fail("INVALID_TYPE", "manifest.revision must be a non-negative safe integer");
   }
@@ -540,6 +634,16 @@ function validateDocumentStructure(raw: unknown): ValidationError | null {
       const aliasErr = checkIdShape(t.alias, `tokens[${ti}].alias`);
       if (aliasErr) return aliasErr;
     }
+    if (t.modes !== undefined && t.modes !== null) {
+      if (!isPlainObject(t.modes)) {
+        return fail("INVALID_TYPE", `tokens[${ti}].modes must be an object`);
+      }
+      for (const k of Object.keys(t.modes)) {
+        if (k !== "light" && k !== "dark") {
+          return fail("INVALID_TYPE", `tokens[${ti}].modes has invalid key '${k}'`);
+        }
+      }
+    }
   }
 
   if (!Array.isArray(raw.components)) {
@@ -569,6 +673,51 @@ function validateDocumentStructure(raw: unknown): ValidationError | null {
       !c.overrides_whitelist.every((item) => typeof item === "string")
     ) {
       return fail("INVALID_TYPE", `components[${ci}].overrides_whitelist must be string[]`);
+    }
+    if (c.group != null && typeof c.group !== "string") {
+      return fail("INVALID_TYPE", `components[${ci}].group must be string or null`);
+    }
+    if (c.variant_axes != null) {
+      if (!Array.isArray(c.variant_axes)) {
+        return fail("INVALID_TYPE", `components[${ci}].variant_axes must be an array`);
+      }
+      for (let ai = 0; ai < c.variant_axes.length; ai++) {
+        const axis = c.variant_axes[ai];
+        if (!isPlainObject(axis) || typeof axis.name !== "string" || !Array.isArray(axis.values)) {
+          return fail("INVALID_TYPE", `components[${ci}].variant_axes[${ai}] is malformed`);
+        }
+        if (!axis.values.every((v) => typeof v === "string")) {
+          return fail("INVALID_TYPE", `components[${ci}].variant_axes[${ai}].values must be string[]`);
+        }
+        if (axis.default_value != null && typeof axis.default_value !== "string") {
+          return fail("INVALID_TYPE", `components[${ci}].variant_axes[${ai}].default_value must be string`);
+        }
+      }
+    }
+    if (c.variants != null) {
+      if (!Array.isArray(c.variants)) {
+        return fail("INVALID_TYPE", `components[${ci}].variants must be an array`);
+      }
+      for (let vi = 0; vi < c.variants.length; vi++) {
+        const variant = c.variants[vi];
+        if (!isPlainObject(variant) || !isPlainObject(variant.combination)) {
+          return fail("INVALID_TYPE", `components[${ci}].variants[${vi}] is malformed`);
+        }
+        for (const [k, v] of Object.entries(variant.combination)) {
+          if (typeof v !== "string") {
+            return fail(
+              "INVALID_TYPE",
+              `components[${ci}].variants[${vi}].combination.${k} must be string`
+            );
+          }
+        }
+        if (variant.properties !== undefined && !isPlainObject(variant.properties)) {
+          return fail(
+            "INVALID_TYPE",
+            `components[${ci}].variants[${vi}].properties must be an object`
+          );
+        }
+      }
     }
   }
 
@@ -626,9 +775,12 @@ function validateGeometry(node: Node): ValidationError | null {
       field: "min/max",
     });
   }
-  if (node.layout.kind === "row" || node.layout.kind === "column") {
+  if (node.layout.kind !== "none") {
     const layoutFields: Array<[string, number]> = [
       ["layout.gap", node.layout.gap],
+      ...(node.layout.kind === "wrap" || node.layout.kind === "grid"
+        ? ([["layout.row_gap", node.layout.row_gap]] as Array<[string, number]>)
+        : []),
       ["layout.padding.top", node.layout.padding.top],
       ["layout.padding.right", node.layout.padding.right],
       ["layout.padding.bottom", node.layout.padding.bottom],
@@ -637,6 +789,22 @@ function validateGeometry(node: Node): ValidationError | null {
     for (const [label, v] of layoutFields) {
       const err = checkScalarBound(node.id.value, label, v, true);
       if (err) return err;
+    }
+    if (node.layout.kind === "grid") {
+      const cols = node.layout.columns;
+      if (!isFiniteNumber(cols)) {
+        return fail("NONFINITE_GEOMETRY", `Non-finite layout.columns for node ${node.id.value}`, {
+          nodeId: node.id.value,
+          field: "layout.columns",
+        });
+      }
+      if (!Number.isInteger(cols) || cols < 1 || cols > MAX_GRID_COLUMNS) {
+        return fail(
+          "INVALID_DIMENSION",
+          `layout.columns must be 1..=${MAX_GRID_COLUMNS} for node ${node.id.value}`,
+          { nodeId: node.id.value, field: "layout.columns", value: cols }
+        );
+      }
     }
   }
   if (node.paint.kind === "solid") {
@@ -991,52 +1159,19 @@ export function validate(document: Document): ValidationResult<Document> {
     if (compGraphErr) return { ok: false, error: compGraphErr };
   }
 
-  const tokenMap = new Map<string, Token>();
-  for (const token of document.tokens) {
-    tokenMap.set(token.id.value, token);
-  }
+  const tokErr = validateTokensAndBindings(
+    document.tokens,
+    manifest.pages,
+    document.components
+  );
+  if (tokErr) return { ok: false, error: tokErr };
 
-  for (const token of document.tokens) {
-    const path = new Set<string>();
-    let current: Token | undefined = token;
-    while (current?.alias) {
-      if (!path.add(current.id.value)) {
-        return {
-          ok: false,
-          error: fail("ALIAS_CYCLE", `Token alias cycle involving ${current.id.value}`, {
-            id: current.id.value,
-          }),
-        };
-      }
-      const next = tokenMap.get(current.alias.value);
-      if (!next) {
-        return {
-          ok: false,
-          error: fail("UNKNOWN_ALIAS", `Unknown token alias ${current.alias.value}`, {
-            id: current.alias.value,
-          }),
-        };
-      }
-      if (next.kind.kind !== current.kind.kind) {
-        return {
-          ok: false,
-          error: fail(
-            "ALIAS_TYPE_MISMATCH",
-            `Token alias ${current.id.value} (${current.kind.kind}) mismatches ${next.id.value} (${next.kind.kind})`,
-            { id: current.id.value, targetId: next.id.value }
-          ),
-        };
-      }
-      if (path.has(next.id.value)) {
-        return {
-          ok: false,
-          error: fail("ALIAS_CYCLE", `Token alias cycle involving ${next.id.value}`, {
-            id: next.id.value,
-          }),
-        };
-      }
-      current = next;
-    }
+  const compErr = validateComponents(document.components, document.tokens);
+  if (!compErr.ok) {
+    return {
+      ok: false,
+      error: fail("INVALID_FORMAT", compErr.message),
+    };
   }
 
   return { ok: true, value: document };
@@ -1091,44 +1226,121 @@ function documentToRustWire(document: Document): Record<string, unknown> {
     if (node.text != null) {
       wire.text = node.text;
     }
+    if (node.token_bindings != null) {
+      const tb: Record<string, string> = {};
+      for (const prop of ["fill", "typography", "gap", "padding", "radius"] as const) {
+        const ref = node.token_bindings[prop];
+        if (ref != null) tb[prop] = ref.value;
+      }
+      if (Object.keys(tb).length > 0) {
+        wire.token_bindings = tb;
+      }
+    }
+    if (node.variant != null) {
+      wire.variant = node.variant;
+    }
     return wire;
   };
+  const manifestWire: Record<string, unknown> = {
+    format_version: document.manifest.format_version,
+    document_id: document.manifest.document_id.value,
+    project_id: document.manifest.project_id.value,
+    title: document.manifest.title,
+    created_at: document.manifest.created_at,
+    updated_at: document.manifest.updated_at,
+    pages: document.manifest.pages.map((page) => ({
+      id: page.id.value,
+      name: page.name,
+      nodes: page.nodes.map(wireNode),
+      ordered_root_ids: page.ordered_root_ids.map((id) => id.value),
+    })),
+    active_branch: document.manifest.active_branch,
+    revision: document.manifest.revision,
+  };
+  if (document.manifest.artwork_theme != null) {
+    manifestWire.artwork_theme = document.manifest.artwork_theme;
+  }
   return {
-    manifest: {
-      format_version: document.manifest.format_version,
-      document_id: document.manifest.document_id.value,
-      project_id: document.manifest.project_id.value,
-      title: document.manifest.title,
-      created_at: document.manifest.created_at,
-      updated_at: document.manifest.updated_at,
-      pages: document.manifest.pages.map((page) => ({
-        id: page.id.value,
-        name: page.name,
-        nodes: page.nodes.map(wireNode),
-        ordered_root_ids: page.ordered_root_ids.map((id) => id.value),
-      })),
-      active_branch: document.manifest.active_branch,
-      revision: document.manifest.revision,
-    },
-    tokens: document.tokens.map((token) => ({
-      id: token.id.value,
-      name: token.name,
-      kind: token.kind.kind,
-      value: token.value,
-      alias: token.alias ? token.alias.value : null,
-    })),
-    components: document.components.map((component) => ({
-      id: component.id.value,
-      name: component.name,
-      root_node_id: component.root_node_id.value,
-      nodes: component.nodes.map(wireNode),
-      overrides_whitelist: component.overrides_whitelist,
-    })),
+    manifest: manifestWire,
+    tokens: document.tokens.map((token) => {
+      const tw: Record<string, unknown> = {
+        id: token.id.value,
+        name: token.name,
+        kind: token.kind.kind,
+        value: token.value,
+        alias: token.alias ? token.alias.value : null,
+      };
+      if (token.modes != null) {
+        const mw: Record<string, unknown> = {};
+        if (token.modes.light !== undefined && token.modes.light !== null) {
+          mw.light = token.modes.light;
+        }
+        if (token.modes.dark !== undefined && token.modes.dark !== null) {
+          mw.dark = token.modes.dark;
+        }
+        if (Object.keys(mw).length > 0) {
+          tw.modes = mw;
+        }
+      }
+      return tw;
+    }),
+    components: document.components.map((component) => {
+      const cw: Record<string, unknown> = {
+        id: component.id.value,
+        name: component.name,
+        root_node_id: component.root_node_id.value,
+        nodes: component.nodes.map(wireNode),
+        overrides_whitelist: component.overrides_whitelist,
+      };
+      if (component.group != null) {
+        cw.group = component.group;
+      }
+      if (component.variant_axes != null) {
+        cw.variant_axes = component.variant_axes.map((axis) => {
+          const aw: Record<string, unknown> = {
+            name: axis.name,
+            values: axis.values,
+          };
+          if (axis.default_value != null) {
+            aw.default_value = axis.default_value;
+          }
+          return aw;
+        });
+      }
+      if (component.variants != null) {
+        cw.variants = component.variants.map((variant) => ({
+          combination: variant.combination,
+          properties: variant.properties,
+        }));
+      }
+      return cw;
+    }),
   };
 }
 
 function layoutToRustWire(layout: Layout): unknown {
   if (layout.kind === "none") return "none";
+  if (layout.kind === "wrap") {
+    return {
+      wrap: {
+        gap: layout.gap,
+        row_gap: layout.row_gap,
+        padding: layout.padding,
+        align: layout.align,
+      },
+    };
+  }
+  if (layout.kind === "grid") {
+    return {
+      grid: {
+        columns: layout.columns,
+        gap: layout.gap,
+        row_gap: layout.row_gap,
+        padding: layout.padding,
+        align: layout.align,
+      },
+    };
+  }
   return {
     [layout.kind]: { gap: layout.gap, padding: layout.padding, align: layout.align },
   };
@@ -1164,14 +1376,16 @@ function readRustLayout(raw: unknown, context: string): ValidationResult<Layout>
       fail("INVALID_FORMAT", `Unsupported layout representation at ${context}`, { context })
     );
   }
-  const hasRow = Object.prototype.hasOwnProperty.call(raw, "row");
-  const hasColumn = Object.prototype.hasOwnProperty.call(raw, "column");
-  if (hasRow === hasColumn) {
+  const keys = Object.keys(raw);
+  const matched = (["row", "column", "wrap", "grid"] as const).filter((k) =>
+    Object.prototype.hasOwnProperty.call(raw, k)
+  );
+  if (matched.length !== 1 || keys.length !== 1) {
     return err(
       fail("INVALID_FORMAT", `Unsupported layout representation at ${context}`, { context })
     );
   }
-  const kind = hasRow ? "row" : "column";
+  const kind = matched[0]!;
   const body = raw[kind];
   if (!isPlainObject(body) || !isPlainObject(body.padding)) {
     return err(fail("INVALID_TYPE", `Expected layout object at ${context}`, { context }));
@@ -1179,22 +1393,49 @@ function readRustLayout(raw: unknown, context: string): ValidationResult<Layout>
   if (typeof body.gap !== "number" || typeof body.align !== "string") {
     return err(fail("INVALID_TYPE", `Expected layout fields at ${context}`, { context }));
   }
-  const padding = body.padding;
+  if ((kind === "wrap" || kind === "grid") && typeof body.row_gap !== "number") {
+    return err(fail("INVALID_TYPE", `Expected layout.row_gap at ${context}`, { context }));
+  }
+  if (kind === "grid" && typeof body.columns !== "number") {
+    return err(fail("INVALID_TYPE", `Expected layout.columns at ${context}`, { context }));
+  }
+  const paddingRaw = body.padding;
   for (const side of ["top", "right", "bottom", "left"]) {
-    if (typeof padding[side] !== "number") {
+    if (typeof paddingRaw[side] !== "number") {
       return err(fail("INVALID_TYPE", `Expected number at ${context}.padding.${side}`, { context }));
     }
+  }
+  const padding: Padding = {
+    top: paddingRaw.top as number,
+    right: paddingRaw.right as number,
+    bottom: paddingRaw.bottom as number,
+    left: paddingRaw.left as number,
+  };
+  const align = body.align as Alignment;
+  if (kind === "wrap") {
+    return ok({
+      kind: "wrap",
+      gap: body.gap,
+      row_gap: body.row_gap as number,
+      align,
+      padding,
+    });
+  }
+  if (kind === "grid") {
+    return ok({
+      kind: "grid",
+      columns: body.columns as number,
+      gap: body.gap,
+      row_gap: body.row_gap as number,
+      align,
+      padding,
+    });
   }
   return ok({
     kind,
     gap: body.gap,
-    align: body.align as Alignment,
-    padding: {
-      top: padding.top as number,
-      right: padding.right as number,
-      bottom: padding.bottom as number,
-      left: padding.left as number,
-    },
+    align,
+    padding,
   });
 }
 
@@ -1247,6 +1488,21 @@ function readRustNode(raw: unknown, context: string): ValidationResult<Node> {
   }
   const text = readOptionalTextBody(raw.text, context);
   if (!text.ok) return text;
+  const tokenBindings = readOptionalRustTokenBindings(raw.token_bindings, context);
+  if (!tokenBindings.ok) return tokenBindings;
+  let variant: Record<string, string> | undefined;
+  if (raw.variant !== undefined && raw.variant !== null) {
+    if (!isPlainObject(raw.variant)) {
+      return err(fail("INVALID_TYPE", `Expected object at ${context}.variant`, { context }));
+    }
+    variant = {};
+    for (const [k, v] of Object.entries(raw.variant)) {
+      if (typeof v !== "string") {
+        return err(fail("INVALID_TYPE", `Expected string at ${context}.variant.${k}`, { context }));
+      }
+      variant[k] = v;
+    }
+  }
   return ok({
     id: id.value,
     kind: raw.kind as Node["kind"],
@@ -1266,7 +1522,40 @@ function readRustNode(raw: unknown, context: string): ValidationResult<Node> {
     overrides: raw.overrides as Record<string, unknown>,
     semantic_role: raw.semantic_role as string | null,
     text: text.value,
+    ...(tokenBindings.value !== undefined ? { token_bindings: tokenBindings.value } : {}),
+    ...(variant !== undefined ? { variant } : {}),
   });
+}
+
+function readOptionalRustTokenBindings(
+  raw: unknown,
+  context: string
+): ValidationResult<TokenBindings | undefined> {
+  if (raw === undefined || raw === null) return ok(undefined);
+  if (!isPlainObject(raw)) {
+    return err(fail("INVALID_TYPE", `Expected object at ${context}.token_bindings`, { context }));
+  }
+  const out: TokenBindings = {};
+  for (const key of Object.keys(raw)) {
+    if (
+      key !== "fill" &&
+      key !== "typography" &&
+      key !== "gap" &&
+      key !== "padding" &&
+      key !== "radius"
+    ) {
+      return err(
+        fail("INVALID_TYPE", `Unexpected key '${key}' at ${context}.token_bindings`, { context })
+      );
+    }
+    const v = raw[key];
+    if (v !== undefined && v !== null) {
+      const id = readRustId(v, `${context}.token_bindings.${key}`);
+      if (!id.ok) return id;
+      out[key] = id.value;
+    }
+  }
+  return ok(out);
 }
 
 function readOptionalTextBody(raw: unknown, context: string): ValidationResult<TextBody | null> {
@@ -1288,12 +1577,26 @@ function readRustToken(raw: unknown, index: number): ValidationResult<Token> {
   }
   const alias = readRustIdOrNull(raw.alias, `${context}.alias`);
   if (!alias.ok) return alias;
+  let modes: TokenModes | undefined;
+  if (raw.modes !== undefined && raw.modes !== null) {
+    if (!isPlainObject(raw.modes)) {
+      return err(fail("INVALID_TYPE", `${context}.modes must be an object`));
+    }
+    modes = {};
+    if (raw.modes.light !== undefined && raw.modes.light !== null) {
+      modes.light = raw.modes.light;
+    }
+    if (raw.modes.dark !== undefined && raw.modes.dark !== null) {
+      modes.dark = raw.modes.dark;
+    }
+  }
   return ok({
     id: id.value,
     name: raw.name as string,
     kind: { kind: raw.kind as TokenKind["kind"] },
     value: raw.value,
     alias: alias.value,
+    ...(modes !== undefined ? { modes } : {}),
   });
 }
 
@@ -1348,12 +1651,37 @@ function readRustComponent(raw: unknown, index: number): ValidationResult<Compon
     if (!node.ok) return node;
     nodes.push(node.value);
   }
+  if (raw.group !== undefined && raw.group !== null && typeof raw.group !== "string") {
+    return err(fail("INVALID_TYPE", `${context}.group must be string or null`));
+  }
+  if (raw.variant_axes !== undefined && raw.variant_axes !== null && !Array.isArray(raw.variant_axes)) {
+    return err(fail("INVALID_TYPE", `${context}.variant_axes must be an array`));
+  }
+  if (raw.variants !== undefined && raw.variants !== null && !Array.isArray(raw.variants)) {
+    return err(fail("INVALID_TYPE", `${context}.variants must be an array`));
+  }
   return ok({
     id: id.value,
     name: raw.name as string,
     root_node_id: root.value,
     nodes,
     overrides_whitelist: raw.overrides_whitelist as string[],
+    ...(raw.group !== undefined && raw.group !== null ? { group: raw.group as string } : {}),
+    ...(raw.variant_axes !== undefined && raw.variant_axes !== null
+      ? { variant_axes: raw.variant_axes as VariantAxis[] }
+      : {}),
+    ...(raw.variants !== undefined && raw.variants !== null
+      ? {
+          variants: (raw.variants as Array<Record<string, unknown>>).map((v) => ({
+            combination: (isPlainObject(v) && isPlainObject(v.combination)
+              ? v.combination
+              : {}) as Record<string, string>,
+            properties: (isPlainObject(v) && isPlainObject(v.properties)
+              ? v.properties
+              : {}) as Record<string, unknown>,
+          })),
+        }
+      : {}),
   });
 }
 
@@ -1404,6 +1732,9 @@ function rustWireToDocument(raw: Record<string, unknown>): ValidationResult<Docu
       pages,
       active_branch: manifestRaw.active_branch as string | null,
       revision: manifestRaw.revision as number,
+      ...(manifestRaw.artwork_theme !== undefined && manifestRaw.artwork_theme !== null
+        ? { artwork_theme: manifestRaw.artwork_theme as ArtworkTheme }
+        : {}),
     },
     tokens,
     components,
@@ -2144,3 +2475,37 @@ export function repairLegacyDocumentWithBackup(
 }
 
 export * from "./commands";
+export * from "./components";
+export * from "./tokens";
+export * from "./dtcg";
+export * from "./layout";
+
+// M2-02: Assets and safe import/export archive.
+export type {
+  AssetDimensions,
+  AssetEntry,
+  AssetManifest,
+  SanitizeDiagnostic,
+  SanitizedSvg,
+  ImportArchive,
+  ExportArchiveOptions,
+} from "./types";
+
+export {
+  MAX_ASSET_BYTES,
+  MAX_ARCHIVE_BYTES,
+  MAX_ARCHIVE_DEPTH,
+  MAX_ARCHIVE_ENTRIES,
+  isUnsafeUri,
+  isEventHandlerAttribute,
+} from "./types";
+
+export { sanitizeSvg } from "./svg";
+
+export type { ImageInfo, ImageValidationResult } from "./image";
+export { validateImage, validateSvgXml, MAX_IMAGE_BYTES } from "./image";
+
+export type { ArchiveEntry, ArchiveResult } from "./archive";
+export { packArchive, unpackArchive, hashBytes } from "./archive";
+
+export { sha256Hex } from "./hash";

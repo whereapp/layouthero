@@ -5,7 +5,7 @@ import { LocalProjectContext, type LocalProject } from "../components/LocalProje
 import { Button } from "../components/Button";
 import { storageStatusText } from "../editor/messages";
 import { useEditorSession } from "../editor/useEditorSession";
-import { Design } from "./Design";
+import { Design, type DesignAssetPersistence } from "./Design";
 
 export function ProjectDesign() {
   const project = React.useContext(LocalProjectContext);
@@ -19,6 +19,12 @@ function ProjectCanvas({ project }: { project: LocalProject }) {
   const editor = useEditorSession(commands, session, setDocument);
   const storageState = editor.storage;
   const [recoveryError, setRecoveryError] = React.useState(false);
+
+  const assetPersistence = React.useMemo<DesignAssetPersistence>(() => ({
+    load: () => session.listAssets(),
+    save: (draft) => session.putAsset(draft),
+    remove: (sha256) => session.deleteAsset(sha256),
+  }), [session]);
 
   const page = routePage === "overview"
     ? document.manifest.pages[0]
@@ -54,6 +60,24 @@ function ProjectCanvas({ project }: { project: LocalProject }) {
         onPreview={(batch) => previewCanvasCommand(commands, batch)}
         onCommand={editor.apply}
         editor={editor}
+        assetPersistence={assetPersistence}
+        onImportLhproj={async (importedDocument, importedAssets) => {
+          setDocument(importedDocument);
+          for (const asset of importedAssets) {
+            const saved = await session.putAsset({
+              bytes: asset.bytes,
+              sha256: asset.sha256,
+              mimeType: asset.mimeType,
+              width: asset.width ?? null,
+              height: asset.height ?? null,
+              license: asset.license,
+              source: asset.source,
+            });
+            if (!saved.ok) {
+              editor.notify?.(`Failed to store asset ${asset.sha256.slice(0, 8)}`);
+            }
+          }
+        }}
       />
     </>
   );

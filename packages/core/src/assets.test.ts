@@ -1,0 +1,490 @@
+import { describe, it, expect } from "vitest";
+import {
+  sanitizeSvg,
+  validateImage,
+  validateSvgXml,
+  packArchive,
+  unpackArchive,
+  sha256Hex,
+  MAX_ASSET_BYTES,
+  MAX_ARCHIVE_BYTES,
+  MAX_ARCHIVE_DEPTH,
+  MAX_ARCHIVE_ENTRIES,
+  MAX_IMAGE_BYTES,
+} from "./index";
+
+const pngSignature = new Uint8Array([
+  0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a,
+]);
+
+function makePng(width: number, height: number): Uint8Array {
+  const ihdr = new Uint8Array([
+    0, 0, 0, 13, // length
+    0x49, 0x48, 0x44, 0x52, // "IHDR"
+    ...new Uint8Array([
+      width >>> 24,
+      (width >>> 16) & 0xff,
+      (width >>> 8) & 0xff,
+      width & 0xff,
+      height >>> 24,
+      (height >>> 16) & 0xff,
+      (height >>> 8) & 0xff,
+      height & 0xff,
+      8, // bit depth
+      6, // color type RGBA
+      0, // compression
+      0, // filter
+      0, // interlace
+    ]),
+  ]);
+  const chunk = new Uint8Array(ihdr.length + 4);
+  chunk.set(ihdr);
+  return new Uint8Array([...pngSignature, ...chunk]);
+}
+
+function makeJpeg(width: number, height: number): Uint8Array {
+  return new Uint8Array([
+    0xff, 0xd8, // SOI
+    0xff, 0xc0, // SOF0 marker
+    0x00, 0x11, // Lf = 17
+    0x08, // precision = 8 bits
+    ...new Uint8Array([height >>> 8, height & 0xff, width >>> 8, width & 0xff]),
+    0x03, // Nf = 3 components
+    0x01, 0x22, 0x00,
+    0x02, 0x22, 0x00,
+    0x03, 0x22, 0x00,
+  ]);
+}
+
+async function sha(data: Uint8Array): Promise<string> {
+  return sha256Hex(data);
+}
+
+describe("sha256Hex", () => {
+  it("hashes empty input to a known digest", async () => {
+    const digest = await sha256Hex(new Uint8Array(0));
+    expect(digest).toBe(
+      "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+    );
+  });
+
+  it("hashes a string", async () => {
+    const digest = await sha256Hex("hello");
+    expect(digest).toHaveLength(64);
+    expect(/^[0-9a-f]+$/.test(digest)).toBe(true);
+  });
+});
+
+describe("sanitizeSvg", () => {
+  it("strips <script> elements and their content", async () => {
+    const input =
+      '<svg xmlns="http://www.w3.org/2000/svg"><script>alert(1)</script><rect width="10" height="10"/></svg>';
+    const result = sanitizeSvg(input);
+    expect(result.svg).not.toContain("<script>");
+    expect(result.svg).not.toContain("alert");
+    expect(result.svg).toContain("<rect");
+    expect(
+      result.diagnostics.some((d) => d.message.toLowerCase().includes("script")),
+    ).toBe(true);
+  });
+
+  it("strips self-closing <script/>", () => {
+    const input = '<svg xmlns="http://www.w3.org/2000/svg"><script/><rect width="10"/></svg>';
+    const result = sanitizeSvg(input);
+    expect(result.svg).not.toContain("script");
+  });
+
+  it("strips on* event handler attributes", () => {
+    const input =
+      '<svg xmlns="http://www.w3.org/2000/svg"><rect width="10" height="10" onclick="alert(1)" onmouseover="evil()"/></svg>';
+    const result = sanitizeSvg(input);
+    expect(result.svg).not.toContain("onclick");
+    expect(result.svg).not.toContain("onmouseover");
+    expect(result.diagnostics.length).toBeGreaterThanOrEqual(2);
+    expect(
+      result.diagnostics.some((d) => d.message.includes("onclick")),
+    ).toBe(true);
+  });
+
+  it("strips uppercase event handler attributes", () => {
+    const input =
+      '<svg xmlns="http://www.w3.org/2000/svg"><rect ONLOAD="evil()"/></svg>';
+    const result = sanitizeSvg(input);
+    expect(result.svg).not.toContain("onload");
+    expect(result.svg).not.toContain("ONLOAD");
+  });
+
+  it("strips javascript: URIs", () => {
+    const input =
+      '<svg xmlns="http://www.w3.org/2000/svg"><a href="javascript:alert(1)"><rect width="10" height="10"/></a></svg>';
+    const result = sanitizeSvg(input);
+    expect(result.svg).not.toContain("javascript:");
+    expect(result.diagnostics.some((d) => d.message.includes("javascript"))).toBe(true);
+  });
+
+  it("strips data: URIs", () => {
+    const input =
+      '<svg xmlns="http://www.w3.org/2000/svg"><image href="data:text/html,<script>alert(1)</script>"/></svg>';
+    const result = sanitizeSvg(input);
+    expect(result.svg).not.toContain("data:");
+  });
+
+  it("strips vbscript: and file: URIs", () => {
+    const input =
+      '<svg xmlns="http://www.w3.org/2000/svg"><a href="vbscript:msgbox(1)"><rect/></a><image src="file:///etc/passwd"/></svg>';
+    const result = sanitizeSvg(input);
+    expect(result.svg).not.toContain("vbscript:");
+    expect(result.svg).not.toContain("file:");
+  });
+
+  it("strips unsafe url() in style attributes", () => {
+    const input =
+      '<svg xmlns="http://www.w3.org/2000/svg"><rect width="10" height="10" style="fill:url(javascript:alert(1));stroke:red"/></svg>';
+    const result = sanitizeSvg(input);
+    expect(result.svg).not.toContain("javascript:");
+    expect(result.svg).toContain("stroke:red");
+  });
+
+  it("strips <foreignObject> elements with content", () => {
+    const input =
+      '<svg xmlns="http://www.w3.org/2000/svg"><foreignObject width="10" height="10"><div>unsafe</div></foreignObject><rect width="10"/></svg>';
+    const result = sanitizeSvg(input);
+    expect(result.svg).not.toContain("foreignObject");
+    expect(result.svg).not.toContain("unsafe");
+    expect(result.svg).toContain("<rect");
+    expect(
+      result.diagnostics.some((d) => d.message.includes("foreignobject")),
+    ).toBe(true);
+  });
+
+  it("strips DOCTYPE declarations", () => {
+    const input =
+      '<!DOCTYPE svg [<!ENTITY x "y">]><svg xmlns="http://www.w3.org/2000/svg"><rect width="10" height="10"/></svg>';
+    const result = sanitizeSvg(input);
+    expect(result.svg).not.toContain("DOCTYPE");
+    expect(result.svg).not.toContain("ENTITY");
+    expect(
+      result.diagnostics.some((d) => d.message.includes("DOCTYPE")),
+    ).toBe(true);
+    expect(
+      result.diagnostics.some((d) => d.message.includes("ENTITY")),
+    ).toBe(true);
+  });
+
+  it("preserves safe SVG content without diagnostics", () => {
+    const input =
+      '<svg xmlns="http://www.w3.org/2000/svg" width="100" height="100"><rect width="10" height="10" fill="red"/></svg>';
+    const result = sanitizeSvg(input);
+    expect(result.svg).toContain("<rect");
+    expect(result.svg).toContain('fill="red"');
+    expect(result.diagnostics).toHaveLength(0);
+  });
+
+  it("returns empty output for non-SVG root", () => {
+    const input = '<html><body><script>alert(1)</script></body></html>';
+    const result = sanitizeSvg(input);
+    expect(result.svg).toBe("");
+    expect(
+      result.diagnostics.some((d) => d.severity === "unsupported"),
+    ).toBe(true);
+  });
+
+  it("returns empty output for empty input", () => {
+    const result = sanitizeSvg("");
+    expect(result.svg).toBe("");
+    expect(
+      result.diagnostics.some((d) => d.severity === "unsupported"),
+    ).toBe(true);
+  });
+});
+
+describe("validateImage", () => {
+  it("validates a well-formed PNG", () => {
+    const png = makePng(100, 200);
+    const result = validateImage(png);
+    expect(result.ok).toBe(true);
+    expect(result.info?.mime_type).toBe("image/png");
+    expect(result.info?.width).toBe(100);
+    expect(result.info?.height).toBe(200);
+    expect(result.info?.byte_size).toBe(png.length);
+  });
+
+  it("validates a well-formed JPEG", () => {
+    const jpeg = makeJpeg(100, 200);
+    const result = validateImage(jpeg);
+    expect(result.ok).toBe(true);
+    expect(result.info?.mime_type).toBe("image/jpeg");
+    expect(result.info?.width).toBe(100);
+    expect(result.info?.height).toBe(200);
+  });
+
+  it("rejects empty input", () => {
+    const result = validateImage(new Uint8Array(0));
+    expect(result.ok).toBe(false);
+    expect(result.errors.length).toBeGreaterThan(0);
+  });
+
+  it("rejects non-image bytes", () => {
+    const result = validateImage(new TextEncoder().encode("not an image"));
+    expect(result.ok).toBe(false);
+    expect(result.errors.some((e) => e.includes("Unrecognized"))).toBe(true);
+  });
+
+  it("rejects oversized images", () => {
+    const big = new Uint8Array(MAX_IMAGE_BYTES + 1);
+    big.set(pngSignature, 0);
+    const result = validateImage(big);
+    expect(result.ok).toBe(false);
+    expect(result.errors.some((e) => e.includes("exceeds maximum"))).toBe(true);
+  });
+
+  it("rejects PNG with missing IHDR", () => {
+    const result = validateImage(pngSignature);
+    expect(result.ok).toBe(false);
+  });
+
+  it("rejects PNG with zero dimensions", () => {
+    const result = validateImage(makePng(0, 10));
+    expect(result.ok).toBe(false);
+  });
+
+  it("validates JPEG at size cap boundary", () => {
+    const jpeg = makeJpeg(1, 1);
+    expect(validateImage(jpeg).ok).toBe(true);
+  });
+
+  it("rejects JPEG missing SOF frame header", () => {
+    const result = validateImage(new Uint8Array([0xff, 0xd8]));
+    expect(result.ok).toBe(false);
+  });
+});
+
+describe("validateSvgXml", () => {
+  it("accepts valid SVG", () => {
+    expect(
+      validateSvgXml(
+        '<svg xmlns="http://www.w3.org/2000/svg"><rect width="10" height="10"/></svg>',
+      ),
+    ).toBe(true);
+  });
+
+  it("accepts SVG with self-closing root", () => {
+    expect(validateSvgXml('<svg xmlns="http://www.w3.org/2000/svg"/>')).toBe(true);
+  });
+
+  it("rejects non-SVG XML root", () => {
+    expect(validateSvgXml('<html><body></body></html>')).toBe(false);
+  });
+
+  it("rejects malformed XML", () => {
+    expect(validateSvgXml('<svg><unclosed>')).toBe(false);
+  });
+
+  it("rejects empty input", () => {
+    expect(validateSvgXml("")).toBe(false);
+  });
+});
+
+describe("archive pack/unpack", () => {
+  it("packs and unpacks a round-trip archive preserving bytes and hashes", async () => {
+    const assetBytes = new TextEncoder().encode("fake asset content");
+    const sha256 = await sha(assetBytes);
+
+    const manifest = {
+      assets: {
+        [sha256]: {
+          sha256,
+          mime_type: "image/png",
+          byte_size: assetBytes.length,
+          dimensions: { width: 10, height: 10 },
+          license: "MIT",
+          source: "https://example.org/asset.png",
+        },
+      },
+    };
+    const document = { format_version: 1, document_id: "doc-1", title: "T" };
+
+    const packed = packArchive({ document, assets: { [sha256]: assetBytes }, manifest });
+    expect(packed.ok).toBe(true);
+    expect(packed.archive?.assets[sha256]).toEqual(assetBytes);
+    expect(packed.archive?.manifest.assets[sha256].sha256).toBe(sha256);
+
+    const entries = [
+      { name: "manifest.json", data: new TextEncoder().encode(JSON.stringify(manifest)) },
+      { name: "document.json", data: new TextEncoder().encode(JSON.stringify(document)) },
+      { name: `assets/${sha256}`, data: assetBytes },
+    ];
+
+    const unpacked = await unpackArchive(entries);
+    expect(unpacked.ok).toBe(true);
+    expect(unpacked.archive?.assets[sha256]).toEqual(assetBytes);
+    expect(unpacked.archive?.manifest.assets[sha256].sha256).toBe(sha256);
+    expect(unpacked.archive?.manifest.assets[sha256].license).toBe("MIT");
+  });
+
+  it("round trip preserves raster dimensions in the manifest", async () => {
+    const png = makePng(300, 200);
+    const sha256 = await sha(png);
+    const manifest = {
+      assets: {
+        [sha256]: {
+          sha256,
+          mime_type: "image/png",
+          byte_size: png.length,
+          dimensions: { width: 300, height: 200 },
+        },
+      },
+    };
+    const packed = packArchive({
+      document: {},
+      assets: { [sha256]: png },
+      manifest,
+    });
+    expect(packed.ok).toBe(true);
+    const entries = [
+      { name: "manifest.json", data: new TextEncoder().encode(JSON.stringify(manifest)) },
+      { name: "document.json", data: new TextEncoder().encode("{}") },
+      { name: `assets/${sha256}`, data: png },
+    ];
+    const unpacked = await unpackArchive(entries);
+    expect(unpacked.ok).toBe(true);
+    expect(unpacked.archive?.assets[sha256]).toEqual(png);
+  });
+
+  it("rejects path traversal with ..", async () => {
+    const entries = [
+      { name: "manifest.json", data: new TextEncoder().encode(JSON.stringify({ assets: {} })) },
+      { name: "document.json", data: new TextEncoder().encode(JSON.stringify({})) },
+      { name: "../../etc/passwd", data: new TextEncoder().encode("evil") },
+    ];
+    const result = await unpackArchive(entries);
+    expect(result.ok).toBe(false);
+    expect(result.errors.some((e) => e.includes("traversal") || e.includes(".."))).toBe(true);
+  });
+
+  it("rejects absolute paths", async () => {
+    const entries = [
+      { name: "manifest.json", data: new TextEncoder().encode(JSON.stringify({ assets: {} })) },
+      { name: "document.json", data: new TextEncoder().encode(JSON.stringify({})) },
+      { name: "/etc/passwd", data: new TextEncoder().encode("evil") },
+    ];
+    const result = await unpackArchive(entries);
+    expect(result.ok).toBe(false);
+    expect(result.errors.some((e) => e.includes("absolute") || e.includes("/etc"))).toBe(true);
+  });
+
+  it("rejects SHA-256 hash mismatch", async () => {
+    const entries = [
+      { name: "manifest.json", data: new TextEncoder().encode(JSON.stringify({ assets: {} })) },
+      { name: "document.json", data: new TextEncoder().encode(JSON.stringify({})) },
+      { name: "assets/abc123", data: new TextEncoder().encode("wrong content") },
+    ];
+    const result = await unpackArchive(entries);
+    expect(result.ok).toBe(false);
+    expect(result.errors.some((e) => e.includes("SHA-256") || e.includes("mismatch"))).toBe(true);
+  });
+
+  it("rejects missing manifest", async () => {
+    const entries = [
+      { name: "document.json", data: new TextEncoder().encode(JSON.stringify({})) },
+    ];
+    const result = await unpackArchive(entries);
+    expect(result.ok).toBe(false);
+    expect(result.errors.some((e) => e.includes("manifest.json"))).toBe(true);
+  });
+
+  it("rejects missing document", async () => {
+    const entries = [
+      { name: "manifest.json", data: new TextEncoder().encode(JSON.stringify({ assets: {} })) },
+    ];
+    const result = await unpackArchive(entries);
+    expect(result.ok).toBe(false);
+    expect(result.errors.some((e) => e.includes("document.json"))).toBe(true);
+  });
+
+  it("rejects manifest referencing a missing asset", async () => {
+    const manifest = {
+      assets: {
+        deadbeef: {
+          sha256: "deadbeef",
+          mime_type: "image/png",
+          byte_size: 4,
+          dimensions: { width: 1, height: 1 },
+        },
+      },
+    };
+    const entries = [
+      { name: "manifest.json", data: new TextEncoder().encode(JSON.stringify(manifest)) },
+      { name: "document.json", data: new TextEncoder().encode(JSON.stringify({})) },
+    ];
+    const result = await unpackArchive(entries);
+    expect(result.ok).toBe(false);
+    expect(result.errors.some((e) => e.includes("missing asset"))).toBe(true);
+  });
+
+  it("rejects asset byte size mismatch vs manifest", async () => {
+    const bytes = new TextEncoder().encode("abcd");
+    const sha256 = await sha(bytes);
+    const manifest = {
+      assets: {
+        [sha256]: {
+          sha256,
+          mime_type: "image/png",
+          byte_size: 999,
+          dimensions: { width: 1, height: 1 },
+        },
+      },
+    };
+    const entries = [
+      { name: "manifest.json", data: new TextEncoder().encode(JSON.stringify(manifest)) },
+      { name: "document.json", data: new TextEncoder().encode(JSON.stringify({})) },
+      { name: `assets/${sha256}`, data: bytes },
+    ];
+    const result = await unpackArchive(entries);
+    expect(result.ok).toBe(false);
+    expect(result.errors.some((e) => e.includes("byte size mismatch"))).toBe(true);
+  });
+
+  it("rejects archive exceeding maximum entry depth", async () => {
+    const deep = "a".repeat(17).split("").join("/");
+    const entries = [
+      { name: "manifest.json", data: new TextEncoder().encode(JSON.stringify({ assets: {} })) },
+      { name: "document.json", data: new TextEncoder().encode(JSON.stringify({})) },
+      { name: deep, data: new TextEncoder().encode("x") },
+    ];
+    const result = await unpackArchive(entries);
+    expect(result.ok).toBe(false);
+    expect(result.errors.some((e) => e.includes("depth"))).toBe(true);
+  });
+
+  it("rejects unknown archive entries", async () => {
+    const entries = [
+      { name: "manifest.json", data: new TextEncoder().encode(JSON.stringify({ assets: {} })) },
+      { name: "document.json", data: new TextEncoder().encode(JSON.stringify({})) },
+      { name: "secret.cfg", data: new TextEncoder().encode("x") },
+    ];
+    const result = await unpackArchive(entries);
+    expect(result.ok).toBe(false);
+    expect(result.errors.some((e) => e.includes("Unknown archive entry"))).toBe(true);
+  });
+
+  it("packArchive rejects unsafe asset paths", () => {
+    const result = packArchive({
+      document: {},
+      assets: { "../../../evil": new Uint8Array(1) },
+      manifest: { assets: {} },
+    });
+    expect(result.ok).toBe(false);
+    expect(result.errors.some((e) => e.includes("Unsafe asset path"))).toBe(true);
+  });
+});
+
+describe("size caps", () => {
+  it("exports the configured size caps", () => {
+    expect(MAX_ASSET_BYTES).toBe(10 * 1024 * 1024);
+    expect(MAX_ARCHIVE_BYTES).toBe(100 * 1024 * 1024);
+    expect(MAX_ARCHIVE_ENTRIES).toBe(1000);
+    expect(MAX_ARCHIVE_DEPTH).toBe(16);
+    expect(MAX_IMAGE_BYTES).toBe(10 * 1024 * 1024);
+  });
+});

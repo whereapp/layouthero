@@ -5,7 +5,13 @@ import { describe, expect, it } from "vitest";
 import fs from "node:fs";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
-import { DocumentStore, fromJson, PINNED_FONT_ID } from "@layouthero/core";
+import {
+  analyzeNodeLayoutDiagnostics,
+  DocumentStore,
+  fromJson,
+  PINNED_FONT_ID,
+  setLayoutBatch,
+} from "@layouthero/core";
 import { applyCanvasCommand } from "./connectCanvas.ts";
 import { createEllipseCommand, createRectCommand, createTextCommand } from "./frameCommand.ts";
 import { updateNodeCommand } from "./nodeCommand.ts";
@@ -199,6 +205,205 @@ withWasm("real lh_adapter.wasm hit testing", () => {
       expect(topmostSelectable(store.getDocument().manifest.pages[0]!, s2.nodes, 270, 95).id).toBe(created.nodeId);
       expect(topmostSelectable(store.getDocument().manifest.pages[0]!, s2.nodes, 299, 119).id).toBe(created.nodeId);
       expect(topmostSelectable(store.getDocument().manifest.pages[0]!, s2.nodes, 300, 119).id).toBeNull();
+    } finally {
+      renderer.dispose();
+    }
+  }, 60_000);
+
+  it("projects C2-03 component instances with variants, overrides, and hit testing via lh_adapter.wasm", async () => {
+    const c203Path = path.join(repoDir, "docs/competitive/evidence/C2-03/component-fixtures.json");
+    const doc = fromJson(fs.readFileSync(c203Path, "utf8"));
+    doc.manifest.pages = [doc.manifest.pages[0]!];
+    const page = doc.manifest.pages[0]!;
+    const renderer = await openCanvasRenderer(new Uint8Array(fs.readFileSync(wasmPath)));
+    try {
+      const scene = renderer.projectShapes(doc, 1280, 720);
+      expect(scene.diagnostics.filter((d) => d.code !== "UNSUPPORTED_CORNER_RADIUS")).toEqual([]);
+      const btnBox = scene.nodes.find((n) => n.id === "inst-btn-1")!;
+      const cardBox = scene.nodes.find((n) => n.id === "inst-card-1")!;
+      expect(btnBox.painted).toBe(true);
+      expect(cardBox.painted).toBe(true);
+      const btnCx = btnBox.x + btnBox.width / 2;
+      const btnCy = btnBox.y + btnBox.height / 2;
+      const cardCx = cardBox.x + cardBox.width / 2;
+      const cardCy = cardBox.y + cardBox.height / 2;
+      expect(renderer.hitTest(btnCx, btnCy)).toBe("inst-btn-1");
+      expect(topmostSelectable(page, scene.nodes, btnCx, btnCy).id).toBe("inst-btn-1");
+      expect(renderer.hitTest(cardCx, cardCy)).toBe("inst-card-1");
+      expect(topmostSelectable(page, scene.nodes, cardCx, cardCy).id).toBe("inst-card-1");
+    } finally {
+      renderer.dispose();
+    }
+  }, 60_000);
+
+  it("projects wrap and grid edits via WASM across 4 widths and restores via undo/redo", async () => {
+    const baseDoc = fromJson(fs.readFileSync(fixturePath, "utf8"));
+    const store = new DocumentStore({ document: baseDoc });
+    const pageId = store.getDocument().manifest.pages[0]!.id.value;
+
+    const renderer = await openCanvasRenderer(new Uint8Array(fs.readFileSync(wasmPath)));
+    try {
+      const beforeScene = renderer.projectShapes(store.getDocument(), 390, 240);
+      const beforeHash = beforeScene.layoutContentHash;
+
+      // Switch root "canvas" frame to wrap and test 4 widths
+      const wrapRes = applyCanvasCommand(
+        store,
+        setLayoutBatch(store.getDocument(), { value: "canvas" }, {
+          kind: "wrap",
+          gap: 12,
+          row_gap: 10,
+          padding: { top: 8, right: 8, bottom: 8, left: 8 },
+          align: "start",
+        }),
+      );
+      expect(wrapRes.ok).toBe(true);
+      const wrap320 = renderer.projectShapes(store.getDocument(), 320, 240);
+      const wrap1440 = renderer.projectShapes(store.getDocument(), 1440, 240);
+      expect(wrap320.diagnostics.filter((d) => d.code === "UNSUPPORTED_FIELD" || d.nodeId === "canvas")).toEqual([]);
+      expect(wrap1440.diagnostics.filter((d) => d.code === "UNSUPPORTED_FIELD" || d.nodeId === "canvas")).toEqual([]);
+      expect(wrap320.layoutContentHash).not.toBe(beforeHash);
+
+      // Switch to 2-col grid and verify diagnostics on narrow fixed height
+      const gridRes = applyCanvasCommand(
+        store,
+        setLayoutBatch(store.getDocument(), { value: "canvas" }, {
+          kind: "grid",
+          columns: 2,
+          gap: 12,
+          row_gap: 8,
+          padding: { top: 8, right: 8, bottom: 8, left: 8 },
+          align: "justify",
+        }),
+      );
+      expect(gridRes.ok).toBe(true);
+      for (const width of [320, 390, 768, 1440]) {
+        const scene = renderer.projectShapes(store.getDocument(), width, 240);
+        expect(scene.diagnostics.filter((d) => d.code === "UNSUPPORTED_FIELD" || d.nodeId === "canvas")).toEqual([]);
+        const diags = analyzeNodeLayoutDiagnostics(store.getDocument(), pageId, "canvas", scene.nodes);
+        expect(diags.some((d) => d.code === "INVALID_CONSTRAINT")).toBe(false);
+      }
+
+      // Undo back to original fixture layout and verify WASM hash matches beforeHash
+      expect(store.undo().ok).toBe(true);
+      expect(store.undo().ok).toBe(true);
+      const undoneScene = renderer.projectShapes(store.getDocument(), 390, 240);
+      expect(undoneScene.layoutContentHash).toBe(beforeHash);
+    } finally {
+      renderer.dispose();
+    }
+  }, 60_000);
+
+  it("projects C2-01 wrap/grid oracle fixture against independent expected geometry, overflow, and undo across 4 widths", async () => {
+    const c2FixturePath = path.join(repoDir, "docs/competitive/evidence/C2-01/layout-oracle-fixture.json");
+    const c2ExpectedPath = path.join(repoDir, "docs/competitive/evidence/C2-01/layout-oracle.expected.json");
+    const doc = fromJson(fs.readFileSync(c2FixturePath, "utf8"));
+    const expected = JSON.parse(fs.readFileSync(c2ExpectedPath, "utf8")) as {
+      toleranceCssPx: number;
+      widths: Record<
+        string,
+        {
+          overflowSummary: { horizontal: string[]; vertical: string[]; both: string[]; total_overflow_count: number };
+          nodes: Record<string, { x: number; y: number; width: number; height: number; overflow: string }>;
+        }
+      >;
+    };
+
+    const store = new DocumentStore({ document: doc });
+    const pageId = store.getDocument().manifest.pages[0]!.id.value;
+    const renderer = await openCanvasRenderer(new Uint8Array(fs.readFileSync(wasmPath)));
+
+    try {
+      const baselineHashes = new Map<number, string>();
+      for (const width of [320, 390, 768, 1440] as const) {
+        const scene = renderer.projectShapes(store.getDocument(), width, 1000);
+        baselineHashes.set(width, scene.layoutContentHash);
+        const expWidth = expected.widths[String(width)]!;
+        const byId = new Map(scene.nodes.map((n) => [n.id, n]));
+        expect(byId.size).toBe(Object.keys(expWidth.nodes).length);
+
+        for (const [nodeId, expBox] of Object.entries(expWidth.nodes)) {
+          const got = byId.get(nodeId);
+          expect(got, `missing node ${nodeId} at ${width}`).toBeDefined();
+          expect(Math.abs(got!.x - expBox.x)).toBeLessThanOrEqual(expected.toleranceCssPx);
+          expect(Math.abs(got!.y - expBox.y)).toBeLessThanOrEqual(expected.toleranceCssPx);
+          expect(Math.abs(got!.width - expBox.width)).toBeLessThanOrEqual(expected.toleranceCssPx);
+          expect(Math.abs(got!.height - expBox.height)).toBeLessThanOrEqual(expected.toleranceCssPx);
+        }
+
+        const contentColDiags = analyzeNodeLayoutDiagnostics(store.getDocument(), pageId, "content-col", scene.nodes);
+        if (width === 320 || width === 390) {
+          expect(contentColDiags.some((d) => d.code === "OVERFLOW_HORIZONTAL")).toBe(true);
+        } else {
+          expect(contentColDiags.some((d) => d.code.startsWith("OVERFLOW_"))).toBe(false);
+        }
+      }
+
+      // Mutate `tag-a` width 70 -> 100 (triggers wrap break inside grid-card-1 at 390px).
+      const tagCmd = updateNodeCommand({
+        document: store.getDocument(),
+        pageId,
+        id: "tag-a",
+        patch: { geometry: { x: 0, y: 0, width: 100, height: 20, rotation: 0 } },
+      });
+      expect(tagCmd.ok).toBe(true);
+      if (tagCmd.ok) expect(applyCanvasCommand(store, tagCmd.batch).ok).toBe(true);
+
+      const scene390 = renderer.projectShapes(store.getDocument(), 390, 1000);
+      expect(scene390.layoutContentHash).not.toBe(baselineHashes.get(390));
+      const tagsBox390 = scene390.nodes.find((n) => n.id === "grid-card-1-tags")!;
+      expect(Math.abs(tagsBox390.height - 54)).toBeLessThanOrEqual(0.01);
+      const gridCard390 = scene390.nodes.find((n) => n.id === "grid-card-1")!;
+      expect(Math.abs(gridCard390.height - 70)).toBeLessThanOrEqual(0.01);
+      for (const width of [320, 390, 768, 1440] as const) {
+        const editedScene = renderer.projectShapes(store.getDocument(), width, 1000);
+        const editExp = (expected as unknown as {
+          incrementalEdits: { tagAWidth100: Record<string, Record<string, Partial<{ x: number; y: number; width: number; height: number }>>> };
+        }).incrementalEdits.tagAWidth100[String(width)]!;
+        for (const [nid, patch] of Object.entries(editExp)) {
+          const got = editedScene.nodes.find((n) => n.id === nid)!;
+          if (patch.x !== undefined) expect(Math.abs(got.x - patch.x)).toBeLessThanOrEqual(expected.toleranceCssPx);
+          if (patch.y !== undefined) expect(Math.abs(got.y - patch.y)).toBeLessThanOrEqual(expected.toleranceCssPx);
+          if (patch.width !== undefined) expect(Math.abs(got.width - patch.width)).toBeLessThanOrEqual(expected.toleranceCssPx);
+          if (patch.height !== undefined) expect(Math.abs(got.height - patch.height)).toBeLessThanOrEqual(expected.toleranceCssPx);
+        }
+      }
+
+      // Constrain `grid-section` to fixed height 60 and verify OVERFLOW_VERTICAL diagnostic.
+      const gridOverflowCmd = updateNodeCommand({
+        document: store.getDocument(),
+        pageId,
+        id: "grid-section",
+        patch: {
+          size_mode: ["fill", "fixed"],
+          geometry: { x: 0, y: 0, width: 320, height: 60, rotation: 0 },
+        },
+      });
+      expect(gridOverflowCmd.ok).toBe(true);
+      if (gridOverflowCmd.ok) expect(applyCanvasCommand(store, gridOverflowCmd.batch).ok).toBe(true);
+
+      const overflowScene390 = renderer.projectShapes(store.getDocument(), 390, 1000);
+      const gridDiags = analyzeNodeLayoutDiagnostics(
+        store.getDocument(),
+        pageId,
+        "grid-section",
+        overflowScene390.nodes,
+      );
+      expect(gridDiags.some((d) => d.code === "OVERFLOW_VERTICAL")).toBe(true);
+
+      // Undo both edits and verify exact WASM hash restoration across all 4 widths.
+      expect(store.undo().ok).toBe(true);
+      expect(store.undo().ok).toBe(true);
+      for (const width of [320, 390, 768, 1440] as const) {
+        const restored = renderer.projectShapes(store.getDocument(), width, 1000);
+        expect(restored.layoutContentHash).toBe(baselineHashes.get(width));
+      }
+
+      // Redo restores the tag-a edit.
+      expect(store.redo().ok).toBe(true);
+      expect(renderer.projectShapes(store.getDocument(), 390, 1000).layoutContentHash).toBe(
+        scene390.layoutContentHash,
+      );
     } finally {
       renderer.dispose();
     }

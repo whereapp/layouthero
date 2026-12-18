@@ -1,8 +1,12 @@
 import {
   MAX_COORDINATE,
+  setLayoutBatch,
+  validateLayoutInput,
+  validateSizingInput,
   validateTextBody,
   type Document,
   type Geometry,
+  type Layout,
   type Node,
   type NodePatch,
   type Operation,
@@ -90,10 +94,52 @@ export function updateNodeCommand(input: {
     const error = validateTextPatch(input.patch.text);
     if (error) return { ok: false, message: error };
   }
+  if (input.patch.layout !== undefined) {
+    const error = validateLayoutInput(input.patch.layout);
+    if (error) return { ok: false, message: error };
+  }
+  if (
+    input.patch.size_mode !== undefined ||
+    input.patch.min !== undefined ||
+    input.patch.max !== undefined
+  ) {
+    const error = validateSizingInput(
+      {
+        size_mode: input.patch.size_mode,
+        min: input.patch.min,
+        max: input.patch.max,
+      },
+      node,
+    );
+    if (error) return { ok: false, message: error };
+  }
 
   return {
     ok: true,
     batch: batch(input.document, [{ kind: "UpdateNode", id: { value: input.id }, patch: input.patch }]),
+  };
+}
+
+/** Update auto-layout settings (none/row/column/wrap/grid, gap, row_gap, columns, padding, align) via atomic SetLayout. */
+export function setLayoutCommand(input: {
+  document: Document;
+  pageId: string;
+  id: string;
+  layout: Layout;
+}): NodeCommandResult {
+  const page = findPage(input.document, input.pageId);
+  if (!page) {
+    return { ok: false, message: `Page ${input.pageId} is not in this document.` };
+  }
+  if (!findNodeOnPage(page, input.id)) {
+    return { ok: false, message: `Node ${input.id} is not on this page.` };
+  }
+  const error = validateLayoutInput(input.layout);
+  if (error) return { ok: false, message: error };
+
+  return {
+    ok: true,
+    batch: setLayoutBatch(input.document, { value: input.id }, input.layout),
   };
 }
 

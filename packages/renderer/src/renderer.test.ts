@@ -230,6 +230,54 @@ withWasm("Rust WASM renderer behavior and error paths", () => {
     }
   });
 
+  it("projects wrap and grid layouts deterministically across 320, 390, 768, and 1440 widths via WASM", async () => {
+    const renderer = await openWasm();
+    try {
+      const w1 = makeNode("w1", { x: 0, y: 0, width: 180, height: 20, rotation: 0 }, { kind: "none" }, { kind: "rect", parentId: "wrap-root" });
+      const w2 = makeNode("w2", { x: 0, y: 0, width: 180, height: 20, rotation: 0 }, { kind: "none" }, { kind: "rect", parentId: "wrap-root" });
+      const w3 = makeNode("w3", { x: 0, y: 0, width: 180, height: 20, rotation: 0 }, { kind: "none" }, { kind: "rect", parentId: "wrap-root" });
+      const wrapRoot = makeNode(
+        "wrap-root",
+        { x: 0, y: 0, width: 320, height: 80, rotation: 0 },
+        { kind: "wrap", gap: 20, row_gap: 10, padding: { top: 0, right: 0, bottom: 0, left: 0 }, align: "start" },
+        { parentId: "root", sizeMode: ["fill", "hug"], children: ["w1", "w2", "w3"] },
+      );
+
+      const g1 = makeNode("g1", { x: 0, y: 0, width: 40, height: 24, rotation: 0 }, { kind: "none" }, { kind: "rect", parentId: "grid-root" });
+      const g2 = makeNode("g2", { x: 0, y: 0, width: 40, height: 24, rotation: 0 }, { kind: "none" }, { kind: "rect", parentId: "grid-root" });
+      const g3 = makeNode("g3", { x: 0, y: 0, width: 40, height: 24, rotation: 0 }, { kind: "none" }, { kind: "rect", parentId: "grid-root" });
+      const gridRoot = makeNode(
+        "grid-root",
+        { x: 0, y: 0, width: 320, height: 80, rotation: 0 },
+        { kind: "grid", columns: 2, gap: 16, row_gap: 8, padding: { top: 0, right: 0, bottom: 0, left: 0 }, align: "justify" },
+        { parentId: "root", sizeMode: ["fill", "hug"], children: ["g1", "g2", "g3"] },
+      );
+
+      const root = makeNode(
+        "root",
+        { x: 0, y: 0, width: 320, height: 200, rotation: 0 },
+        { kind: "column", gap: 12, padding: { top: 0, right: 0, bottom: 0, left: 0 }, align: "start" },
+        { sizeMode: ["fill", "hug"], children: ["wrap-root", "grid-root"] },
+      );
+
+      const doc = makeDocument([root, wrapRoot, w1, w2, w3, gridRoot, g1, g2, g3], ["root"]);
+      const wrapHeights: number[] = [];
+      for (const width of [320, 390, 768, 1440]) {
+        const scene = renderer.projectShapes(doc, width, 400);
+        expect(scene.diagnostics).toEqual([]);
+        const wrapBox = scene.nodes.find((n) => n.id === "wrap-root")!;
+        wrapHeights.push(Math.round(wrapBox.height));
+
+        const g2Box = scene.nodes.find((n) => n.id === "g2")!;
+        expect(g2Box.width).toBeCloseTo((width - 16) / 2, 2);
+        expect(renderer.hitTest(g2Box.x + 10, g2Box.y + 10)).toBe("g2");
+      }
+      expect(wrapHeights).toEqual([80, 50, 20, 20]);
+    } finally {
+      renderer.dispose();
+    }
+  });
+
   it("produces deterministic layoutContentHash that changes when geometry changes", async () => {
     const renderer = await openWasm();
     try {

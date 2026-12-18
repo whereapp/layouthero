@@ -54,6 +54,8 @@ fn main() {
         overrides: Default::default(),
         semantic_role: None,
         text: None,
+        token_bindings: None,
+        variant: None,
     };
 
     let mut doc = lh_core::Document {
@@ -72,6 +74,7 @@ fn main() {
             }],
             active_branch: None,
             revision: 1,
+            artwork_theme: None,
         },
         tokens: vec![],
         components: vec![],
@@ -123,6 +126,8 @@ fn main() {
                 overrides: Default::default(),
                 semantic_role: None,
                 text: None,
+                token_bindings: None,
+                variant: None,
             });
         }
         let frame_node = Node {
@@ -164,6 +169,8 @@ fn main() {
             overrides: Default::default(),
             semantic_role: None,
             text: None,
+            token_bindings: None,
+            variant: None,
         };
         all_leaves.extend(leaves);
         all_frames.push(frame_node);

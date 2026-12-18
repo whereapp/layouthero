@@ -1,23 +1,40 @@
 import * as React from "react";
 import {
+  MAX_COORDINATE,
+  MAX_GRID_COLUMNS,
   PINNED_FONT_ID,
+  analyzeNodeLayoutDiagnostics,
+  effectiveArtworkTheme,
+  resolveNodeLayout,
+  resolveNodePaint,
+  resolveNodeRadius,
+  resolveNodeTypography,
+  resolveToken,
+  type Alignment,
   type ApplyResult,
   type CommandResult,
   type Document,
   type Geometry,
+  type Layout,
+  type Padding,
   type Paint,
   type PreviewResult,
+  type SizeMode,
   type TextBody,
+  type TokenBindingProperty,
 } from "@layouthero/core";
-import type { CanvasBatch } from "./types.ts";
+import type { CanvasBatch, SceneBox } from "./types.ts";
 import { DEFAULT_TEXT_FONT_SIZE } from "./frameCommand.ts";
 import {
   deleteNodeCommand,
   moveNodeOrderCommand,
+  setLayoutCommand,
   setStyleCommand,
   updateNodeCommand,
   type NodeCommandResult,
 } from "./nodeCommand.ts";
+import { bindNodeTokenCommand } from "./tokenCommand.ts";
+import { ComponentInstanceInspector } from "./ComponentInstanceInspector.tsx";
 import { selectionBlock } from "./selection.ts";
 
 export interface InspectorPanelProps {
@@ -28,6 +45,7 @@ export interface InspectorPanelProps {
   onPreview?: (batch: CanvasBatch) => CommandResult<PreviewResult>;
   onSelectionChange: (ids: string[]) => void;
   onStatus?: (message: string) => void;
+  projectedNodes?: readonly SceneBox[] | null;
 }
 
 interface InspectorStatus {
@@ -72,6 +90,7 @@ export const InspectorPanel: React.FC<InspectorPanelProps> = ({
   onPreview,
   onSelectionChange,
   onStatus,
+  projectedNodes,
 }) => {
   const page = document.manifest.pages.find((item) => item.id.value === pageId) ?? null;
   const idPrefix = React.useId();
@@ -277,13 +296,217 @@ export const InspectorPanel: React.FC<InspectorPanelProps> = ({
     [apply, document, node, nodeId, pageId, reportError],
   );
 
+  const commitLayout = React.useCallback(
+    (nextLayout: Layout) => {
+      if (!nodeId || !editable) return;
+      apply(
+        setLayoutCommand({
+          document,
+          pageId,
+          id: nodeId,
+          layout: nextLayout,
+        }),
+      );
+    },
+    [apply, document, editable, nodeId, pageId],
+  );
+
+  const setLayoutKind = React.useCallback(
+    (kind: Layout["kind"]) => {
+      if (!node) return;
+      if (kind === "none") {
+        commitLayout({ kind: "none" });
+        return;
+      }
+      const baseGap = node.layout.kind === "none" ? 8 : node.layout.gap;
+      const basePadding =
+        node.layout.kind === "none"
+          ? { top: 8, right: 8, bottom: 8, left: 8 }
+          : { ...node.layout.padding };
+      const baseAlign = node.layout.kind === "none" ? "start" : node.layout.align;
+      const baseRowGap =
+        node.layout.kind === "wrap" || node.layout.kind === "grid"
+          ? node.layout.row_gap
+          : baseGap;
+      const baseColumns = node.layout.kind === "grid" ? node.layout.columns : 2;
+
+      if (kind === "wrap") {
+        commitLayout({
+          kind: "wrap",
+          gap: baseGap,
+          row_gap: baseRowGap,
+          padding: basePadding,
+          align: baseAlign,
+        });
+        return;
+      }
+      if (kind === "grid") {
+        commitLayout({
+          kind: "grid",
+          columns: baseColumns,
+          gap: baseGap,
+          row_gap: baseRowGap,
+          padding: basePadding,
+          align: baseAlign,
+        });
+        return;
+      }
+      commitLayout({
+        kind,
+        gap: baseGap,
+        padding: basePadding,
+        align: baseAlign,
+      });
+    },
+    [commitLayout, node],
+  );
+
+  const setLayoutGap = React.useCallback(
+    (rawValue: string) => {
+      if (!node || node.layout.kind === "none") return;
+      const parsed = Number.parseFloat(rawValue);
+      if (!Number.isFinite(parsed) || parsed < 0 || parsed > MAX_COORDINATE) {
+        reportError("Odstęp (gap) musi być liczbą nieujemną.");
+        return;
+      }
+      commitLayout({ ...node.layout, gap: parsed });
+    },
+    [commitLayout, node, reportError],
+  );
+
+  const setLayoutRowGap = React.useCallback(
+    (rawValue: string) => {
+      if (!node || (node.layout.kind !== "wrap" && node.layout.kind !== "grid")) return;
+      const parsed = Number.parseFloat(rawValue);
+      if (!Number.isFinite(parsed) || parsed < 0 || parsed > MAX_COORDINATE) {
+        reportError("Odstęp wierszy (row_gap) musi być liczbą nieujemną.");
+        return;
+      }
+      commitLayout({ ...node.layout, row_gap: parsed });
+    },
+    [commitLayout, node, reportError],
+  );
+
+  const setLayoutColumns = React.useCallback(
+    (rawValue: string) => {
+      if (!node || node.layout.kind !== "grid") return;
+      const parsed = Number(rawValue);
+      if (
+        !Number.isFinite(parsed) ||
+        !Number.isInteger(parsed) ||
+        parsed < 1 ||
+        parsed > MAX_GRID_COLUMNS
+      ) {
+        reportError(`Liczba kolumn musi być liczbą całkowitą od 1 do ${MAX_GRID_COLUMNS}.`);
+        return;
+      }
+      commitLayout({ ...node.layout, columns: parsed });
+    },
+    [commitLayout, node, reportError],
+  );
+
+  const setLayoutPadding = React.useCallback(
+    (side: keyof Padding, rawValue: string) => {
+      if (!node || node.layout.kind === "none") return;
+      const parsed = Number.parseFloat(rawValue);
+      if (!Number.isFinite(parsed) || parsed < 0) {
+        reportError("Padding musi być liczbą nieujemną.");
+        return;
+      }
+      commitLayout({
+        ...node.layout,
+        padding: { ...node.layout.padding, [side]: parsed },
+      });
+    },
+    [commitLayout, node, reportError],
+  );
+
+  const setLayoutAlign = React.useCallback(
+    (align: Alignment) => {
+      if (!node || node.layout.kind === "none") return;
+      commitLayout({ ...node.layout, align });
+    },
+    [commitLayout, node],
+  );
+
+  const setSizeModeAxis = React.useCallback(
+    (axis: 0 | 1, mode: SizeMode) => {
+      if (!node || !nodeId || !editable) return;
+      const next: [SizeMode, SizeMode] =
+        axis === 0 ? [mode, node.size_mode[1]] : [node.size_mode[0], mode];
+      apply(
+        updateNodeCommand({
+          document,
+          pageId,
+          id: nodeId,
+          patch: { size_mode: next },
+        }),
+      );
+    },
+    [apply, document, editable, node, nodeId, pageId],
+  );
+
+  const setBoundValue = React.useCallback(
+    (kind: "min" | "max", axis: 0 | 1, rawValue: string) => {
+      if (!node || !nodeId || !editable) return;
+      const parsed = Number.parseFloat(rawValue);
+      if (!Number.isFinite(parsed) || parsed < 0) {
+        reportError("Ograniczenie min/max musi być liczbą nieujemną.");
+        return;
+      }
+      const next: [number, number] =
+        axis === 0 ? [parsed, node[kind][1]] : [node[kind][0], parsed];
+      apply(
+        updateNodeCommand({
+          document,
+          pageId,
+          id: nodeId,
+          patch: kind === "min" ? { min: next } : { max: next },
+        }),
+      );
+    },
+    [apply, document, editable, node, nodeId, pageId, reportError],
+  );
+
   const setColor = React.useCallback(
     (event: React.ChangeEvent<HTMLInputElement>) => {
       const paint = fromHex(event.currentTarget.value);
       if (!paint) return;
+      if (node?.token_bindings?.fill) {
+        const detachBatch: CanvasBatch = {
+          expected_revision: document.manifest.revision,
+          operations: [
+            { kind: "BindToken", node_id: { value: nodeId! }, property: "fill", token_id: null },
+            { kind: "SetStyle", id: { value: nodeId! }, paint },
+          ],
+        };
+        apply({ ok: true, batch: detachBatch });
+        reportInfo("Odpięto token koloru i zastosowano lokalną wartość.");
+        return;
+      }
       apply(setStyleCommand({ document, id: nodeId!, paint }));
     },
-    [apply, document, nodeId],
+    [apply, document, node, nodeId, reportInfo],
+  );
+
+  const bindPropertyToken = React.useCallback(
+    (property: TokenBindingProperty, tokenId: string | null, overrideKey?: string | null) => {
+      if (!nodeId) return;
+      const built = bindNodeTokenCommand({
+        document,
+        pageId,
+        nodeId,
+        property,
+        tokenId: tokenId && tokenId.length > 0 ? tokenId : null,
+        overrideKey,
+      });
+      if (!built.ok) {
+        reportError(built.message);
+        return;
+      }
+      apply({ ok: true, batch: built.batch });
+    },
+    [apply, document, nodeId, pageId, reportError],
   );
 
   const setBoolean = React.useCallback(
@@ -320,9 +543,29 @@ export const InspectorPanel: React.FC<InspectorPanelProps> = ({
   if (selection.length > 1) return <p>{selection.length} warstw zaznaczonych.</p>;
   if (!node || !nodeId) return <p>Zaznaczona warstwa nie istnieje na tej stronie.</p>;
 
-  const hex = toHex(node.paint);
+  const artworkTheme = effectiveArtworkTheme(document);
+  const resolvedPaint = node ? resolveNodePaint(document, node, artworkTheme) : { kind: "none" as const };
+  const resolvedTypo = node ? resolveNodeTypography(document, node, artworkTheme) : null;
+  const resolvedLayout = node ? resolveNodeLayout(document, node, artworkTheme) : null;
+  const resolvedRadius = node ? resolveNodeRadius(document, node, artworkTheme) : null;
+  const hex = toHex(resolvedPaint);
   const disabled = !editable;
   const textDirty = draftText !== lastCommittedTextRef.current;
+
+  const colorTokens = document.tokens.filter((t) => t.kind.kind === "color");
+  const typoTokens = document.tokens.filter((t) => t.kind.kind === "typography");
+  const spacingTokens = document.tokens.filter((t) => t.kind.kind === "spacing");
+  const radiusTokens = document.tokens.filter((t) => t.kind.kind === "radius");
+  const fillBindingId = node.token_bindings?.fill?.value ?? "";
+  const fillTokenResolution = fillBindingId
+    ? resolveToken(document.tokens, { value: fillBindingId }, artworkTheme)
+    : null;
+  const layoutDiagnostics = analyzeNodeLayoutDiagnostics(
+    document,
+    pageId,
+    nodeId,
+    projectedNodes,
+  );
 
   return (
     <div className="lh-inspector">
@@ -572,6 +815,230 @@ export const InspectorPanel: React.FC<InspectorPanelProps> = ({
             </div>
           </div>
           <div className="lh-inspector-field">
+            <span className="lh-inspector-group-label">Rozmiarowanie (Fixed / Fill / Hug)</span>
+            <div className="lh-inspector-grid">
+              <div className="lh-inspector-field">
+                <label htmlFor={`${idPrefix}-size-mode-x`}>Tryb W</label>
+                <select
+                  id={`${idPrefix}-size-mode-x`}
+                  className="lh-inspector-input"
+                  value={node.size_mode[0]}
+                  onChange={(event) => setSizeModeAxis(0, event.currentTarget.value as SizeMode)}
+                  disabled={disabled}
+                >
+                  <option value="fixed">Fixed</option>
+                  <option value="fill">Fill</option>
+                  <option value="hug">Hug</option>
+                </select>
+              </div>
+              <div className="lh-inspector-field">
+                <label htmlFor={`${idPrefix}-size-mode-y`}>Tryb H</label>
+                <select
+                  id={`${idPrefix}-size-mode-y`}
+                  className="lh-inspector-input"
+                  value={node.size_mode[1]}
+                  onChange={(event) => setSizeModeAxis(1, event.currentTarget.value as SizeMode)}
+                  disabled={disabled}
+                >
+                  <option value="fixed">Fixed</option>
+                  <option value="fill">Fill</option>
+                  <option value="hug">Hug</option>
+                </select>
+              </div>
+              <div className="lh-inspector-field">
+                <label htmlFor={`${idPrefix}-min-w`}>Min W</label>
+                <input
+                  id={`${idPrefix}-min-w`}
+                  className="lh-inspector-input"
+                  type="number"
+                  min={0}
+                  value={node.min[0]}
+                  onChange={(event) => setBoundValue("min", 0, event.currentTarget.value)}
+                  disabled={disabled}
+                />
+              </div>
+              <div className="lh-inspector-field">
+                <label htmlFor={`${idPrefix}-max-w`}>Max W</label>
+                <input
+                  id={`${idPrefix}-max-w`}
+                  className="lh-inspector-input"
+                  type="number"
+                  min={0}
+                  value={node.max[0]}
+                  onChange={(event) => setBoundValue("max", 0, event.currentTarget.value)}
+                  disabled={disabled}
+                />
+              </div>
+              <div className="lh-inspector-field">
+                <label htmlFor={`${idPrefix}-min-h`}>Min H</label>
+                <input
+                  id={`${idPrefix}-min-h`}
+                  className="lh-inspector-input"
+                  type="number"
+                  min={0}
+                  value={node.min[1]}
+                  onChange={(event) => setBoundValue("min", 1, event.currentTarget.value)}
+                  disabled={disabled}
+                />
+              </div>
+              <div className="lh-inspector-field">
+                <label htmlFor={`${idPrefix}-max-h`}>Max H</label>
+                <input
+                  id={`${idPrefix}-max-h`}
+                  className="lh-inspector-input"
+                  type="number"
+                  min={0}
+                  value={node.max[1]}
+                  onChange={(event) => setBoundValue("max", 1, event.currentTarget.value)}
+                  disabled={disabled}
+                />
+              </div>
+            </div>
+          </div>
+          {(node.kind === "frame" || node.kind === "group" || node.layout.kind !== "none") && (
+            <div className="lh-inspector-field">
+              <span className="lh-inspector-group-label">Auto layout</span>
+              <div className="lh-inspector-field">
+                <label htmlFor={`${idPrefix}-layout-kind`}>Układ</label>
+                <select
+                  id={`${idPrefix}-layout-kind`}
+                  className="lh-inspector-input"
+                  value={node.layout.kind}
+                  onChange={(event) => setLayoutKind(event.currentTarget.value as Layout["kind"])}
+                  disabled={disabled}
+                >
+                  <option value="none">Brak (none)</option>
+                  <option value="row">Wiersz (row)</option>
+                  <option value="column">Kolumna (column)</option>
+                  <option value="wrap">Zawijanie (wrap)</option>
+                  <option value="grid">Siatka (grid)</option>
+                </select>
+              </div>
+              {node.layout.kind !== "none" && (
+                <div className="lh-inspector-grid">
+                  {node.layout.kind === "grid" && (
+                    <div className="lh-inspector-field">
+                      <label htmlFor={`${idPrefix}-layout-columns`}>Kolumny</label>
+                      <input
+                        id={`${idPrefix}-layout-columns`}
+                        className="lh-inspector-input"
+                        type="number"
+                        min={1}
+                        max={MAX_GRID_COLUMNS}
+                        step={1}
+                        value={node.layout.columns}
+                        onChange={(event) => setLayoutColumns(event.currentTarget.value)}
+                        disabled={disabled}
+                      />
+                    </div>
+                  )}
+                  <div className="lh-inspector-field">
+                    <label htmlFor={`${idPrefix}-layout-gap`}>Odstęp (gap)</label>
+                    <input
+                      id={`${idPrefix}-layout-gap`}
+                      className="lh-inspector-input"
+                      type="number"
+                      min={0}
+                      value={node.layout.gap}
+                      onChange={(event) => setLayoutGap(event.currentTarget.value)}
+                      disabled={disabled}
+                    />
+                  </div>
+                  {(node.layout.kind === "wrap" || node.layout.kind === "grid") && (
+                    <div className="lh-inspector-field">
+                      <label htmlFor={`${idPrefix}-layout-row-gap`}>Odstęp wierszy (row_gap)</label>
+                      <input
+                        id={`${idPrefix}-layout-row-gap`}
+                        className="lh-inspector-input"
+                        type="number"
+                        min={0}
+                        value={node.layout.row_gap}
+                        onChange={(event) => setLayoutRowGap(event.currentTarget.value)}
+                        disabled={disabled}
+                      />
+                    </div>
+                  )}
+                  <div className="lh-inspector-field">
+                    <label htmlFor={`${idPrefix}-layout-align`}>Wyrównanie</label>
+                    <select
+                      id={`${idPrefix}-layout-align`}
+                      className="lh-inspector-input"
+                      value={node.layout.align}
+                      onChange={(event) => setLayoutAlign(event.currentTarget.value as Alignment)}
+                      disabled={disabled}
+                    >
+                      <option value="start">Start</option>
+                      <option value="center">Center</option>
+                      <option value="end">End</option>
+                      <option value="justify">Justify</option>
+                    </select>
+                  </div>
+                  <div className="lh-inspector-field">
+                    <label htmlFor={`${idPrefix}-pad-top`}>Padding góra</label>
+                    <input
+                      id={`${idPrefix}-pad-top`}
+                      className="lh-inspector-input"
+                      type="number"
+                      min={0}
+                      value={node.layout.padding.top}
+                      onChange={(event) => setLayoutPadding("top", event.currentTarget.value)}
+                      disabled={disabled}
+                    />
+                  </div>
+                  <div className="lh-inspector-field">
+                    <label htmlFor={`${idPrefix}-pad-right`}>Padding prawo</label>
+                    <input
+                      id={`${idPrefix}-pad-right`}
+                      className="lh-inspector-input"
+                      type="number"
+                      min={0}
+                      value={node.layout.padding.right}
+                      onChange={(event) => setLayoutPadding("right", event.currentTarget.value)}
+                      disabled={disabled}
+                    />
+                  </div>
+                  <div className="lh-inspector-field">
+                    <label htmlFor={`${idPrefix}-pad-bottom`}>Padding dół</label>
+                    <input
+                      id={`${idPrefix}-pad-bottom`}
+                      className="lh-inspector-input"
+                      type="number"
+                      min={0}
+                      value={node.layout.padding.bottom}
+                      onChange={(event) => setLayoutPadding("bottom", event.currentTarget.value)}
+                      disabled={disabled}
+                    />
+                  </div>
+                  <div className="lh-inspector-field">
+                    <label htmlFor={`${idPrefix}-pad-left`}>Padding lewo</label>
+                    <input
+                      id={`${idPrefix}-pad-left`}
+                      className="lh-inspector-input"
+                      type="number"
+                      min={0}
+                      value={node.layout.padding.left}
+                      onChange={(event) => setLayoutPadding("left", event.currentTarget.value)}
+                      disabled={disabled}
+                    />
+                  </div>
+                </div>
+              )}
+            </div>
+          )}
+          {layoutDiagnostics.length > 0 && (
+            <ul className="lh-inspector-diagnostics" aria-label="Diagnostyka układu">
+              {layoutDiagnostics.map((diag, idx) => (
+                <li
+                  key={`${diag.code}-${idx}`}
+                  className="lh-inspector-status lh-inspector-status--error"
+                  role="status"
+                >
+                  [{diag.code}] {diag.message}
+                </li>
+              ))}
+            </ul>
+          )}
+          <div className="lh-inspector-field">
             <label htmlFor={`${idPrefix}-color`}>Wypełnienie</label>
             <input
               id={`${idPrefix}-color`}
@@ -583,8 +1050,179 @@ export const InspectorPanel: React.FC<InspectorPanelProps> = ({
               aria-disabled={disabled || undefined}
             />
             {hex === null && <p className="lh-inspector-hint">Nieobsługiwane wypełnienie.</p>}
+            {colorTokens.length > 0 && (
+              <div className="lh-inspector-field">
+                <label htmlFor={`${idPrefix}-fill-token`}>Token koloru ({artworkTheme})</label>
+                <div className="lh-inspector-token-row">
+                  <select
+                    id={`${idPrefix}-fill-token`}
+                    className="lh-inspector-input"
+                    value={fillBindingId}
+                    disabled={disabled}
+                    onChange={(e) => bindPropertyToken("fill", e.currentTarget.value || null)}
+                  >
+                    <option value="">Wartość lokalna (brak tokenu)</option>
+                    {colorTokens.map((t) => (
+                      <option key={t.id.value} value={t.id.value}>
+                        {t.name}
+                      </option>
+                    ))}
+                  </select>
+                  {fillBindingId && (
+                    <button
+                      type="button"
+                      className="lh-inspector-button"
+                      disabled={disabled}
+                      onClick={() => bindPropertyToken("fill", null)}
+                    >
+                      Odepnij
+                    </button>
+                  )}
+                </div>
+                {fillTokenResolution?.ok && (
+                  <p className="lh-inspector-hint">
+                    Rozwiązano ({artworkTheme}): {hex}
+                    {fillTokenResolution.value.alias_trail.length > 1
+                      ? ` · alias: ${fillTokenResolution.value.alias_trail.map((a) => a.value).join(" → ")}`
+                      : ""}
+                  </p>
+                )}
+              </div>
+            )}
+            {isText && typoTokens.length > 0 && (
+              <div className="lh-inspector-field">
+                <label htmlFor={`${idPrefix}-typo-token`}>Token typografii</label>
+                <select
+                  id={`${idPrefix}-typo-token`}
+                  className="lh-inspector-input"
+                  value={node.token_bindings?.typography?.value ?? ""}
+                  disabled={disabled}
+                  onChange={(e) => bindPropertyToken("typography", e.currentTarget.value || null)}
+                >
+                  <option value="">Własny styl tekstu</option>
+                  {typoTokens.map((t) => (
+                    <option key={t.id.value} value={t.id.value}>
+                      {t.name}
+                    </option>
+                  ))}
+                </select>
+                {resolvedTypo && (
+                  <p className="lh-inspector-hint">
+                    Styl z tokenu: {resolvedTypo.font_family} {resolvedTypo.font_size}/
+                    {resolvedTypo.line_height} · waga {resolvedTypo.font_weight}
+                  </p>
+                )}
+              </div>
+            )}
+            {(spacingTokens.length > 0 || radiusTokens.length > 0) && (
+              <div className="lh-inspector-field">
+                {node.layout.kind !== "none" && spacingTokens.length > 0 && (
+                  <>
+                    <label htmlFor={`${idPrefix}-gap-token`}>Token odstępu (gap)</label>
+                    <select
+                      id={`${idPrefix}-gap-token`}
+                      className="lh-inspector-input"
+                      value={node.token_bindings?.gap?.value ?? ""}
+                      disabled={disabled}
+                      onChange={(e) => bindPropertyToken("gap", e.currentTarget.value || null)}
+                    >
+                      <option value="">Lokalny gap ({node.layout.gap}px)</option>
+                      {spacingTokens.map((t) => (
+                        <option key={t.id.value} value={t.id.value}>
+                          {t.name}
+                        </option>
+                      ))}
+                    </select>
+                    <label htmlFor={`${idPrefix}-pad-token`}>Token paddingu</label>
+                    <select
+                      id={`${idPrefix}-pad-token`}
+                      className="lh-inspector-input"
+                      value={node.token_bindings?.padding?.value ?? ""}
+                      disabled={disabled}
+                      onChange={(e) => bindPropertyToken("padding", e.currentTarget.value || null)}
+                    >
+                      <option value="">Lokalny padding</option>
+                      {spacingTokens.map((t) => (
+                        <option key={t.id.value} value={t.id.value}>
+                          {t.name}
+                        </option>
+                      ))}
+                    </select>
+                    {resolvedLayout && resolvedLayout.kind !== "none" && (
+                      <p className="lh-inspector-hint">
+                        Efektywny layout: gap {resolvedLayout.gap}px
+                        {resolvedLayout.kind === "wrap" || resolvedLayout.kind === "grid"
+                          ? ` · row_gap ${resolvedLayout.row_gap}px`
+                          : ""}
+                        {resolvedLayout.kind === "grid" ? ` · ${resolvedLayout.columns} kol.` : ""}
+                        {` · padding ${resolvedLayout.padding.top}px`}
+                      </p>
+                    )}
+                  </>
+                )}
+                {(node.kind === "frame" || node.kind === "rect") && radiusTokens.length > 0 && (
+                  <>
+                    <label htmlFor={`${idPrefix}-radius-token`}>Token zaokrąglenia (radius)</label>
+                    <select
+                      id={`${idPrefix}-radius-token`}
+                      className="lh-inspector-input"
+                      value={node.token_bindings?.radius?.value ?? ""}
+                      disabled={disabled}
+                      onChange={(e) => bindPropertyToken("radius", e.currentTarget.value || null)}
+                    >
+                      <option value="">Brak zaokrąglenia (0px)</option>
+                      {radiusTokens.map((t) => (
+                        <option key={t.id.value} value={t.id.value}>
+                          {t.name}
+                        </option>
+                      ))}
+                    </select>
+                    {resolvedRadius !== null && (
+                      <p className="lh-inspector-hint">Efektywny radius: {resolvedRadius}px</p>
+                    )}
+                  </>
+                )}
+              </div>
+            )}
+            {node.kind === "instance" && colorTokens.length > 0 && (
+              <div className="lh-inspector-field">
+                <label htmlFor={`${idPrefix}-override-fill-token`}>Nadpisanie instancji (fill override)</label>
+                <select
+                  id={`${idPrefix}-override-fill-token`}
+                  className="lh-inspector-input"
+                  value={
+                    typeof (node.overrides["token_bindings.fill"] as { token_id?: unknown } | undefined)
+                      ?.token_id === "string"
+                      ? ((node.overrides["token_bindings.fill"] as { token_id: string }).token_id)
+                      : ""
+                  }
+                  disabled={disabled}
+                  onChange={(e) =>
+                    bindPropertyToken("fill", e.currentTarget.value || null, "token_bindings.fill")
+                  }
+                >
+                  <option value="">Dziedziczony z definicji</option>
+                  {colorTokens.map((t) => (
+                    <option key={t.id.value} value={t.id.value}>
+                      {t.name}
+                    </option>
+                  ))}
+                </select>
+              </div>
+            )}
           </div>
         </>
+      ) : node.kind === "instance" ? (
+        <ComponentInstanceInspector
+          document={document}
+          pageId={pageId}
+          node={node}
+          disabled={disabled}
+          onCommand={onCommand}
+          onPreview={onPreview}
+          onError={reportError}
+          onInfo={reportInfo}
+        />
       ) : (
         <p className="lh-inspector-hint">Edycja geometrii i koloru tego typu warstwy czeka na obsługę silnika.</p>
       )}

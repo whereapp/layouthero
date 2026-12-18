@@ -1,0 +1,1649 @@
+//! Reusable component definitions, variant axes/combinations, controlled overrides,
+//! instance resolution, propagation diagnostics, and dependency graphs (M2-04 / C2-03).
+
+use crate::tokens::{
+    ArtworkTheme, TokenBindingProperty, TypographyValue, effective_artwork_theme,
+    parse_color_value, parse_non_negative_scalar, parse_typography_value, resolve_node_layout,
+    resolve_node_paint, resolve_node_radius, resolve_node_typography, resolve_token,
+};
+use crate::{
+    Alignment, Component, Document, Geometry, Id, Layout, MAX_COORDINATE, MAX_GRID_COLUMNS, Node,
+    NodeKind, Padding,
+    Paint, TextBody, Token, ValidationError,
+};
+use serde::{Deserialize, Serialize};
+use serde_json::Value;
+use std::collections::{BTreeMap, BTreeSet, HashMap, HashSet};
+
+/// Named variant axis on a [`Component`], e.g. `tone: ["primary", "secondary"]`.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct VariantAxis {
+    pub name: String,
+    pub values: Vec<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub default_value: Option<String>,
+}
+
+/// Variant combination rule mapping axis selections to template node property updates.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct ComponentVariant {
+    pub combination: BTreeMap<String, String>,
+    #[serde(default)]
+    pub properties: BTreeMap<String, Value>,
+}
+
+/// Machine-readable diagnostic codes for component/instance semantics.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum ComponentDiagnosticCode {
+    MissingSource,
+    InvalidVariant,
+    InvalidOverride,
+    DuplicateVariantCombination,
+    MissingVariantCombination,
+}
+
+impl ComponentDiagnosticCode {
+    #[must_use]
+    pub const fn as_str(self) -> &'static str {
+        match self {
+            Self::MissingSource => "missing_source",
+            Self::InvalidVariant => "invalid_variant",
+            Self::InvalidOverride => "invalid_override",
+            Self::DuplicateVariantCombination => "duplicate_variant_combination",
+            Self::MissingVariantCombination => "missing_variant_combination",
+        }
+    }
+}
+
+/// Explicit diagnostic produced when validating or resolving components and instances.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct ComponentDiagnostic {
+    pub code: ComponentDiagnosticCode,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub component_id: Option<Id>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub node_id: Option<Id>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub key: Option<String>,
+    pub message: String,
+}
+
+/// Reverse-dependency usage summary for a single [`Component`].
+#[derive(Debug, Clone, PartialEq, Eq, Default, Serialize, Deserialize)]
+pub struct ComponentUsage {
+    pub component_id: String,
+    pub instance_ids: Vec<Id>,
+    pub count_by_page: BTreeMap<String, usize>,
+}
+
+/// Dependency graph showing component -> instances and token -> components/instances.
+#[derive(Debug, Clone, PartialEq, Eq, Default, Serialize, Deserialize)]
+pub struct DocumentDependencyGraph {
+    pub components: BTreeMap<String, Vec<String>>,
+    pub tokens_to_components: BTreeMap<String, Vec<String>>,
+    pub tokens_to_instances: BTreeMap<String, Vec<String>>,
+}
+
+/// Resolved template node inside an expanded component instance.
+#[derive(Debug, Clone, PartialEq)]
+pub struct ResolvedInstanceNode {
+    pub template_node_id: Id,
+    pub node: Node,
+    pub effective_paint: Paint,
+    pub effective_layout: Layout,
+    pub effective_typography: Option<TypographyValue>,
+    pub effective_radius: Option<f32>,
+    pub overridden_keys: Vec<String>,
+    pub variant_applied_keys: Vec<String>,
+}
+
+/// Fully resolved view of an [`NodeKind::Instance`] node for a given [`ArtworkTheme`].
+#[derive(Debug, Clone, PartialEq)]
+pub struct ResolvedInstance {
+    pub instance_id: Id,
+    pub component_id: Option<Id>,
+    pub variant: BTreeMap<String, String>,
+    pub resolved_nodes: Vec<ResolvedInstanceNode>,
+    pub diagnostics: Vec<ComponentDiagnostic>,
+    pub overridden_keys: Vec<String>,
+    pub inherited_keys: Vec<String>,
+    pub token_dependencies: Vec<Id>,
+}
+
+const ROOT_PROPERTY_NAMES: &[&str] = &[
+    "paint",
+    "visible",
+    "name",
+    "layout",
+    "geometry",
+    "typography",
+    "radius",
+    "text",
+    "text.characters",
+    "text.font_size",
+    "text.font_id",
+    "token_bindings.fill",
+    "token_bindings.typography",
+    "token_bindings.gap",
+    "token_bindings.padding",
+    "token_bindings.radius",
+];
+
+fn is_valid_property_name(prop: &str) -> bool {
+    ROOT_PROPERTY_NAMES.contains(&prop)
+}
+
+/// Parse a whitelist / variant / override property key into `(target_template_node_id, prop_name)`.
+///
+/// Shorthand keys like `"paint"` or `"text.characters"` target `component.root_node_id`.
+/// Prefixed keys like `"card-bg.paint"` or `"btn-label.text.characters"` target that node id.
+///
+/// # Errors
+/// Returns an error description if the path syntax or target template node id is invalid.
+pub fn parse_property_path(
+    component: &Component,
+    raw_key: &str,
+) -> std::result::Result<(Id, String), String> {
+    let key = raw_key.trim();
+    if key.is_empty() {
+        return Err("property key must be non-empty".to_string());
+    }
+    if is_valid_property_name(key) {
+        return Ok((component.root_node_id.clone(), key.to_string()));
+    }
+    let Some((prefix, rest)) = key.split_once('.') else {
+        return Err(format!("unsupported property key '{key}'"));
+    };
+    if !is_valid_property_name(rest) {
+        return Err(format!("unsupported property suffix '{rest}' in '{key}'"));
+    }
+    let target = component
+        .nodes
+        .iter()
+        .find(|n| n.id.as_str() == prefix)
+        .ok_or_else(|| {
+            format!(
+                "property key '{key}' references unknown template node '{prefix}' in component {}",
+                component.id
+            )
+        })?;
+    Ok((target.id.clone(), rest.to_string()))
+}
+
+fn parse_paint_value(value: &Value) -> std::result::Result<Paint, String> {
+    if value.as_str() == Some("none") {
+        return Ok(Paint::None);
+    }
+    if let Ok(paint) = serde_json::from_value::<Paint>(value.clone()) {
+        return Ok(paint);
+    }
+    let Some(obj) = value.as_object() else {
+        return Err(
+            "paint must be \"none\", {solid: {r,g,b,a}}, or {kind: \"solid\"|\"none\"}".to_string(),
+        );
+    };
+    match obj.get("kind").and_then(Value::as_str) {
+        Some("none") => Ok(Paint::None),
+        Some("solid") => {
+            let color = parse_color_value(&serde_json::json!({
+                "r": obj.get("r"),
+                "g": obj.get("g"),
+                "b": obj.get("b"),
+                "a": obj.get("a"),
+            }))?;
+            Ok(Paint::Solid {
+                r: color.r,
+                g: color.g,
+                b: color.b,
+                a: color.a,
+            })
+        }
+        _ => Err("unsupported paint value".to_string()),
+    }
+}
+
+fn parse_alignment(raw: &str) -> std::result::Result<Alignment, String> {
+    match raw {
+        "start" => Ok(Alignment::Start),
+        "center" => Ok(Alignment::Center),
+        "end" => Ok(Alignment::End),
+        "justify" => Ok(Alignment::Justify),
+        other => Err(format!("invalid layout alignment '{other}'")),
+    }
+}
+
+fn parse_padding(value: &Value) -> std::result::Result<Padding, String> {
+    let Some(obj) = value.as_object() else {
+        return Err("padding must be an object".to_string());
+    };
+    let mut sides = [0.0_f32; 4];
+    for (idx, side) in ["top", "right", "bottom", "left"].iter().enumerate() {
+        let Some(raw) = obj.get(*side) else {
+            return Err(format!("padding.{side} is required"));
+        };
+        sides[idx] = parse_non_negative_scalar(raw, &format!("padding.{side}"))?;
+    }
+    Ok(Padding {
+        top: sides[0],
+        right: sides[1],
+        bottom: sides[2],
+        left: sides[3],
+    })
+}
+
+fn parse_columns(value: &Value) -> std::result::Result<u32, String> {
+    let columns = if let Some(n) = value.as_u64() {
+        n
+    } else if let Some(n) = value.as_f64() {
+        if !n.is_finite() || n.fract() != 0.0 || n < 0.0 {
+            return Err("layout.columns must be an integer".to_string());
+        }
+        #[allow(clippy::cast_possible_truncation, clippy::cast_sign_loss)]
+        {
+            n as u64
+        }
+    } else {
+        return Err("layout.columns must be an integer".to_string());
+    };
+    if !(1..=u64::from(MAX_GRID_COLUMNS)).contains(&columns) {
+        return Err(format!("layout.columns must be 1..={MAX_GRID_COLUMNS}"));
+    }
+    #[allow(clippy::cast_possible_truncation)]
+    Ok(columns as u32)
+}
+
+fn parse_flow_fields(
+    body: &serde_json::Map<String, Value>,
+) -> std::result::Result<(f32, Padding, Alignment), String> {
+    let gap = parse_non_negative_scalar(body.get("gap").unwrap_or(&Value::Null), "layout.gap")?;
+    let padding = parse_padding(body.get("padding").unwrap_or(&Value::Null))?;
+    let align = body
+        .get("align")
+        .and_then(Value::as_str)
+        .ok_or_else(|| "layout.align must be a string".to_string())
+        .and_then(parse_alignment)?;
+    Ok((gap, padding, align))
+}
+
+fn parse_row_gap(body: &serde_json::Map<String, Value>) -> std::result::Result<f32, String> {
+    parse_non_negative_scalar(body.get("row_gap").unwrap_or(&Value::Null), "layout.row_gap")
+}
+
+fn layout_from_kind(
+    kind: &str,
+    body: &serde_json::Map<String, Value>,
+) -> std::result::Result<Layout, String> {
+    match kind {
+        "none" => Ok(Layout::None),
+        "row" | "column" => {
+            let (gap, padding, align) = parse_flow_fields(body)?;
+            if kind == "row" {
+                Ok(Layout::Row {
+                    gap,
+                    padding,
+                    align,
+                })
+            } else {
+                Ok(Layout::Column {
+                    gap,
+                    padding,
+                    align,
+                })
+            }
+        }
+        "wrap" => {
+            let (gap, padding, align) = parse_flow_fields(body)?;
+            Ok(Layout::Wrap {
+                gap,
+                row_gap: parse_row_gap(body)?,
+                padding,
+                align,
+            })
+        }
+        "grid" => {
+            let (gap, padding, align) = parse_flow_fields(body)?;
+            Ok(Layout::Grid {
+                columns: parse_columns(body.get("columns").unwrap_or(&Value::Null))?,
+                gap,
+                row_gap: parse_row_gap(body)?,
+                padding,
+                align,
+            })
+        }
+        other => Err(format!("unsupported layout kind '{other}'")),
+    }
+}
+
+fn parse_layout_value(value: &Value) -> std::result::Result<Layout, String> {
+    if value.as_str() == Some("none") {
+        return Ok(Layout::None);
+    }
+    let Some(obj) = value.as_object() else {
+        return Err("layout must be \"none\" or an object".to_string());
+    };
+    if let Some(kind) = obj.get("kind").and_then(Value::as_str) {
+        return layout_from_kind(kind, obj);
+    }
+    for kind in ["row", "column", "wrap", "grid"] {
+        if let Some(body) = obj.get(kind).and_then(Value::as_object) {
+            return layout_from_kind(kind, body);
+        }
+    }
+    Err("unsupported layout representation".to_string())
+}
+
+fn parse_geometry_value(value: &Value) -> std::result::Result<Geometry, String> {
+    let Some(obj) = value.as_object() else {
+        return Err("geometry must be an object".to_string());
+    };
+    let read_f32 = |key: &str, non_neg: bool| -> std::result::Result<f32, String> {
+        let Some(num) = obj.get(key).and_then(Value::as_f64) else {
+            return Err(format!("geometry.{key} must be a number"));
+        };
+        if !num.is_finite() {
+            return Err(format!("geometry.{key} must be finite"));
+        }
+        if non_neg && num < 0.0 {
+            return Err(format!("geometry.{key} cannot be negative"));
+        }
+        #[allow(clippy::cast_possible_truncation)]
+        let v = num as f32;
+        if !v.is_finite() || v.abs() > MAX_COORDINATE {
+            return Err(format!("geometry.{key} exceeds coordinate bound"));
+        }
+        Ok(v)
+    };
+    Ok(Geometry {
+        x: read_f32("x", false)?,
+        y: read_f32("y", false)?,
+        width: read_f32("width", true)?,
+        height: read_f32("height", true)?,
+        rotation: read_f32("rotation", false)?,
+    })
+}
+
+fn parse_text_body_override(value: &Value) -> std::result::Result<TextBody, String> {
+    let Some(obj) = value.as_object() else {
+        return Err("text override must be an object".to_string());
+    };
+    let Some(characters) = obj.get("characters").and_then(Value::as_str) else {
+        return Err("text.characters must be a string".to_string());
+    };
+    let Some(font_size) = obj.get("font_size").and_then(Value::as_f64) else {
+        return Err("text.font_size must be a positive number".to_string());
+    };
+    if !font_size.is_finite() || font_size <= 0.0 {
+        return Err("text.font_size must be finite and positive".to_string());
+    }
+    #[allow(clippy::cast_possible_truncation)]
+    let font_size_f32 = font_size as f32;
+    if !font_size_f32.is_finite() || font_size_f32 <= 0.0 || font_size_f32 > MAX_COORDINATE {
+        return Err("text.font_size out of range".to_string());
+    }
+    let Some(font_id) = obj.get("font_id").and_then(Value::as_str) else {
+        return Err("text.font_id must be a string".to_string());
+    };
+    if font_id.trim().is_empty() {
+        return Err("text.font_id must be non-empty".to_string());
+    }
+    Ok(TextBody {
+        characters: characters.to_string(),
+        font_size: font_size_f32,
+        font_id: font_id.to_string(),
+    })
+}
+
+fn parse_binding_slot(prop: &str) -> Option<TokenBindingProperty> {
+    match prop {
+        "token_bindings.fill" => Some(TokenBindingProperty::Fill),
+        "token_bindings.typography" => Some(TokenBindingProperty::Typography),
+        "token_bindings.gap" => Some(TokenBindingProperty::Gap),
+        "token_bindings.padding" => Some(TokenBindingProperty::Padding),
+        "token_bindings.radius" => Some(TokenBindingProperty::Radius),
+        _ => None,
+    }
+}
+
+fn parse_token_binding_override(
+    prop: &str,
+    value: &Value,
+    tokens: &[Token],
+    check_tokens: bool,
+) -> std::result::Result<Option<Id>, String> {
+    if value.is_null() {
+        return Ok(None);
+    }
+    let slot = parse_binding_slot(prop).ok_or_else(|| format!("invalid binding slot '{prop}'"))?;
+    let Some(obj) = value.as_object() else {
+        return Err(format!(
+            "{prop} override must be {{\"token_id\": \"...\"}} or null"
+        ));
+    };
+    let Some(raw_id) = obj.get("token_id").and_then(Value::as_str) else {
+        return Err(format!("{prop} override requires string token_id"));
+    };
+    let token_id = Id::parse(raw_id).map_err(|e| e.to_string())?;
+    if check_tokens {
+        let token = tokens
+            .iter()
+            .find(|t| t.id == token_id)
+            .ok_or_else(|| format!("{prop} references unknown token '{token_id}'"))?;
+        if token.kind != slot.expected_kind() {
+            return Err(format!(
+                "{prop} requires {:?} token, got {:?}",
+                slot.expected_kind(),
+                token.kind
+            ));
+        }
+    }
+    Ok(Some(token_id))
+}
+
+/// Validate that `value` conforms to property `prop`.
+///
+/// # Errors
+/// Returns an error description if the value shape or token reference is invalid.
+pub fn validate_property_value(
+    prop: &str,
+    value: &Value,
+    tokens: &[Token],
+    check_tokens: bool,
+) -> std::result::Result<(), String> {
+    match prop {
+        "paint" => parse_paint_value(value).map(|_| ()),
+        "visible" => {
+            if value.is_boolean() {
+                Ok(())
+            } else {
+                Err("visible must be a boolean".to_string())
+            }
+        }
+        "name" => {
+            if value.is_string() {
+                Ok(())
+            } else {
+                Err("name must be a string".to_string())
+            }
+        }
+        "layout" => parse_layout_value(value).map(|_| ()),
+        "geometry" => parse_geometry_value(value).map(|_| ()),
+        "typography" => parse_typography_value(value).map(|_| ()),
+        "radius" => parse_non_negative_scalar(value, "radius").map(|_| ()),
+        "text" => parse_text_body_override(value).map(|_| ()),
+        "text.characters" => {
+            if value.is_string() {
+                Ok(())
+            } else {
+                Err("text.characters must be a string".to_string())
+            }
+        }
+        "text.font_size" => {
+            let Some(num) = value.as_f64() else {
+                return Err("text.font_size must be a number".to_string());
+            };
+            if !num.is_finite() || num <= 0.0 || num > f64::from(MAX_COORDINATE) {
+                return Err("text.font_size must be finite and positive".to_string());
+            }
+            Ok(())
+        }
+        "text.font_id" => match value.as_str() {
+            Some(s) if !s.trim().is_empty() => Ok(()),
+            _ => Err("text.font_id must be a non-empty string".to_string()),
+        },
+        p if p.starts_with("token_bindings.") => {
+            parse_token_binding_override(p, value, tokens, check_tokens).map(|_| ())
+        }
+        other => Err(format!("unsupported property '{other}'")),
+    }
+}
+
+/// Apply a validated property patch value onto a concrete template [`Node`].
+///
+/// # Errors
+/// Returns an error description if `prop` or `value` cannot be applied to `node`.
+pub fn apply_property_to_node(
+    node: &mut Node,
+    prop: &str,
+    value: &Value,
+) -> std::result::Result<(), String> {
+    match prop {
+        "paint" => {
+            node.paint = parse_paint_value(value)?;
+            node.overrides.insert("paint".to_string(), value.clone());
+            Ok(())
+        }
+        "visible" => {
+            let Some(v) = value.as_bool() else {
+                return Err("visible must be a boolean".to_string());
+            };
+            node.visible = v;
+            Ok(())
+        }
+        "name" => {
+            let Some(s) = value.as_str() else {
+                return Err("name must be a string".to_string());
+            };
+            node.name = s.to_string();
+            Ok(())
+        }
+        "layout" => {
+            node.layout = parse_layout_value(value)?;
+            Ok(())
+        }
+        "geometry" => {
+            node.geometry = parse_geometry_value(value)?;
+            Ok(())
+        }
+        "typography" => {
+            let _ = parse_typography_value(value)?;
+            node.overrides
+                .insert("typography".to_string(), value.clone());
+            Ok(())
+        }
+        "radius" => {
+            let _ = parse_non_negative_scalar(value, "radius")?;
+            node.overrides.insert("radius".to_string(), value.clone());
+            Ok(())
+        }
+        "text" => {
+            node.text = Some(parse_text_body_override(value)?);
+            Ok(())
+        }
+        "text.characters" => {
+            let Some(chars) = value.as_str() else {
+                return Err("text.characters must be a string".to_string());
+            };
+            let body = node.text.get_or_insert_with(|| TextBody {
+                characters: String::new(),
+                font_size: 16.0,
+                font_id: crate::PINNED_FONT_ID.to_string(),
+            });
+            body.characters = chars.to_string();
+            Ok(())
+        }
+        "text.font_size" => {
+            let Some(num) = value.as_f64() else {
+                return Err("text.font_size must be a number".to_string());
+            };
+            if !num.is_finite() || num <= 0.0 || num > f64::from(MAX_COORDINATE) {
+                return Err("text.font_size must be finite and positive".to_string());
+            }
+            #[allow(clippy::cast_possible_truncation)]
+            let font_size = num as f32;
+            let body = node.text.get_or_insert_with(|| TextBody {
+                characters: String::new(),
+                font_size,
+                font_id: crate::PINNED_FONT_ID.to_string(),
+            });
+            body.font_size = font_size;
+            Ok(())
+        }
+        "text.font_id" => {
+            let Some(font_id) = value.as_str() else {
+                return Err("text.font_id must be a string".to_string());
+            };
+            if font_id.trim().is_empty() {
+                return Err("text.font_id must be non-empty".to_string());
+            }
+            let body = node.text.get_or_insert_with(|| TextBody {
+                characters: String::new(),
+                font_size: 16.0,
+                font_id: font_id.to_string(),
+            });
+            body.font_id = font_id.to_string();
+            Ok(())
+        }
+        p if p.starts_with("token_bindings.") => {
+            let slot =
+                parse_binding_slot(p).ok_or_else(|| format!("invalid binding slot '{p}'"))?;
+            let token_id = parse_token_binding_override(p, value, &[], false)?;
+            let mut bindings = node.token_bindings.clone().unwrap_or_default();
+            bindings.set(slot, token_id);
+            node.token_bindings = if bindings.is_empty() {
+                None
+            } else {
+                Some(bindings)
+            };
+            if value.is_null() {
+                node.overrides.remove(p);
+            } else {
+                node.overrides.insert(p.to_string(), value.clone());
+            }
+            Ok(())
+        }
+        other => Err(format!("unsupported property '{other}'")),
+    }
+}
+
+/// Validate a [`Component`] definition (name, whitelist paths, variant axes, and variant rules).
+///
+/// # Errors
+/// Returns [`ValidationError::InvalidFormat`] on invalid axis definitions, duplicate combinations,
+/// invalid property paths, or invalid variant property values.
+pub fn validate_component_definition(component: &Component, tokens: &[Token]) -> crate::Result<()> {
+    if component.name.trim().is_empty() {
+        return Err(ValidationError::InvalidFormat(format!(
+            "component {} name must be non-empty",
+            component.id
+        )));
+    }
+    if let Some(group) = &component.group
+        && group.trim().is_empty()
+    {
+        return Err(ValidationError::InvalidFormat(format!(
+            "component {} group cannot be blank when provided",
+            component.id
+        )));
+    }
+    for key in &component.overrides_whitelist {
+        parse_property_path(component, key)
+            .map_err(|msg| ValidationError::InvalidFormat(format!("whitelist: {msg}")))?;
+    }
+
+    let mut axis_map: HashMap<&str, &VariantAxis> = HashMap::new();
+    if let Some(axes) = &component.variant_axes {
+        for axis in axes {
+            if axis.name.trim().is_empty() {
+                return Err(ValidationError::InvalidFormat(format!(
+                    "component {} has an empty variant axis name",
+                    component.id
+                )));
+            }
+            if axis_map.insert(axis.name.as_str(), axis).is_some() {
+                return Err(ValidationError::InvalidFormat(format!(
+                    "component {} has duplicate variant axis '{}'",
+                    component.id, axis.name
+                )));
+            }
+            if axis.values.is_empty() {
+                return Err(ValidationError::InvalidFormat(format!(
+                    "component {} axis '{}' must have at least one value",
+                    component.id, axis.name
+                )));
+            }
+            let mut seen_vals = HashSet::new();
+            for val in &axis.values {
+                if val.trim().is_empty() {
+                    return Err(ValidationError::InvalidFormat(format!(
+                        "component {} axis '{}' has blank value",
+                        component.id, axis.name
+                    )));
+                }
+                if !seen_vals.insert(val.as_str()) {
+                    return Err(ValidationError::InvalidFormat(format!(
+                        "component {} axis '{}' has duplicate value '{val}'",
+                        component.id, axis.name
+                    )));
+                }
+            }
+            if let Some(default_val) = &axis.default_value
+                && !seen_vals.contains(default_val.as_str())
+            {
+                return Err(ValidationError::InvalidFormat(format!(
+                    "component {} axis '{}' default_value '{default_val}' is not in values",
+                    component.id, axis.name
+                )));
+            }
+        }
+    }
+
+    if let Some(variants) = &component.variants {
+        let mut seen_combos: HashSet<Vec<(String, String)>> = HashSet::new();
+        for (vi, variant) in variants.iter().enumerate() {
+            for (axis_name, axis_val) in &variant.combination {
+                let axis = axis_map.get(axis_name.as_str()).ok_or_else(|| {
+                    ValidationError::InvalidFormat(format!(
+                        "component {} variants[{vi}] references unknown axis '{axis_name}'",
+                        component.id
+                    ))
+                })?;
+                if !axis.values.iter().any(|v| v == axis_val) {
+                    return Err(ValidationError::InvalidFormat(format!(
+                        "component {} variants[{vi}] has invalid value '{axis_val}' for axis '{axis_name}'",
+                        component.id
+                    )));
+                }
+            }
+            let canonical_combo: Vec<(String, String)> = variant
+                .combination
+                .iter()
+                .map(|(k, v)| (k.clone(), v.clone()))
+                .collect();
+            if !seen_combos.insert(canonical_combo) {
+                return Err(ValidationError::InvalidFormat(format!(
+                    "component {} has duplicate variant combination at index {vi}",
+                    component.id
+                )));
+            }
+            for (prop_key, prop_val) in &variant.properties {
+                let (_, prop_name) = parse_property_path(component, prop_key).map_err(|msg| {
+                    ValidationError::InvalidFormat(format!(
+                        "component {} variants[{vi}].properties: {msg}",
+                        component.id
+                    ))
+                })?;
+                validate_property_value(&prop_name, prop_val, tokens, true).map_err(|msg| {
+                    ValidationError::InvalidFormat(format!(
+                        "component {} variants[{vi}].properties['{prop_key}']: {msg}",
+                        component.id
+                    ))
+                })?;
+            }
+        }
+    }
+
+    Ok(())
+}
+
+/// Validate all component definitions in a document.
+///
+/// # Errors
+/// Returns [`ValidationError`] if any component definition fails invariant checks.
+pub fn validate_components(components: &[Component], tokens: &[Token]) -> crate::Result<()> {
+    for component in components {
+        validate_component_definition(component, tokens)?;
+    }
+    Ok(())
+}
+
+/// Validate an override key and value against a target [`Component`]'s whitelist and schema.
+///
+/// # Errors
+/// Returns an explicit diagnostic message when the key is not whitelisted or the value is invalid.
+pub fn validate_override_entry(
+    component: &Component,
+    key: &str,
+    value: &Value,
+    tokens: &[Token],
+) -> std::result::Result<(), String> {
+    if !component.overrides_whitelist.iter().any(|w| w == key) {
+        return Err(format!(
+            "override key '{key}' is not in component {} ({}) overrides_whitelist",
+            component.name, component.id
+        ));
+    }
+    let (_, prop_name) = parse_property_path(component, key)?;
+    validate_property_value(&prop_name, value, tokens, true)
+}
+
+/// Resolve default variant values from `component.variant_axes`.
+#[must_use]
+pub fn default_variant_map(component: &Component) -> BTreeMap<String, String> {
+    let mut out = BTreeMap::new();
+    if let Some(axes) = &component.variant_axes {
+        for axis in axes {
+            if let Some(def) = &axis.default_value {
+                out.insert(axis.name.clone(), def.clone());
+            } else if let Some(first) = axis.values.first() {
+                out.insert(axis.name.clone(), first.clone());
+            }
+        }
+    }
+    out
+}
+
+/// Merge `selection` with `component` defaults and validate axes, values, and combinations.
+///
+/// # Errors
+/// Returns an error string when an unknown axis, invalid axis value, or missing combination is found.
+pub fn validate_variant_selection(
+    component: &Component,
+    selection: &BTreeMap<String, String>,
+) -> std::result::Result<BTreeMap<String, String>, String> {
+    let axes = component.variant_axes.as_deref().unwrap_or(&[]);
+    let axis_map: HashMap<&str, &VariantAxis> = axes.iter().map(|a| (a.name.as_str(), a)).collect();
+
+    for (axis_name, val) in selection {
+        let Some(axis) = axis_map.get(axis_name.as_str()) else {
+            return Err(format!(
+                "unknown variant axis '{axis_name}' for component {}",
+                component.id
+            ));
+        };
+        if !axis.values.iter().any(|v| v == val) {
+            return Err(format!(
+                "invalid value '{val}' for variant axis '{axis_name}' on component {}",
+                component.id
+            ));
+        }
+    }
+
+    let mut effective = default_variant_map(component);
+    for (k, v) in selection {
+        effective.insert(k.clone(), v.clone());
+    }
+
+    if let Some(variants) = &component.variants
+        && !variants.is_empty()
+        && !variants.iter().any(|v| v.combination == effective)
+    {
+        return Err(format!(
+            "variant combination {:?} is not defined on component {}",
+            effective, component.id
+        ));
+    }
+
+    Ok(effective)
+}
+
+/// Return any Cartesian-product axis combinations missing from `component.variants`.
+///
+/// Returns empty when the component has no `variant_axes` or no `variants` list.
+#[must_use]
+pub fn missing_variant_combinations(component: &Component) -> Vec<BTreeMap<String, String>> {
+    let Some(axes) = &component.variant_axes else {
+        return Vec::new();
+    };
+    let Some(variants) = &component.variants else {
+        return Vec::new();
+    };
+    if axes.is_empty() {
+        return Vec::new();
+    }
+
+    let mut combos: Vec<BTreeMap<String, String>> = vec![BTreeMap::new()];
+    for axis in axes {
+        let mut next = Vec::new();
+        for existing in &combos {
+            for val in &axis.values {
+                let mut cloned = existing.clone();
+                cloned.insert(axis.name.clone(), val.clone());
+                next.push(cloned);
+                if next.len() > 256 {
+                    break;
+                }
+            }
+            if next.len() > 256 {
+                break;
+            }
+        }
+        combos = next;
+    }
+
+    combos
+        .into_iter()
+        .filter(|combo| !variants.iter().any(|v| &v.combination == combo))
+        .collect()
+}
+
+/// Compute usage & per-page counts for a [`Component`].
+#[must_use]
+pub fn component_usage(document: &Document, component_id: &Id) -> ComponentUsage {
+    let mut usage = ComponentUsage {
+        component_id: component_id.as_str().to_string(),
+        instance_ids: Vec::new(),
+        count_by_page: BTreeMap::new(),
+    };
+    for page in &document.manifest.pages {
+        let mut page_count = 0usize;
+        for node in &page.nodes {
+            if node.kind == NodeKind::Instance && node.component_ref.as_ref() == Some(component_id)
+            {
+                usage.instance_ids.push(node.id.clone());
+                page_count += 1;
+            }
+        }
+        if page_count > 0 {
+            usage
+                .count_by_page
+                .insert(page.id.as_str().to_string(), page_count);
+        }
+    }
+    usage
+}
+
+fn collect_token_ids_from_properties(props: &BTreeMap<String, Value>, out: &mut BTreeSet<String>) {
+    for (k, v) in props {
+        if (k == "token_bindings" || k.contains("token_bindings."))
+            && let Some(tid) = v.get("token_id").and_then(Value::as_str)
+        {
+            out.insert(tid.to_string());
+        }
+    }
+}
+
+/// Build the dependency graph across tokens, components, and instances.
+#[must_use]
+pub fn document_dependency_graph(document: &Document) -> DocumentDependencyGraph {
+    let mut graph = DocumentDependencyGraph::default();
+    let mut comp_tokens: BTreeMap<String, BTreeSet<String>> = BTreeMap::new();
+
+    for comp in &document.components {
+        graph
+            .components
+            .insert(comp.id.as_str().to_string(), Vec::new());
+        let mut tset = BTreeSet::new();
+        for node in &comp.nodes {
+            if let Some(tb) = &node.token_bindings {
+                for tid in [&tb.fill, &tb.typography, &tb.gap, &tb.padding, &tb.radius]
+                    .into_iter()
+                    .flatten()
+                {
+                    tset.insert(tid.as_str().to_string());
+                }
+            }
+        }
+        if let Some(variants) = &comp.variants {
+            for v in variants {
+                collect_token_ids_from_properties(&v.properties, &mut tset);
+            }
+        }
+        for tid in &tset {
+            graph
+                .tokens_to_components
+                .entry(tid.clone())
+                .or_default()
+                .push(comp.id.as_str().to_string());
+        }
+        comp_tokens.insert(comp.id.as_str().to_string(), tset);
+    }
+
+    for page in &document.manifest.pages {
+        for node in &page.nodes {
+            if node.kind == NodeKind::Instance
+                && let Some(comp_id) = &node.component_ref
+            {
+                graph
+                    .components
+                    .entry(comp_id.as_str().to_string())
+                    .or_default()
+                    .push(node.id.as_str().to_string());
+                let mut inst_tokens = comp_tokens
+                    .get(comp_id.as_str())
+                    .cloned()
+                    .unwrap_or_default();
+                collect_token_ids_from_properties(&node.overrides, &mut inst_tokens);
+                if let Some(tb) = &node.token_bindings {
+                    for tid in [&tb.fill, &tb.typography, &tb.gap, &tb.padding, &tb.radius]
+                        .into_iter()
+                        .flatten()
+                    {
+                        inst_tokens.insert(tid.as_str().to_string());
+                    }
+                }
+                for tid in inst_tokens {
+                    graph
+                        .tokens_to_instances
+                        .entry(tid)
+                        .or_default()
+                        .push(node.id.as_str().to_string());
+                }
+            }
+        }
+    }
+
+    graph
+}
+
+/// Resolve an [`NodeKind::Instance`] node against its master [`Component`], active variant,
+/// controlled `overrides`, and active [`ArtworkTheme`] tokens.
+#[must_use]
+pub fn resolve_instance(
+    document: &Document,
+    instance_node: &Node,
+    theme: ArtworkTheme,
+) -> ResolvedInstance {
+    let mut diagnostics = Vec::new();
+    let Some(comp_id) = &instance_node.component_ref else {
+        diagnostics.push(ComponentDiagnostic {
+            code: ComponentDiagnosticCode::MissingSource,
+            component_id: None,
+            node_id: Some(instance_node.id.clone()),
+            key: None,
+            message: format!("instance {} has no component_ref source", instance_node.id),
+        });
+        return ResolvedInstance {
+            instance_id: instance_node.id.clone(),
+            component_id: None,
+            variant: instance_node.variant.clone().unwrap_or_default(),
+            resolved_nodes: Vec::new(),
+            diagnostics,
+            overridden_keys: Vec::new(),
+            inherited_keys: Vec::new(),
+            token_dependencies: Vec::new(),
+        };
+    };
+
+    let Some(component) = document.components.iter().find(|c| &c.id == comp_id) else {
+        diagnostics.push(ComponentDiagnostic {
+            code: ComponentDiagnosticCode::MissingSource,
+            component_id: Some(comp_id.clone()),
+            node_id: Some(instance_node.id.clone()),
+            key: None,
+            message: format!(
+                "instance {} references missing component {}",
+                instance_node.id, comp_id
+            ),
+        });
+        return ResolvedInstance {
+            instance_id: instance_node.id.clone(),
+            component_id: Some(comp_id.clone()),
+            variant: instance_node.variant.clone().unwrap_or_default(),
+            resolved_nodes: Vec::new(),
+            diagnostics,
+            overridden_keys: Vec::new(),
+            inherited_keys: Vec::new(),
+            token_dependencies: Vec::new(),
+        };
+    };
+
+    let raw_variant = instance_node.variant.clone().unwrap_or_default();
+    let effective_variant = match validate_variant_selection(component, &raw_variant) {
+        Ok(merged) => merged,
+        Err(msg) => {
+            diagnostics.push(ComponentDiagnostic {
+                code: ComponentDiagnosticCode::InvalidVariant,
+                component_id: Some(component.id.clone()),
+                node_id: Some(instance_node.id.clone()),
+                key: None,
+                message: msg,
+            });
+            let mut fallback = default_variant_map(component);
+            for (k, v) in &raw_variant {
+                fallback.insert(k.clone(), v.clone());
+            }
+            fallback
+        }
+    };
+
+    let mut cloned_nodes: Vec<Node> = component.nodes.clone();
+    // Clear any inherited master override metadata on cloned templates before applying variant/instance overrides
+    for n in &mut cloned_nodes {
+        n.overrides.clear();
+    }
+
+    let mut variant_applied_per_node: HashMap<String, Vec<String>> = HashMap::new();
+    if let Some(variants) = &component.variants
+        && let Some(matched_rule) = variants.iter().find(|v| v.combination == effective_variant)
+    {
+        for (raw_key, raw_val) in &matched_rule.properties {
+            if let Ok((target_id, prop_name)) = parse_property_path(component, raw_key)
+                && let Some(target_node) = cloned_nodes.iter_mut().find(|n| n.id == target_id)
+                && apply_property_to_node(target_node, &prop_name, raw_val).is_ok()
+            {
+                variant_applied_per_node
+                    .entry(target_id.as_str().to_string())
+                    .or_default()
+                    .push(raw_key.clone());
+            }
+        }
+    }
+
+    let mut overridden_keys = Vec::new();
+    let mut overridden_per_node: HashMap<String, Vec<String>> = HashMap::new();
+    for (raw_key, raw_val) in &instance_node.overrides {
+        if let Err(msg) = validate_override_entry(component, raw_key, raw_val, &document.tokens) {
+            diagnostics.push(ComponentDiagnostic {
+                code: ComponentDiagnosticCode::InvalidOverride,
+                component_id: Some(component.id.clone()),
+                node_id: Some(instance_node.id.clone()),
+                key: Some(raw_key.clone()),
+                message: msg,
+            });
+            continue;
+        }
+        if let Ok((target_id, prop_name)) = parse_property_path(component, raw_key)
+            && let Some(target_node) = cloned_nodes.iter_mut().find(|n| n.id == target_id)
+        {
+            if let Err(msg) = apply_property_to_node(target_node, &prop_name, raw_val) {
+                diagnostics.push(ComponentDiagnostic {
+                    code: ComponentDiagnosticCode::InvalidOverride,
+                    component_id: Some(component.id.clone()),
+                    node_id: Some(instance_node.id.clone()),
+                    key: Some(raw_key.clone()),
+                    message: msg,
+                });
+                continue;
+            }
+            overridden_keys.push(raw_key.clone());
+            overridden_per_node
+                .entry(target_id.as_str().to_string())
+                .or_default()
+                .push(raw_key.clone());
+        }
+    }
+
+    let inherited_keys: Vec<String> = component
+        .overrides_whitelist
+        .iter()
+        .filter(|k| !overridden_keys.contains(k))
+        .cloned()
+        .collect();
+
+    let mut token_dep_set = BTreeSet::new();
+    let mut resolved_nodes = Vec::with_capacity(cloned_nodes.len());
+    for mut node in cloned_nodes {
+        let template_id = node.id.clone();
+        // If instance node carries direct token_bindings on root without component override, allow merge
+        if template_id == component.root_node_id
+            && let Some(inst_tb) = &instance_node.token_bindings
+        {
+            let mut merged = node.token_bindings.clone().unwrap_or_default();
+            if merged.fill.is_none() {
+                merged.fill = inst_tb.fill.clone();
+            }
+            if merged.typography.is_none() {
+                merged.typography = inst_tb.typography.clone();
+            }
+            if merged.gap.is_none() {
+                merged.gap = inst_tb.gap.clone();
+            }
+            if merged.padding.is_none() {
+                merged.padding = inst_tb.padding.clone();
+            }
+            if merged.radius.is_none() {
+                merged.radius = inst_tb.radius.clone();
+            }
+            if !merged.is_empty() {
+                node.token_bindings = Some(merged);
+            }
+        }
+        if let Some(tb) = &node.token_bindings {
+            for tid in [&tb.fill, &tb.typography, &tb.gap, &tb.padding, &tb.radius]
+                .into_iter()
+                .flatten()
+            {
+                token_dep_set.insert(tid.clone());
+                if let Ok(resolved_tok) = resolve_token(&document.tokens, tid, theme) {
+                    for trail_id in resolved_tok.alias_trail {
+                        token_dep_set.insert(trail_id);
+                    }
+                }
+            }
+        }
+        let effective_paint = resolve_node_paint(document, &node, theme);
+        let effective_layout = resolve_node_layout(document, &node, theme);
+        let effective_typography = resolve_node_typography(document, &node, theme);
+        let effective_radius = resolve_node_radius(document, &node, theme);
+        resolved_nodes.push(ResolvedInstanceNode {
+            overridden_keys: overridden_per_node
+                .remove(template_id.as_str())
+                .unwrap_or_default(),
+            variant_applied_keys: variant_applied_per_node
+                .remove(template_id.as_str())
+                .unwrap_or_default(),
+            template_node_id: template_id,
+            node,
+            effective_paint,
+            effective_layout,
+            effective_typography,
+            effective_radius,
+        });
+    }
+
+    ResolvedInstance {
+        instance_id: instance_node.id.clone(),
+        component_id: Some(component.id.clone()),
+        variant: effective_variant,
+        resolved_nodes,
+        diagnostics,
+        overridden_keys,
+        inherited_keys,
+        token_dependencies: token_dep_set.into_iter().collect(),
+    }
+}
+
+/// Collect all component and instance diagnostics across the entire document.
+#[must_use]
+pub fn diagnose_document_components(document: &Document) -> Vec<ComponentDiagnostic> {
+    let mut diagnostics = Vec::new();
+    let theme = effective_artwork_theme(document);
+
+    for comp in &document.components {
+        for missing in missing_variant_combinations(comp) {
+            diagnostics.push(ComponentDiagnostic {
+                code: ComponentDiagnosticCode::MissingVariantCombination,
+                component_id: Some(comp.id.clone()),
+                node_id: None,
+                key: None,
+                message: format!(
+                    "component {} ({}) is missing variant combination {:?}",
+                    comp.name, comp.id, missing
+                ),
+            });
+        }
+    }
+
+    for page in &document.manifest.pages {
+        for node in &page.nodes {
+            if node.kind == NodeKind::Instance {
+                let resolved = resolve_instance(document, node, theme);
+                diagnostics.extend(resolved.diagnostics);
+            }
+        }
+    }
+
+    diagnostics
+}
+
+/// List all instance IDs on pages whose resolved appearance/output differs between `prev` and `next`.
+#[must_use]
+pub fn affected_instance_ids(prev: &Document, next: &Document) -> Vec<Id> {
+    let prev_theme = effective_artwork_theme(prev);
+    let next_theme = effective_artwork_theme(next);
+    let prev_nodes: HashMap<&str, &Node> = prev
+        .manifest
+        .pages
+        .iter()
+        .flat_map(|p| p.nodes.iter())
+        .map(|n| (n.id.as_str(), n))
+        .collect();
+
+    let mut affected = Vec::new();
+    for page in &next.manifest.pages {
+        for node in &page.nodes {
+            if node.kind != NodeKind::Instance {
+                continue;
+            }
+            let Some(prev_node) = prev_nodes.get(node.id.as_str()).copied() else {
+                affected.push(node.id.clone());
+                continue;
+            };
+            if prev_node.kind != NodeKind::Instance {
+                affected.push(node.id.clone());
+                continue;
+            }
+            let prev_res = resolve_instance(prev, prev_node, prev_theme);
+            let next_res = resolve_instance(next, node, next_theme);
+            if prev_res != next_res || prev_node != node {
+                affected.push(node.id.clone());
+            }
+        }
+    }
+    affected
+}
+
+/// Materialize a concrete node subtree for detaching an instance into regular page nodes.
+///
+/// # Errors
+/// Returns an error string if the instance has a missing source or invalid root template node.
+pub fn build_detached_subtree(
+    document: &Document,
+    instance_node: &Node,
+    existing_ids: &HashSet<String>,
+) -> std::result::Result<(Node, Vec<Node>), String> {
+    let theme = effective_artwork_theme(document);
+    let resolved = resolve_instance(document, instance_node, theme);
+    let Some(comp_id) = &resolved.component_id else {
+        return Err(format!("instance {} has missing source", instance_node.id));
+    };
+    let component = document
+        .components
+        .iter()
+        .find(|c| &c.id == comp_id)
+        .ok_or_else(|| format!("component {comp_id} not found"))?;
+
+    if resolved.resolved_nodes.is_empty() {
+        return Err(format!("component {comp_id} has no template nodes"));
+    }
+
+    let mut used_ids = existing_ids.clone();
+    let mut id_map: HashMap<String, Id> = HashMap::new();
+    id_map.insert(
+        component.root_node_id.as_str().to_string(),
+        instance_node.id.clone(),
+    );
+
+    for item in &resolved.resolved_nodes {
+        if item.template_node_id == component.root_node_id {
+            continue;
+        }
+        let base = format!("{}__detached__{}", instance_node.id, item.template_node_id);
+        let mut candidate = if base.len() <= 128 {
+            base.clone()
+        } else {
+            base[..128].to_string()
+        };
+        let mut suffix = 1usize;
+        while used_ids.contains(&candidate) {
+            let tag = format!("_{suffix}");
+            let max_prefix = 128usize.saturating_sub(tag.len());
+            let prefix: String = base.chars().take(max_prefix).collect();
+            candidate = format!("{prefix}{tag}");
+            suffix += 1;
+        }
+        used_ids.insert(candidate.clone());
+        let new_id = Id::parse(&candidate).map_err(|e| e.to_string())?;
+        id_map.insert(item.template_node_id.as_str().to_string(), new_id);
+    }
+
+    let mut detached_root: Option<Node> = None;
+    let mut detached_children: Vec<Node> = Vec::new();
+
+    for item in resolved.resolved_nodes {
+        let mut concrete = item.node;
+        concrete.paint = item.effective_paint;
+        concrete.layout = item.effective_layout;
+        if let Some(typo) = item.effective_typography
+            && let Some(text) = &mut concrete.text
+        {
+            text.font_size = typo.font_size;
+            text.font_id = if typo.font_family.eq_ignore_ascii_case("inter")
+                || typo.font_family == crate::PINNED_FONT_ID
+            {
+                crate::PINNED_FONT_ID.to_string()
+            } else {
+                typo.font_family
+            };
+        }
+        concrete.overrides.clear();
+        concrete.component_ref = None;
+        concrete.variant = None;
+        concrete.children = concrete
+            .children
+            .iter()
+            .filter_map(|cid| id_map.get(cid.as_str()).cloned())
+            .collect();
+
+        if item.template_node_id == component.root_node_id {
+            concrete.id = instance_node.id.clone();
+            if concrete.kind == NodeKind::Instance {
+                concrete.kind = NodeKind::Frame;
+            }
+            concrete.name = instance_node.name.clone();
+            concrete.parent_id = instance_node.parent_id.clone();
+            concrete.visible = instance_node.visible;
+            concrete.locked = instance_node.locked;
+            concrete.geometry = instance_node.geometry;
+            detached_root = Some(concrete);
+        } else {
+            let new_id = id_map
+                .get(item.template_node_id.as_str())
+                .cloned()
+                .ok_or_else(|| "missing detached child id".to_string())?;
+            concrete.id = new_id;
+            concrete.parent_id = concrete
+                .parent_id
+                .as_ref()
+                .and_then(|pid| id_map.get(pid.as_str()).cloned());
+            detached_children.push(concrete);
+        }
+    }
+
+    let root = detached_root.ok_or_else(|| "missing detached root node".to_string())?;
+    Ok((root, detached_children))
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::{
+        Manifest, Page, SizeMode, TokenBindings, TokenKind, TokenModes, parse_and_validate_json,
+        to_json,
+    };
+
+    fn make_base_node(id: &str, kind: NodeKind, parent: Option<&str>) -> Node {
+        Node {
+            id: Id::parse(id).unwrap(),
+            kind,
+            name: id.to_string(),
+            parent_id: parent.map(|p| Id::parse(p).unwrap()),
+            children: Vec::new(),
+            visible: true,
+            locked: false,
+            geometry: Geometry {
+                x: 0.0,
+                y: 0.0,
+                width: 120.0,
+                height: 40.0,
+                rotation: 0.0,
+            },
+            layout: Layout::None,
+            size_mode: (SizeMode::Fixed, SizeMode::Fixed),
+            min: (0.0, 0.0),
+            max: (10000.0, 10000.0),
+            paint: Paint::Solid {
+                r: 88,
+                g: 73,
+                b: 213,
+                a: 255,
+            },
+            asset_ref: None,
+            component_ref: None,
+            overrides: BTreeMap::new(),
+            semantic_role: None,
+            text: None,
+            token_bindings: None,
+            variant: None,
+        }
+    }
+
+    fn make_sample_doc() -> Document {
+        let mut tpl_root = make_base_node("btn-root", NodeKind::Frame, None);
+        tpl_root.children = vec![Id::parse("btn-label").unwrap()];
+        tpl_root.token_bindings = Some(TokenBindings {
+            fill: Some(Id::parse("tok-primary").unwrap()),
+            ..Default::default()
+        });
+        let mut tpl_label = make_base_node("btn-label", NodeKind::Text, Some("btn-root"));
+        tpl_label.paint = Paint::Solid {
+            r: 255,
+            g: 255,
+            b: 255,
+            a: 255,
+        };
+        tpl_label.text = Some(TextBody {
+            characters: "Continue".to_string(),
+            font_size: 14.0,
+            font_id: crate::PINNED_FONT_ID.to_string(),
+        });
+
+        let mut combo_default = BTreeMap::new();
+        combo_default.insert("tone".to_string(), "primary".to_string());
+        combo_default.insert("state".to_string(), "default".to_string());
+
+        let mut combo_secondary = BTreeMap::new();
+        combo_secondary.insert("tone".to_string(), "secondary".to_string());
+        combo_secondary.insert("state".to_string(), "default".to_string());
+
+        let mut sec_props = BTreeMap::new();
+        sec_props.insert(
+            "token_bindings.fill".to_string(),
+            serde_json::json!({ "token_id": "tok-secondary" }),
+        );
+
+        let comp = Component {
+            id: Id::parse("comp-btn").unwrap(),
+            name: "Button".to_string(),
+            root_node_id: Id::parse("btn-root").unwrap(),
+            nodes: vec![tpl_root, tpl_label],
+            overrides_whitelist: vec![
+                "btn-label.text.characters".to_string(),
+                "paint".to_string(),
+                "token_bindings.fill".to_string(),
+            ],
+            group: Some("Actions".to_string()),
+            variant_axes: Some(vec![
+                VariantAxis {
+                    name: "tone".to_string(),
+                    values: vec!["primary".to_string(), "secondary".to_string()],
+                    default_value: Some("primary".to_string()),
+                },
+                VariantAxis {
+                    name: "state".to_string(),
+                    values: vec!["default".to_string(), "disabled".to_string()],
+                    default_value: Some("default".to_string()),
+                },
+            ]),
+            variants: Some(vec![
+                ComponentVariant {
+                    combination: combo_default,
+                    properties: BTreeMap::new(),
+                },
+                ComponentVariant {
+                    combination: combo_secondary,
+                    properties: sec_props,
+                },
+            ]),
+        };
+
+        let mut inst1 = make_base_node("inst-1", NodeKind::Instance, None);
+        inst1.paint = Paint::None;
+        inst1.component_ref = Some(Id::parse("comp-btn").unwrap());
+        inst1.overrides.insert(
+            "btn-label.text.characters".to_string(),
+            serde_json::json!("Save"),
+        );
+
+        let mut inst2 = make_base_node("inst-2", NodeKind::Instance, None);
+        inst2.paint = Paint::None;
+        inst2.component_ref = Some(Id::parse("comp-btn").unwrap());
+        let mut var2 = BTreeMap::new();
+        var2.insert("tone".to_string(), "secondary".to_string());
+        inst2.variant = Some(var2);
+        inst2.overrides.insert(
+            "paint".to_string(),
+            serde_json::json!({ "solid": { "r": 12, "g": 34, "b": 56, "a": 255 } }),
+        );
+
+        Document {
+            manifest: Manifest {
+                format_version: crate::FORMAT_VERSION,
+                document_id: Id::parse("doc-comp").unwrap(),
+                project_id: Id::parse("proj-comp").unwrap(),
+                title: "Component Test".to_string(),
+                created_at: "0".to_string(),
+                updated_at: "0".to_string(),
+                pages: vec![Page {
+                    id: Id::parse("page-1").unwrap(),
+                    name: "Main".to_string(),
+                    nodes: vec![inst1, inst2],
+                    ordered_root_ids: vec![
+                        Id::parse("inst-1").unwrap(),
+                        Id::parse("inst-2").unwrap(),
+                    ],
+                }],
+                active_branch: None,
+                revision: 1,
+                artwork_theme: Some(ArtworkTheme::Light),
+            },
+            tokens: vec![
+                Token {
+                    id: Id::parse("tok-primary").unwrap(),
+                    name: "brand.primary".to_string(),
+                    kind: TokenKind::Color,
+                    value: serde_json::json!({ "r": 88, "g": 73, "b": 213, "a": 255 }),
+                    alias: None,
+                    modes: Some(TokenModes {
+                        light: Some(serde_json::json!({ "r": 88, "g": 73, "b": 213, "a": 255 })),
+                        dark: Some(serde_json::json!({ "r": 178, "g": 169, "b": 255, "a": 255 })),
+                    }),
+                },
+                Token {
+                    id: Id::parse("tok-secondary").unwrap(),
+                    name: "brand.secondary".to_string(),
+                    kind: TokenKind::Color,
+                    value: serde_json::json!({ "r": 226, "g": 232, "b": 240, "a": 255 }),
+                    alias: None,
+                    modes: None,
+                },
+            ],
+            components: vec![comp],
+        }
+    }
+
+    #[test]
+    fn resolves_variants_tokens_and_preserves_overrides_with_roundtrip() {
+        let doc = make_sample_doc();
+        let wire = to_json(&doc).unwrap();
+        let parsed = parse_and_validate_json(&wire).unwrap();
+        assert_eq!(to_json(&parsed).unwrap(), wire);
+
+        // Missing combinations detected (primary+disabled, secondary+disabled)
+        let missing = missing_variant_combinations(&parsed.components[0]);
+        assert_eq!(missing.len(), 2);
+
+        // inst-1 inherits primary token across light/dark, keeps overridden text
+        let r1_light = resolve_instance(
+            &parsed,
+            &parsed.manifest.pages[0].nodes[0],
+            ArtworkTheme::Light,
+        );
+        assert!(r1_light.diagnostics.is_empty());
+        assert_eq!(
+            r1_light.resolved_nodes[0].effective_paint,
+            Paint::Solid {
+                r: 88,
+                g: 73,
+                b: 213,
+                a: 255
+            }
+        );
+        assert_eq!(
+            r1_light.resolved_nodes[1]
+                .node
+                .text
+                .as_ref()
+                .unwrap()
+                .characters,
+            "Save"
+        );
+
+        let r1_dark = resolve_instance(
+            &parsed,
+            &parsed.manifest.pages[0].nodes[0],
+            ArtworkTheme::Dark,
+        );
+        assert_eq!(
+            r1_dark.resolved_nodes[0].effective_paint,
+            Paint::Solid {
+                r: 178,
+                g: 169,
+                b: 255,
+                a: 255
+            }
+        );
+
+        // inst-2 has paint override, which is preserved even with secondary variant
+        let r2 = resolve_instance(
+            &parsed,
+            &parsed.manifest.pages[0].nodes[1],
+            ArtworkTheme::Light,
+        );
+        assert_eq!(
+            r2.resolved_nodes[0].effective_paint,
+            Paint::Solid {
+                r: 12,
+                g: 34,
+                b: 56,
+                a: 255
+            }
+        );
+
+        let graph = document_dependency_graph(&parsed);
+        assert_eq!(
+            graph.components.get("comp-btn").unwrap(),
+            &vec!["inst-1".to_string(), "inst-2".to_string()]
+        );
+    }
+
+    #[test]
+    fn diagnoses_missing_source_invalid_variant_and_disallowed_override() {
+        let mut doc = make_sample_doc();
+        doc.manifest.pages[0].nodes[0].component_ref = None;
+        doc.manifest.pages[0].nodes[1].variant = Some(BTreeMap::from([(
+            "tone".to_string(),
+            "unknown".to_string(),
+        )]));
+        doc.manifest.pages[0].nodes[1]
+            .overrides
+            .insert("locked".to_string(), serde_json::json!(true));
+
+        let diags = diagnose_document_components(&doc);
+        let codes: Vec<ComponentDiagnosticCode> = diags.iter().map(|d| d.code).collect();
+        assert!(codes.contains(&ComponentDiagnosticCode::MissingVariantCombination));
+        assert!(codes.contains(&ComponentDiagnosticCode::MissingSource));
+        assert!(codes.contains(&ComponentDiagnosticCode::InvalidVariant));
+        assert!(codes.contains(&ComponentDiagnosticCode::InvalidOverride));
+    }
+
+    #[test]
+    fn rejects_duplicate_variant_combinations_in_component_definition() {
+        let mut doc = make_sample_doc();
+        let dup = doc.components[0].variants.as_ref().unwrap()[0].clone();
+        doc.components[0].variants.as_mut().unwrap().push(dup);
+        let err = validate_components(&doc.components, &doc.tokens).unwrap_err();
+        assert!(matches!(err, ValidationError::InvalidFormat(_)));
+    }
+}

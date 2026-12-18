@@ -1,4 +1,11 @@
-import { isValidId, parseId, validateStrict, type Document } from "@layouthero/core";
+import { isValidId, parseId, sha256Hex, validateStrict, type Document } from "@layouthero/core";
+import {
+  assetStorageKey,
+  inspectStoredAsset,
+  prepareProjectAsset,
+  prepareProjectAssets,
+  toLoadedAsset,
+} from "./assets.ts";
 import {
   assertNoSecretLeakage,
   buildRecoveryBundle,
@@ -12,6 +19,7 @@ import {
   validateAndSerializeDocument,
 } from "./serialization.ts";
 import {
+  ASSET_RECORD_SCHEMA_VERSION,
   DEFAULT_BROADCAST_CHANNEL,
   DEFAULT_DB_NAME,
   DEFAULT_MAX_CHECKPOINTS,
@@ -25,28 +33,38 @@ import {
   type ConflictListener,
   type ConflictNotification,
   type CreateProjectInput,
+  type DeleteProjectAssetInput,
   type DeleteProjectInput,
   type DeleteProjectResult,
   type ExportBackupInput,
   type ExportBackupResult,
   type ImportRecoveryInput,
   type IndexedDbRepositoryOptions,
+  type LoadedAsset,
   type LoadedProject,
+  type PreparedProjectAsset,
+  type ProjectAssetList,
   type ProjectSummary,
+  type PutProjectAssetInput,
   type RecoverResult,
   type RecoveryCommittedFallback,
   type RenameProjectInput,
   type RevisionInfo,
   type StorageResult,
+  type StoredAssetRecord,
   type StoredCheckpointRecord,
   type StoredProjectRecord,
 } from "./types.ts";
 
-const IDB_VERSION = 1;
+// Version 2 adds the per-project `assets` store. Version 1 project and checkpoint
+// records stay readable; the upgrade only creates the missing object store.
+const IDB_VERSION = 2;
 const STORE_PROJECTS = "projects";
 const STORE_CHECKPOINTS = "checkpoints";
+const STORE_ASSETS = "assets";
 const INDEX_PROJECTS_UPDATED_AT = "updatedAt";
 const INDEX_CHECKPOINTS_PROJECT_ID = "projectId";
+const INDEX_ASSETS_PROJECT_ID = "projectId";
 
 function defaultBroadcastChannelFactory(name: string): BroadcastChannelLike | null {
   if (typeof BroadcastChannel === "undefined") {
@@ -299,6 +317,14 @@ export class IndexedDbCheckpointRepository {
             unique: false,
           });
         }
+        if (!db.objectStoreNames.contains(STORE_ASSETS)) {
+          const assetsStore = db.createObjectStore(STORE_ASSETS, {
+            keyPath: "assetKey",
+          });
+          assetsStore.createIndex(INDEX_ASSETS_PROJECT_ID, "projectId", {
+            unique: false,
+          });
+        }
       };
 
       openReq.onblocked = () => {
@@ -501,12 +527,23 @@ export class IndexedDbCheckpointRepository {
     }
     const doc = blankRes.value;
     const projectId = doc.manifest.project_id.value;
+    let preparedAssets: PreparedProjectAsset[] | undefined;
+    if (input.initialAssets && input.initialAssets.length > 0) {
+      const prepared = await prepareProjectAssets(projectId, input.initialAssets);
+      if (!prepared.ok) {
+        return prepared;
+      }
+      preparedAssets = prepared.value;
+    }
 
-    const commitRes = await this.commit({
-      projectId,
-      expectedRevision: null,
-      document: doc,
-    });
+    const commitRes = await this.commit(
+      {
+        projectId,
+        expectedRevision: null,
+        document: doc,
+      },
+      preparedAssets,
+    );
     if (!commitRes.ok) {
       return commitRes;
     }
@@ -637,7 +674,10 @@ export class IndexedDbCheckpointRepository {
     return this.commit(input);
   }
 
-  async commit(input: CommitCheckpointInput): Promise<StorageResult<CommitResult>> {
+  async commit(
+    input: CommitCheckpointInput,
+    preparedAssets?: readonly PreparedProjectAsset[],
+  ): Promise<StorageResult<CommitResult>> {
     if (!isValidId(input.projectId)) {
       return storageErr("VALIDATION", `Invalid projectId "${input.projectId}"`);
     }
@@ -659,8 +699,23 @@ export class IndexedDbCheckpointRepository {
     const { document: validDoc, json: documentJson, byteLength } = serialized.value;
     const nowIso = this.now().toISOString();
 
+    const assetBatch = preparedAssets ?? [];
+    for (const asset of assetBatch) {
+      if (asset.projectId !== input.projectId) {
+        return storageErr(
+          "VALIDATION",
+          `Asset ${asset.sha256} does not belong to project "${input.projectId}"`,
+        );
+      }
+    }
+
+    const storeNames =
+      assetBatch.length > 0
+        ? [STORE_PROJECTS, STORE_CHECKPOINTS, STORE_ASSETS]
+        : [STORE_PROJECTS, STORE_CHECKPOINTS];
+
     const txRes = await this.withTransaction<CommitResult>(
-      [STORE_PROJECTS, STORE_CHECKPOINTS],
+      storeNames,
       "readwrite",
       async (tx) => {
         const projectsStore = tx.objectStore(STORE_PROJECTS);
@@ -774,6 +829,9 @@ export class IndexedDbCheckpointRepository {
 
         await requestToPromise(projectsStore.put(nextRecord));
         await requestToPromise(checkpointsStore.put(checkpointRecord));
+        if (assetBatch.length > 0) {
+          await writePreparedAssets(tx, assetBatch, nowIso);
+        }
 
         if (this.maxCheckpointsPerProject > 0) {
           const checkpointsIndex = checkpointsStore.index(INDEX_CHECKPOINTS_PROJECT_ID);
@@ -913,11 +971,12 @@ export class IndexedDbCheckpointRepository {
     }
 
     const txRes = await this.withTransaction<DeleteProjectResult>(
-      [STORE_PROJECTS, STORE_CHECKPOINTS],
+      [STORE_PROJECTS, STORE_CHECKPOINTS, STORE_ASSETS],
       "readwrite",
       async (tx) => {
         const projectsStore = tx.objectStore(STORE_PROJECTS);
         const checkpointsStore = tx.objectStore(STORE_CHECKPOINTS);
+        const assetsStore = tx.objectStore(STORE_ASSETS);
 
         const rawExisting = await requestToPromise<unknown>(projectsStore.get(input.projectId));
         if (rawExisting === undefined) {
@@ -961,10 +1020,20 @@ export class IndexedDbCheckpointRepository {
         for (const cp of checkpoints) {
           await requestToPromise(checkpointsStore.delete(cp.checkpointKey));
         }
+        const assetIndex = assetsStore.index(INDEX_ASSETS_PROJECT_ID);
+        const rawAssets = await requestToPromise<unknown[]>(assetIndex.getAll(input.projectId));
+        let deletedAssets = 0;
+        for (const raw of rawAssets) {
+          const key = assetKeyFromRaw(input.projectId, raw);
+          if (!key) continue;
+          await requestToPromise(assetsStore.delete(key));
+          deletedAssets += 1;
+        }
 
         return storageOk({
           projectId: input.projectId,
           deletedCheckpoints: checkpoints.length,
+          deletedAssets,
         });
       }
     );
@@ -1251,6 +1320,220 @@ export class IndexedDbCheckpointRepository {
       migrated: parsed.value.migrated,
       migrationBackup: parsed.value.migrationBackup,
     });
+  }
+
+  async listProjectAssets(projectId: string): Promise<StorageResult<ProjectAssetList>> {
+    if (!isValidId(projectId)) {
+      return storageErr("VALIDATION", `Invalid projectId "${projectId}"`);
+    }
+
+    const txRes = await this.withTransaction<unknown[]>(
+      [STORE_ASSETS],
+      "readonly",
+      async (tx) => {
+        const index = tx.objectStore(STORE_ASSETS).index(INDEX_ASSETS_PROJECT_ID);
+        const raw = await requestToPromise<unknown[]>(index.getAll(projectId));
+        return storageOk(raw);
+      },
+    );
+    if (!txRes.ok) return txRes;
+
+    const assets: LoadedAsset[] = [];
+    const rejected: ProjectAssetList["rejected"] = [];
+    for (const raw of txRes.value) {
+      const inspected = inspectStoredAsset(raw, projectId);
+      if (!inspected.ok) {
+        rejected.push(inspected.rejected);
+        continue;
+      }
+      const digest = await sha256Hex(inspected.record.bytes);
+      if (digest !== inspected.record.sha256) {
+        rejected.push({
+          assetKey: inspected.record.assetKey,
+          sha256: inspected.record.sha256,
+          reason: "Stored bytes do not match the recorded SHA-256",
+        });
+        continue;
+      }
+      assets.push(toLoadedAsset(inspected.record));
+    }
+    assets.sort((a, b) => a.sha256.localeCompare(b.sha256));
+    return storageOk({ assets, rejected });
+  }
+
+  async putProjectAsset(input: PutProjectAssetInput): Promise<StorageResult<LoadedAsset>> {
+    if (!isValidId(input.projectId)) {
+      return storageErr("VALIDATION", `Invalid projectId "${input.projectId}"`);
+    }
+    const prepared = await prepareProjectAsset(input.projectId, input.draft);
+    if (!prepared.ok) return prepared;
+
+    return this.withTransaction<LoadedAsset>(
+      [STORE_PROJECTS, STORE_ASSETS],
+      "readwrite",
+      async (tx) => {
+        const projectsStore = tx.objectStore(STORE_PROJECTS);
+        const rawProject = await requestToPromise<unknown>(projectsStore.get(input.projectId));
+        if (rawProject === undefined) {
+          return storageErr("NOT_FOUND", `Project "${input.projectId}" was not found`, {
+            projectId: input.projectId,
+          });
+        }
+        if (!isValidStoredProjectRecord(rawProject)) {
+          return storageErr(
+            "CORRUPTED_DATA",
+            `Existing project record for "${input.projectId}" is corrupted`,
+          );
+        }
+        const lease = assetLeaseError(rawProject, input.expectedRevision, this.tabId);
+        if (lease) return { ok: false, error: lease };
+
+        const nowIso = this.now().toISOString();
+        await writePreparedAssets(tx, [prepared.value], nowIso);
+        const stored = await requestToPromise<unknown>(
+          tx.objectStore(STORE_ASSETS).get(assetStorageKey(input.projectId, prepared.value.sha256)),
+        );
+        const inspected = inspectStoredAsset(stored, input.projectId);
+        if (!inspected.ok) {
+          return storageErr("IO_FAILURE", "Stored asset could not be read back after write");
+        }
+        return storageOk(toLoadedAsset(inspected.record));
+      },
+    );
+  }
+
+  async deleteProjectAsset(
+    input: DeleteProjectAssetInput,
+  ): Promise<StorageResult<{ projectId: string; sha256: string }>> {
+    if (!isValidId(input.projectId)) {
+      return storageErr("VALIDATION", `Invalid projectId "${input.projectId}"`);
+    }
+    const sha256 = input.sha256.trim().toLowerCase();
+    if (!/^[0-9a-f]{64}$/.test(sha256)) {
+      return storageErr("VALIDATION", "Asset SHA-256 must be 64 lowercase hex characters");
+    }
+
+    return this.withTransaction<{ projectId: string; sha256: string }>(
+      [STORE_PROJECTS, STORE_ASSETS],
+      "readwrite",
+      async (tx) => {
+        const projectsStore = tx.objectStore(STORE_PROJECTS);
+        const rawProject = await requestToPromise<unknown>(projectsStore.get(input.projectId));
+        if (rawProject === undefined) {
+          return storageErr("NOT_FOUND", `Project "${input.projectId}" was not found`, {
+            projectId: input.projectId,
+          });
+        }
+        if (!isValidStoredProjectRecord(rawProject)) {
+          return storageErr(
+            "CORRUPTED_DATA",
+            `Existing project record for "${input.projectId}" is corrupted`,
+          );
+        }
+        const lease = assetLeaseError(rawProject, input.expectedRevision, this.tabId);
+        if (lease) return { ok: false, error: lease };
+
+        const assetsStore = tx.objectStore(STORE_ASSETS);
+        const key = assetStorageKey(input.projectId, sha256);
+        const existing = await requestToPromise<unknown>(assetsStore.get(key));
+        if (existing === undefined) {
+          return storageErr("NOT_FOUND", `Asset ${sha256} was not found in project "${input.projectId}"`, {
+            projectId: input.projectId,
+            sha256,
+          });
+        }
+        await requestToPromise(assetsStore.delete(key));
+        return storageOk({ projectId: input.projectId, sha256 });
+      },
+    );
+  }
+}
+
+function assetLeaseError(
+  record: StoredProjectRecord,
+  expectedRevision: number | undefined,
+  tabId: string,
+): StorageError | null {
+  if (expectedRevision === undefined) return null;
+  if (!Number.isInteger(expectedRevision) || expectedRevision < 1) {
+    return new StorageError(
+      "VALIDATION",
+      `expectedRevision must be a positive integer, got ${String(expectedRevision)}`,
+    );
+  }
+  if (record.storageRevision === expectedRevision) return null;
+  if (record.writerTabId !== tabId) {
+    return new StorageError(
+      "TAB_CONFLICT",
+      `Tab conflict on assets for "${record.projectId}": expected revision ${expectedRevision}, but tab "${record.writerTabId}" already committed revision ${record.storageRevision}`,
+      {
+        projectId: record.projectId,
+        expectedRevision,
+        currentRevision: record.storageRevision,
+        currentWriterTabId: record.writerTabId,
+        localTabId: tabId,
+        currentUpdatedAt: record.updatedAt,
+      },
+    );
+  }
+  if (expectedRevision > record.storageRevision) {
+    return new StorageError(
+      "REVISION_CONFLICT",
+      `Asset write expected revision ${expectedRevision}, but project "${record.projectId}" is at ${record.storageRevision}`,
+      {
+        projectId: record.projectId,
+        expectedRevision,
+        currentRevision: record.storageRevision,
+      },
+    );
+  }
+  return null;
+}
+
+function assetKeyFromRaw(projectId: string, raw: unknown): string | null {
+  if (!raw || typeof raw !== "object") return null;
+  const sha256 = (raw as { sha256?: unknown }).sha256;
+  if (typeof sha256 === "string" && /^[0-9a-f]{64}$/.test(sha256)) {
+    return assetStorageKey(projectId, sha256);
+  }
+  const assetKey = (raw as { assetKey?: unknown }).assetKey;
+  if (typeof assetKey === "string" && assetKey.startsWith(`${projectId}:`)) {
+    return assetKey;
+  }
+  return null;
+}
+
+async function writePreparedAssets(
+  tx: IDBTransaction,
+  assets: readonly PreparedProjectAsset[],
+  nowIso: string,
+): Promise<void> {
+  const store = tx.objectStore(STORE_ASSETS);
+  for (const asset of assets) {
+    const assetKey = assetStorageKey(asset.projectId, asset.sha256);
+    const existing = await requestToPromise<unknown>(store.get(assetKey));
+    const createdAt =
+      existing &&
+      typeof existing === "object" &&
+      typeof (existing as { createdAt?: unknown }).createdAt === "string"
+        ? (existing as { createdAt: string }).createdAt
+        : nowIso;
+    const record: StoredAssetRecord = {
+      schemaVersion: ASSET_RECORD_SCHEMA_VERSION,
+      assetKey,
+      projectId: asset.projectId,
+      sha256: asset.sha256,
+      mimeType: asset.mimeType,
+      byteSize: asset.byteSize,
+      width: asset.width,
+      height: asset.height,
+      license: asset.license,
+      source: asset.source,
+      bytes: asset.bytes,
+      createdAt,
+      updatedAt: nowIso,
+    };
+    await requestToPromise(store.put(record));
   }
 }
 

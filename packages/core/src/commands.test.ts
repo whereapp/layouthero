@@ -12,6 +12,9 @@ import {
   PINNED_FONT_ID,
   MAX_NODE_DEPTH,
   validateStrict,
+  setLayoutBatch,
+  updateNodeSizingBatch,
+  analyzeNodeLayoutDiagnostics,
   type Batch,
   type Document,
   type Node,
@@ -1526,5 +1529,179 @@ describe("DocumentStore commands (M1-03)", () => {
     expect(
       store.getDocument().manifest.pages[0]!.nodes.find((n) => n.id.value === "text-1")?.text
     ).toBeNull();
+  });
+
+  it("applies SetLayout and UpdateNode sizing/min/max atomically with validation and undo/redo (M2-01)", () => {
+    const store = new DocumentStore({ document: makeDocument([makePage("p1", [], [])]) });
+    const rowId = parseId("row-1");
+    const childId = parseId("child-1");
+
+    const createRes = store.applyBatch({
+      expected_revision: store.getRevision(),
+      operations: [
+        {
+          kind: "CreateNode",
+          node: makeRect("row-1", {
+            kind: "frame",
+            name: "AutoRow",
+            geometry: { x: 0, y: 0, width: 200, height: 80, rotation: 0 },
+            layout: { kind: "none" },
+          }),
+        },
+        {
+          kind: "CreateNode",
+          node: makeRect("child-1", {
+            parent_id: rowId,
+            name: "Item",
+            geometry: { x: 0, y: 0, width: 120, height: 40, rotation: 0 },
+          }),
+        },
+      ],
+    });
+    expect(createRes.ok).toBe(true);
+
+    // 1. Apply SetLayout (row with gap, padding, justify) via setLayoutBatch
+    const rowBatch = setLayoutBatch(store.getDocument(), rowId, {
+      kind: "row",
+      gap: 12,
+      padding: { top: 8, right: 16, bottom: 8, left: 16 },
+      align: "justify",
+    });
+    expect(store.applyBatch(rowBatch).ok).toBe(true);
+    const afterRow = store
+      .getDocument()
+      .manifest.pages[0]!.nodes.find((n) => n.id.value === "row-1")!;
+    expect(afterRow.layout).toEqual({
+      kind: "row",
+      gap: 12,
+      padding: { top: 8, right: 16, bottom: 8, left: 16 },
+      align: "justify",
+    });
+
+    // 2. Apply UpdateNode size_mode + min/max via updateNodeSizingBatch
+    const sizingBatch = updateNodeSizingBatch(store.getDocument(), childId, {
+      size_mode: ["fill", "hug"],
+      min: [40, 24],
+      max: [320, 120],
+    });
+    expect(store.applyBatch(sizingBatch).ok).toBe(true);
+    const afterChild = store
+      .getDocument()
+      .manifest.pages[0]!.nodes.find((n) => n.id.value === "child-1")!;
+    expect(afterChild.size_mode).toEqual(["fill", "hug"]);
+    expect(afterChild.min).toEqual([40, 24]);
+    expect(afterChild.max).toEqual([320, 120]);
+
+    // 3. Reject invalid negative gap or min > max without mutating revision
+    const revBeforeInvalid = store.getRevision();
+    const negGap = store.applyBatch(
+      setLayoutBatch(store.getDocument(), rowId, {
+        kind: "column",
+        gap: -4,
+        padding: { top: 0, right: 0, bottom: 0, left: 0 },
+        align: "start",
+      })
+    );
+    expect(negGap.ok).toBe(false);
+    expect(store.getRevision()).toBe(revBeforeInvalid);
+
+    const impossibleMinMax = store.applyBatch(
+      updateNodeSizingBatch(store.getDocument(), childId, {
+        min: [400, 10],
+        max: [200, 100],
+      })
+    );
+    expect(impossibleMinMax.ok).toBe(false);
+    expect(store.getRevision()).toBe(revBeforeInvalid);
+
+    // 4. Diagnostics detect overflow when child width exceeds container inner width
+    const diags = analyzeNodeLayoutDiagnostics(
+      store.getDocument(),
+      store.getDocument().manifest.pages[0]!.id.value,
+      "row-1",
+      [
+        { id: "row-1", x: 0, y: 0, width: 100, height: 80 },
+        { id: "child-1", x: 16, y: 8, width: 120, height: 40 },
+      ]
+    );
+    expect(diags.some((d) => d.code === "OVERFLOW_HORIZONTAL")).toBe(true);
+
+    // 5. Undo restores prior sizing and layout cleanly, redo reapplies
+    expect(store.undo().ok).toBe(true);
+    expect(
+      store.getDocument().manifest.pages[0]!.nodes.find((n) => n.id.value === "child-1")?.size_mode
+    ).toEqual(["fixed", "fixed"]);
+    expect(store.undo().ok).toBe(true);
+    expect(
+      store.getDocument().manifest.pages[0]!.nodes.find((n) => n.id.value === "row-1")?.layout
+    ).toEqual({ kind: "none" });
+    expect(store.redo().ok).toBe(true);
+    expect(
+      store.getDocument().manifest.pages[0]!.nodes.find((n) => n.id.value === "row-1")?.layout.kind
+    ).toBe("row");
+
+    // 6. SetLayout with wrap and grid + diagnostics + invalid columns rejection + undo/redo
+    const wrapLayout = {
+      kind: "wrap" as const,
+      gap: 10,
+      row_gap: 6,
+      padding: { top: 4, right: 4, bottom: 4, left: 4 },
+      align: "center" as const,
+    };
+    expect(store.applyBatch(setLayoutBatch(store.getDocument(), rowId, wrapLayout)).ok).toBe(true);
+    expect(
+      store.getDocument().manifest.pages[0]!.nodes.find((n) => n.id.value === "row-1")?.layout
+    ).toEqual(wrapLayout);
+
+    const gridLayout = {
+      kind: "grid" as const,
+      columns: 3,
+      gap: 12,
+      row_gap: 8,
+      padding: { top: 4, right: 4, bottom: 4, left: 4 },
+      align: "justify" as const,
+    };
+    expect(store.applyBatch(setLayoutBatch(store.getDocument(), rowId, gridLayout)).ok).toBe(true);
+    expect(
+      store.getDocument().manifest.pages[0]!.nodes.find((n) => n.id.value === "row-1")?.layout
+    ).toEqual(gridLayout);
+
+    const revBeforeBadGrid = store.getRevision();
+    const badGridRes = store.applyBatch(
+      setLayoutBatch(store.getDocument(), rowId, {
+        kind: "grid",
+        columns: 15,
+        gap: 8,
+        row_gap: 4,
+        padding: { top: 0, right: 0, bottom: 0, left: 0 },
+        align: "start",
+      })
+    );
+    expect(badGridRes.ok).toBe(false);
+    expect(store.getRevision()).toBe(revBeforeBadGrid);
+
+    const gridOverflow = analyzeNodeLayoutDiagnostics(
+      store.getDocument(),
+      store.getDocument().manifest.pages[0]!.id.value,
+      "row-1",
+      [
+        { id: "row-1", x: 0, y: 0, width: 100, height: 30 },
+        { id: "child-1", x: 4, y: 4, width: 120, height: 40 },
+      ]
+    );
+    expect(gridOverflow.some((d) => d.code === "OVERFLOW_BOTH")).toBe(true);
+
+    expect(store.undo().ok).toBe(true);
+    expect(
+      store.getDocument().manifest.pages[0]!.nodes.find((n) => n.id.value === "row-1")?.layout
+    ).toEqual(wrapLayout);
+    expect(store.undo().ok).toBe(true);
+    expect(
+      store.getDocument().manifest.pages[0]!.nodes.find((n) => n.id.value === "row-1")?.layout.kind
+    ).toBe("row");
+    expect(store.redo().ok).toBe(true);
+    expect(
+      store.getDocument().manifest.pages[0]!.nodes.find((n) => n.id.value === "row-1")?.layout
+    ).toEqual(wrapLayout);
   });
 });

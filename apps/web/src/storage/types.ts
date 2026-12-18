@@ -1,6 +1,8 @@
 import type { Document, FormatVersion } from "@layouthero/core";
 
 export const STORAGE_SCHEMA_VERSION = 1 as const;
+/** Asset object records. The IndexedDB database itself moves from version 1 to 2. */
+export const ASSET_RECORD_SCHEMA_VERSION = 1 as const;
 export const RECOVERY_BUNDLE_VERSION = 1 as const;
 export const RECOVERY_BUNDLE_TYPE = "layouthero-recovery" as const;
 export const DEFAULT_DB_NAME = "layouthero-checkpoints";
@@ -113,6 +115,8 @@ export interface CreateProjectInput {
   documentId?: string;
   pageName?: string;
   initialDocument?: Document;
+  /** Written in the same transaction as the new project. A failure stores neither. */
+  initialAssets?: readonly ProjectAssetDraft[];
 }
 
 export interface CommitCheckpointInput {
@@ -145,6 +149,81 @@ export interface DeleteProjectInput {
 export interface DeleteProjectResult {
   projectId: string;
   deletedCheckpoints: number;
+  deletedAssets: number;
+}
+
+export type AssetMimeType = "image/svg+xml" | "image/png" | "image/jpeg";
+
+export interface ProjectAssetDraft {
+  bytes: Uint8Array;
+  /** When set, must equal the SHA-256 of the bytes that will actually be stored. */
+  sha256?: string;
+  mimeType?: string;
+  width?: number | null;
+  height?: number | null;
+  license?: string | null;
+  source?: string | null;
+}
+
+export interface PreparedProjectAsset {
+  projectId: string;
+  sha256: string;
+  mimeType: AssetMimeType;
+  byteSize: number;
+  width: number | null;
+  height: number | null;
+  license: string | null;
+  source: string | null;
+  bytes: Uint8Array;
+}
+
+export interface StoredAssetRecord extends PreparedProjectAsset {
+  schemaVersion: typeof ASSET_RECORD_SCHEMA_VERSION;
+  assetKey: string;
+  createdAt: string;
+  updatedAt: string;
+}
+
+export interface LoadedAsset {
+  projectId: string;
+  sha256: string;
+  mimeType: AssetMimeType;
+  byteSize: number;
+  width: number | null;
+  height: number | null;
+  license: string | null;
+  source: string | null;
+  bytes: Uint8Array;
+  createdAt: string;
+  updatedAt: string;
+}
+
+export interface RejectedAsset {
+  assetKey: string;
+  sha256: string | null;
+  reason: string;
+}
+
+export interface ProjectAssetList {
+  assets: LoadedAsset[];
+  rejected: RejectedAsset[];
+}
+
+export interface PutProjectAssetInput {
+  projectId: string;
+  draft: ProjectAssetDraft;
+  /**
+   * Document storage revision observed by this tab.
+   * A matching revision is writable. A newer revision from this same tab still
+   * accepts the asset. A newer revision from another tab is a tab conflict.
+   */
+  expectedRevision?: number;
+}
+
+export interface DeleteProjectAssetInput {
+  projectId: string;
+  sha256: string;
+  expectedRevision?: number;
 }
 
 export interface RecoverResult {

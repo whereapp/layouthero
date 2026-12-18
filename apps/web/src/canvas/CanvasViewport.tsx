@@ -1,6 +1,6 @@
 import * as React from "react";
 import type { ApplyResult, CommandResult, Document, PreviewResult } from "@layouthero/core";
-import { toJson } from "@layouthero/core";
+import { effectiveArtworkTheme, toJson } from "@layouthero/core";
 import type { RendererScene, RustRenderer } from "@layouthero/renderer";
 import { fitBounds, normalizeRect, panBy, screenToWorld, worldToScreen, zoomAtPoint } from "./camera.ts";
 import "./canvas.css";
@@ -36,7 +36,7 @@ import {
   type SnapHandle,
 } from "./snap.ts";
 import { surfaceForPage } from "./surface.ts";
-import type { Camera, CanvasBatch, CanvasTool, Rect } from "./types.ts";
+import type { Camera, CanvasBatch, CanvasTool, Rect, SceneBox } from "./types.ts";
 import { loadCanvasRenderer } from "./wasmArtifact.ts";
 
 const HANDLES: readonly SnapHandle[] = ["nw", "n", "ne", "e", "se", "s", "sw", "w"];
@@ -110,6 +110,9 @@ export interface CanvasViewportProps {
   loadRenderer?: (signal?: AbortSignal) => Promise<RustRenderer>;
   initialCamera?: Camera;
   bindCommands?: (actions: CanvasActions | null) => void;
+  onSceneChange?: (nodes: readonly SceneBox[] | null) => void;
+  previewWidth?: number;
+  onPreviewWidthChange?: (width: number) => void;
 }
 
 function roundCoord(value: number): number {
@@ -185,6 +188,9 @@ export const CanvasViewport: React.FC<CanvasViewportProps> = ({
   loadRenderer = loadCanvasRenderer,
   initialCamera,
   bindCommands,
+  onSceneChange,
+  previewWidth,
+  onPreviewWidthChange,
 }) => {
   const page = document.manifest.pages.find((item) => item.id.value === pageId) ?? null;
   const viewRef = React.useRef<HTMLDivElement>(null);
@@ -197,6 +203,22 @@ export const CanvasViewport: React.FC<CanvasViewportProps> = ({
   const viewSizeRef = React.useRef({ width: 640, height: 400 });
 
   const [camera, setCamera] = React.useState<Camera>(initialCamera ?? { x: 0, y: 0, zoom: 1 });
+  const responsivePreviewWidths = [320, 390, 768, 1440];
+  const isResponsivePreviewWidth = (w: number) => responsivePreviewWidths.includes(w);
+  const toPreviewSize = (width: number) => ({ width, height: Math.round(width * 9 / 16) });
+  // Parent (Design) owns the requested preview width. The canvas mirrors it into local state
+  // so keyboard shortcuts can switch widths without mutating the document model, and the UI
+  // buttons stay in sync with the active width.
+  const [effectivePreviewWidth, setEffectivePreviewWidth] = React.useState(
+    previewWidth !== undefined && isResponsivePreviewWidth(previewWidth) ? previewWidth : 1440
+  );
+  React.useEffect(() => {
+    const next =
+      previewWidth !== undefined && isResponsivePreviewWidth(previewWidth) ? previewWidth : 1440;
+    setEffectivePreviewWidth((current) => (current === next ? current : next));
+  }, [previewWidth]);
+  // viewSize is the real interaction area (actual viewport). It is intentionally separated
+  // from the preview width handed to the renderer.
   const [viewSize, setViewSize] = React.useState({ width: 0, height: 0 });
   const [spaceDown, setSpaceDown] = React.useState(false);
   const [snapEnabled, setSnapEnabled] = React.useState(true);
@@ -216,6 +238,10 @@ export const CanvasViewport: React.FC<CanvasViewportProps> = ({
   // Guard against stale bounds: only expose scene when it matches the current document wire and page.
   const activeScene =
     sceneState && sceneState.wire === wire && sceneState.pageId === pageId ? sceneState.scene : null;
+
+  React.useEffect(() => {
+    onSceneChange?.(activeScene?.nodes ?? null);
+  }, [activeScene, onSceneChange]);
 
   const report = React.useCallback(
     (message: string) => {
@@ -337,7 +363,14 @@ export const CanvasViewport: React.FC<CanvasViewportProps> = ({
       return;
     }
     try {
-      const projected = renderer.projectShapes(document, surface.width, surface.height);
+      // Non-invasive preview: the document is never mutated. Only the width/height handed to
+      // the renderer changes when a responsive preview width (320/390/768) is active; the
+      // interaction surface (viewSize) stays the real viewport and desktop (1440) keeps using
+      // the actual surface for backward compatibility.
+      const renderSize = isResponsivePreviewWidth(effectivePreviewWidth)
+        ? toPreviewSize(effectivePreviewWidth)
+        : { width: surface.width, height: surface.height };
+      const projected = renderer.projectShapes(document, renderSize.width, renderSize.height);
       if (toJson(document) !== wire) {
         setSceneState(null);
         setSceneError("The document changed while the renderer was reading it.");
@@ -359,7 +392,7 @@ export const CanvasViewport: React.FC<CanvasViewportProps> = ({
       setSceneState(null);
       setSceneError(error instanceof Error ? error.message : String(error));
     }
-  }, [renderer, document, page, pageId, surface, wire]);
+  }, [renderer, document, page, pageId, surface, wire, effectivePreviewWidth]);
 
   React.useLayoutEffect(() => {
     const canvas = bitmapRef.current;
@@ -990,6 +1023,13 @@ export const CanvasViewport: React.FC<CanvasViewportProps> = ({
         return;
       }
       report(`Przesunięto ${node.name} o ${dx},${dy}.`);
+    } else if (key >= "1" && key <= "4") {
+      event.preventDefault();
+      event.stopPropagation();
+      const widths: readonly number[] = [320, 390, 768, 1440];
+      const next = widths[Number(key) - 1];
+      setEffectivePreviewWidth(next);
+      onPreviewWidthChange?.(next);
     }
   };
 
@@ -1046,12 +1086,13 @@ export const CanvasViewport: React.FC<CanvasViewportProps> = ({
         className={viewClass}
         role="application"
         aria-label="Design canvas"
-        aria-keyshortcuts="V F R O T H + - ArrowUp ArrowDown ArrowLeft ArrowRight Delete Backspace Escape"
+        aria-keyshortcuts="1 2 3 4 V F R O T H + - ArrowUp ArrowDown ArrowLeft ArrowRight Delete Backspace Escape"
         aria-describedby={statusId}
         tabIndex={0}
         data-camera={`${camera.x.toFixed(1)},${camera.y.toFixed(1)},${camera.zoom.toFixed(3)}`}
         data-view-size={`${Math.round(viewSize.width)}x${Math.round(viewSize.height)}`}
         data-scene-revision={activeScene ? String(activeScene.revision) : "none"}
+        data-artwork-theme={effectiveArtworkTheme(document)}
         onPointerDown={onPointerDown}
         onPointerMove={onPointerMove}
         onPointerUp={onPointerUp}
@@ -1067,16 +1108,16 @@ export const CanvasViewport: React.FC<CanvasViewportProps> = ({
           <div
             className="lh-canvas-world"
             style={{
-              width: surface.width,
-              height: surface.height,
+              width: activeScene?.width ?? surface.width,
+              height: activeScene?.height ?? surface.height,
               transform: `translate(${-camera.x * camera.zoom}px, ${-camera.y * camera.zoom}px) scale(${camera.zoom})`,
             }}
           >
             <canvas
               ref={bitmapRef}
               className="lh-canvas-bitmap"
-              width={surface.width}
-              height={surface.height}
+              width={activeScene?.width ?? surface.width}
+              height={activeScene?.height ?? surface.height}
               aria-hidden="true"
             />
           </div>

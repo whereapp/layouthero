@@ -73,7 +73,196 @@ importers:
         specifier: ^5.1.2
         version: 5.1.2(@types/node@26.6.12)(jsdom@29.1.1)(vite@8.4.4(@types/node@26.6.12))
 
+  packages/cli:
+    dependencies:
+      '@layouthero/core':
+        specifier: workspace:*
+        version: link:../core
+      '@layouthero/export':
+        specifier: workspace:*
+        version: link:../export
+      '@layouthero/handoff':
+        specifier: workspace:*
+        version: link:../handoff
+      '@layouthero/quality':
+        specifier: workspace:*
+        version: link:../quality
+    devDependencies:
+      '@types/node':
+        specifier: ^22.0.0
+        version: 22.20.8
+      typescript:
+        specifier: ~7.0.2
+        version: 7.0.2
+      vitest:
+        specifier: ^5.1.2
+        version: 5.1.2(@types/node@22.20.8)(jsdom@29.1.1)(vite@8.4.4(@types/node@22.20.8))
+
   packages/core:
+    devDependencies:
+      typescript:
+        specifier: ~7.0.2
+        version: 7.0.2
+      vitest:
+        specifier: ^5.1.2
+        version: 5.1.2(@types/node@26.6.12)(jsdom@29.1.1)(vite@8.4.4(@types/node@26.6.12))
+
+  packages/export:
+    dependencies:
+      '@layouthero/core':
+        specifier: workspace:*
+        version: link:../core
+      '@layouthero/quality':
+        specifier: workspace:*
+        version: link:../quality
+    devDependencies:
+      typescript:
+        specifier: ~7.0.2
+        version: 7.0.2
+      vitest:
+        specifier: ^5.1.2
+        version: 5.1.2(@types/node@26.6.12)(jsdom@29.1.1)(vite@8.4.4(@types/node@26.6.12))
+
+  packages/handoff:
+    dependencies:
+      '@layouthero/core':
+        specifier: workspace:*
+        version: link:../core
+      '@layouthero/export':
+        specifier: workspace:*
+        version: link:../export
+      '@layouthero/quality':
+        specifier: workspace:*
+        version: link:../quality
+    devDependencies:
+      typescript:
+        specifier: ~7.0.2
+        version: 7.0.2
+      vitest:
+        specifier: ^5.1.2
+        version: 5.1.2(@types/node@26.6.12)(jsdom@29.1.1)(vite@8.4.4(@types/node@26.6.12))
+
+  packages/mcp:
+    dependencies:
+      '@layouthero/core':
+        specifier: workspace:*
+        version: link:../core
+      '@layouthero/permissions':
+        specifier: workspace:*
+        version: link:../permissions
+      '@layouthero/proposal':
+        specifier: workspace:*
+        version: link:../proposal
+      '@layouthero/provider':
+        specifier: workspace:*
+        version: link:../provider
+      '@layouthero/task-composer':
+        specifier: workspace:*
+        version: link:../task-composer
+    devDependencies:
+      typescript:
+        specifier: ~7.0.2
+        version: 7.0.2
+      vitest:
+        specifier: ^5.1.2
+        version: 5.1.2(@types/node@26.6.12)(jsdom@29.1.1)(vite@8.4.4(@types/node@26.6.12))
+
+  packages/mcp-client:
+    dependencies:
+      '@layouthero/core':
+        specifier: workspace:*
+        version: link:../core
+      '@layouthero/mcp':
+        specifier: workspace:*
+        version: link:../mcp
+      '@layouthero/permissions':
+        specifier: workspace:*
+        version: link:../permissions
+      '@layouthero/proposal':
+        specifier: workspace:*
+        version: link:../proposal
+      '@layouthero/provider':
+        specifier: workspace:*
+        version: link:../provider
+    devDependencies:
+      typescript:
+        specifier: ~7.0.2
+        version: 7.0.2
+      vitest:
+        specifier: ^5.1.2
+        version: 5.1.2(@types/node@26.6.12)(jsdom@29.1.1)(vite@8.4.4(@types/node@26.6.12))
+
+  packages/mcp-slice:
+    dependencies:
+      '@layouthero/core':
+        specifier: workspace:*
+        version: link:../core
+      '@layouthero/mcp':
+        specifier: workspace:*
+        version: link:../mcp
+      '@layouthero/mcp-client':
+        specifier: workspace:*
+        version: link:../mcp-client
+      '@layouthero/permissions':
+        specifier: workspace:*
+        version: link:../permissions
+      '@layouthero/proposal':
+        specifier: workspace:*
+        version: link:../proposal
+      '@layouthero/provider':
+        specifier: workspace:*
+        version: link:../provider
+    devDependencies:
+      typescript:
+        specifier: ~7.0.2
+        version: 7.0.2
+      vitest:
+        specifier: ^5.1.2
+        version: 5.1.2(@types/node@26.6.12)(jsdom@29.1.1)(vite@8.4.4(@types/node@26.6.12))
+
+  packages/permissions:
+    dependencies:
+      '@layouthero/core':
+        specifier: workspace:*
+        version: link:../core
+    devDependencies:
+      typescript:
+        specifier: ~7.0.2
+        version: 7.0.2
+      vitest:
+        specifier: ^5.1.2
+        version: 5.1.2(@types/node@26.6.12)(jsdom@29.1.1)(vite@8.4.4(@types/node@26.6.12))
+
+  packages/proposal:
+    dependencies:
+      '@layouthero/core':
+        specifier: workspace:*
+        version: link:../core
+      '@layouthero/task-composer':
+        specifier: workspace:*
+        version: link:../task-composer
+    devDependencies:
+      typescript:
+        specifier: ~7.0.2
+        version: 7.0.2
+      vitest:
+        specifier: ^5.1.2
+        version: 5.1.2(@types/node@26.6.12)(jsdom@29.1.1)(vite@8.4.4(@types/node@26.6.12))
+
+  packages/provider:
+    devDependencies:
+      typescript:
+        specifier: ~7.0.2
+        version: 7.0.2
+      vitest:
+        specifier: ^5.1.2
+        version: 5.1.2(@types/node@26.6.12)(jsdom@29.1.1)(vite@8.4.4(@types/node@26.6.12))
+
+  packages/quality:
+    dependencies:
+      '@layouthero/core':
+        specifier: workspace:*
+        version: link:../core
     devDependencies:
       typescript:
         specifier: ~7.0.2
@@ -91,6 +280,24 @@ importers:
       '@types/node':
         specifier: ^26.6.12
         version: 26.6.12
+      typescript:
+        specifier: ~7.0.2
+        version: 7.0.2
+      vitest:
+        specifier: ^5.1.2
+        version: 5.1.2(@types/node@26.6.12)(jsdom@29.1.1)(vite@8.4.4(@types/node@26.6.12))
+
+  packages/secrets:
+    devDependencies:
+      typescript:
+        specifier: ~7.0.2
+        version: 7.0.2
+      vitest:
+        specifier: ^5.1.2
+        version: 5.1.2(@types/node@26.6.12)(jsdom@29.1.1)(vite@8.4.4(@types/node@26.6.12))
+
+  packages/task-composer:
+    devDependencies:
       typescript:
         specifier: ~7.0.2
         version: 7.0.2
@@ -375,6 +582,9 @@ packages:
 
   '@types/jest@30.0.0':
     resolution: {integrity: sha512-XTYugzhuwqWjws0CVz8QpM36+T+Dz5mTEBKhNs/esGLnCIlGdRy+Dq78NRjd7ls7r8BC8ZRMOrKlkO1hU0JOwA==}
+
+  '@types/node@22.20.8':
+    resolution: {integrity: sha512-HIbu2jGjtyPQptTmB/D/rtGXwdz5ZRxQ9AkMJCT/t7jNNg/+91X+pOBGV9/PC1Qt78QXrnptUfkssoDQyWgsAA==}
 
   '@types/node@26.6.12':
     resolution: {integrity: sha512-h66s0eBOU3ft10iH445vz5xkINr7pxStqYUwrKDsTPlSFX8cpr95NvPL7//EXRZSWHAS5lhQMp+sRWO5a3teXg==}
@@ -995,6 +1205,9 @@ packages:
     engines: {node: '>=16.20.0'}
     hasBin: true
 
+  undici-types@6.21.0:
+    resolution: {integrity: sha512-iwDZqg0QAGrg9Rav5H4n0M64c3mkR59cJ6wQp+7C4nI0gsmExaedaYLNO44eT4AtBBwjbTiGPMlt2Md0T9H9JQ==}
+
   undici-types@8.9.0:
     resolution: {integrity: sha512-KTDyRTYX8sWmKXAikPHHSyc63CRPETMctyjKFupcC6OBLXT3xsN0e9aF7m+mIXutFWpUXuedtowG7iLOzp0kQg==}
 
@@ -1333,6 +1546,10 @@ snapshots:
       expect: 30.5.2
       pretty-format: 30.5.1
 
+  '@types/node@22.20.8':
+    dependencies:
+      undici-types: 6.21.0
+
   '@types/node@26.6.12':
     dependencies:
       undici-types: 8.9.0
@@ -1421,6 +1638,15 @@ snapshots:
     dependencies:
       '@rolldown/pluginutils': 1.1.2
       vite: 8.4.4(@types/node@26.6.12)
+
+  '@vitest/mocker@5.1.2(vite@8.4.4(@types/node@22.20.8))':
+    dependencies:
+      '@jridgewell/trace-mapping': 0.3.31
+      '@vitest/spy': 5.1.2
+      estree-walker: 3.0.3
+      magic-string: 1.5.1
+    optionalDependencies:
+      vite: 8.4.4(@types/node@22.20.8)
 
   '@vitest/mocker@5.1.2(vite@8.4.4(@types/node@26.6.12))':
     dependencies:
@@ -1860,9 +2086,23 @@ snapshots:
       '@typescript/typescript-win32-arm64': 7.0.2
       '@typescript/typescript-win32-x64': 7.0.2
 
+  undici-types@6.21.0: {}
+
   undici-types@8.9.0: {}
 
   undici@7.30.5: {}
+
+  vite@8.4.4(@types/node@22.20.8):
+    dependencies:
+      lightningcss: 1.33.0
+      picomatch: 4.0.7
+      postcss: 8.5.35
+      rolldown: 1.5.1
+      tinyglobby: 0.2.17
+    optionalDependencies:
+      '@types/node': 22.20.8
+      fsevents: 2.3.3
+      napi-windows-process-start-time: 0.1.0
 
   vite@8.4.4(@types/node@26.6.12):
     dependencies:
@@ -1875,6 +2115,28 @@ snapshots:
       '@types/node': 26.6.12
       fsevents: 2.3.3
       napi-windows-process-start-time: 0.1.0
+
+  vitest@5.1.2(@types/node@22.20.8)(jsdom@29.1.1)(vite@8.4.4(@types/node@22.20.8)):
+    dependencies:
+      '@types/chai': 5.2.3
+      '@vitest/mocker': 5.1.2(vite@8.4.4(@types/node@22.20.8))
+      chai: 6.3.0
+      es-module-lexer: 2.3.2
+      expect-type: 1.4.0
+      magic-string: 1.5.1
+      obug: 3.0.0
+      picomatch: 4.0.7
+      std-env: 4.3.0
+      tinybench: 6.2.5
+      tinyexec: 1.5.1
+      tinyglobby: 0.2.17
+      vite: 8.4.4(@types/node@22.20.8)
+      why-is-node-running: 3.2.1
+    optionalDependencies:
+      '@types/node': 22.20.8
+      jsdom: 29.1.1
+    transitivePeerDependencies:
+      - msw
 
   vitest@5.1.2(@types/node@26.6.12)(jsdom@29.1.1)(vite@8.4.4(@types/node@26.6.12)):
     dependencies:

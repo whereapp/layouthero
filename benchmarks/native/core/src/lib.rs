@@ -9,6 +9,32 @@
 #![warn(clippy::all, clippy::pedantic)]
 #![allow(clippy::module_name_repetitions)]
 
+pub mod components;
+pub mod dtcg;
+pub mod tokens;
+
+pub use components::{
+    ComponentDiagnostic, ComponentDiagnosticCode, ComponentUsage, ComponentVariant,
+    DocumentDependencyGraph, ResolvedInstance, ResolvedInstanceNode, VariantAxis,
+    affected_instance_ids, apply_property_to_node, build_detached_subtree, component_usage,
+    default_variant_map, diagnose_document_components, document_dependency_graph,
+    missing_variant_combinations, parse_property_path, resolve_instance,
+    validate_component_definition, validate_components, validate_override_entry,
+    validate_property_value, validate_variant_selection,
+};
+pub use dtcg::{
+    DtcgDiagnostic, DtcgExportOptions, DtcgExportResult, DtcgImportResult, export_tokens_to_dtcg,
+    import_tokens_from_dtcg,
+};
+pub use tokens::{
+    ArtworkTheme, ColorValue, ResolvedToken, TokenBindingProperty, TokenBindings, TokenModes,
+    TokenNodeBindingRef, TokenUsage, TypedTokenValue, TypographyValue, contrast_ratio,
+    effective_artwork_theme, parse_color_value, parse_hex_color, parse_mode_alias,
+    parse_non_negative_scalar, parse_typed_token_value, parse_typography_value,
+    resolve_node_layout, resolve_node_paint, resolve_node_radius, resolve_node_typography,
+    resolve_token, token_usage, would_create_alias_cycle,
+};
+
 use serde::{Deserialize, Deserializer, Serialize};
 use std::collections::{BTreeMap, HashMap, HashSet};
 use thiserror::Error;
@@ -97,7 +123,23 @@ pub enum NodeKind {
     Instance,
 }
 
+/// Maximum explicit column count in the C2-01 grid subset.
+pub const MAX_GRID_COLUMNS: u32 = 12;
+
 /// Semantic layout intent. Derived geometry is computed separately.
+///
+/// `Wrap` and `Grid` are an additive C2-01 subset. Documents that only use
+/// `none` / `row` / `column` stay valid at format version 1.
+///
+/// Wrap is horizontal only: `gap` is the gap between items on a line, `row_gap`
+/// is the gap between lines. A hug-width wrap does not wrap (one line). Fill
+/// items use their min width as the line-break basis; leftover line width is
+/// then water-filled. There is no `align-content` and no column wrap.
+///
+/// Grid is a uniform row-major grid of `columns` (1..=[`MAX_GRID_COLUMNS`])
+/// equal tracks. `gap` is the column gap and `row_gap` is the row gap. `justify`
+/// stretches every child to the track on the inline axis. There are no spans,
+/// named areas, or auto-fit tracks.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 #[serde(rename_all = "snake_case")]
 pub enum Layout {
@@ -109,6 +151,19 @@ pub enum Layout {
     },
     Column {
         gap: f32,
+        padding: Padding,
+        align: Alignment,
+    },
+    Wrap {
+        gap: f32,
+        row_gap: f32,
+        padding: Padding,
+        align: Alignment,
+    },
+    Grid {
+        columns: u32,
+        gap: f32,
+        row_gap: f32,
         padding: Padding,
         align: Alignment,
     },
@@ -182,6 +237,10 @@ pub struct Node {
     pub semantic_role: Option<String>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub text: Option<TextBody>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub token_bindings: Option<TokenBindings>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub variant: Option<BTreeMap<String, String>>,
 }
 
 /// Unpublished text body carried on [`Node::text`] and on the wire.
@@ -197,6 +256,9 @@ pub struct TextBody {
     /// Face id. Only the pinned registered face is paintable.
     pub font_id: String,
 }
+
+/// Pinned font identifier supported by the CPU text shaper.
+pub const PINNED_FONT_ID: &str = "inter-regular-4.0";
 
 /// Canonical wire keys accepted inside a `text` object.
 pub const TEXT_BODY_KEYS: &[&str] = &["characters", "font_size", "font_id"];
@@ -315,6 +377,8 @@ pub struct Token {
     pub kind: TokenKind,
     pub value: serde_json::Value,
     pub alias: Option<Id>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub modes: Option<TokenModes>,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
@@ -334,7 +398,16 @@ pub struct Component {
     pub root_node_id: Id,
     pub nodes: Vec<Node>,
     pub overrides_whitelist: Vec<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub group: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub variant_axes: Option<Vec<VariantAxis>>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub variants: Option<Vec<ComponentVariant>>,
 }
+
+/// Alias matching the architecture specification terminology.
+pub type ComponentDefinition = Component;
 
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 pub struct Page {
@@ -355,6 +428,8 @@ pub struct Manifest {
     pub pages: Vec<Page>,
     pub active_branch: Option<String>,
     pub revision: u64,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub artwork_theme: Option<ArtworkTheme>,
 }
 
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
@@ -519,15 +594,10 @@ pub fn validate(document: &Document) -> Result<()> {
         )?;
     }
 
-    // Token alias acyclicity and kind consistency.
-    let token_map: BTreeMap<&str, &Token> =
-        document.tokens.iter().map(|t| (t.id.as_str(), t)).collect();
-    for token in &document.tokens {
-        if let Some(alias) = &token.alias {
-            Id::parse(alias.as_str())?;
-        }
-        check_alias_acyclic(token, &token_map)?;
-    }
+    // Token typed values, theme modes, alias acyclicity, and node token bindings.
+    tokens::validate_tokens(&document.tokens, &manifest.pages, &document.components)?;
+    // Component definitions, variant axes/combinations, and whitelist paths.
+    components::validate_components(&document.components, &document.tokens)?;
 
     Ok(())
 }
@@ -781,6 +851,32 @@ fn validate_strict_node_graph(nodes: &[Node], roots: &[Id]) -> Result<()> {
     Ok(())
 }
 
+fn check_flow_scalars(
+    node_id: &Id,
+    gap: f32,
+    row_gap: Option<f32>,
+    padding: &Padding,
+    columns: Option<u32>,
+) -> Result<()> {
+    check_scalar_bound(node_id, "layout.gap", gap, true)?;
+    if let Some(row_gap) = row_gap {
+        check_scalar_bound(node_id, "layout.row_gap", row_gap, true)?;
+    }
+    check_scalar_bound(node_id, "layout.padding.top", padding.top, true)?;
+    check_scalar_bound(node_id, "layout.padding.right", padding.right, true)?;
+    check_scalar_bound(node_id, "layout.padding.bottom", padding.bottom, true)?;
+    check_scalar_bound(node_id, "layout.padding.left", padding.left, true)?;
+    if let Some(columns) = columns
+        && !(1..=MAX_GRID_COLUMNS).contains(&columns)
+    {
+        return Err(ValidationError::InvalidDimension(
+            node_id.clone(),
+            format!("layout.columns must be 1..={MAX_GRID_COLUMNS}"),
+        ));
+    }
+    Ok(())
+}
+
 fn check_scalar_bound(node_id: &Id, label: &str, v: f32, non_negative: bool) -> Result<()> {
     if !v.is_finite() {
         return Err(ValidationError::NonFiniteGeometry(node_id.clone()));
@@ -826,36 +922,30 @@ fn check_geometry(node: &Node) -> Result<()> {
     match &node.layout {
         Layout::None => {}
         Layout::Row { gap, padding, .. } | Layout::Column { gap, padding, .. } => {
-            check_scalar_bound(&node.id, "layout.gap", *gap, true)?;
-            check_scalar_bound(&node.id, "layout.padding.top", padding.top, true)?;
-            check_scalar_bound(&node.id, "layout.padding.right", padding.right, true)?;
-            check_scalar_bound(&node.id, "layout.padding.bottom", padding.bottom, true)?;
-            check_scalar_bound(&node.id, "layout.padding.left", padding.left, true)?;
+            check_flow_scalars(&node.id, *gap, None, padding, None)?;
+        }
+        Layout::Wrap {
+            gap,
+            row_gap,
+            padding,
+            ..
+        } => {
+            check_flow_scalars(&node.id, *gap, Some(*row_gap), padding, None)?;
+        }
+        Layout::Grid {
+            columns,
+            gap,
+            row_gap,
+            padding,
+            ..
+        } => {
+            check_flow_scalars(&node.id, *gap, Some(*row_gap), padding, Some(*columns))?;
         }
     }
     Ok(())
 }
 
-fn check_alias_acyclic(token: &Token, map: &BTreeMap<&str, &Token>) -> Result<()> {
-    let mut current = token;
-    let mut path: HashSet<String> = HashSet::new();
-    while let Some(alias_id) = &current.alias {
-        if !path.insert(current.id.as_str().to_string()) {
-            return Err(ValidationError::AliasCycle(current.id.clone()));
-        }
-        let next = map
-            .get(alias_id.as_str())
-            .ok_or_else(|| ValidationError::UnknownAlias(alias_id.clone()))?;
-        if next.kind != current.kind {
-            return Err(ValidationError::AliasTypeMismatch(current.id.clone()));
-        }
-        if path.contains(next.id.as_str()) {
-            return Err(ValidationError::AliasCycle(next.id.clone()));
-        }
-        current = next;
-    }
-    Ok(())
-}
+// check_alias_acyclic moved to tokens.rs
 
 /// Serialize document to canonical JSON.
 ///
@@ -1209,14 +1299,11 @@ fn repair_unambiguous_document_graph(
     }
     let component_id_refs: HashSet<&str> = component_ids.iter().map(String::as_str).collect();
 
-    let token_map: BTreeMap<&str, &Token> =
-        document.tokens.iter().map(|t| (t.id.as_str(), t)).collect();
-    for token in &document.tokens {
-        if let Some(alias) = &token.alias {
-            Id::parse(alias.as_str())?;
-        }
-        check_alias_acyclic(token, &token_map)?;
-    }
+    tokens::validate_tokens(
+        &document.tokens,
+        &document.manifest.pages,
+        &document.components,
+    )?;
 
     let mut repaired = false;
     for page in &mut document.manifest.pages {
@@ -1734,6 +1821,8 @@ mod tests {
             overrides: BTreeMap::new(),
             semantic_role: None,
             text: None,
+            token_bindings: None,
+            variant: None,
         }
     }
 
@@ -1755,6 +1844,7 @@ mod tests {
                 }],
                 active_branch: None,
                 revision: 1,
+                artwork_theme: None,
             },
             tokens: vec![],
             components: vec![],
@@ -1905,6 +1995,7 @@ mod tests {
                 kind: TokenKind::Color,
                 value: serde_json::json!({"r": 0, "g": 0, "b": 0, "a": 255}),
                 alias: Some(b.clone()),
+                modes: None,
             },
             Token {
                 id: b.clone(),
@@ -1912,6 +2003,7 @@ mod tests {
                 kind: TokenKind::Color,
                 value: serde_json::json!({"r": 0, "g": 0, "b": 0, "a": 255}),
                 alias: Some(a.clone()),
+                modes: None,
             },
         ];
         assert!(matches!(
@@ -1929,6 +2021,7 @@ mod tests {
             kind: TokenKind::Color,
             value: serde_json::json!({}),
             alias: Some(Id::parse("missing-token").unwrap()),
+            modes: None,
         });
         assert!(matches!(
             validate(&doc),
@@ -2316,6 +2409,7 @@ mod tests {
                 kind: TokenKind::Spacing,
                 value: serde_json::json!(8.0),
                 alias: None,
+                modes: None,
             },
             Token {
                 id: bad_id.clone(),
@@ -2323,6 +2417,7 @@ mod tests {
                 kind: TokenKind::Color,
                 value: serde_json::json!({"r": 0, "g": 0, "b": 0, "a": 255}),
                 alias: Some(base_id),
+                modes: None,
             },
         ];
         assert_eq!(
@@ -2415,6 +2510,66 @@ mod tests {
             validate(&build_chain(MAX_NODE_DEPTH + 1)),
             Err(ValidationError::DepthExceeded(MAX_NODE_DEPTH + 1))
         );
+    }
+
+    #[test]
+    fn legacy_row_document_still_parses_and_wrap_grid_roundtrip() {
+        let legacy: Layout = serde_json::from_str(
+            r#"{"row":{"align":"start","gap":4.0,"padding":{"bottom":0.0,"left":0.0,"right":0.0,"top":0.0}}}"#,
+        )
+        .unwrap();
+        assert!(matches!(legacy, Layout::Row { gap, .. } if (gap - 4.0).abs() < f32::EPSILON));
+
+        let fixture = include_str!(
+            "../../../../docs/competitive/evidence/C2-01/layout-oracle-fixture.json"
+        );
+        let doc: Document = serde_json::from_str(fixture).unwrap();
+        assert!(validate(&doc).is_ok());
+
+        let wrap = Layout::Wrap {
+            gap: 8.0,
+            row_gap: 4.0,
+            padding: Padding {
+                top: 1.0,
+                right: 2.0,
+                bottom: 3.0,
+                left: 4.0,
+            },
+            align: Alignment::Center,
+        };
+        let wrap_back: Layout = serde_json::from_str(&serde_json::to_string(&wrap).unwrap()).unwrap();
+        assert_eq!(wrap, wrap_back);
+
+        let grid = Layout::Grid {
+            columns: 3,
+            gap: 8.0,
+            row_gap: 6.0,
+            padding: Padding::default(),
+            align: Alignment::Justify,
+        };
+        let grid_back: Layout = serde_json::from_str(&serde_json::to_string(&grid).unwrap()).unwrap();
+        assert_eq!(grid, grid_back);
+
+        let mut bad = basic_document();
+        bad.manifest.pages[0].nodes[0].layout = Layout::Grid {
+            columns: 0,
+            gap: 0.0,
+            row_gap: 0.0,
+            padding: Padding::default(),
+            align: Alignment::Start,
+        };
+        assert!(matches!(
+            validate(&bad),
+            Err(ValidationError::InvalidDimension(_, _))
+        ));
+        bad.manifest.pages[0].nodes[0].layout = Layout::Grid {
+            columns: 13,
+            gap: 0.0,
+            row_gap: -1.0,
+            padding: Padding::default(),
+            align: Alignment::Start,
+        };
+        assert!(validate(&bad).is_err());
     }
 
     #[test]
@@ -2819,18 +2974,184 @@ mod tests {
             root_node_id: comp_root.clone(),
             nodes: vec![comp_root_node, comp_child_node],
             overrides_whitelist: Vec::new(),
+            group: None,
+            variant_axes: None,
+            variants: None,
         });
         let component_report = repair_legacy_document(&component_doc).unwrap();
         assert!(component_report.repaired);
-        assert!(
+        assert_eq!(
             component_report.document.components[0]
                 .nodes
                 .iter()
                 .find(|node| node.id == comp_root)
                 .unwrap()
                 .children
-                .contains(&comp_child)
+                .contains(&comp_child),
+            true
         );
         assert!(validate_strict(&component_report.document).is_ok());
+    }
+
+    #[test]
+    fn typed_tokens_themes_transitive_cycles_and_dtcg_roundtrip() {
+        let mut doc = basic_document();
+        let tok_base = Id::parse("tok-base").unwrap();
+        let tok_mid = Id::parse("tok-mid").unwrap();
+        let tok_top = Id::parse("tok-top").unwrap();
+        let tok_type = Id::parse("tok-type").unwrap();
+        let tok_space = Id::parse("tok-space").unwrap();
+        let tok_rad = Id::parse("tok-rad").unwrap();
+
+        doc.tokens = vec![
+            Token {
+                id: tok_base.clone(),
+                name: "palette.brand".to_string(),
+                kind: TokenKind::Color,
+                value: serde_json::json!({"r": 88, "g": 73, "b": 213, "a": 255}),
+                alias: None,
+                modes: Some(TokenModes {
+                    light: Some(serde_json::json!({"r": 88, "g": 73, "b": 213, "a": 255})),
+                    dark: Some(serde_json::json!({"r": 178, "g": 169, "b": 255, "a": 255})),
+                }),
+            },
+            Token {
+                id: tok_mid.clone(),
+                name: "alias.mid".to_string(),
+                kind: TokenKind::Color,
+                value: serde_json::json!({}),
+                alias: Some(tok_base.clone()),
+                modes: None,
+            },
+            Token {
+                id: tok_top.clone(),
+                name: "semantic.accent".to_string(),
+                kind: TokenKind::Color,
+                value: serde_json::json!({}),
+                alias: Some(tok_mid.clone()),
+                modes: None,
+            },
+            Token {
+                id: tok_type.clone(),
+                name: "type.body".to_string(),
+                kind: TokenKind::Typography,
+                value: serde_json::json!({
+                    "font_family": "Inter",
+                    "font_size": 14,
+                    "line_height": 21,
+                    "font_weight": 400
+                }),
+                alias: None,
+                modes: None,
+            },
+            Token {
+                id: tok_space.clone(),
+                name: "space.md".to_string(),
+                kind: TokenKind::Spacing,
+                value: serde_json::json!(16),
+                alias: None,
+                modes: None,
+            },
+            Token {
+                id: tok_rad.clone(),
+                name: "radius.card".to_string(),
+                kind: TokenKind::Radius,
+                value: serde_json::json!(12),
+                alias: None,
+                modes: None,
+            },
+        ];
+        doc.manifest.pages[0].nodes[0].token_bindings = Some(TokenBindings {
+            fill: Some(tok_top.clone()),
+            radius: Some(tok_rad.clone()),
+            ..TokenBindings::default()
+        });
+        assert!(validate_strict(&doc).is_ok());
+
+        // Theme resolution follows multi-hop aliases
+        let light = resolve_token(&doc.tokens, &tok_top, ArtworkTheme::Light).unwrap();
+        let dark = resolve_token(&doc.tokens, &tok_top, ArtworkTheme::Dark).unwrap();
+        assert_eq!(
+            light.value,
+            TypedTokenValue::Color(ColorValue {
+                r: 88,
+                g: 73,
+                b: 213,
+                a: 255
+            })
+        );
+        assert_eq!(
+            dark.value,
+            TypedTokenValue::Color(ColorValue {
+                r: 178,
+                g: 169,
+                b: 255,
+                a: 255
+            })
+        );
+        assert_eq!(
+            light.alias_trail,
+            vec![tok_top.clone(), tok_mid.clone(), tok_base.clone()]
+        );
+        assert!(would_create_alias_cycle(&doc.tokens, &tok_base, &tok_top));
+
+        // Transitive cycle A -> B -> C -> A rejected
+        let mut cyc = doc.clone();
+        cyc.tokens[0].alias = Some(tok_top.clone());
+        assert!(matches!(
+            validate(&cyc),
+            Err(ValidationError::AliasCycle(_))
+        ));
+
+        // Negative spacing rejected
+        let mut neg = doc.clone();
+        neg.tokens[4].value = serde_json::json!(-8);
+        assert!(matches!(
+            validate(&neg),
+            Err(ValidationError::InvalidFormat(_))
+        ));
+
+        // DTCG export subset & warnings
+        let exported = export_tokens_to_dtcg(
+            &doc,
+            Some(DtcgExportOptions {
+                theme: ArtworkTheme::Dark,
+                include_extensions: true,
+            }),
+        );
+        assert!(
+            exported
+                .warnings
+                .iter()
+                .any(|w| w.code == "THEME_MODES_SUBSET")
+        );
+        assert!(
+            exported
+                .warnings
+                .iter()
+                .any(|w| w.code == "NODE_BINDINGS_OMITTED")
+        );
+        assert_eq!(exported.dtcg["palette"]["brand"]["$value"], "#b2a9ff");
+        assert_eq!(exported.dtcg["alias"]["mid"]["$value"], "{palette.brand}");
+        assert_eq!(exported.dtcg["semantic"]["accent"]["$value"], "{alias.mid}");
+
+        let imported = import_tokens_from_dtcg(&exported.dtcg);
+        assert!(imported.errors.is_empty());
+        assert_eq!(imported.tokens.len(), 6);
+
+        // Unsupported DTCG type warns; cycle errors
+        let bad_dtcg = serde_json::json!({
+            "fx": { "glow": { "$type": "shadow", "$value": {} } },
+            "x": { "$type": "color", "$value": "{y}" },
+            "y": { "$type": "color", "$value": "{x}" }
+        });
+        let bad_import = import_tokens_from_dtcg(&bad_dtcg);
+        assert!(
+            bad_import
+                .warnings
+                .iter()
+                .any(|w| w.code == "UNSUPPORTED_DTCG_TYPE")
+        );
+        assert!(bad_import.errors.iter().any(|e| e.code == "ALIAS_CYCLE"));
     }
 }

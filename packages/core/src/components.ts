@@ -1,0 +1,1217 @@
+// Reusable component definitions, variant axes/combinations, controlled overrides,
+// instance resolution, propagation diagnostics, and dependency graphs (M2-04 / C2-03).
+// Framework-independent: no DOM, React, SDK, or network imports.
+
+import {
+  MAX_COORDINATE,
+  MAX_GRID_COLUMNS,
+  PINNED_FONT_ID,
+  isValidId,
+  type Alignment,
+  type Component,
+  type Document,
+  type Geometry,
+  type Id,
+  type Layout,
+  type Node,
+  type Padding,
+  type Paint,
+  type TextBody,
+  type Token,
+} from "./index";
+import {
+  effectiveArtworkTheme,
+  expectedKindForBindingProperty,
+  parseColorValue,
+  parseNonNegativeScalar,
+  parseTypographyValue,
+  resolveNodeLayout,
+  resolveNodePaint,
+  resolveNodeRadius,
+  resolveNodeTypography,
+  resolveToken,
+  type ArtworkTheme,
+  type TokenBindingProperty,
+  type TokenBindings,
+  type TypographyValue,
+} from "./tokens";
+
+export interface VariantAxis {
+  name: string;
+  values: string[];
+  default_value?: string | null;
+}
+
+export interface ComponentVariant {
+  combination: Record<string, string>;
+  properties: Record<string, unknown>;
+}
+
+export type ComponentDiagnosticCode =
+  | "missing_source"
+  | "invalid_variant"
+  | "invalid_override"
+  | "duplicate_variant_combination"
+  | "missing_variant_combination";
+
+export interface ComponentDiagnostic {
+  code: ComponentDiagnosticCode;
+  component_id?: Id;
+  node_id?: Id;
+  key?: string;
+  message: string;
+}
+
+export interface ComponentUsage {
+  component_id: string;
+  instance_ids: Id[];
+  count_by_page: Record<string, number>;
+}
+
+export interface DocumentDependencyGraph {
+  components: Record<string, string[]>;
+  tokens_to_components: Record<string, string[]>;
+  tokens_to_instances: Record<string, string[]>;
+}
+
+export interface ResolvedInstanceNode {
+  template_node_id: Id;
+  node: Node;
+  effective_paint: Paint;
+  effective_layout: Layout;
+  effective_typography: TypographyValue | null;
+  effective_radius: number | null;
+  overridden_keys: string[];
+  variant_applied_keys: string[];
+}
+
+export interface ResolvedInstance {
+  instance_id: Id;
+  component_id: Id | null;
+  variant: Record<string, string>;
+  resolved_nodes: ResolvedInstanceNode[];
+  diagnostics: ComponentDiagnostic[];
+  overridden_keys: string[];
+  inherited_keys: string[];
+  token_dependencies: Id[];
+}
+
+const ROOT_PROPERTY_NAMES = new Set([
+  "paint",
+  "visible",
+  "name",
+  "layout",
+  "geometry",
+  "typography",
+  "radius",
+  "text",
+  "text.characters",
+  "text.font_size",
+  "text.font_id",
+  "token_bindings.fill",
+  "token_bindings.typography",
+  "token_bindings.gap",
+  "token_bindings.padding",
+  "token_bindings.radius",
+]);
+
+function isPlainObject(v: unknown): v is Record<string, unknown> {
+  return typeof v === "object" && v !== null && !Array.isArray(v);
+}
+
+function deepClone<T>(value: T): T {
+  return JSON.parse(JSON.stringify(value)) as T;
+}
+
+export function parsePropertyPath(
+  component: Component,
+  rawKey: string
+): { ok: true; targetNodeId: Id; propName: string } | { ok: false; error: string } {
+  const key = rawKey.trim();
+  if (key.length === 0) {
+    return { ok: false, error: "property key must be non-empty" };
+  }
+  if (ROOT_PROPERTY_NAMES.has(key)) {
+    return { ok: true, targetNodeId: { value: component.root_node_id.value }, propName: key };
+  }
+  const dotIdx = key.indexOf(".");
+  if (dotIdx <= 0) {
+    return { ok: false, error: `unsupported property key '${key}'` };
+  }
+  const prefix = key.slice(0, dotIdx);
+  const rest = key.slice(dotIdx + 1);
+  if (!ROOT_PROPERTY_NAMES.has(rest)) {
+    return { ok: false, error: `unsupported property suffix '${rest}' in '${key}'` };
+  }
+  const target = component.nodes.find((n) => n.id.value === prefix);
+  if (!target) {
+    return {
+      ok: false,
+      error: `property key '${key}' references unknown template node '${prefix}' in component ${component.id.value}`,
+    };
+  }
+  return { ok: true, targetNodeId: { value: target.id.value }, propName: rest };
+}
+
+function parsePaintValue(value: unknown): { ok: true; value: Paint } | { ok: false; error: string } {
+  if (value === "none") return { ok: true, value: { kind: "none" } };
+  if (!isPlainObject(value)) {
+    return {
+      ok: false,
+      error: 'paint must be "none", {solid: {r,g,b,a}}, or {kind: "solid"|"none"}',
+    };
+  }
+  if (value.kind === "none") return { ok: true, value: { kind: "none" } };
+  if (value.kind === "solid") {
+    const color = parseColorValue({ r: value.r, g: value.g, b: value.b, a: value.a });
+    if (!color.ok) return color;
+    return {
+      ok: true,
+      value: {
+        kind: "solid",
+        r: color.value.r,
+        g: color.value.g,
+        b: color.value.b,
+        a: color.value.a,
+      },
+    };
+  }
+  if (isPlainObject(value.solid)) {
+    const color = parseColorValue(value.solid);
+    if (!color.ok) return color;
+    return {
+      ok: true,
+      value: {
+        kind: "solid",
+        r: color.value.r,
+        g: color.value.g,
+        b: color.value.b,
+        a: color.value.a,
+      },
+    };
+  }
+  return { ok: false, error: "unsupported paint value" };
+}
+
+function parseAlignment(raw: unknown): Alignment | null {
+  if (raw === "start" || raw === "center" || raw === "end" || raw === "justify") {
+    return raw;
+  }
+  return null;
+}
+
+function parsePaddingValue(
+  value: unknown
+): { ok: true; value: Padding } | { ok: false; error: string } {
+  if (!isPlainObject(value)) {
+    return { ok: false, error: "padding must be an object" };
+  }
+  const top = parseNonNegativeScalar(value.top, "padding.top");
+  if (!top.ok) return top;
+  const right = parseNonNegativeScalar(value.right, "padding.right");
+  if (!right.ok) return right;
+  const bottom = parseNonNegativeScalar(value.bottom, "padding.bottom");
+  if (!bottom.ok) return bottom;
+  const left = parseNonNegativeScalar(value.left, "padding.left");
+  if (!left.ok) return left;
+  return {
+    ok: true,
+    value: { top: top.value, right: right.value, bottom: bottom.value, left: left.value },
+  };
+}
+
+function parseColumnsValue(
+  value: unknown
+): { ok: true; value: number } | { ok: false; error: string } {
+  if (typeof value !== "number" || !Number.isFinite(value) || !Number.isInteger(value) || value < 0) {
+    return { ok: false, error: "layout.columns must be an integer" };
+  }
+  if (value < 1 || value > MAX_GRID_COLUMNS) {
+    return { ok: false, error: `layout.columns must be 1..=${MAX_GRID_COLUMNS}` };
+  }
+  return { ok: true, value };
+}
+
+function layoutFromKind(
+  kind: string,
+  body: Record<string, unknown>
+): { ok: true; value: Layout } | { ok: false; error: string } {
+  if (kind === "none") return { ok: true, value: { kind: "none" } };
+  if (kind === "row" || kind === "column" || kind === "wrap" || kind === "grid") {
+    const gap = parseNonNegativeScalar(body.gap, "layout.gap");
+    if (!gap.ok) return gap;
+    const padding = parsePaddingValue(body.padding);
+    if (!padding.ok) return padding;
+    const align = parseAlignment(body.align);
+    if (!align) return { ok: false, error: `invalid layout alignment '${String(body.align)}'` };
+    if (kind === "wrap") {
+      const rowGap = parseNonNegativeScalar(body.row_gap, "layout.row_gap");
+      if (!rowGap.ok) return rowGap;
+      return {
+        ok: true,
+        value: { kind: "wrap", gap: gap.value, row_gap: rowGap.value, padding: padding.value, align },
+      };
+    }
+    if (kind === "grid") {
+      const columns = parseColumnsValue(body.columns);
+      if (!columns.ok) return columns;
+      const rowGap = parseNonNegativeScalar(body.row_gap, "layout.row_gap");
+      if (!rowGap.ok) return rowGap;
+      return {
+        ok: true,
+        value: {
+          kind: "grid",
+          columns: columns.value,
+          gap: gap.value,
+          row_gap: rowGap.value,
+          padding: padding.value,
+          align,
+        },
+      };
+    }
+    return { ok: true, value: { kind, gap: gap.value, padding: padding.value, align } };
+  }
+  return { ok: false, error: `unsupported layout kind '${kind}'` };
+}
+
+function parseLayoutValue(value: unknown): { ok: true; value: Layout } | { ok: false; error: string } {
+  if (value === "none") return { ok: true, value: { kind: "none" } };
+  if (!isPlainObject(value)) {
+    return { ok: false, error: 'layout must be "none" or an object' };
+  }
+  if (typeof value.kind === "string") {
+    return layoutFromKind(value.kind, value);
+  }
+  for (const kind of ["row", "column", "wrap", "grid"] as const) {
+    if (isPlainObject(value[kind])) {
+      return layoutFromKind(kind, value[kind] as Record<string, unknown>);
+    }
+  }
+  return { ok: false, error: "unsupported layout representation" };
+}
+
+function parseGeometryValue(
+  value: unknown
+): { ok: true; value: Geometry } | { ok: false; error: string } {
+  if (!isPlainObject(value)) return { ok: false, error: "geometry must be an object" };
+  const keys = ["x", "y", "width", "height", "rotation"] as const;
+  for (const k of keys) {
+    const v = value[k];
+    if (typeof v !== "number" || !Number.isFinite(v)) {
+      return { ok: false, error: `geometry.${k} must be a finite number` };
+    }
+    if ((k === "width" || k === "height") && v < 0) {
+      return { ok: false, error: `geometry.${k} cannot be negative` };
+    }
+    if (Math.abs(v) > MAX_COORDINATE) {
+      return { ok: false, error: `geometry.${k} exceeds coordinate bound` };
+    }
+  }
+  return {
+    ok: true,
+    value: {
+      x: value.x as number,
+      y: value.y as number,
+      width: value.width as number,
+      height: value.height as number,
+      rotation: value.rotation as number,
+    },
+  };
+}
+
+function parseTextBodyOverride(
+  value: unknown
+): { ok: true; value: TextBody } | { ok: false; error: string } {
+  if (!isPlainObject(value)) return { ok: false, error: "text override must be an object" };
+  if (typeof value.characters !== "string") {
+    return { ok: false, error: "text.characters must be a string" };
+  }
+  if (
+    typeof value.font_size !== "number" ||
+    !Number.isFinite(value.font_size) ||
+    value.font_size <= 0 ||
+    value.font_size > MAX_COORDINATE
+  ) {
+    return { ok: false, error: "text.font_size must be finite and positive" };
+  }
+  if (typeof value.font_id !== "string" || value.font_id.trim().length === 0) {
+    return { ok: false, error: "text.font_id must be a non-empty string" };
+  }
+  return {
+    ok: true,
+    value: {
+      characters: value.characters,
+      font_size: value.font_size,
+      font_id: value.font_id,
+    },
+  };
+}
+
+function parseBindingSlot(prop: string): TokenBindingProperty | null {
+  switch (prop) {
+    case "token_bindings.fill":
+      return "fill";
+    case "token_bindings.typography":
+      return "typography";
+    case "token_bindings.gap":
+      return "gap";
+    case "token_bindings.padding":
+      return "padding";
+    case "token_bindings.radius":
+      return "radius";
+    default:
+      return null;
+  }
+}
+
+function parseTokenBindingOverride(
+  prop: string,
+  value: unknown,
+  tokens: readonly Token[],
+  checkTokens: boolean
+): { ok: true; tokenId: Id | null } | { ok: false; error: string } {
+  if (value === null) return { ok: true, tokenId: null };
+  const slot = parseBindingSlot(prop);
+  if (!slot) return { ok: false, error: `invalid binding slot '${prop}'` };
+  if (!isPlainObject(value) || typeof value.token_id !== "string" || !isValidId(value.token_id)) {
+    return { ok: false, error: `${prop} override must be {"token_id": "<id>"} or null` };
+  }
+  const tokenId: Id = { value: value.token_id };
+  if (checkTokens) {
+    const token = tokens.find((t) => t.id.value === tokenId.value);
+    if (!token) {
+      return { ok: false, error: `${prop} references unknown token '${tokenId.value}'` };
+    }
+    const expectedKind = expectedKindForBindingProperty(slot);
+    if (token.kind.kind !== expectedKind) {
+      return {
+        ok: false,
+        error: `${prop} requires ${expectedKind} token, got ${token.kind.kind}`,
+      };
+    }
+  }
+  return { ok: true, tokenId };
+}
+
+export function validatePropertyValue(
+  prop: string,
+  value: unknown,
+  tokens: readonly Token[],
+  checkTokens = true
+): { ok: true } | { ok: false; error: string } {
+  switch (prop) {
+    case "paint": {
+      const res = parsePaintValue(value);
+      return res.ok ? { ok: true } : res;
+    }
+    case "visible":
+      return typeof value === "boolean"
+        ? { ok: true }
+        : { ok: false, error: "visible must be a boolean" };
+    case "name":
+      return typeof value === "string"
+        ? { ok: true }
+        : { ok: false, error: "name must be a string" };
+    case "layout": {
+      const res = parseLayoutValue(value);
+      return res.ok ? { ok: true } : res;
+    }
+    case "geometry": {
+      const res = parseGeometryValue(value);
+      return res.ok ? { ok: true } : res;
+    }
+    case "typography": {
+      const res = parseTypographyValue(value);
+      return res.ok ? { ok: true } : res;
+    }
+    case "radius": {
+      const res = parseNonNegativeScalar(value, "radius");
+      return res.ok ? { ok: true } : res;
+    }
+    case "text": {
+      const res = parseTextBodyOverride(value);
+      return res.ok ? { ok: true } : res;
+    }
+    case "text.characters":
+      return typeof value === "string"
+        ? { ok: true }
+        : { ok: false, error: "text.characters must be a string" };
+    case "text.font_size":
+      return typeof value === "number" &&
+        Number.isFinite(value) &&
+        value > 0 &&
+        value <= MAX_COORDINATE
+        ? { ok: true }
+        : { ok: false, error: "text.font_size must be finite and positive" };
+    case "text.font_id":
+      return typeof value === "string" && value.trim().length > 0
+        ? { ok: true }
+        : { ok: false, error: "text.font_id must be a non-empty string" };
+    default:
+      if (prop.startsWith("token_bindings.")) {
+        const res = parseTokenBindingOverride(prop, value, tokens, checkTokens);
+        return res.ok ? { ok: true } : res;
+      }
+      return { ok: false, error: `unsupported property '${prop}'` };
+  }
+}
+
+export function applyPropertyToNode(
+  node: Node,
+  prop: string,
+  value: unknown
+): { ok: true } | { ok: false; error: string } {
+  switch (prop) {
+    case "paint": {
+      const res = parsePaintValue(value);
+      if (!res.ok) return res;
+      node.paint = res.value;
+      node.overrides.paint = deepClone(value);
+      return { ok: true };
+    }
+    case "visible": {
+      if (typeof value !== "boolean") return { ok: false, error: "visible must be a boolean" };
+      node.visible = value;
+      return { ok: true };
+    }
+    case "name": {
+      if (typeof value !== "string") return { ok: false, error: "name must be a string" };
+      node.name = value;
+      return { ok: true };
+    }
+    case "layout": {
+      const res = parseLayoutValue(value);
+      if (!res.ok) return res;
+      node.layout = res.value;
+      return { ok: true };
+    }
+    case "geometry": {
+      const res = parseGeometryValue(value);
+      if (!res.ok) return res;
+      node.geometry = res.value;
+      return { ok: true };
+    }
+    case "typography": {
+      const res = parseTypographyValue(value);
+      if (!res.ok) return res;
+      node.overrides.typography = deepClone(value);
+      return { ok: true };
+    }
+    case "radius": {
+      const res = parseNonNegativeScalar(value, "radius");
+      if (!res.ok) return res;
+      node.overrides.radius = value;
+      return { ok: true };
+    }
+    case "text": {
+      const res = parseTextBodyOverride(value);
+      if (!res.ok) return res;
+      node.text = res.value;
+      return { ok: true };
+    }
+    case "text.characters": {
+      if (typeof value !== "string") return { ok: false, error: "text.characters must be a string" };
+      node.text = node.text ?? {
+        characters: "",
+        font_size: 16,
+        font_id: PINNED_FONT_ID,
+      };
+      node.text.characters = value;
+      return { ok: true };
+    }
+    case "text.font_size": {
+      if (
+        typeof value !== "number" ||
+        !Number.isFinite(value) ||
+        value <= 0 ||
+        value > MAX_COORDINATE
+      ) {
+        return { ok: false, error: "text.font_size must be finite and positive" };
+      }
+      node.text = node.text ?? {
+        characters: "",
+        font_size: value,
+        font_id: PINNED_FONT_ID,
+      };
+      node.text.font_size = value;
+      return { ok: true };
+    }
+    case "text.font_id": {
+      if (typeof value !== "string" || value.trim().length === 0) {
+        return { ok: false, error: "text.font_id must be a non-empty string" };
+      }
+      node.text = node.text ?? {
+        characters: "",
+        font_size: 16,
+        font_id: value,
+      };
+      node.text.font_id = value;
+      return { ok: true };
+    }
+    default: {
+      if (prop.startsWith("token_bindings.")) {
+        const slot = parseBindingSlot(prop);
+        if (!slot) return { ok: false, error: `invalid binding slot '${prop}'` };
+        const parsed = parseTokenBindingOverride(prop, value, [], false);
+        if (!parsed.ok) return parsed;
+        const bindings: TokenBindings = { ...(node.token_bindings ?? {}) };
+        if (parsed.tokenId === null) {
+          delete bindings[slot];
+        } else {
+          bindings[slot] = parsed.tokenId;
+        }
+        if (
+          !bindings.fill &&
+          !bindings.typography &&
+          !bindings.gap &&
+          !bindings.padding &&
+          !bindings.radius
+        ) {
+          delete node.token_bindings;
+        } else {
+          node.token_bindings = bindings;
+        }
+        if (value === null) {
+          delete node.overrides[prop];
+        } else {
+          node.overrides[prop] = deepClone(value);
+        }
+        return { ok: true };
+      }
+      return { ok: false, error: `unsupported property '${prop}'` };
+    }
+  }
+}
+
+function canonicalCombinationKey(combo: Record<string, string>): string {
+  const keys = Object.keys(combo).sort();
+  return JSON.stringify(keys.map((k) => [k, combo[k]]));
+}
+
+export function validateComponentDefinition(
+  component: Component,
+  tokens: readonly Token[]
+): { ok: true } | { ok: false; message: string } {
+  if (component.name.trim().length === 0) {
+    return { ok: false, message: `component ${component.id.value} name must be non-empty` };
+  }
+  if (component.group !== undefined && component.group !== null && component.group.trim().length === 0) {
+    return {
+      ok: false,
+      message: `component ${component.id.value} group cannot be blank when provided`,
+    };
+  }
+  for (const key of component.overrides_whitelist) {
+    const p = parsePropertyPath(component, key);
+    if (!p.ok) return { ok: false, message: `whitelist: ${p.error}` };
+  }
+
+  const axisMap = new Map<string, VariantAxis>();
+  if (component.variant_axes) {
+    for (const axis of component.variant_axes) {
+      if (axis.name.trim().length === 0) {
+        return {
+          ok: false,
+          message: `component ${component.id.value} has an empty variant axis name`,
+        };
+      }
+      if (axisMap.has(axis.name)) {
+        return {
+          ok: false,
+          message: `component ${component.id.value} has duplicate variant axis '${axis.name}'`,
+        };
+      }
+      axisMap.set(axis.name, axis);
+      if (axis.values.length === 0) {
+        return {
+          ok: false,
+          message: `component ${component.id.value} axis '${axis.name}' must have at least one value`,
+        };
+      }
+      const seenVals = new Set<string>();
+      for (const val of axis.values) {
+        if (val.trim().length === 0) {
+          return {
+            ok: false,
+            message: `component ${component.id.value} axis '${axis.name}' has blank value`,
+          };
+        }
+        if (seenVals.has(val)) {
+          return {
+            ok: false,
+            message: `component ${component.id.value} axis '${axis.name}' has duplicate value '${val}'`,
+          };
+        }
+        seenVals.add(val);
+      }
+      if (
+        axis.default_value !== undefined &&
+        axis.default_value !== null &&
+        !seenVals.has(axis.default_value)
+      ) {
+        return {
+          ok: false,
+          message: `component ${component.id.value} axis '${axis.name}' default_value '${axis.default_value}' is not in values`,
+        };
+      }
+    }
+  }
+
+  if (component.variants) {
+    const seenCombos = new Set<string>();
+    for (let vi = 0; vi < component.variants.length; vi += 1) {
+      const variant = component.variants[vi]!;
+      for (const [axisName, axisVal] of Object.entries(variant.combination)) {
+        const axis = axisMap.get(axisName);
+        if (!axis) {
+          return {
+            ok: false,
+            message: `component ${component.id.value} variants[${vi}] references unknown axis '${axisName}'`,
+          };
+        }
+        if (!axis.values.includes(axisVal)) {
+          return {
+            ok: false,
+            message: `component ${component.id.value} variants[${vi}] has invalid value '${axisVal}' for axis '${axisName}'`,
+          };
+        }
+      }
+      const key = canonicalCombinationKey(variant.combination);
+      if (seenCombos.has(key)) {
+        return {
+          ok: false,
+          message: `component ${component.id.value} has duplicate variant combination at index ${vi}`,
+        };
+      }
+      seenCombos.add(key);
+
+      for (const [propKey, propVal] of Object.entries(variant.properties)) {
+        const parsed = parsePropertyPath(component, propKey);
+        if (!parsed.ok) {
+          return {
+            ok: false,
+            message: `component ${component.id.value} variants[${vi}].properties: ${parsed.error}`,
+          };
+        }
+        const validVal = validatePropertyValue(parsed.propName, propVal, tokens, true);
+        if (!validVal.ok) {
+          return {
+            ok: false,
+            message: `component ${component.id.value} variants[${vi}].properties['${propKey}']: ${validVal.error}`,
+          };
+        }
+      }
+    }
+  }
+
+  return { ok: true };
+}
+
+export function validateComponents(
+  components: readonly Component[],
+  tokens: readonly Token[]
+): { ok: true } | { ok: false; message: string } {
+  for (const component of components) {
+    const res = validateComponentDefinition(component, tokens);
+    if (!res.ok) return res;
+  }
+  return { ok: true };
+}
+
+export function validateOverrideEntry(
+  component: Component,
+  key: string,
+  value: unknown,
+  tokens: readonly Token[]
+): { ok: true } | { ok: false; error: string } {
+  if (!component.overrides_whitelist.includes(key)) {
+    return {
+      ok: false,
+      error: `override key '${key}' is not in component ${component.name} (${component.id.value}) overrides_whitelist`,
+    };
+  }
+  const parsed = parsePropertyPath(component, key);
+  if (!parsed.ok) return parsed;
+  return validatePropertyValue(parsed.propName, value, tokens, true);
+}
+
+export function defaultVariantMap(component: Component): Record<string, string> {
+  const out: Record<string, string> = {};
+  for (const axis of component.variant_axes ?? []) {
+    if (axis.default_value !== undefined && axis.default_value !== null) {
+      out[axis.name] = axis.default_value;
+    } else if (axis.values.length > 0) {
+      out[axis.name] = axis.values[0]!;
+    }
+  }
+  return out;
+}
+
+export function validateVariantSelection(
+  component: Component,
+  selection: Record<string, string>
+): { ok: true; value: Record<string, string> } | { ok: false; error: string } {
+  const axes = component.variant_axes ?? [];
+  const axisMap = new Map(axes.map((a) => [a.name, a]));
+
+  for (const [axisName, val] of Object.entries(selection)) {
+    const axis = axisMap.get(axisName);
+    if (!axis) {
+      return {
+        ok: false,
+        error: `unknown variant axis '${axisName}' for component ${component.id.value}`,
+      };
+    }
+    if (!axis.values.includes(val)) {
+      return {
+        ok: false,
+        error: `invalid value '${val}' for variant axis '${axisName}' on component ${component.id.value}`,
+      };
+    }
+  }
+
+  const effective = { ...defaultVariantMap(component), ...selection };
+  const variants = component.variants ?? [];
+  if (variants.length > 0) {
+    const targetKey = canonicalCombinationKey(effective);
+    const matched = variants.some((v) => canonicalCombinationKey(v.combination) === targetKey);
+    if (!matched) {
+      return {
+        ok: false,
+        error: `variant combination ${JSON.stringify(effective)} is not defined on component ${component.id.value}`,
+      };
+    }
+  }
+
+  return { ok: true, value: effective };
+}
+
+export function missingVariantCombinations(component: Component): Array<Record<string, string>> {
+  const axes = component.variant_axes;
+  const variants = component.variants;
+  if (!axes || !variants || axes.length === 0) return [];
+
+  let combos: Array<Record<string, string>> = [{}];
+  for (const axis of axes) {
+    const next: Array<Record<string, string>> = [];
+    for (const existing of combos) {
+      for (const val of axis.values) {
+        next.push({ ...existing, [axis.name]: val });
+        if (next.length > 256) break;
+      }
+      if (next.length > 256) break;
+    }
+    combos = next;
+  }
+
+  const definedKeys = new Set(variants.map((v) => canonicalCombinationKey(v.combination)));
+  return combos.filter((c) => !definedKeys.has(canonicalCombinationKey(c)));
+}
+
+export function componentUsage(document: Document, componentId: Id): ComponentUsage {
+  const instance_ids: Id[] = [];
+  const count_by_page: Record<string, number> = {};
+  for (const page of document.manifest.pages) {
+    let pageCount = 0;
+    for (const node of page.nodes) {
+      if (node.kind === "instance" && node.component_ref?.value === componentId.value) {
+        instance_ids.push({ value: node.id.value });
+        pageCount += 1;
+      }
+    }
+    if (pageCount > 0) {
+      count_by_page[page.id.value] = pageCount;
+    }
+  }
+  return {
+    component_id: componentId.value,
+    instance_ids,
+    count_by_page,
+  };
+}
+
+function collectTokenIdsFromProps(props: Record<string, unknown>, out: Set<string>): void {
+  for (const [k, v] of Object.entries(props)) {
+    if ((k === "token_bindings" || k.includes("token_bindings.")) && isPlainObject(v)) {
+      if (typeof v.token_id === "string") {
+        out.add(v.token_id);
+      }
+    }
+  }
+}
+
+export function documentDependencyGraph(document: Document): DocumentDependencyGraph {
+  const components: Record<string, string[]> = {};
+  const tokens_to_components: Record<string, string[]> = {};
+  const tokens_to_instances: Record<string, string[]> = {};
+  const compTokens = new Map<string, Set<string>>();
+
+  for (const comp of document.components) {
+    components[comp.id.value] = [];
+    const tset = new Set<string>();
+    for (const node of comp.nodes) {
+      const tb = node.token_bindings;
+      if (tb) {
+        for (const tid of [tb.fill, tb.typography, tb.gap, tb.padding, tb.radius]) {
+          if (tid) tset.add(tid.value);
+        }
+      }
+    }
+    for (const v of comp.variants ?? []) {
+      collectTokenIdsFromProps(v.properties, tset);
+    }
+    for (const tid of [...tset].sort()) {
+      (tokens_to_components[tid] ??= []).push(comp.id.value);
+    }
+    compTokens.set(comp.id.value, tset);
+  }
+
+  for (const page of document.manifest.pages) {
+    for (const node of page.nodes) {
+      if (node.kind === "instance" && node.component_ref) {
+        (components[node.component_ref.value] ??= []).push(node.id.value);
+        const instTokens = new Set(compTokens.get(node.component_ref.value) ?? []);
+        collectTokenIdsFromProps(node.overrides, instTokens);
+        const tb = node.token_bindings;
+        if (tb) {
+          for (const tid of [tb.fill, tb.typography, tb.gap, tb.padding, tb.radius]) {
+            if (tid) instTokens.add(tid.value);
+          }
+        }
+        for (const tid of [...instTokens].sort()) {
+          (tokens_to_instances[tid] ??= []).push(node.id.value);
+        }
+      }
+    }
+  }
+
+  return { components, tokens_to_components, tokens_to_instances };
+}
+
+export function resolveInstance(
+  document: Document,
+  instanceNode: Node,
+  theme: ArtworkTheme = effectiveArtworkTheme(document)
+): ResolvedInstance {
+  const diagnostics: ComponentDiagnostic[] = [];
+  if (!instanceNode.component_ref) {
+    diagnostics.push({
+      code: "missing_source",
+      node_id: { value: instanceNode.id.value },
+      message: `instance ${instanceNode.id.value} has no component_ref source`,
+    });
+    return {
+      instance_id: { value: instanceNode.id.value },
+      component_id: null,
+      variant: { ...(instanceNode.variant ?? {}) },
+      resolved_nodes: [],
+      diagnostics,
+      overridden_keys: [],
+      inherited_keys: [],
+      token_dependencies: [],
+    };
+  }
+
+  const component = document.components.find((c) => c.id.value === instanceNode.component_ref!.value);
+  if (!component) {
+    diagnostics.push({
+      code: "missing_source",
+      component_id: { value: instanceNode.component_ref.value },
+      node_id: { value: instanceNode.id.value },
+      message: `instance ${instanceNode.id.value} references missing component ${instanceNode.component_ref.value}`,
+    });
+    return {
+      instance_id: { value: instanceNode.id.value },
+      component_id: { value: instanceNode.component_ref.value },
+      variant: { ...(instanceNode.variant ?? {}) },
+      resolved_nodes: [],
+      diagnostics,
+      overridden_keys: [],
+      inherited_keys: [],
+      token_dependencies: [],
+    };
+  }
+
+  const rawVariant = instanceNode.variant ?? {};
+  const variantRes = validateVariantSelection(component, rawVariant);
+  let effectiveVariant: Record<string, string>;
+  if (variantRes.ok) {
+    effectiveVariant = variantRes.value;
+  } else {
+    diagnostics.push({
+      code: "invalid_variant",
+      component_id: { value: component.id.value },
+      node_id: { value: instanceNode.id.value },
+      message: variantRes.error,
+    });
+    effectiveVariant = { ...defaultVariantMap(component), ...rawVariant };
+  }
+
+  const clonedNodes = deepClone(component.nodes);
+  for (const n of clonedNodes) {
+    n.overrides = {};
+  }
+
+  const variantAppliedPerNode = new Map<string, string[]>();
+  const matchedVariant = (component.variants ?? []).find(
+    (v) => canonicalCombinationKey(v.combination) === canonicalCombinationKey(effectiveVariant)
+  );
+  if (matchedVariant) {
+    for (const [rawKey, rawVal] of Object.entries(matchedVariant.properties)) {
+      const parsed = parsePropertyPath(component, rawKey);
+      if (!parsed.ok) continue;
+      const targetNode = clonedNodes.find((n) => n.id.value === parsed.targetNodeId.value);
+      if (!targetNode) continue;
+      if (applyPropertyToNode(targetNode, parsed.propName, rawVal).ok) {
+        const list = variantAppliedPerNode.get(targetNode.id.value) ?? [];
+        list.push(rawKey);
+        variantAppliedPerNode.set(targetNode.id.value, list);
+      }
+    }
+  }
+
+  const overriddenKeys: string[] = [];
+  const overriddenPerNode = new Map<string, string[]>();
+  for (const [rawKey, rawVal] of Object.entries(instanceNode.overrides)) {
+    const valid = validateOverrideEntry(component, rawKey, rawVal, document.tokens);
+    if (!valid.ok) {
+      diagnostics.push({
+        code: "invalid_override",
+        component_id: { value: component.id.value },
+        node_id: { value: instanceNode.id.value },
+        key: rawKey,
+        message: valid.error,
+      });
+      continue;
+    }
+    const parsed = parsePropertyPath(component, rawKey);
+    if (!parsed.ok) continue;
+    const targetNode = clonedNodes.find((n) => n.id.value === parsed.targetNodeId.value);
+    if (!targetNode) continue;
+    const applied = applyPropertyToNode(targetNode, parsed.propName, rawVal);
+    if (!applied.ok) {
+      diagnostics.push({
+        code: "invalid_override",
+        component_id: { value: component.id.value },
+        node_id: { value: instanceNode.id.value },
+        key: rawKey,
+        message: applied.error,
+      });
+      continue;
+    }
+    overriddenKeys.push(rawKey);
+    const list = overriddenPerNode.get(targetNode.id.value) ?? [];
+    list.push(rawKey);
+    overriddenPerNode.set(targetNode.id.value, list);
+  }
+
+  const inheritedKeys = component.overrides_whitelist.filter((k) => !overriddenKeys.includes(k));
+  const tokenDepSet = new Set<string>();
+  const resolvedNodes: ResolvedInstanceNode[] = [];
+
+  for (const node of clonedNodes) {
+    const templateId = node.id.value;
+    if (templateId === component.root_node_id.value && instanceNode.token_bindings) {
+      const merged: TokenBindings = { ...(node.token_bindings ?? {}) };
+      if (!merged.fill && instanceNode.token_bindings.fill) {
+        merged.fill = { value: instanceNode.token_bindings.fill.value };
+      }
+      if (!merged.typography && instanceNode.token_bindings.typography) {
+        merged.typography = { value: instanceNode.token_bindings.typography.value };
+      }
+      if (!merged.gap && instanceNode.token_bindings.gap) {
+        merged.gap = { value: instanceNode.token_bindings.gap.value };
+      }
+      if (!merged.padding && instanceNode.token_bindings.padding) {
+        merged.padding = { value: instanceNode.token_bindings.padding.value };
+      }
+      if (!merged.radius && instanceNode.token_bindings.radius) {
+        merged.radius = { value: instanceNode.token_bindings.radius.value };
+      }
+      if (merged.fill || merged.typography || merged.gap || merged.padding || merged.radius) {
+        node.token_bindings = merged;
+      }
+    }
+    if (node.token_bindings) {
+      for (const tid of [
+        node.token_bindings.fill,
+        node.token_bindings.typography,
+        node.token_bindings.gap,
+        node.token_bindings.padding,
+        node.token_bindings.radius,
+      ]) {
+        if (!tid) continue;
+        tokenDepSet.add(tid.value);
+        const resolvedTok = resolveToken(document.tokens, tid, theme);
+        if (resolvedTok.ok) {
+          for (const trailId of resolvedTok.value.alias_trail) {
+            tokenDepSet.add(trailId.value);
+          }
+        }
+      }
+    }
+
+    resolvedNodes.push({
+      template_node_id: { value: templateId },
+      node,
+      effective_paint: resolveNodePaint(document, node, theme),
+      effective_layout: resolveNodeLayout(document, node, theme),
+      effective_typography: resolveNodeTypography(document, node, theme),
+      effective_radius: resolveNodeRadius(document, node, theme),
+      overridden_keys: overriddenPerNode.get(templateId) ?? [],
+      variant_applied_keys: variantAppliedPerNode.get(templateId) ?? [],
+    });
+  }
+
+  return {
+    instance_id: { value: instanceNode.id.value },
+    component_id: { value: component.id.value },
+    variant: effectiveVariant,
+    resolved_nodes: resolvedNodes,
+    diagnostics,
+    overridden_keys: overriddenKeys,
+    inherited_keys: inheritedKeys,
+    token_dependencies: [...tokenDepSet].sort().map((value) => ({ value })),
+  };
+}
+
+export function diagnoseDocumentComponents(document: Document): ComponentDiagnostic[] {
+  const diagnostics: ComponentDiagnostic[] = [];
+  const theme = effectiveArtworkTheme(document);
+
+  for (const comp of document.components) {
+    for (const missing of missingVariantCombinations(comp)) {
+      diagnostics.push({
+        code: "missing_variant_combination",
+        component_id: { value: comp.id.value },
+        message: `component ${comp.name} (${comp.id.value}) is missing variant combination ${JSON.stringify(missing)}`,
+      });
+    }
+  }
+
+  for (const page of document.manifest.pages) {
+    for (const node of page.nodes) {
+      if (node.kind === "instance") {
+        diagnostics.push(...resolveInstance(document, node, theme).diagnostics);
+      }
+    }
+  }
+
+  return diagnostics;
+}
+
+export function affectedInstanceIds(prev: Document, next: Document): Id[] {
+  const prevTheme = effectiveArtworkTheme(prev);
+  const nextTheme = effectiveArtworkTheme(next);
+  const prevNodes = new Map<string, Node>();
+  for (const p of prev.manifest.pages) {
+    for (const n of p.nodes) {
+      prevNodes.set(n.id.value, n);
+    }
+  }
+
+  const affected: Id[] = [];
+  for (const page of next.manifest.pages) {
+    for (const node of page.nodes) {
+      if (node.kind !== "instance") continue;
+      const prevNode = prevNodes.get(node.id.value);
+      if (!prevNode || prevNode.kind !== "instance") {
+        affected.push({ value: node.id.value });
+        continue;
+      }
+      const prevRes = resolveInstance(prev, prevNode, prevTheme);
+      const nextRes = resolveInstance(next, node, nextTheme);
+      if (
+        JSON.stringify(prevRes) !== JSON.stringify(nextRes) ||
+        JSON.stringify(prevNode) !== JSON.stringify(node)
+      ) {
+        affected.push({ value: node.id.value });
+      }
+    }
+  }
+  return affected;
+}
+
+export function buildDetachedSubtree(
+  document: Document,
+  instanceNode: Node,
+  existingIds: ReadonlySet<string>
+): { ok: true; root: Node; children: Node[] } | { ok: false; error: string } {
+  const theme = effectiveArtworkTheme(document);
+  const resolved = resolveInstance(document, instanceNode, theme);
+  if (!resolved.component_id) {
+    return { ok: false, error: `instance ${instanceNode.id.value} has missing source` };
+  }
+  const component = document.components.find((c) => c.id.value === resolved.component_id!.value);
+  if (!component) {
+    return { ok: false, error: `component ${resolved.component_id.value} not found` };
+  }
+  if (resolved.resolved_nodes.length === 0) {
+    return { ok: false, error: `component ${component.id.value} has no template nodes` };
+  }
+
+  const usedIds = new Set(existingIds);
+  const idMap = new Map<string, Id>();
+  idMap.set(component.root_node_id.value, { value: instanceNode.id.value });
+
+  for (const item of resolved.resolved_nodes) {
+    if (item.template_node_id.value === component.root_node_id.value) continue;
+    const base = `${instanceNode.id.value}__detached__${item.template_node_id.value}`;
+    let candidate = base.slice(0, 128);
+    let suffix = 1;
+    while (usedIds.has(candidate)) {
+      const tag = `_${suffix}`;
+      candidate = `${base.slice(0, 128 - tag.length)}${tag}`;
+      suffix += 1;
+    }
+    usedIds.add(candidate);
+    idMap.set(item.template_node_id.value, { value: candidate });
+  }
+
+  let detachedRoot: Node | null = null;
+  const detachedChildren: Node[] = [];
+
+  for (const item of resolved.resolved_nodes) {
+    const concrete = deepClone(item.node);
+    concrete.paint = item.effective_paint;
+    concrete.layout = item.effective_layout;
+    if (item.effective_typography && concrete.text) {
+      concrete.text.font_size = item.effective_typography.font_size;
+      const fam = item.effective_typography.font_family.trim().toLowerCase();
+      concrete.text.font_id =
+        fam === "inter" || item.effective_typography.font_family === PINNED_FONT_ID
+          ? PINNED_FONT_ID
+          : item.effective_typography.font_family;
+    }
+    concrete.overrides = {};
+    concrete.component_ref = null;
+    delete concrete.variant;
+    concrete.children = concrete.children
+      .map((cid) => idMap.get(cid.value))
+      .filter((cid): cid is Id => cid !== undefined);
+
+    if (item.template_node_id.value === component.root_node_id.value) {
+      concrete.id = { value: instanceNode.id.value };
+      if (concrete.kind === "instance") {
+        concrete.kind = "frame";
+      }
+      concrete.name = instanceNode.name;
+      concrete.parent_id = instanceNode.parent_id ? { value: instanceNode.parent_id.value } : null;
+      concrete.visible = instanceNode.visible;
+      concrete.locked = instanceNode.locked;
+      concrete.geometry = deepClone(instanceNode.geometry);
+      detachedRoot = concrete;
+    } else {
+      const newId = idMap.get(item.template_node_id.value);
+      if (!newId) return { ok: false, error: "missing detached child id" };
+      concrete.id = newId;
+      concrete.parent_id = concrete.parent_id
+        ? (idMap.get(concrete.parent_id.value) ?? null)
+        : null;
+      detachedChildren.push(concrete);
+    }
+  }
+
+  if (!detachedRoot) return { ok: false, error: "missing detached root node" };
+  return { ok: true, root: detachedRoot, children: detachedChildren };
+}

@@ -1,0 +1,39 @@
+HTTP/2 301 
+content-length: 0
+location: https://www.figma.com/
+date: Thu, 17 Dec 2026 11:22:07 GMT
+vary: Accept-Encoding
+x-cache: Miss from cloudfront
+via: 1.1 795296520f6c881b9bc43c02feb87e9a.cloudfront.net (CloudFront)
+x-amz-cf-pop: WAW51-P3
+alt-svc: h3=":443"; ma=86400
+x-amz-cf-id: 46hyQKrEdXLaooR5KqzjUja7YPIqG5wOHMM0Q426RJEkYC0iiUHrPw==
+x-content-type-options: nosniff
+strict-transport-security: max-age=31536000; includeSubDomains; preload
+server-timing: cdn-upstream-layer;desc="EDGE",cdn-upstream-dns;dur=0,cdn-upstream-connect;dur=296,cdn-upstream-fbl;dur=445,cdn-cache-miss,cdn-pop;desc="WAW51-P3",cdn-rid;desc="46hyQKrEdXLaooR5KqzjUja7YPIqG5wOHMM0Q426RJEkYC0iiUHrPw==",cdn-downstream-fbl;dur=450
+
+HTTP/2 200 
+content-type: text/html; charset=utf-8
+date: Thu, 17 Dec 2026 11:21:59 GMT
+x-frame-options: SAMEORIGIN
+cache-status: "Netlify Edge"; hit; ttl=31509237
+content-security-policy: default-src 'self' https://accounts.google.com/gsi/ ; script-src 'self' 'unsafe-eval' 'unsafe-inline' https://platform.twitter.com/js/ https://platform.twitter.com/widgets.js https://player.vimeo.com/api/player.js https://www.youtube.com/iframe_api https://www.youtube.com/s/player/ https://accounts.google.com/gsi/client https://adora-cdn.com/adora-start.js https://decagon.ai ; style-src 'self' 'unsafe-inline' https://fonts.googleapis.com/ https://accounts.google.com/gsi/style ; object-src 'none' ; base-uri 'self' ; font-src 'self' https://fonts.gstatic.com ; connect-src 'self' https://static.figma.com https://forms.figma.com https://boards-api.greenhouse.io/v1/boards/figma/jobs https://vimeo.com https://accounts.google.com/gsi/ https://figma.com/api/figment-proxy/monitor https://staging.figma.com/api/figment-proxy/monitor https://figma.com/api/figment-proxy/identify https://staging.figma.com/api/figment-proxy/identify https://figma.com/api/figment-proxy/page https://staging.figma.com/api/figment-proxy/page https://staging.figma.com/api/user/help-center https://www.figma.com/api/user/help-center https://cdn.sanity.io https://events.statsigapi.net/v1/rgstr https://statsigapi.net/v1/sdk_exception https://prodregistryv2.org/v1/rgstr https://featuregates.org/v1/initialize https://featureassets.org/v1/initialize https://o22594.ingest.sentry.io *.adora-cdn.com https://figma-marketing-tools.vercel.app/api/white-background https://decagon.ai ; frame-src 'self' *.figma.site https://www.figma.com https://marketing.figma.com https://marketing.staging.figma.com https://platform.twitter.com https://player.vimeo.com https://www.youtube.com https://accounts.google.com/gsi/ https://figma.com/api/figment-proxy/monitor https://staging.figma.com/api/figment-proxy/monitor https://figma.com/api/figment-proxy/identify https://staging.figma.com/api/figment-proxy/identify https://figma.com/api/figment-proxy/page https://staging.figma.com/api/figment-proxy/page https://decagon.ai https://sprig.figma.com https://sprig.staging.figma.com ; img-src 'self' data: blob: https://cdn.sanity.io https://i.vimeocdn.com https://*.figma.com https://i.ytimg.com https://www.gravatar.com https://i0.wp.com/s3-alpha.figma.com/ https://i1.wp.com/s3-alpha.figma.com/ https://i2.wp.com/s3-alpha.figma.com/ https://i3.wp.com/s3-alpha.figma.com/ ; media-src 'self' https://cdn.sanity.io https://static.figma.com ; worker-src 'self' ; upgrade-insecure-requests
+netlify-vary: query=__nextDataReq|_rsc, header=x-nextjs-data|x-next-debug-logging|next-router-prefetch|next-router-segment-prefetch|next-router-state-tree|next-url|rsc|accept-encoding, cookie=__prerender_bypass|__next_preview_data
+strict-transport-security: max-age=31536000; includeSubDomains; preload
+x-cf-cache-control: public,max-age=30,stale-if-error=172800
+x-content-type-options: nosniff
+x-content-type-options: nosniff
+x-nextjs-prerender: 1
+x-nextjs-stale-time: 300
+x-nf-request-id: 01MA1VSKY2BY12CXVM5P23T4EX
+cache-control: public,max-age=30,stale-if-error=172800
+etag: W/"15derievyy419oly"
+vary: rsc,Accept-Encoding
+x-cache: Hit from cloudfront
+via: 1.1 951034c69e8ad9b3329f677253820874.cloudfront.net (CloudFront)
+x-amz-cf-pop: WAW51-P3
+alt-svc: h3=":443"; ma=86400
+x-amz-cf-id: zYY-CGqTAmR6maVBgg_cS20mSdjzN4r_RUJ3i21fqChbe5uG7Dt6uQ==
+age: 8
+server-timing: cdn-cache-hit,cdn-pop;desc="WAW51-P3",cdn-rid;desc="zYY-CGqTAmR6maVBgg_cS20mSdjzN4r_RUJ3i21fqChbe5uG7Dt6uQ==",cdn-hit-layer;desc="REC",cdn-downstream-fbl;dur=24
+

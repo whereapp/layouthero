@@ -89,7 +89,11 @@ fn command_error_code(err: &CommandError) -> &'static str {
         CommandError::Validation(_) => "INVALID_INPUT",
         CommandError::Io(_) => "IO_FAILURE",
         CommandError::NothingToUndo | CommandError::NothingToRedo => "INVALID_INPUT",
-        CommandError::NodeNotFound(_) => "NOT_FOUND",
+        CommandError::NodeNotFound(_)
+        | CommandError::TokenNotFound(_)
+        | CommandError::ComponentNotFound(_)
+        | CommandError::MissingSource(_) => "NOT_FOUND",
+        CommandError::InvalidVariant(_) | CommandError::InvalidOverride(_) => "INVALID_INPUT",
         CommandError::IdempotencyMismatch => "INVALID_INPUT",
         CommandError::Forbidden(_) => "FORBIDDEN",
         CommandError::Locked(_) => "LOCKED",
@@ -408,11 +412,14 @@ fn blank_document() -> lh_core::Document {
                     overrides: Default::default(),
                     semantic_role: None,
                     text: None,
+                    token_bindings: None,
+                    variant: None,
                 }],
                 ordered_root_ids: vec![root],
             }],
             active_branch: None,
             revision: 1,
+            artwork_theme: None,
         },
         tokens: vec![],
         components: vec![],

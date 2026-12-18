@@ -63,11 +63,14 @@ mod tests {
                         overrides: Default::default(),
                         semantic_role: None,
                         text: None,
+                        token_bindings: None,
+                        variant: None,
                     }],
                     ordered_root_ids: vec![root],
                 }],
                 active_branch: None,
                 revision: 1,
+                artwork_theme: None,
             },
             tokens: vec![lh_core::Token {
                 id: Id::new(),
@@ -75,6 +78,7 @@ mod tests {
                 kind: TokenKind::Color,
                 value: serde_json::json!({"r":0,"g":0,"b":0,"a":255}),
                 alias: None,
+                modes: None,
             }],
             components: vec![],
         };

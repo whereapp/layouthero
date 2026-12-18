@@ -1,9 +1,11 @@
 import * as React from "react";
+import type { Document } from "@layouthero/core";
 import {
   StorageError,
   createCheckpointRepository,
   type IndexedDbCheckpointRepository,
   type LoadedProject,
+  type ProjectAssetDraft,
   type ProjectSummary,
 } from "../storage/index.ts";
 
@@ -14,7 +16,11 @@ export interface ProjectsActions {
   loading: boolean;
   status: ProjectsStatus;
   error: string | null;
-  createProject: (title: string) => Promise<string | null>;
+  createProject: (
+    title: string,
+    initialDocument?: Document,
+    initialAssets?: readonly ProjectAssetDraft[],
+  ) => Promise<string | null>;
   openProject: (projectId: string) => Promise<LoadedProject | null>;
   renameProject: (projectId: string, expectedRevision: number, title: string) => Promise<boolean>;
   deleteProject: (projectId: string, expectedRevision: number) => Promise<boolean>;
@@ -88,11 +94,15 @@ export function useProjects({
   }, [load]);
 
   const createProject = React.useCallback(
-    async (title: string): Promise<string | null> => {
+    async (
+      title: string,
+      initialDocument?: Document,
+      initialAssets?: readonly ProjectAssetDraft[],
+    ): Promise<string | null> => {
       setStatus("saving");
       setError(null);
       try {
-        const res = await repo.createProject({ title });
+        const res = await repo.createProject({ title, initialDocument, initialAssets });
         if (!res.ok) {
           setError(userMessage(res.error));
           return null;
