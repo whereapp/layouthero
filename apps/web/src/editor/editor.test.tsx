@@ -131,7 +131,7 @@ interface Harness {
   unmount: () => void;
 }
 
-async function renderProject(): Promise<Harness> {
+async function renderProject(maxHistoryEntries?: number): Promise<Harness> {
   const idbEnv = new MockIndexedDbEnvironment();
   const dbName = "layouthero-m1-10";
   const bus = createMockBroadcastChannelBus();
@@ -159,7 +159,7 @@ async function renderProject(): Promise<Harness> {
     initialProject: created.value,
     autosaveDebounceMs: null,
   });
-  const commands = new DocumentStore({ document: created.value.document });
+  const commands = new DocumentStore({ document: created.value.document, ...(maxHistoryEntries === undefined ? {} : { maxHistoryEntries }) });
   const pageId = created.value.document.manifest.pages[0]!.id.value;
   const view = render(
     <LocalProjectContext.Provider value={{ opened: created.value, commands, session }}>
@@ -195,6 +195,25 @@ describe("project route history, shortcuts and conflicts", () => {
 
   afterEach(() => {
     vi.unstubAllGlobals();
+  });
+
+  it("disables undo when the last retained entry is consumed", async () => {
+    const harness = await renderProject(1);
+    try {
+      await createWithTool("Frame (F)");
+      await createWithTool("Frame (F)");
+      expect(harness.commands.getRevision()).toBe(3);
+      const undo = screen.getByRole("button", { name: "Cofnij" });
+      fireEvent.click(undo);
+      expect(harness.commands.getRevision()).toBe(4);
+      expect(undo).toBeDisabled();
+      expect(screen.getByRole("button", { name: "Ponów" })).toBeEnabled();
+    } finally {
+      harness.unmount();
+      harness.session.dispose();
+      await harness.repository.close();
+      await harness.other.close();
+    }
   });
 
   it("undo and redo publish new revisions and the undone document is what IndexedDB reopens", async () => {

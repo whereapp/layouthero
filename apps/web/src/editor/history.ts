@@ -105,7 +105,7 @@ export function planRestore(input: {
     return {
       ok: false,
       message:
-        "Ten punkt nie jest w dostępnej historii sesji. Po ponownym otwarciu zostaje tylko bieżąca rewizja.",
+        "Ten punkt nie należy do dostępnej historii cofania i ponawiania.",
     };
   }
   return { ok: true, targetRevision: input.selected.revision };

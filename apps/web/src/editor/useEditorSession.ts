@@ -80,10 +80,14 @@ export function useEditorSession(
 
   const persist = React.useCallback(
     (document: Document) => {
-      session.markDirty(document, store.exportHistory());
+      const snapshot = store.exportHistory();
+      undoTargets.current = snapshot.past.map((entry) => entry.target_revision);
+      redoTargets.current = snapshot.future.map((entry) => entry.target_revision);
+      publishStacks();
+      session.markDirty(document, snapshot);
       void session.save();
     },
-    [session, store],
+    [publishStacks, session, store],
   );
 
   const publishDocument = React.useCallback(
@@ -116,9 +120,6 @@ export function useEditorSession(
         }
         return;
       }
-      undoTargets.current.pop();
-      redoTargets.current.push(before);
-      publishStacks();
       const document = store.getDocument();
       setHistory((current) =>
         appendHistory(current, {
@@ -157,9 +158,6 @@ export function useEditorSession(
       }
       return;
     }
-    redoTargets.current.pop();
-    undoTargets.current.push(before);
-    publishStacks();
     const document = store.getDocument();
     setHistory((current) =>
       appendHistory(current, {
@@ -186,11 +184,6 @@ export function useEditorSession(
         }
         return result;
       }
-      if (typeof result.value.undo_ref === "number") {
-        undoTargets.current.push(result.value.undo_ref);
-      }
-      redoTargets.current = [];
-      publishStacks();
       const document = store.getDocument();
       setHistory((current) =>
         appendHistory(current, {
@@ -206,7 +199,7 @@ export function useEditorSession(
       publishDocument(document);
       return result;
     },
-    [publishDocument, publishStacks, store],
+    [publishDocument, store],
   );
 
   const save = React.useCallback(() => {
@@ -263,7 +256,7 @@ export function useEditorSession(
       });
       if (!result.ok) {
         const unavailable =
-          "Ten punkt nie jest w dostępnej historii sesji. Po ponownym otwarciu zostaje tylko bieżąca rewizja.";
+          "Ten punkt nie należy do dostępnej historii cofania i ponawiania.";
         const message =
           result.error.code === "NOTHING_TO_UNDO"
             ? unavailable
@@ -277,9 +270,6 @@ export function useEditorSession(
         }
         return;
       }
-      undoTargets.current.push(before);
-      redoTargets.current = [];
-      publishStacks();
       const document = store.getDocument();
       setHistory((current) =>
         appendHistory(current, {
@@ -294,7 +284,7 @@ export function useEditorSession(
       setNotice(`Przywrócono rewizję ${plan.targetRevision} jako nową rewizję ${result.value.revision}.`);
       publishDocument(document);
     },
-    [publishDocument, publishStacks, session, store],
+    [publishDocument, session, store],
   );
 
   return {
