@@ -482,14 +482,29 @@ describe("IndexedDbCheckpointRepository (M1-06)", () => {
     const imported = await repo.importRecovery({
       bundleOrJson: backupRes.value.json,
       mode: "save_as_new",
-      newProjectId: "proj-quota-recovered",
-      newDocumentId: "doc-quota-recovered",
     });
     expect(imported.ok).toBe(true);
     if (imported.ok) {
       expect(imported.value.title).toBe("Unsaved Important Work");
       expect(imported.value.revision).toBe(1);
+      expect(imported.value.projectId).not.toBe(backupRes.value.bundle.projectId);
+      expect(imported.value.documentId).not.toBe(backupRes.value.bundle.documentId);
+      expect(imported.value.projectId).not.toBe(imported.value.documentId);
     }
+
+    const importedWithIds = await repo.importRecovery({
+      bundleOrJson: backupRes.value.json,
+      mode: "save_as_new",
+      newProjectId: "proj-quota-recovered-custom",
+      newDocumentId: "doc-quota-recovered-custom",
+    });
+    expect(importedWithIds).toMatchObject({
+      ok: true,
+      value: {
+        projectId: "proj-quota-recovered-custom",
+        documentId: "doc-quota-recovered-custom",
+      },
+    });
 
     session.dispose();
   });
@@ -603,6 +618,20 @@ describe("IndexedDbCheckpointRepository (M1-06)", () => {
       expect(backup.value.json).not.toContain("Secret Other Project");
       expect(backup.value.json).not.toContain("sk-secret-do-not-copy");
       expect(backup.value.json).not.toContain("ai_provider_key");
+    }
+
+    // A forbidden key within encoded snapshot JSON must be checked after decoding.
+    if (!backup.ok) throw backup.error;
+    const bundle = backup.value.bundle;
+    const snapshotDoc = makeValidDoc({ projectId: "proj-one", documentId: bundle.documentId });
+    snapshotDoc.manifest.pages[0].nodes[0].overrides = { apiKey: "test-placeholder" };
+    const documentJson = toJson(snapshotDoc);
+    for (const tampered of [
+      { ...bundle, activeSnapshot: { ...bundle.activeSnapshot, documentJson } },
+      { ...bundle, committedFallback: { storageRevision: 1, documentRevision: 1, updatedAt: bundle.exportedAt, documentJson } },
+    ]) {
+      const parsed = parseRecoveryBundle(JSON.stringify(tampered));
+      expect(parsed).toMatchObject({ ok: false, error: { code: "SECURITY_VIOLATION" } });
     }
 
     // Reject credential-like keys/strings in document or recovery payloads.

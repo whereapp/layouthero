@@ -1,6 +1,7 @@
 import * as React from "react";
-import { MAX_DOCUMENT_BYTES, type Document } from "@layouthero/core";
+import type { Document } from "@layouthero/core";
 import {
+  MAX_RECOVERY_BUNDLE_BYTES,
   StorageError,
   createCheckpointRepository,
   type IndexedDbCheckpointRepository,
@@ -186,7 +187,7 @@ export function useProjects({
     setStatus("saving");
     setError(null);
     try {
-      if (file.size > MAX_DOCUMENT_BYTES * 2) {
+      if (file.size > MAX_RECOVERY_BUNDLE_BYTES) {
         setError("Plik kopii jest za duży.");
         return;
       }

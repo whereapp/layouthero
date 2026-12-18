@@ -19,6 +19,10 @@ import {
   type StorageResult,
 } from "./types.ts";
 
+// A bundle can hold two documents as JSON strings. Escaping their quotes and
+// backslashes can double the encoded size. The envelope has its own allowance.
+export const MAX_RECOVERY_BUNDLE_BYTES = MAX_DOCUMENT_BYTES * 4 + 4096;
+
 const FORBIDDEN_SECRET_KEYS = new Set<string>([
   "apikey",
   "api_key",
@@ -356,10 +360,15 @@ export function buildRecoveryBundle(params: {
   };
 
   const json = JSON.stringify(bundle);
+  const byteLength = utf8ByteLength(json);
+  if (byteLength > MAX_RECOVERY_BUNDLE_BYTES) {
+    return storageErr("VALIDATION", "Recovery bundle exceeds maximum allowed size");
+  }
+
   return storageOk({
     bundle,
     json,
-    byteLength: utf8ByteLength(json),
+    byteLength,
   });
 }
 
@@ -374,7 +383,7 @@ export function parseRecoveryBundle(
 }> {
   let raw: unknown;
   if (typeof bundleOrJson === "string") {
-    if (utf8ByteLength(bundleOrJson) > MAX_DOCUMENT_BYTES * 2) {
+    if (utf8ByteLength(bundleOrJson) > MAX_RECOVERY_BUNDLE_BYTES) {
       return storageErr("VALIDATION", "Recovery bundle exceeds maximum allowed size");
     }
     try {
@@ -435,6 +444,9 @@ export function parseRecoveryBundle(
     return decodedActive;
   }
 
+  const activeSecret = assertNoSecretLeakage(decodedActive.value.document, "activeSnapshot.document");
+  if (activeSecret) return { ok: false, error: activeSecret };
+
   let committedFallbackDocument: Document | null = null;
   if (obj.committedFallback !== null && obj.committedFallback !== undefined) {
     const fallback = obj.committedFallback as Record<string, unknown>;
@@ -445,6 +457,9 @@ export function parseRecoveryBundle(
     if (!decodedFallback.ok) {
       return decodedFallback;
     }
+    const fallbackSecret = assertNoSecretLeakage(decodedFallback.value.document, "committedFallback.document");
+    if (fallbackSecret) return { ok: false, error: fallbackSecret };
+
     committedFallbackDocument = decodedFallback.value.document;
   }
 

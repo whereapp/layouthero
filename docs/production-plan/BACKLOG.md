@@ -18,7 +18,7 @@
 | M1-09 | Layers, text, shapes and inspector | M1-08, M1-03 | Create/edit/reorder/lock/hide text, frames, rect/ellipse, undo and keyboard alternatives; advanced pen deferred. | 19, 22, 23 |
 | M1-10 | Commands, history and shortcuts | M1-09, M1-06 | Undo/redo/history restoration as new revision; command search and editor focus. | 28, 29 |
 | M1-11 | SDK/CLI local vertical slice | M1-04, M1-06 | CLI init/inspect/apply dry-run/render, JSON output, no account, root isolation. | — |
-| M1-12 | Core workflow gate | M1-07, M1-10, M1-11 | End-to-end new/edit/save/reopen/undo and headless render with CI evidence. | — |
+| M1-12 | Core workflow gate | M1-07, M1-10, M1-11 | End-to-end new/edit/save/reopen/undo and headless render with CI evidence. [Local evidence; K11/CI gate still open](evidence/M1-12/README.md). | — |
 | M2-01 | Auto layout and sizing | M1-12 | Nested rows/columns, padding/gap, fixed/fill/hug; deterministic at widths and undo. | 20 |
 | M2-02 | Assets and safe import/export archive | M1-12 | Asset hash, sanitized SVG, PNG/JPEG, package round trip, import diagnostics. | 6, 25 |
 | M2-03 | Token schema, alias and themes | M1-12 | Typed token aliases and cycle rejection, light/dark artwork themes separate from chrome. | 43, 44, 45, 46 |

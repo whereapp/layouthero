@@ -1,4 +1,11 @@
-import { isValidId, parseId, sha256Hex, validateStrict, type Document } from "@layouthero/core";
+import {
+  createId,
+  isValidId,
+  parseId,
+  sha256Hex,
+  validateStrict,
+  type Document,
+} from "@layouthero/core";
 import {
   assetStorageKey,
   inspectStoredAsset,
@@ -1225,12 +1232,27 @@ export class IndexedDbCheckpointRepository {
 
     if (mode === "save_as_new") {
       try {
-        if (input.newProjectId) {
-          doc.manifest.project_id = parseId(input.newProjectId);
-        }
-        if (input.newDocumentId) {
-          doc.manifest.document_id = parseId(input.newDocumentId);
-        }
+        const reservedIds = new Set(
+          [
+            parsed.value.bundle.projectId,
+            parsed.value.bundle.documentId,
+            input.newProjectId,
+            input.newDocumentId,
+          ].filter((id): id is string => id !== undefined)
+        );
+        const generateUniqueId = () => {
+          let id = createId().value;
+          while (reservedIds.has(id)) {
+            id = createId().value;
+          }
+          reservedIds.add(id);
+          return id;
+        };
+        const projectId = input.newProjectId ?? generateUniqueId();
+        reservedIds.add(projectId);
+        const documentId = input.newDocumentId ?? generateUniqueId();
+        doc.manifest.project_id = parseId(projectId);
+        doc.manifest.document_id = parseId(documentId);
       } catch (cause) {
         return storageErr(
           "VALIDATION",

@@ -46,6 +46,7 @@ export {
 } from "./types.ts";
 
 export {
+  MAX_RECOVERY_BUNDLE_BYTES,
   assertNoSecretLeakage,
   buildRecoveryBundle,
   createBlankDocument,

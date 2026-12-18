@@ -219,7 +219,7 @@ async function run() {
     assert.ok(snapshot && snapshot.documentJson, "kopia odzyskiwania zawiera migawkę dokumentu");
     const docJson = JSON.parse(snapshot.documentJson);
     assert.ok(docJson && docJson.manifest, "migawka zawiera manifest dokumentu");
-    assert.equal(docJson.manifest.revision, recoveryJson.baseRevision);
+    assert.equal(docJson.manifest.revision, snapshot.documentRevision);
     assert.equal(docJson.manifest.revision, recoveryRevision);
     recordStep("export-recovery", { ok: true, path: path.relative(repoDir, recoveryPath), revision: docJson.manifest.revision });
 
@@ -250,6 +250,8 @@ async function run() {
     ]);
     const copyBundle = JSON.parse(fs.readFileSync(await copyDownload.path(), "utf8"));
     const restored = JSON.parse(copyBundle.activeSnapshot.documentJson);
+    assert.equal(copyBundle.baseRevision, 1);
+    assert.equal(copyBundle.activeSnapshot.documentRevision, recoveryRevision);
     assert.notEqual(copyBundle.projectId, originalId);
     assert.notEqual(copyBundle.documentId, recoveryJson.documentId);
     assert.deepEqual(restored, {
