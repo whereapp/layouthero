@@ -88,6 +88,11 @@ export const MAX_ASSET_BYTES = 10 * 1024 * 1024; // 10 MB per asset
 export const MAX_ARCHIVE_BYTES = 100 * 1024 * 1024; // 100 MB archive
 export const MAX_ARCHIVE_ENTRIES = 1000;
 export const MAX_ARCHIVE_DEPTH = 16;
+// SE09: entry name length cap and SVG parser caps.
+export const MAX_ARCHIVE_NAME_BYTES = 1024;
+export const MAX_SVG_BYTES = 2 * 1024 * 1024; // 2 MB SVG source
+export const MAX_SVG_DEPTH = 64;
+export const MAX_SVG_ELEMENTS = 20000;
 
 // Executable/unsafe URI schemes stripped from SVG.
 export const UNSAFE_URI_SCHEMES = ["javascript:", "data:", "vbscript:", "file:"];

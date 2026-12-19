@@ -4,6 +4,18 @@
 // Node and browser alike.
 
 import { isUnsafeUri, type SanitizeDiagnostic, type SanitizedSvg } from "./types";
+import {
+  SVG_LIMITS,
+  SVG_PARSE_BUDGET_MS,
+  budgetExceeded,
+  type ParserBudget,
+  type SvgLimits,
+} from "./parserLimits";
+
+export interface SvgSanitizeOptions {
+  limits?: Partial<SvgLimits>;
+  budget?: ParserBudget;
+}
 
 const ATTR_URI_TARGETS = new Set(["href", "xlink:href", "src"]);
 
@@ -46,9 +58,68 @@ function stripUnsafeUriAttributes(svg: string, target: string): {
   return { svg: cleaned, stripped };
 }
 
-export function sanitizeSvg(input: string): SanitizedSvg {
+export function sanitizeSvg(input: string, options?: SvgSanitizeOptions): SanitizedSvg {
+  const limits: SvgLimits = { ...SVG_LIMITS, ...options?.limits };
+  const startedAt = (options?.budget?.now ?? (() => performance.now()))();
   const diagnostics: SanitizeDiagnostic[] = [];
   let svg = input;
+
+  // SE09: size cap before any processing.
+  const byteLength = new TextEncoder().encode(input).byteLength;
+  if (byteLength > limits.maxBytes) {
+    diagnostics.push({
+      message: `SVG exceeds maximum size (${byteLength} bytes).`,
+      severity: "unsupported",
+      location: "root",
+    });
+    return { svg: "", diagnostics };
+  }
+
+  // SE09: nesting depth and element count caps, scanned on the original markup.
+  const tagRe = /<(\/?)([a-zA-Z][a-zA-Z0-9]*)\b[^>]*?(\/?)>/g;
+  let depth = 0;
+  let maxDepth = 0;
+  let elements = 0;
+  let tags = 0;
+  let tagMatch: RegExpExecArray | null;
+  while ((tagMatch = tagRe.exec(input)) !== null) {
+    tags += 1;
+    if (tags % 256 === 0 && budgetExceeded(options?.budget, SVG_PARSE_BUDGET_MS, startedAt)) {
+      diagnostics.push({
+        message: "SVG parse exceeded the time budget.",
+        severity: "unsupported",
+        location: "root",
+      });
+      return { svg: "", diagnostics };
+    }
+    const closing = tagMatch[1] === "/";
+    const selfClosing = tagMatch[3] === "/";
+    if (closing) {
+      if (depth > 0) depth -= 1;
+      continue;
+    }
+    elements += 1;
+    if (elements > limits.maxElements) {
+      diagnostics.push({
+        message: `SVG exceeds maximum element count (${elements}).`,
+        severity: "unsupported",
+        location: "root",
+      });
+      return { svg: "", diagnostics };
+    }
+    if (!selfClosing) {
+      depth += 1;
+      if (depth > maxDepth) maxDepth = depth;
+      if (maxDepth > limits.maxDepth) {
+        diagnostics.push({
+          message: `SVG exceeds maximum nesting depth (${maxDepth}).`,
+          severity: "unsupported",
+          location: "root",
+        });
+        return { svg: "", diagnostics };
+      }
+    }
+  }
 
   // Detect prolog risks on the original input before any stripping.
   const hadDoctype = DOCTYPE_RE.test(input);
