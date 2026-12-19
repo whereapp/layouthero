@@ -287,7 +287,11 @@ export const Design: React.FC<DesignProps> = ({
       if (kind !== "lhproj") return;
       const unpacked = await unpackArchiveBytes(rawData);
       if (!unpacked.ok || !unpacked.archive) {
-        editor?.notify?.(`Import failed: ${unpacked.errors.join(", ")}`);
+        if (unpacked.newerFormat) {
+          editor?.notify?.(`Import failed: ${unpacked.newerFormat.message}`);
+        } else {
+          editor?.notify?.(`Import failed: ${unpacked.errors.join(", ")}`);
+        }
         return;
       }
       if (!unpacked.archive.document || typeof unpacked.archive.document !== "object") {

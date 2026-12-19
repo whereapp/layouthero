@@ -48,6 +48,9 @@ export interface ProjectsActions {
   deleteTrashedProject: (projectId: string, expectedTrashRevision: number) => Promise<boolean>;
   restoreCopy: (file: File) => Promise<void>;
   importArchive: (file: File) => Promise<{ projectId: string; title: string } | null>;
+  /** Original file bytes preserved when an import was refused as a newer format (RS09). */
+  preservedOriginal: { fileName: string; bytes: Uint8Array; message: string } | null;
+  clearPreservedOriginal: () => void;
   exportRecoveryJson: (projectId: string) => Promise<string | null>;
   refresh: () => Promise<void>;
 }
@@ -77,6 +80,8 @@ function userMessage(error: unknown): string {
         return "Błąd odczytu/zapisu bazy danych lokalnej.";
       case "SECURITY_VIOLATION":
         return "Odrzucano treść: wykryto niedozwolony token.";
+      case "UNSUPPORTED_NEWER_FORMAT":
+        return "Plik utworzony w nowszej wersji LayoutHero. Zaktualizuj aplikację, aby go otworzyć. Oryginalny plik nie został zmieniony i możesz go zachować.";
       default:
         return error.message || "Wystąpił błąd magazynu lokalnego.";
     }
@@ -97,6 +102,11 @@ export function useProjects({
   const [loading, setLoading] = React.useState(true);
   const [status, setStatus] = React.useState<ProjectsStatus>("idle");
   const [error, setError] = React.useState<string | null>(null);
+  const [preservedOriginal, setPreservedOriginal] = React.useState<{
+    fileName: string;
+    bytes: Uint8Array;
+    message: string;
+  } | null>(null);
 
   const load = React.useCallback(async () => {
     setLoading(true);
@@ -345,9 +355,14 @@ export function useProjects({
     [repo, load],
   );
 
+  const clearPreservedOriginal = React.useCallback(() => {
+    setPreservedOriginal(null);
+  }, []);
+
   const restoreCopy = React.useCallback(async (file: File) => {
     setStatus("saving");
     setError(null);
+    setPreservedOriginal(null);
     try {
       if (file.size > MAX_RECOVERY_BUNDLE_BYTES) {
         setError("Plik kopii jest za duży.");
@@ -372,6 +387,7 @@ export function useProjects({
     async (file: File): Promise<{ projectId: string; title: string } | null> => {
       setStatus("saving");
       setError(null);
+      setPreservedOriginal(null);
       try {
         if (file.size > MAX_ARCHIVE_BYTES) {
           setError("Plik archiwum .lhproj jest za duży.");
@@ -380,7 +396,15 @@ export function useProjects({
         const bytes = new Uint8Array(await file.arrayBuffer());
         const result = await repo.importProjectArchive({ bytes });
         if (!result.ok) {
-          setError(userMessage(result.error));
+          const message = userMessage(result.error);
+          if (result.error.code === "UNSUPPORTED_NEWER_FORMAT") {
+            setPreservedOriginal({
+              fileName: file.name || "archive.lhproj",
+              bytes,
+              message,
+            });
+          }
+          setError(message);
           return null;
         }
         await load();
@@ -430,6 +454,8 @@ export function useProjects({
     deleteTrashedProject,
     restoreCopy,
     importArchive,
+    preservedOriginal,
+    clearPreservedOriginal,
     exportRecoveryJson,
     refresh: load,
   };

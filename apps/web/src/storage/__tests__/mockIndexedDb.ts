@@ -18,6 +18,15 @@ function makeDomError(name: string, message: string): DOMException {
   return new DOMException(message, name);
 }
 
+export interface MockFaultContext {
+  dbName: string;
+  storeName: string;
+  operation: "put" | "delete";
+  key: string;
+}
+
+export type MockFaultInjector = (context: MockFaultContext) => DOMException | Error | null;
+
 function cloneValue<T>(value: T): T {
   return structuredClone(value);
 }
@@ -123,6 +132,7 @@ class MockIDBObjectStore {
       const def = this.tx.getStoreDef(this.storeName);
       const cloned = cloneValue(value);
       const key = String((cloned as Record<string, unknown>)[def.keyPath]);
+      this.tx.injectFault("put", this.storeName, key);
       this.tx.checkQuota(this.storeName, key, cloned);
       const map = this.tx.getWorkingMap(this.storeName);
       map.set(key, cloned);
@@ -133,6 +143,7 @@ class MockIDBObjectStore {
   delete(key: IDBValidKey): IDBRequest<undefined> {
     this.tx.assertWritable();
     return this.tx.enqueueRequest(() => {
+      this.tx.injectFault("delete", this.storeName, String(key));
       const map = this.tx.getWorkingMap(this.storeName);
       map.delete(String(key));
       return undefined;
@@ -201,6 +212,20 @@ class MockIDBTransaction {
     }
     if (this.state !== "active") {
       throw makeDomError("TransactionInactiveError", "Transaction is no longer active");
+    }
+  }
+
+  injectFault(operation: "put" | "delete", storeName: string, key: string): void {
+    const fault = this.factory.faultInjector?.({
+      dbName: this.backing.name,
+      storeName,
+      operation,
+      key,
+    });
+    if (fault) {
+      throw fault instanceof DOMException
+        ? fault
+        : makeDomError("UnknownError", fault.message);
     }
   }
 
@@ -411,6 +436,7 @@ export class MockIndexedDbEnvironment {
   maxBytes: number | null = null;
   failNextPutWithQuota = false;
   failNextCommitWith: "QuotaExceededError" | "AbortError" | null = null;
+  faultInjector: MockFaultInjector | null = null;
 
   readonly factory: IDBFactory;
 

@@ -1,0 +1,168 @@
+{
+  "generatedAt": "2026-12-19T16:32:10.759Z",
+  "rows": [
+    {
+      "fixture": "archive-v0-doc-v0.lhproj",
+      "hook": "before",
+      "stepIndex": 0,
+      "step": "archive:verify-v0",
+      "preserved": true,
+      "completedSteps": []
+    },
+    {
+      "fixture": "archive-v0-doc-v0.lhproj",
+      "hook": "before",
+      "stepIndex": 1,
+      "step": "document:0->1",
+      "preserved": true,
+      "completedSteps": [
+        "archive:verify-v0"
+      ]
+    },
+    {
+      "fixture": "archive-v0-doc-v0.lhproj",
+      "hook": "before",
+      "stepIndex": 2,
+      "step": "archive:0->1",
+      "preserved": true,
+      "completedSteps": [
+        "archive:verify-v0",
+        "document:0->1"
+      ]
+    },
+    {
+      "fixture": "archive-v0-doc-v0.lhproj",
+      "hook": "after",
+      "stepIndex": 0,
+      "step": "archive:verify-v0",
+      "preserved": true,
+      "completedSteps": [
+        "archive:verify-v0"
+      ]
+    },
+    {
+      "fixture": "archive-v0-doc-v0.lhproj",
+      "hook": "after",
+      "stepIndex": 1,
+      "step": "document:0->1",
+      "preserved": true,
+      "completedSteps": [
+        "archive:verify-v0",
+        "document:0->1"
+      ]
+    },
+    {
+      "fixture": "archive-v0-doc-v0.lhproj",
+      "hook": "after",
+      "stepIndex": 2,
+      "step": "archive:0->1",
+      "preserved": true,
+      "completedSteps": [
+        "archive:verify-v0",
+        "document:0->1",
+        "archive:0->1"
+      ]
+    },
+    {
+      "fixture": "archive-v0-doc-v1.lhproj",
+      "hook": "before",
+      "stepIndex": 0,
+      "step": "archive:verify-v0",
+      "preserved": true,
+      "completedSteps": []
+    },
+    {
+      "fixture": "archive-v0-doc-v1.lhproj",
+      "hook": "before",
+      "stepIndex": 1,
+      "step": "archive:0->1",
+      "preserved": true,
+      "completedSteps": [
+        "archive:verify-v0"
+      ]
+    },
+    {
+      "fixture": "archive-v0-doc-v1.lhproj",
+      "hook": "after",
+      "stepIndex": 0,
+      "step": "archive:verify-v0",
+      "preserved": true,
+      "completedSteps": [
+        "archive:verify-v0"
+      ]
+    },
+    {
+      "fixture": "archive-v0-doc-v1.lhproj",
+      "hook": "after",
+      "stepIndex": 1,
+      "step": "archive:0->1",
+      "preserved": true,
+      "completedSteps": [
+        "archive:verify-v0",
+        "archive:0->1"
+      ]
+    },
+    {
+      "fixture": "archive-v1-doc-v0.lhproj",
+      "hook": "before",
+      "stepIndex": 0,
+      "step": "archive:verify-v1",
+      "preserved": true,
+      "completedSteps": []
+    },
+    {
+      "fixture": "archive-v1-doc-v0.lhproj",
+      "hook": "before",
+      "stepIndex": 1,
+      "step": "document:0->1",
+      "preserved": true,
+      "completedSteps": [
+        "archive:verify-v1"
+      ]
+    },
+    {
+      "fixture": "archive-v1-doc-v0.lhproj",
+      "hook": "before",
+      "stepIndex": 2,
+      "step": "archive:recompute-v1-manifest",
+      "preserved": true,
+      "completedSteps": [
+        "archive:verify-v1",
+        "document:0->1"
+      ]
+    },
+    {
+      "fixture": "archive-v1-doc-v0.lhproj",
+      "hook": "after",
+      "stepIndex": 0,
+      "step": "archive:verify-v1",
+      "preserved": true,
+      "completedSteps": [
+        "archive:verify-v1"
+      ]
+    },
+    {
+      "fixture": "archive-v1-doc-v0.lhproj",
+      "hook": "after",
+      "stepIndex": 1,
+      "step": "document:0->1",
+      "preserved": true,
+      "completedSteps": [
+        "archive:verify-v1",
+        "document:0->1"
+      ]
+    },
+    {
+      "fixture": "archive-v1-doc-v0.lhproj",
+      "hook": "after",
+      "stepIndex": 2,
+      "step": "archive:recompute-v1-manifest",
+      "preserved": true,
+      "completedSteps": [
+        "archive:verify-v1",
+        "document:0->1",
+        "archive:recompute-v1-manifest"
+      ]
+    }
+  ]
+}

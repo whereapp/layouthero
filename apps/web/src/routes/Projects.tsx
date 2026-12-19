@@ -42,6 +42,8 @@ export const Projects: React.FC<{
     deleteTrashedProject,
     restoreCopy,
     importArchive,
+    preservedOriginal,
+    clearPreservedOriginal,
     exportRecoveryJson,
   } = useProjects({ repository: thumbnailRepository });
 
@@ -208,6 +210,24 @@ export const Projects: React.FC<{
     }
   };
 
+  const handleKeepOriginalArchive = () => {
+    if (!preservedOriginal) return;
+    const buffer = new ArrayBuffer(preservedOriginal.bytes.byteLength);
+    new Uint8Array(buffer).set(preservedOriginal.bytes);
+    const blob = new Blob([buffer], {
+      type: "application/octet-stream",
+    });
+    const url = URL.createObjectURL(blob);
+    const anchor = document.createElement("a");
+    anchor.href = url;
+    anchor.download = preservedOriginal.fileName;
+    document.body.appendChild(anchor);
+    anchor.click();
+    document.body.removeChild(anchor);
+    URL.revokeObjectURL(url);
+    clearPreservedOriginal();
+  };
+
   const handleExport = async (projectId: string) => {
     setExporting(projectId);
     const json = await exportRecoveryJson(projectId);
@@ -267,7 +287,16 @@ export const Projects: React.FC<{
 
       {error && (
         <div className="lh-projects-banner lh-banner--error" role="alert">
-          {error}
+          <span>{error}</span>
+          {preservedOriginal && (
+            <button
+              type="button"
+              className="lh-button lh-button--ghost lh-button--compact"
+              onClick={handleKeepOriginalArchive}
+            >
+              Zachowaj oryginalny plik ({preservedOriginal.fileName})
+            </button>
+          )}
         </div>
       )}
       {notice && (
