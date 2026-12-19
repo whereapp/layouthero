@@ -93,3 +93,20 @@ export type {
   BudgetedSendResult,
 } from "./context-budget";
 export { fitContextToBudget, sendWithinBudget } from "./context-budget";
+
+export type {
+  RunStage,
+  RunEventType,
+  RunJournalEvent,
+  IssuedBudget,
+  SavedRunResponse,
+  ProviderRunState,
+  JournalProviderState,
+  RunRecord,
+  StartRunInput,
+  ResponseReceivedInput,
+  ResumeValidationOutcome,
+  ResumeOptions,
+  ResumeResult,
+} from "./run-resume";
+export { RunJournal, createRunJournal } from "./run-resume";
