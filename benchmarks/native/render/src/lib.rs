@@ -13,9 +13,9 @@ use lh_core::{Geometry, Id, NodeKind, Paint};
 
 pub mod cache;
 pub use cache::{
-    contours_hit_test, tessellate_local_shape, transform_contours, GeometryCache, GeometryCacheKey,
-    GeometryCacheStats, LocalVectorShape, PathCommand, TessellatedGeometry,
-    DEFAULT_GEOMETRY_CACHE_CAPACITY,
+    DEFAULT_GEOMETRY_CACHE_CAPACITY, GeometryCache, GeometryCacheKey, GeometryCacheStats,
+    LocalVectorShape, PathCommand, TessellatedGeometry, contours_hit_test, tessellate_local_shape,
+    transform_contours,
 };
 
 /// A 4x4 column-major transform matrix (simplified: only translate + scale used).
@@ -517,8 +517,12 @@ pub fn item_bounds(item: &DisplayItem) -> Option<Geometry> {
         }
         DisplayItem::Clip { .. } | DisplayItem::TransformItem { .. } => return None,
     };
-    let (x, y, w, h) =
-        transform.rect_bbox(local_rect.x, local_rect.y, local_rect.width, local_rect.height);
+    let (x, y, w, h) = transform.rect_bbox(
+        local_rect.x,
+        local_rect.y,
+        local_rect.width,
+        local_rect.height,
+    );
     Some(Geometry {
         x,
         y,
@@ -585,11 +589,7 @@ pub fn cull_items(
 }
 
 impl Rasterizer {
-    fn draw_single_item(
-        &mut self,
-        item: &DisplayItem,
-        cache: Option<&mut GeometryCache>,
-    ) {
+    fn draw_single_item(&mut self, item: &DisplayItem, cache: Option<&mut GeometryCache>) {
         match item {
             DisplayItem::Rect {
                 rect,
@@ -601,8 +601,7 @@ impl Rasterizer {
                 if let Some(c) = clip {
                     self.push_clip(*c);
                 }
-                let (tx, ty, tw, th) =
-                    transform.rect_bbox(rect.x, rect.y, rect.width, rect.height);
+                let (tx, ty, tw, th) = transform.rect_bbox(rect.x, rect.y, rect.width, rect.height);
                 self.fill_rect(tx, ty, tw, th, paint);
                 if clip.is_some() {
                     self.pop_clip();
@@ -618,8 +617,7 @@ impl Rasterizer {
                 if let Some(c) = clip {
                     self.push_clip(*c);
                 }
-                let (tx, ty, tw, th) =
-                    transform.rect_bbox(rect.x, rect.y, rect.width, rect.height);
+                let (tx, ty, tw, th) = transform.rect_bbox(rect.x, rect.y, rect.width, rect.height);
                 self.fill_ellipse(tx, ty, tw, th, paint);
                 if clip.is_some() {
                     self.pop_clip();

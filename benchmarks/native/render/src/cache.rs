@@ -8,9 +8,20 @@ pub const DEFAULT_GEOMETRY_CACHE_CAPACITY: usize = 256;
 
 #[derive(Debug, Clone, Copy, PartialEq)]
 pub enum PathCommand {
-    MoveTo { x: f32, y: f32 },
-    LineTo { x: f32, y: f32 },
-    QuadTo { cx: f32, cy: f32, x: f32, y: f32 },
+    MoveTo {
+        x: f32,
+        y: f32,
+    },
+    LineTo {
+        x: f32,
+        y: f32,
+    },
+    QuadTo {
+        cx: f32,
+        cy: f32,
+        x: f32,
+        y: f32,
+    },
     CubicTo {
         c1x: f32,
         c1y: f32,
@@ -177,7 +188,11 @@ pub struct GeometryCacheKey {
 impl GeometryCacheKey {
     pub fn from_shape(shape: &LocalVectorShape) -> Self {
         Self {
-            commands: shape.commands.iter().map(CanonicalPathCommand::from).collect(),
+            commands: shape
+                .commands
+                .iter()
+                .map(CanonicalPathCommand::from)
+                .collect(),
             flatten_steps: shape.flatten_steps.max(1),
         }
     }
@@ -443,7 +458,10 @@ pub fn tessellate_local_shape(shape: &LocalVectorShape) -> TessellatedGeometry {
     }
 }
 
-pub fn transform_contours(contours: &[Vec<(f32, f32)>], transform: &Transform) -> Vec<Vec<(f32, f32)>> {
+pub fn transform_contours(
+    contours: &[Vec<(f32, f32)>],
+    transform: &Transform,
+) -> Vec<Vec<(f32, f32)>> {
     contours
         .iter()
         .map(|contour| {

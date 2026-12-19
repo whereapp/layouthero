@@ -400,15 +400,8 @@ impl ProjectionSession {
             &mut text_cache,
         )?;
         let (rgba, png) = rasterize_full(&items, scene.width, scene.height);
-        let mut session = Self::from_parts(
-            document,
-            profile,
-            scene,
-            items,
-            rgba,
-            png,
-            unknown_effect,
-        );
+        let mut session =
+            Self::from_parts(document, profile, scene, items, rgba, png, unknown_effect);
         session.font_catalog = font_catalog;
         session.text_cache = text_cache;
         Ok(session)
@@ -836,8 +829,10 @@ impl ProjectionSession {
 
         // A surface-size change invalidates the retained buffer, so it forces a
         // full redraw just like an unknown effect extent.
-        let full_redraw =
-            was_unknown || unknown_effect || self.font_dirty || old_surface != (surface_w, surface_h);
+        let full_redraw = was_unknown
+            || unknown_effect
+            || self.font_dirty
+            || old_surface != (surface_w, surface_h);
         let regions = if full_redraw {
             Vec::new()
         } else {
@@ -3284,7 +3279,10 @@ mod tests {
         )
         .unwrap();
         let initial = session.geometry_cache_stats();
-        assert_eq!(initial.max_entries, lh_render::DEFAULT_GEOMETRY_CACHE_CAPACITY);
+        assert_eq!(
+            initial.max_entries,
+            lh_render::DEFAULT_GEOMETRY_CACHE_CAPACITY
+        );
 
         let shape = LocalVectorShape::with_flatten_steps(
             vec![
