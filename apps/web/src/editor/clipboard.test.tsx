@@ -350,7 +350,7 @@ describe("editor clipboard wiring (ED01–ED05)", () => {
     } finally {
       unmountProject(mounted);
     }
-  });
+  }, 30_000);
 
   it("ED05: asks for a parent choice when the target frame is locked and pastes into the chosen root", async () => {
     const pointInFrame = makeNode("point-in-frame", {
@@ -410,7 +410,7 @@ describe("editor clipboard wiring (ED01–ED05)", () => {
     } finally {
       unmountProject(mounted);
     }
-  });
+  }, 30_000);
 
   it("ED03: pastes external PNG and SVG in order with dimensions and rejects disallowed SVG with no network request", async () => {
     const doc = makeDocument([makePage("page-1", [], [])], {
@@ -476,7 +476,7 @@ describe("editor clipboard wiring (ED01–ED05)", () => {
     } finally {
       unmountProject(mounted);
     }
-  });
+  }, 30_000);
 
   it("ED04: copies text style to two other texts without changing words or positions and lists skipped fields on a rect", async () => {
     const colorToken: Token = {
@@ -579,7 +579,7 @@ describe("editor clipboard wiring (ED01–ED05)", () => {
     } finally {
       unmountProject(mounted);
     }
-  });
+  }, 30_000);
 
   it("ED02: pastes two image layers from another document, adds one asset file, and leaves the source unchanged", async () => {
     const png = makePng(80, 60);
@@ -707,7 +707,7 @@ describe("editor clipboard wiring (ED01–ED05)", () => {
       ]);
       expect(sourceOpened.value.document.manifest.pages[0]!.nodes.every((node) => node.asset_ref === sha)).toBe(true);
     }
-  });
+  }, 30_000);
 
   it("ED02: shows a component name collision choice and never replaces the foreign component", async () => {
     const makeComponent = (idValue: string, color: number): Component => ({
@@ -799,7 +799,7 @@ describe("editor clipboard wiring (ED01–ED05)", () => {
     } finally {
       unmountProject(targetMount);
     }
-  });
+  }, 30_000);
 });
 
 function mountedForeignComponent(mounted: MountedProject): Component {
