@@ -1,0 +1,217 @@
+{
+  "card": "DS08",
+  "fixture": "Button instance (label 'Open docs', variant tone=secondary/state=default) swapped to Link",
+  "compatible_plan": {
+    "instance_id": {
+      "value": "inst-btn-swap"
+    },
+    "from_component_id": {
+      "value": "comp-btn"
+    },
+    "to_component_id": {
+      "value": "comp-link"
+    },
+    "result_variant": {
+      "tone": "secondary",
+      "state": "default"
+    },
+    "result_overrides": {
+      "label": "Open docs"
+    },
+    "preserved": {
+      "variant": {
+        "tone": "secondary",
+        "state": "default"
+      },
+      "overrides": {
+        "label": "Open docs"
+      }
+    },
+    "dropped": [],
+    "mismatches": [],
+    "requires_confirmation": false,
+    "diff": {
+      "component": {
+        "from": {
+          "value": "comp-btn"
+        },
+        "to": {
+          "value": "comp-link"
+        }
+      },
+      "variant": {
+        "from": {
+          "tone": "secondary",
+          "state": "default"
+        },
+        "to": {
+          "tone": "secondary",
+          "state": "default"
+        }
+      },
+      "overrides": {
+        "from": {
+          "label": "Open docs"
+        },
+        "to": {
+          "label": "Open docs"
+        }
+      }
+    }
+  },
+  "incompatible_plan": {
+    "instance_id": {
+      "value": "inst-btn-swap"
+    },
+    "from_component_id": {
+      "value": "comp-btn"
+    },
+    "to_component_id": {
+      "value": "comp-link"
+    },
+    "result_variant": {
+      "tone": "secondary",
+      "state": "default"
+    },
+    "result_overrides": {
+      "label": "Open docs"
+    },
+    "preserved": {
+      "variant": {
+        "tone": "secondary",
+        "state": "default"
+      },
+      "overrides": {
+        "label": "Open docs"
+      }
+    },
+    "dropped": [
+      {
+        "field": "override.showIcon",
+        "from_value": false,
+        "reason": "override key 'showIcon' is not supported by component Link (comp-link) properties or overrides_whitelist"
+      }
+    ],
+    "mismatches": [
+      {
+        "field": "override.showIcon",
+        "from_value": false,
+        "reason": "override key 'showIcon' is not supported by component Link (comp-link) properties or overrides_whitelist"
+      }
+    ],
+    "requires_confirmation": true,
+    "diff": {
+      "component": {
+        "from": {
+          "value": "comp-btn"
+        },
+        "to": {
+          "value": "comp-link"
+        }
+      },
+      "variant": {
+        "from": {
+          "tone": "secondary",
+          "state": "default"
+        },
+        "to": {
+          "tone": "secondary",
+          "state": "default"
+        }
+      },
+      "overrides": {
+        "from": {
+          "label": "Open docs",
+          "showIcon": false
+        },
+        "to": {
+          "label": "Open docs"
+        }
+      }
+    }
+  },
+  "incompatible_without_confirmation": {
+    "ok": false,
+    "code": "INVALID_SWAP",
+    "message": "Swapping instance inst-btn-swap to component comp-link drops incompatible state without confirmation: override.showIcon: override key 'showIcon' is not supported by component Link (comp-link) properties or overrides_whitelist",
+    "details": {
+      "instanceId": "inst-btn-swap",
+      "targetComponentId": "comp-link",
+      "mismatches": [
+        {
+          "field": "override.showIcon",
+          "from_value": false,
+          "reason": "override key 'showIcon' is not supported by component Link (comp-link) properties or overrides_whitelist"
+        }
+      ],
+      "dropped": [
+        {
+          "field": "override.showIcon",
+          "from_value": false,
+          "reason": "override key 'showIcon' is not supported by component Link (comp-link) properties or overrides_whitelist"
+        }
+      ],
+      "diff": {
+        "component": {
+          "from": {
+            "value": "comp-btn"
+          },
+          "to": {
+            "value": "comp-link"
+          }
+        },
+        "variant": {
+          "from": {
+            "tone": "secondary",
+            "state": "default"
+          },
+          "to": {
+            "tone": "secondary",
+            "state": "default"
+          }
+        },
+        "overrides": {
+          "from": {
+            "label": "Open docs",
+            "showIcon": false
+          },
+          "to": {
+            "label": "Open docs"
+          }
+        }
+      }
+    }
+  },
+  "preview_with_confirmation": {
+    "ok": true,
+    "valid": true,
+    "diff": {
+      "added_ids": [],
+      "removed_ids": [],
+      "modified_ids": [
+        {
+          "value": "inst-btn-swap"
+        }
+      ],
+      "affected_instance_ids": [
+        {
+          "value": "inst-btn-swap"
+        }
+      ],
+      "dependency_counts": {
+        "comp-link": 1
+      }
+    }
+  },
+  "confirmed_swap": {
+    "ok": true,
+    "component_ref": "comp-link",
+    "variant": {
+      "tone": "secondary",
+      "state": "default"
+    },
+    "overrides": {
+      "label": "Open docs"
+    }
+  }
+}

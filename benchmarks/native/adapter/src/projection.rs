@@ -555,18 +555,7 @@ impl ProjectionSession {
                     if let Some(expansion) = instance_expansions.get(node.id.as_str()) {
                         for diag in &expansion.resolved.diagnostics {
                             diagnostics.push(Diagnostic {
-                                code: match diag.code {
-                                    ComponentDiagnosticCode::MissingSource => "MISSING_SOURCE",
-                                    ComponentDiagnosticCode::InvalidVariant => "INVALID_VARIANT",
-                                    ComponentDiagnosticCode::InvalidOverride => "INVALID_OVERRIDE",
-                                    ComponentDiagnosticCode::DuplicateVariantCombination => {
-                                        "DUPLICATE_VARIANT_COMBINATION"
-                                    }
-                                    ComponentDiagnosticCode::MissingVariantCombination => {
-                                        "MISSING_VARIANT_COMBINATION"
-                                    }
-                                }
-                                .to_string(),
+                                code: component_diagnostic_code(diag.code).to_string(),
                                 node_id: Some(node.id.as_str().to_string()),
                                 message: diag.message.clone(),
                             });
@@ -601,18 +590,7 @@ impl ProjectionSession {
                         let resolved_missing = resolve_instance(&document, node, artwork_theme);
                         for diag in &resolved_missing.diagnostics {
                             diagnostics.push(Diagnostic {
-                                code: match diag.code {
-                                    ComponentDiagnosticCode::MissingSource => "MISSING_SOURCE",
-                                    ComponentDiagnosticCode::InvalidVariant => "INVALID_VARIANT",
-                                    ComponentDiagnosticCode::InvalidOverride => "INVALID_OVERRIDE",
-                                    ComponentDiagnosticCode::DuplicateVariantCombination => {
-                                        "DUPLICATE_VARIANT_COMBINATION"
-                                    }
-                                    ComponentDiagnosticCode::MissingVariantCombination => {
-                                        "MISSING_VARIANT_COMBINATION"
-                                    }
-                                }
-                                .to_string(),
+                                code: component_diagnostic_code(diag.code).to_string(),
                                 node_id: Some(node.id.as_str().to_string()),
                                 message: diag.message.clone(),
                             });
@@ -1093,6 +1071,19 @@ fn document_error(err: ValidationError) -> AdapterError {
     AdapterError::Document(err.to_string())
 }
 
+fn component_diagnostic_code(code: ComponentDiagnosticCode) -> &'static str {
+    match code {
+        ComponentDiagnosticCode::MissingSource => "MISSING_SOURCE",
+        ComponentDiagnosticCode::InvalidVariant => "INVALID_VARIANT",
+        ComponentDiagnosticCode::InvalidOverride => "INVALID_OVERRIDE",
+        ComponentDiagnosticCode::DuplicateVariantCombination => "DUPLICATE_VARIANT_COMBINATION",
+        ComponentDiagnosticCode::MissingVariantCombination => "MISSING_VARIANT_COMBINATION",
+        ComponentDiagnosticCode::InvalidSlotFill => "INVALID_SLOT_FILL",
+        ComponentDiagnosticCode::OrphanedOverride => "ORPHANED_OVERRIDE",
+        ComponentDiagnosticCode::ComponentCycle => "COMPONENT_CYCLE",
+    }
+}
+
 fn kind_name(kind: NodeKind) -> &'static str {
     match kind {
         NodeKind::Frame => "frame",
@@ -1344,6 +1335,24 @@ fn prepare_instance_expansion(
         return None;
     }
     let root_tpl_id = comp.root_node_id.clone();
+    // DS06: when an instance has slot fill children, hide the template fallback subtree of the
+    // slot host so only the filled content is laid out and painted.
+    let mut slot_fallback_ids: BTreeSet<String> = BTreeSet::new();
+    if !inst_node.children.is_empty()
+        && let Some(slot) = comp.slots.as_ref().and_then(|slots| slots.first())
+        && let Some(host) = comp.nodes.iter().find(|n| n.id == slot.node_id)
+    {
+        let mut stack: Vec<&Id> = host.children.iter().collect();
+        while let Some(id) = stack.pop() {
+            if slot_fallback_ids.insert(id.as_str().to_string())
+                && let Some(node) = comp.nodes.iter().find(|n| &n.id == id)
+            {
+                for child in &node.children {
+                    stack.push(child);
+                }
+            }
+        }
+    }
     let mut used = BTreeSet::new();
     used.insert(inst_node.id.as_str().to_string());
     let mut synth_id_by_tpl = BTreeMap::new();
@@ -1359,6 +1368,9 @@ fn prepare_instance_expansion(
 
     let mut layout_nodes = Vec::with_capacity(resolved.resolved_nodes.len());
     for item in &resolved.resolved_nodes {
+        if slot_fallback_ids.contains(item.template_node_id.as_str()) {
+            continue;
+        }
         let mut lnode = item.node.clone();
         lnode.layout = item.effective_layout.clone();
         let synth_id = synth_id_by_tpl.get(item.template_node_id.as_str())?.clone();
@@ -1367,6 +1379,7 @@ fn prepare_instance_expansion(
             .node
             .children
             .iter()
+            .filter(|cid| !slot_fallback_ids.contains(cid.as_str()))
             .filter_map(|cid| synth_id_by_tpl.get(cid.as_str()).cloned())
             .collect();
         if item.template_node_id == root_tpl_id {

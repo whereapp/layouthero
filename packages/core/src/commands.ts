@@ -22,8 +22,11 @@ import {
   affectedInstanceIds,
   buildDetachedSubtree,
   componentUsage,
+  planInstanceSwap,
   validateOverrideEntry,
+  validateSlotInsertion,
   validateVariantSelection,
+  type ComponentSlot,
   type ComponentVariant,
   type VariantAxis,
 } from "./components";
@@ -174,6 +177,8 @@ export interface ComponentPatch {
   overrides_whitelist?: string[];
   variant_axes?: VariantAxis[] | null;
   variants?: ComponentVariant[] | null;
+  /** Replace or clear named content slots. A slot cycle is rejected by document validation. */
+  slots?: ComponentSlot[] | null;
   node_patches?: ComponentNodePatch[];
 }
 
@@ -264,6 +269,14 @@ export interface OperationSetInstanceVariant {
 export interface OperationDetachInstance {
   kind: "DetachInstance";
   instance_id: Id;
+}
+
+export interface OperationSwapInstance {
+  kind: "SwapInstance";
+  instance_id: Id;
+  target_component_id: Id;
+  /** Required when the swap drops incompatible variant values or overrides (DS08). */
+  confirm?: boolean;
 }
 
 export interface OperationCreatePage {
@@ -381,7 +394,8 @@ export type Operation =
   | OperationSetOverride
   | OperationResetOverride
   | OperationSetInstanceVariant
-  | OperationDetachInstance;
+  | OperationDetachInstance
+  | OperationSwapInstance;
 
 export interface Batch {
   expected_revision: Revision;
@@ -425,6 +439,8 @@ export class CommandError extends Error {
     | "MISSING_SOURCE"
     | "INVALID_VARIANT"
     | "INVALID_OVERRIDE"
+    | "INVALID_SWAP"
+    | "SLOT_VIOLATION"
     | "IDEMPOTENCY_MISMATCH"
     | "NOTHING_TO_UNDO"
     | "NOTHING_TO_REDO"
@@ -846,6 +862,7 @@ function collectTargetIds(operations: Operation[]): Id[] {
       case "ResetOverride":
       case "SetInstanceVariant":
       case "DetachInstance":
+      case "SwapInstance":
         return op.instance_id;
       default:
         return op.id;
@@ -1825,6 +1842,19 @@ export class DocumentStore {
 
           getContainerNodes(doc, loc).push(newNode);
           const parent = findNodeInContainer(doc, loc, newNode.parent_id);
+          if (parent && parent.kind === "instance") {
+            const containerNodes = getContainerNodes(doc, loc);
+            const existing = containerNodes.filter(
+              (n) => parent.children.some((c) => c.value === n.id.value)
+            );
+            const slotCheck = validateSlotInsertion(doc, parent, existing, [newNode]);
+            if (!slotCheck.ok) {
+              return commandError("SLOT_VIOLATION", slotCheck.error, {
+                instanceId: parent.id.value,
+                nodeId: newNode.id.value,
+              });
+            }
+          }
           if (parent && !parent.children.some((c) => c.value === newNode.id.value)) {
             parent.children.push(deepClone(newNode.id));
           }
@@ -1904,6 +1934,36 @@ export class DocumentStore {
           }
           const dstLockErr = ensureUnlocked(doc, dstLoc, op.parent_id);
           if (dstLockErr) return dstLockErr;
+
+          const dstParentNode = findNodeInContainer(doc, dstLoc, op.parent_id);
+          if (dstParentNode && dstParentNode.kind === "instance") {
+            const ancestorChain = collectAncestorChain(doc, op.parent_id);
+            const movedIndex = ancestorChain.findIndex((aid) => aid.value === op.id.value);
+            if (movedIndex >= 0) {
+              const chain = [op.id.value, ...ancestorChain.slice(0, movedIndex).map((aid) => aid.value)];
+              return commandError(
+                "SLOT_VIOLATION",
+                `Cannot insert own ancestor ${op.id.value} into slot of instance ${op.parent_id.value}; chain: ${chain.join(" -> ")}`,
+                { id: op.id.value, instanceId: op.parent_id.value, chain }
+              );
+            }
+            const containerNodes = getContainerNodes(doc, dstLoc);
+            const existing = containerNodes.filter(
+              (n) =>
+                n.id.value !== op.id.value &&
+                dstParentNode.children.some((c) => c.value === n.id.value)
+            );
+            const movedNode = findNodeInContainer(doc, srcLoc, op.id);
+            if (movedNode) {
+              const slotCheck = validateSlotInsertion(doc, dstParentNode, existing, [movedNode]);
+              if (!slotCheck.ok) {
+                return commandError("SLOT_VIOLATION", slotCheck.error, {
+                  instanceId: dstParentNode.id.value,
+                  nodeId: op.id.value,
+                });
+              }
+            }
+          }
 
           if (srcLoc.kind === "page" && dstLoc.kind === "page" && srcLoc.index !== dstLoc.index) {
             if (isAncestorInContainer(doc, srcLoc, op.id, op.parent_id)) {
@@ -2237,6 +2297,13 @@ export class DocumentStore {
             comp.variants = patch.variants;
           }
         }
+        if (patch.slots !== undefined) {
+          if (patch.slots === null) {
+            delete comp.slots;
+          } else {
+            comp.slots = patch.slots;
+          }
+        }
         if (patch.node_patches !== undefined) {
           for (const np of patch.node_patches) {
             const targetNode = comp.nodes.find((n) => n.id.value === np.id.value);
@@ -2310,7 +2377,7 @@ export class DocumentStore {
         }
         const effectiveOverrides = deepClone(op.overrides ?? {});
         for (const [k, v] of Object.entries(effectiveOverrides)) {
-          const ovCheck = validateOverrideEntry(component, k, v, doc.tokens);
+          const ovCheck = validateOverrideEntry(component, k, v, doc.tokens, doc.components);
           if (!ovCheck.ok) {
             return commandError("INVALID_OVERRIDE", ovCheck.error, {
               componentId: component.id.value,
@@ -2352,6 +2419,19 @@ export class DocumentStore {
           if (lockErr) return lockErr;
           getContainerNodes(doc, loc).push(instNode);
           const parent = findNodeInContainer(doc, loc, op.parent_id);
+          if (parent && parent.kind === "instance") {
+            const containerNodes = getContainerNodes(doc, loc);
+            const existing = containerNodes.filter(
+              (n) => parent.children.some((c) => c.value === n.id.value)
+            );
+            const slotCheck = validateSlotInsertion(doc, parent, existing, [instNode]);
+            if (!slotCheck.ok) {
+              return commandError("SLOT_VIOLATION", slotCheck.error, {
+                instanceId: parent.id.value,
+                nodeId: op.id.value,
+              });
+            }
+          }
           if (parent && !parent.children.some((c) => c.value === op.id.value)) {
             parent.children.push(deepClone(op.id));
           }
@@ -2407,7 +2487,7 @@ export class DocumentStore {
             { id: node.component_ref.value }
           );
         }
-        const check = validateOverrideEntry(comp, op.key, op.value, doc.tokens);
+        const check = validateOverrideEntry(comp, op.key, op.value, doc.tokens, doc.components);
         if (!check.ok) {
           return commandError("INVALID_OVERRIDE", check.error, {
             instanceId: op.instance_id.value,
@@ -2492,8 +2572,88 @@ export class DocumentStore {
       case "DetachInstance": {
         return detachInstanceInDoc(doc, op.instance_id, changedIds, batchDeleted);
       }
+      case "SwapInstance": {
+        const loc = findNodeContainer(doc, op.instance_id);
+        if (!loc) {
+          return commandError("NODE_NOT_FOUND", `Node ${op.instance_id.value} not found`, {
+            id: op.instance_id.value,
+          });
+        }
+        const lockErr = ensureUnlocked(doc, loc, op.instance_id);
+        if (lockErr) return lockErr;
+        const node = findNodeInContainer(doc, loc, op.instance_id)!;
+        if (node.kind !== "instance") {
+          return commandError(
+            "VALIDATION",
+            `Node ${op.instance_id.value} is not a component instance`,
+            { id: op.instance_id.value }
+          );
+        }
+        const target = doc.components.find((c) => c.id.value === op.target_component_id.value);
+        if (!target) {
+          return commandError(
+            "COMPONENT_NOT_FOUND",
+            `Component ${op.target_component_id.value} not found`,
+            { id: op.target_component_id.value }
+          );
+        }
+        if (node.children.length > 0 && (target.slots ?? []).length === 0) {
+          return commandError(
+            "SLOT_VIOLATION",
+            `Cannot swap instance ${op.instance_id.value} with slot content to component ${target.id.value}, which declares no slots`,
+            { instanceId: op.instance_id.value, componentId: target.id.value }
+          );
+        }
+        const planned = planInstanceSwap(doc, node, op.target_component_id);
+        if (!planned.ok) {
+          return commandError("INVALID_SWAP", planned.error, {
+            instanceId: op.instance_id.value,
+            targetComponentId: op.target_component_id.value,
+          });
+        }
+        const plan = planned.value;
+        if (plan.requires_confirmation && op.confirm !== true) {
+          return commandError(
+            "INVALID_SWAP",
+            `Swapping instance ${op.instance_id.value} to component ${target.id.value} drops incompatible state without confirmation: ${plan.mismatches
+              .map((m) => `${m.field}: ${m.reason}`)
+              .join("; ")}`,
+            {
+              instanceId: op.instance_id.value,
+              targetComponentId: op.target_component_id.value,
+              mismatches: plan.mismatches,
+              dropped: plan.dropped,
+              diff: plan.diff,
+            }
+          );
+        }
+        node.component_ref = { value: target.id.value };
+        node.overrides = deepClone(plan.result_overrides);
+        if (Object.keys(plan.result_variant).length > 0) {
+          node.variant = deepClone(plan.result_variant);
+        } else {
+          delete node.variant;
+        }
+        changedIds.push(deepClone(op.instance_id));
+        return null;
+      }
     }
   }
+}
+
+function collectAncestorChain(doc: Document, startId: Id): Id[] {
+  const chain: Id[] = [];
+  const seen = new Set<string>();
+  let current: Id | null = startId;
+  while (current && !seen.has(current.value)) {
+    seen.add(current.value);
+    chain.push(deepClone(current));
+    const loc = findNodeContainer(doc, current);
+    if (!loc) break;
+    const node = findNodeInContainer(doc, loc, current);
+    current = node?.parent_id ?? null;
+  }
+  return chain;
 }
 
 function applyNodePatchFields(node: Node, patch: NodePatch): void {
@@ -2609,6 +2769,8 @@ export interface CommandErrorCodes {
   NOTHING_TO_REDO: "NOTHING_TO_REDO";
   FORBIDDEN: "FORBIDDEN";
   LOCKED: "LOCKED";
+  SLOT_VIOLATION: "SLOT_VIOLATION";
+  INVALID_SWAP: "INVALID_SWAP";
 }
 
 export const ERROR_CODES: CommandErrorCodes = {
@@ -2625,6 +2787,8 @@ export const ERROR_CODES: CommandErrorCodes = {
   NOTHING_TO_REDO: "NOTHING_TO_REDO",
   FORBIDDEN: "FORBIDDEN",
   LOCKED: "LOCKED",
+  SLOT_VIOLATION: "SLOT_VIOLATION",
+  INVALID_SWAP: "INVALID_SWAP",
 };
 
 /** Build an atomic SetLayout batch for a node at the document's current revision. */

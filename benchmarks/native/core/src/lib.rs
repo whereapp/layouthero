@@ -14,13 +14,17 @@ pub mod dtcg;
 pub mod tokens;
 
 pub use components::{
-    ComponentDiagnostic, ComponentDiagnosticCode, ComponentUsage, ComponentVariant,
-    DocumentDependencyGraph, ResolvedInstance, ResolvedInstanceNode, VariantAxis,
-    affected_instance_ids, apply_property_to_node, build_detached_subtree, component_usage,
+    ComponentDependencyEdge, ComponentDependencyVia, ComponentDiagnostic, ComponentDiagnosticCode,
+    ComponentImpactChain, ComponentImpactFrame, ComponentImpactInstance, ComponentImpactOwner,
+    ComponentImpactReport, ComponentProperty, ComponentPropertyType, ComponentSlot, ComponentUsage,
+    ComponentVariant, DocumentDependencyGraph, ResolvedInstance, ResolvedInstanceNode, VariantAxis,
+    affected_instance_ids, apply_property_to_node, build_detached_subtree,
+    component_dependency_edges, component_impact_report, component_usage, default_property_values,
     default_variant_map, diagnose_document_components, document_dependency_graph,
     missing_variant_combinations, parse_property_path, resolve_instance,
-    validate_component_definition, validate_components, validate_override_entry,
-    validate_property_value, validate_variant_selection,
+    validate_component_definition, validate_component_property_value, validate_components,
+    validate_override_entry, validate_override_entry_with_components, validate_property_value,
+    validate_slots_for_document, validate_variant_selection,
 };
 pub use dtcg::{
     DtcgDiagnostic, DtcgExportOptions, DtcgExportResult, DtcgImportResult, export_tokens_to_dtcg,
@@ -408,6 +412,10 @@ pub struct Component {
     pub variant_axes: Option<Vec<VariantAxis>>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub variants: Option<Vec<ComponentVariant>>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub properties: Option<Vec<ComponentProperty>>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub slots: Option<Vec<ComponentSlot>>,
 }
 
 /// Alias matching the architecture specification terminology.
@@ -602,6 +610,8 @@ pub fn validate(document: &Document) -> Result<()> {
     tokens::validate_tokens(&document.tokens, &manifest.pages, &document.components)?;
     // Component definitions, variant axes/combinations, and whitelist paths.
     components::validate_components(&document.components, &document.tokens)?;
+    // Slot references and instance slot fill constraints.
+    components::validate_slots_for_document(document)?;
 
     Ok(())
 }
@@ -2992,6 +3002,8 @@ mod tests {
             group: None,
             variant_axes: None,
             variants: None,
+            properties: None,
+            slots: None,
         });
         let component_report = repair_legacy_document(&component_doc).unwrap();
         assert!(component_report.repaired);

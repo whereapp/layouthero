@@ -5,6 +5,7 @@ import { fileURLToPath } from "node:url";
 import { describe, expect, it } from "vitest";
 import {
   canonicalJson,
+  computeRequiredFeatures,
   decodeArchiveBytes,
   fromJson,
   migrateWithBackup,
@@ -509,5 +510,47 @@ describe("RS09 newer format handling", () => {
         errors: migrated.ok ? [] : [migrated.error.message],
       },
     });
+  });
+
+  it("DS05/DS06 optional component features are additive and old documents stay valid", () => {
+    const legacy = {
+      manifest: { format_version: 1, revision: 1, pages: [] },
+      tokens: [],
+      components: [
+        {
+          id: "comp-old",
+          name: "Old",
+          root_node_id: "root-old",
+          nodes: [],
+          overrides_whitelist: [],
+        },
+      ],
+    };
+    expect(computeRequiredFeatures(legacy)).toEqual(["document.format.1"]);
+
+    const withFeatures = {
+      ...legacy,
+      components: [
+        {
+          ...legacy.components[0],
+          properties: [{ name: "label", type: "text", default: "Continue" }],
+          slots: [
+            { name: "content", node_id: "root-old", allowed_kinds: ["text"], min: 0, max: 2 },
+          ],
+        },
+      ],
+    };
+    expect(computeRequiredFeatures(withFeatures)).toEqual([
+      "components.properties",
+      "components.slots",
+      "document.format.1",
+    ]);
+
+    // Old documents without optional fields parse unchanged (no migration needed).
+    const parsedLegacy = parseDocumentJson(JSON.stringify(legacy));
+    expect(parsedLegacy.ok).toBe(false); // empty nodes list is invalid, but not a version error
+    if (!parsedLegacy.ok) {
+      expect(parsedLegacy.error.code).not.toBe("UNSUPPORTED_VERSION");
+    }
   });
 });

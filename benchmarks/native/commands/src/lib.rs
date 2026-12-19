@@ -9,10 +9,11 @@
 //! monotonic revisions, and atomic disk persistence. EXPERIMENTAL, NOT FOR PRODUCTION.
 
 use lh_core::{
-    ArtworkTheme, Component, ComponentVariant, Geometry, Id, Layout, MAX_DOCUMENT_BYTES, Node,
-    NodeKind, Paint, SizeMode, TextBody, Token, TokenBindingProperty, TokenBindings, TokenModes,
-    ValidationError, VariantAxis, affected_instance_ids, build_detached_subtree, component_usage,
-    from_json, validate_override_entry, validate_strict, validate_variant_selection,
+    ArtworkTheme, Component, ComponentSlot, ComponentVariant, Geometry, Id, Layout,
+    MAX_DOCUMENT_BYTES, Node, NodeKind, Paint, SizeMode, TextBody, Token, TokenBindingProperty,
+    TokenBindings, TokenModes, ValidationError, VariantAxis, affected_instance_ids,
+    build_detached_subtree, component_usage, from_json, validate_override_entry,
+    validate_override_entry_with_components, validate_strict, validate_variant_selection,
 };
 use serde::{Deserialize, Serialize};
 use std::collections::{BTreeMap, HashMap, HashSet};
@@ -355,6 +356,12 @@ pub struct ComponentPatch {
         deserialize_with = "deserialize_double_option"
     )]
     pub variants: Option<Option<Vec<ComponentVariant>>>,
+    #[serde(
+        default,
+        skip_serializing_if = "Option::is_none",
+        deserialize_with = "deserialize_double_option"
+    )]
+    pub slots: Option<Option<Vec<ComponentSlot>>>,
     pub node_patches: Option<Vec<ComponentNodePatch>>,
 }
 
@@ -1412,6 +1419,9 @@ impl DocumentStore {
                 if let Some(vars_opt) = &patch.variants {
                     doc.components[comp_idx].variants = vars_opt.clone();
                 }
+                if let Some(slots_opt) = &patch.slots {
+                    doc.components[comp_idx].slots = slots_opt.clone();
+                }
                 if let Some(node_patches) = &patch.node_patches {
                     for np in node_patches {
                         let node = doc.components[comp_idx]
@@ -1497,8 +1507,14 @@ impl DocumentStore {
                     .map_err(CommandError::InvalidVariant)?;
                 let effective_overrides = overrides.clone().unwrap_or_default();
                 for (k, v) in &effective_overrides {
-                    validate_override_entry(&component, k, v, &doc.tokens)
-                        .map_err(CommandError::InvalidOverride)?;
+                    validate_override_entry_with_components(
+                        &doc.components,
+                        &component,
+                        k,
+                        v,
+                        &doc.tokens,
+                    )
+                    .map_err(CommandError::InvalidOverride)?;
                 }
                 let inst_geom = geometry.unwrap_or(root_tpl.geometry);
                 let inst_name = name
@@ -1588,8 +1604,14 @@ impl DocumentStore {
                     .find(|c| &c.id == comp_id)
                     .ok_or_else(|| CommandError::MissingSource(comp_id.clone()))?
                     .clone();
-                validate_override_entry(&component, key, value, &doc.tokens)
-                    .map_err(CommandError::InvalidOverride)?;
+                validate_override_entry_with_components(
+                    &doc.components,
+                    &component,
+                    key,
+                    value,
+                    &doc.tokens,
+                )
+                .map_err(CommandError::InvalidOverride)?;
                 let node_mut = find_node_in_container_mut(doc, container, instance_id)
                     .ok_or_else(|| CommandError::NodeNotFound(instance_id.clone()))?;
                 node_mut.overrides.insert(key.clone(), value.clone());
@@ -4523,6 +4545,8 @@ mod tests {
                     )]),
                 },
             ]),
+            properties: None,
+            slots: None,
         };
 
         store

@@ -1,0 +1,145 @@
+{
+  "card": "DS06",
+  "fixture": "Card slot 'content' with fallback example title/text; form fill created via CreateNode",
+  "slot_definition": [
+    {
+      "name": "content",
+      "node_id": {
+        "value": "card-body"
+      },
+      "allowed_kinds": [
+        "frame",
+        "text",
+        "instance"
+      ],
+      "allowed_components": [
+        {
+          "value": "comp-btn"
+        }
+      ],
+      "min": 0,
+      "max": 2
+    }
+  ],
+  "states": [
+    {
+      "label": "fallback example",
+      "instance_tree": [
+        {
+          "id": "inst-card-1",
+          "kind": "instance",
+          "name": "Card Instance",
+          "parent_id": null,
+          "children": []
+        }
+      ],
+      "slot": {
+        "name": "content",
+        "host_node_id": "card-body",
+        "fallback_template_node_ids": [
+          "card-default-title",
+          "card-default-text"
+        ],
+        "fill_node_ids": [],
+        "effective_node_ids": [
+          "card-default-title",
+          "card-default-text"
+        ],
+        "using_fallback": true
+      }
+    },
+    {
+      "label": "filled with form",
+      "instance_tree": [
+        {
+          "id": "inst-card-1",
+          "kind": "instance",
+          "name": "Card Instance",
+          "parent_id": null,
+          "children": [
+            "form-root"
+          ]
+        },
+        {
+          "id": "form-root",
+          "kind": "frame",
+          "name": "Form",
+          "parent_id": "inst-card-1",
+          "children": [
+            "form-field"
+          ]
+        },
+        {
+          "id": "form-field",
+          "kind": "text",
+          "name": "Email",
+          "parent_id": "form-root",
+          "children": []
+        }
+      ],
+      "slot": {
+        "name": "content",
+        "host_node_id": "card-body",
+        "fallback_template_node_ids": [
+          "card-default-title",
+          "card-default-text"
+        ],
+        "fill_node_ids": [
+          "form-root"
+        ],
+        "effective_node_ids": [
+          "form-root"
+        ],
+        "using_fallback": false
+      }
+    },
+    {
+      "label": "reset to fallback example",
+      "instance_tree": [
+        {
+          "id": "inst-card-1",
+          "kind": "instance",
+          "name": "Card Instance",
+          "parent_id": null,
+          "children": []
+        }
+      ],
+      "slot": {
+        "name": "content",
+        "host_node_id": "card-body",
+        "fallback_template_node_ids": [
+          "card-default-title",
+          "card-default-text"
+        ],
+        "fill_node_ids": [],
+        "effective_node_ids": [
+          "card-default-title",
+          "card-default-text"
+        ],
+        "using_fallback": true
+      }
+    }
+  ],
+  "negative_probe": {
+    "input": {
+      "kind": "MoveNode",
+      "id": "card-host",
+      "parent_id": "inst-card-2"
+    },
+    "expected": "SLOT_VIOLATION with full chain, document unchanged",
+    "actual": {
+      "ok": false,
+      "code": "SLOT_VIOLATION",
+      "message": "Cannot insert own ancestor card-host into slot of instance inst-card-2; chain: card-host -> inst-card-2",
+      "details": {
+        "id": "card-host",
+        "instanceId": "inst-card-2",
+        "chain": [
+          "card-host",
+          "inst-card-2"
+        ]
+      },
+      "revision_unchanged": true
+    }
+  }
+}

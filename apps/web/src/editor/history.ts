@@ -42,6 +42,7 @@ const OPERATION_LABELS: Record<Operation["kind"], string> = {
   ResetOverride: "Reset nadpisania",
   SetInstanceVariant: "Zmiana wariantu",
   DetachInstance: "Odłączenie instancji",
+  SwapInstance: "Zamiana instancji",
 };
 
 export function countNodes(document: Document): number {

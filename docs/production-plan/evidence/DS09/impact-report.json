@@ -1,0 +1,187 @@
+{
+  "card": "DS09",
+  "fixture": "Icon nested in Button nested in Card. Page frames: section>hero>card, toolbar>button, icons>icon, unused.",
+  "icon_renamed": true,
+  "icon_name": "Glyph",
+  "impact": {
+    "component_id": "comp-icon",
+    "direct_components": [
+      "comp-btn-ds09"
+    ],
+    "transitive_components": [
+      "comp-btn-ds09",
+      "comp-card-ds09"
+    ],
+    "component_chains": [
+      {
+        "component_id": "comp-btn-ds09",
+        "chain": [
+          "comp-icon",
+          "comp-btn-ds09"
+        ],
+        "edges": [
+          {
+            "from": "comp-btn-ds09",
+            "to": "comp-icon",
+            "via": "template_instance",
+            "node_id": "btn-ds09-icon"
+          }
+        ]
+      },
+      {
+        "component_id": "comp-card-ds09",
+        "chain": [
+          "comp-icon",
+          "comp-btn-ds09",
+          "comp-card-ds09"
+        ],
+        "edges": [
+          {
+            "from": "comp-btn-ds09",
+            "to": "comp-icon",
+            "via": "template_instance",
+            "node_id": "btn-ds09-icon"
+          },
+          {
+            "from": "comp-card-ds09",
+            "to": "comp-btn-ds09",
+            "via": "template_instance",
+            "node_id": "card-ds09-btn"
+          }
+        ]
+      }
+    ],
+    "dependent_instances": [
+      {
+        "instance_id": "btn-ds09-icon",
+        "component_id": "comp-icon",
+        "owner": "component",
+        "page_id": null,
+        "owner_component_id": "comp-btn-ds09",
+        "path": [
+          "comp-btn-ds09",
+          "btn-ds09-root",
+          "btn-ds09-icon"
+        ]
+      },
+      {
+        "instance_id": "card-ds09-btn",
+        "component_id": "comp-btn-ds09",
+        "owner": "component",
+        "page_id": null,
+        "owner_component_id": "comp-card-ds09",
+        "path": [
+          "comp-card-ds09",
+          "card-ds09-root",
+          "card-ds09-btn"
+        ]
+      },
+      {
+        "instance_id": "inst-button",
+        "component_id": "comp-btn-ds09",
+        "owner": "page",
+        "page_id": "page-1",
+        "owner_component_id": null,
+        "path": [
+          "frame-toolbar",
+          "inst-button"
+        ]
+      },
+      {
+        "instance_id": "inst-card",
+        "component_id": "comp-card-ds09",
+        "owner": "page",
+        "page_id": "page-1",
+        "owner_component_id": null,
+        "path": [
+          "frame-section",
+          "frame-hero",
+          "inst-card"
+        ]
+      },
+      {
+        "instance_id": "inst-icon",
+        "component_id": "comp-icon",
+        "owner": "page",
+        "page_id": "page-1",
+        "owner_component_id": null,
+        "path": [
+          "frame-icons",
+          "inst-icon"
+        ]
+      }
+    ],
+    "using_frames": [
+      {
+        "frame_id": "frame-hero",
+        "instance_id": "inst-card",
+        "chain": [
+          "frame-hero",
+          "inst-card"
+        ]
+      },
+      {
+        "frame_id": "frame-icons",
+        "instance_id": "inst-icon",
+        "chain": [
+          "frame-icons",
+          "inst-icon"
+        ]
+      },
+      {
+        "frame_id": "frame-section",
+        "instance_id": "inst-card",
+        "chain": [
+          "frame-section",
+          "frame-hero",
+          "inst-card"
+        ]
+      },
+      {
+        "frame_id": "frame-toolbar",
+        "instance_id": "inst-button",
+        "chain": [
+          "frame-toolbar",
+          "inst-button"
+        ]
+      }
+    ]
+  },
+  "negative_probe": {
+    "ok": false,
+    "code": "VALIDATION",
+    "message": "component cycle: comp-cycle-icon -> comp-cycle-card -> comp-cycle-btn -> comp-cycle-icon (edges: comp-cycle-icon -[slot 'content' allowed_components]-> comp-cycle-card; comp-cycle-card -[slot 'content' allowed_components]-> comp-cycle-btn; comp-cycle-btn -[slot 'content' allowed_components]-> comp-cycle-icon)",
+    "details": {
+      "chain": [
+        "comp-cycle-icon",
+        "comp-cycle-card",
+        "comp-cycle-btn",
+        "comp-cycle-icon"
+      ],
+      "edges": [
+        {
+          "from": "comp-cycle-icon",
+          "to": "comp-cycle-card",
+          "via": "slot_allowed",
+          "node_id": null,
+          "slot_name": "content"
+        },
+        {
+          "from": "comp-cycle-card",
+          "to": "comp-cycle-btn",
+          "via": "slot_allowed",
+          "node_id": null,
+          "slot_name": "content"
+        },
+        {
+          "from": "comp-cycle-btn",
+          "to": "comp-cycle-icon",
+          "via": "slot_allowed",
+          "node_id": null,
+          "slot_name": "content"
+        }
+      ]
+    },
+    "document_unchanged": true
+  }
+}

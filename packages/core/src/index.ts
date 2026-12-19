@@ -3,6 +3,9 @@
 
 import {
   validateComponents,
+  validateDocumentSlots,
+  type ComponentProperty,
+  type ComponentSlot,
   type ComponentVariant,
   type VariantAxis,
 } from "./components";
@@ -228,6 +231,10 @@ export interface Component {
   group?: string | null;
   variant_axes?: VariantAxis[] | null;
   variants?: ComponentVariant[] | null;
+  /** Typed component properties with defaults (DS05). */
+  properties?: ComponentProperty[] | null;
+  /** Named content slots (DS06). */
+  slots?: ComponentSlot[] | null;
 }
 
 export type ComponentDefinition = Component;
@@ -974,6 +981,88 @@ function validateDocumentStructure(raw: unknown): ValidationError | null {
         }
       }
     }
+    if (c.properties != null) {
+      if (!Array.isArray(c.properties)) {
+        return fail("INVALID_TYPE", `components[${ci}].properties must be an array`);
+      }
+      for (let pi = 0; pi < c.properties.length; pi++) {
+        const prop = c.properties[pi];
+        const pctx = `components[${ci}].properties[${pi}]`;
+        if (!isPlainObject(prop)) {
+          return fail("INVALID_TYPE", `${pctx} must be an object`);
+        }
+        if (typeof prop.name !== "string") {
+          return fail("INVALID_TYPE", `${pctx}.name must be a string`);
+        }
+        if (prop.type !== "boolean" && prop.type !== "text" && prop.type !== "select") {
+          return fail("INVALID_TYPE", `${pctx}.type must be boolean, text, or select`);
+        }
+        if (prop.type === "boolean") {
+          if (typeof prop.default !== "boolean") {
+            return fail("INVALID_TYPE", `${pctx}.default must be a boolean`);
+          }
+        } else if (typeof prop.default !== "string") {
+          return fail("INVALID_TYPE", `${pctx}.default must be a string`);
+        }
+        if (prop.options !== undefined) {
+          if (!Array.isArray(prop.options) || !prop.options.every((o) => typeof o === "string")) {
+            return fail("INVALID_TYPE", `${pctx}.options must be string[]`);
+          }
+        }
+        if (prop.target !== undefined && typeof prop.target !== "string") {
+          return fail("INVALID_TYPE", `${pctx}.target must be a string`);
+        }
+      }
+    }
+    if (c.slots != null) {
+      if (!Array.isArray(c.slots)) {
+        return fail("INVALID_TYPE", `components[${ci}].slots must be an array`);
+      }
+      for (let si = 0; si < c.slots.length; si++) {
+        const slot = c.slots[si];
+        const sctx = `components[${ci}].slots[${si}]`;
+        if (!isPlainObject(slot)) {
+          return fail("INVALID_TYPE", `${sctx} must be an object`);
+        }
+        if (typeof slot.name !== "string") {
+          return fail("INVALID_TYPE", `${sctx}.name must be a string`);
+        }
+        const sidErr = checkIdShape(slot.node_id, `${sctx}.node_id`);
+        if (sidErr) return sidErr;
+        if (!Array.isArray(slot.allowed_kinds) || slot.allowed_kinds.length === 0) {
+          return fail("INVALID_TYPE", `${sctx}.allowed_kinds must be a non-empty string[]`);
+        }
+        for (const kind of slot.allowed_kinds) {
+          if (typeof kind !== "string" || !VALID_NODE_KINDS.has(kind)) {
+            return fail("INVALID_TYPE", `${sctx}.allowed_kinds has invalid node kind`);
+          }
+        }
+        if (slot.allowed_components !== undefined) {
+          if (!Array.isArray(slot.allowed_components)) {
+            return fail("INVALID_TYPE", `${sctx}.allowed_components must be an array`);
+          }
+          for (let aci = 0; aci < slot.allowed_components.length; aci++) {
+            const cid = checkIdShape(slot.allowed_components[aci], `${sctx}.allowed_components[${aci}]`);
+            if (cid) return cid;
+          }
+        }
+        for (const boundField of ["min", "max"] as const) {
+          const val = slot[boundField];
+          if (val !== undefined) {
+            if (typeof val !== "number" || !Number.isInteger(val) || val < 0) {
+              return fail("INVALID_TYPE", `${sctx}.${boundField} must be a non-negative integer`);
+            }
+          }
+        }
+        if (
+          typeof slot.min === "number" &&
+          typeof slot.max === "number" &&
+          slot.min > slot.max
+        ) {
+          return fail("INVALID_TYPE", `${sctx}.min cannot exceed max`);
+        }
+      }
+    }
   }
 
   return null;
@@ -1469,7 +1558,30 @@ export function validate(document: Document): ValidationResult<Document> {
   if (!compErr.ok) {
     return {
       ok: false,
-      error: fail("INVALID_FORMAT", compErr.message),
+      error: fail(
+        "INVALID_FORMAT",
+        compErr.message,
+        compErr.cycle
+          ? {
+              chain: compErr.cycle.chain.map((id) => id.value),
+              edges: compErr.cycle.edges.map((edge) => ({
+                from: edge.from.value,
+                to: edge.to.value,
+                via: edge.via,
+                node_id: edge.node_id?.value ?? null,
+                slot_name: edge.slot_name ?? null,
+              })),
+            }
+          : undefined
+      ),
+    };
+  }
+
+  const slotErr = validateDocumentSlots(document);
+  if (!slotErr.ok) {
+    return {
+      ok: false,
+      error: fail("INVALID_FORMAT", slotErr.message),
     };
   }
 
@@ -1648,6 +1760,33 @@ function documentToRustWire(document: Document): Record<string, unknown> {
           combination: variant.combination,
           properties: variant.properties,
         }));
+      }
+      if (component.properties != null && component.properties.length > 0) {
+        cw.properties = component.properties.map((prop) => {
+          const pw: Record<string, unknown> = {
+            name: prop.name,
+            type: prop.type,
+            default: prop.default,
+          };
+          if (prop.options !== undefined) pw.options = prop.options;
+          if (prop.target !== undefined) pw.target = prop.target;
+          return pw;
+        });
+      }
+      if (component.slots != null && component.slots.length > 0) {
+        cw.slots = component.slots.map((slot) => {
+          const sw: Record<string, unknown> = {
+            name: slot.name,
+            node_id: slot.node_id.value,
+            allowed_kinds: slot.allowed_kinds,
+          };
+          if (slot.allowed_components !== undefined) {
+            sw.allowed_components = slot.allowed_components.map((id) => id.value);
+          }
+          if (slot.min !== undefined) sw.min = slot.min;
+          if (slot.max !== undefined) sw.max = slot.max;
+          return sw;
+        });
       }
       return cw;
     }),
@@ -2089,6 +2228,70 @@ function readRustComponent(raw: unknown, index: number): ValidationResult<Compon
   if (raw.variants !== undefined && raw.variants !== null && !Array.isArray(raw.variants)) {
     return err(fail("INVALID_TYPE", `${context}.variants must be an array`));
   }
+  if (raw.properties !== undefined && raw.properties !== null && !Array.isArray(raw.properties)) {
+    return err(fail("INVALID_TYPE", `${context}.properties must be an array`));
+  }
+  if (raw.slots !== undefined && raw.slots !== null && !Array.isArray(raw.slots)) {
+    return err(fail("INVALID_TYPE", `${context}.slots must be an array`));
+  }
+  let properties: ComponentProperty[] | undefined;
+  if (raw.properties !== undefined && raw.properties !== null) {
+    properties = [];
+    for (let pi = 0; pi < (raw.properties as unknown[]).length; pi++) {
+      const p = (raw.properties as unknown[])[pi];
+      const pctx = `${context}.properties[${pi}]`;
+      if (!isPlainObject(p)) {
+        return err(fail("INVALID_TYPE", `${pctx} must be an object`));
+      }
+      properties.push({
+        name: p.name as string,
+        type: p.type as ComponentProperty["type"],
+        default: p.default as boolean | string,
+        ...(p.options !== undefined && p.options !== null
+          ? { options: p.options as string[] }
+          : {}),
+        ...(p.target !== undefined && p.target !== null
+          ? { target: p.target as string }
+          : {}),
+      });
+    }
+  }
+  let slots: ComponentSlot[] | undefined;
+  if (raw.slots !== undefined && raw.slots !== null) {
+    slots = [];
+    for (let si = 0; si < (raw.slots as unknown[]).length; si++) {
+      const s = (raw.slots as unknown[])[si];
+      const sctx = `${context}.slots[${si}]`;
+      if (!isPlainObject(s)) {
+        return err(fail("INVALID_TYPE", `${sctx} must be an object`));
+      }
+      const nodeId = readRustId(s.node_id, `${sctx}.node_id`);
+      if (!nodeId.ok) return nodeId;
+      let allowedComponents: Id[] | undefined;
+      if (s.allowed_components !== undefined && s.allowed_components !== null) {
+        if (!Array.isArray(s.allowed_components)) {
+          return err(fail("INVALID_TYPE", `${sctx}.allowed_components must be an array`));
+        }
+        allowedComponents = [];
+        for (let aci = 0; aci < s.allowed_components.length; aci++) {
+          const cid = readRustId(
+            s.allowed_components[aci],
+            `${sctx}.allowed_components[${aci}]`
+          );
+          if (!cid.ok) return cid;
+          allowedComponents.push(cid.value);
+        }
+      }
+      slots.push({
+        name: s.name as string,
+        node_id: nodeId.value,
+        allowed_kinds: s.allowed_kinds as ComponentSlot["allowed_kinds"],
+        ...(allowedComponents !== undefined ? { allowed_components: allowedComponents } : {}),
+        ...(typeof s.min === "number" ? { min: s.min } : {}),
+        ...(typeof s.max === "number" ? { max: s.max } : {}),
+      });
+    }
+  }
   return ok({
     id: id.value,
     name: raw.name as string,
@@ -2096,6 +2299,8 @@ function readRustComponent(raw: unknown, index: number): ValidationResult<Compon
     nodes,
     overrides_whitelist: raw.overrides_whitelist as string[],
     ...(raw.group !== undefined && raw.group !== null ? { group: raw.group as string } : {}),
+    ...(properties !== undefined ? { properties } : {}),
+    ...(slots !== undefined ? { slots } : {}),
     ...(raw.variant_axes !== undefined && raw.variant_axes !== null
       ? { variant_axes: raw.variant_axes as VariantAxis[] }
       : {}),
