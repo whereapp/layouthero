@@ -61,3 +61,19 @@ export interface McpStdioIo {
   lines: AsyncIterable<string>;
   writeLine: (line: string) => void;
 }
+
+export interface McpApprovalGateOptions {
+  permissions: PermissionManager;
+  /** When false the gate is disabled; default true when options.approval is provided. */
+  require_approval?: boolean;
+  /** Approval lifetime offered to clients (informational metadata). */
+  ttl_ms?: number;
+  /** Human/host identity recorded on approvals created by the consent authority. */
+  issued_by?: string;
+  /** Clock override (ISO string) for deterministic expiry checks. */
+  now?: () => string;
+}
+
+export interface BuildDefaultToolsOptions {
+  approval?: McpApprovalGateOptions;
+}

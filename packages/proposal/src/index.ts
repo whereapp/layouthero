@@ -38,6 +38,19 @@ export type {
 export { ExplorationBoard } from "./exploration";
 
 export type {
+  DirectionBudget,
+  DirectionGeneratorContext,
+  GeneratedDirection,
+  ParallelDirectionTask,
+  ParallelDirectionsOptions,
+  DirectionFailure,
+  ParallelBranchSummary,
+  ParallelDirectionsResult,
+  ParallelDirectionsOutcome,
+} from "./parallel-directions";
+export { generateParallelDirections } from "./parallel-directions";
+
+export type {
   SupportedSchemaVersion,
   OperationKind,
   OperationValidationLimits,

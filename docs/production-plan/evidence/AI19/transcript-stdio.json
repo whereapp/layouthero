@@ -1,0 +1,113 @@
+{
+  "schema": "layouthero.external-client-transcript.v1",
+  "client": {
+    "name": "layouthero-external-client",
+    "version": "0.1.0",
+    "protocol_version": "2024-11-05"
+  },
+  "server": {
+    "name": "layouthero",
+    "version": "0.1.0",
+    "protocol_version": "2024-11-05"
+  },
+  "transport": "stdio",
+  "endpoint": "stdio://in-process",
+  "shared": {
+    "file": "benchmarks/native/adapter/fixtures/m1-04-rects.json",
+    "file_sha256": "280025f8c489365c8d5944e0b30ed7e3b688eb371228a475b0cc7f30c716ceea",
+    "actor_id": "external-client-1",
+    "actor_kind": "mcp_tool",
+    "allowed_scopes": [
+      "preview",
+      "write"
+    ],
+    "document_id": "doc-m104",
+    "project_id": "proj-m104",
+    "base_revision": 7
+  },
+  "steps": [
+    {
+      "step": 1,
+      "phase": "initialize",
+      "method": "initialize",
+      "ok": true,
+      "summary": "client layouthero-external-client@0.1.0 -> server layouthero@0.1.0 (protocol 2024-11-05)"
+    },
+    {
+      "step": 2,
+      "phase": "discover",
+      "method": "tools/list",
+      "ok": true,
+      "summary": "discovered tools: read, propose, apply, reject, undo, render"
+    },
+    {
+      "step": 3,
+      "phase": "read",
+      "method": "tools/call",
+      "tool": "read",
+      "ok": true,
+      "summary": "revision 7, document doc-m104, project proj-m104, title M1-04 rectangles"
+    },
+    {
+      "step": 4,
+      "phase": "propose",
+      "method": "tools/call",
+      "tool": "propose",
+      "ok": true,
+      "summary": "proposal prop-970e5405-cdda-4530-9540-308efac40e28, base revision 7, operations_digest [{\"id\":{\"value\":\"card\"},\"kind\":\"SetStyle\",\"paint\":{\"a\":255,\"b\":216,\"g\":78,\"kind\":\"solid\",\"r\":29}}], requires_approval true"
+    },
+    {
+      "step": 5,
+      "phase": "consent",
+      "method": "consent",
+      "ok": true,
+      "summary": "approved by human-owner; approval_id id-5d594313-3212-4442-9275-1e4136b07d31; expires_at 2026-12-19T12:00:05.000Z"
+    },
+    {
+      "step": 6,
+      "phase": "apply",
+      "method": "tools/call",
+      "tool": "apply",
+      "ok": true,
+      "summary": "applied proposal prop-970e5405-cdda-4530-9540-308efac40e28; revision 8; changed [card]"
+    },
+    {
+      "step": 7,
+      "phase": "read",
+      "method": "tools/call",
+      "tool": "read",
+      "ok": true,
+      "summary": "final revision 8, document doc-m104"
+    }
+  ],
+  "consent": {
+    "approved": true,
+    "approval_id": "id-5d594313-3212-4442-9275-1e4136b07d31",
+    "issued_by": "human-owner",
+    "expires_at": "2026-12-19T12:00:05.000Z"
+  },
+  "result": {
+    "tools": [
+      "read",
+      "propose",
+      "apply",
+      "reject",
+      "undo",
+      "render"
+    ],
+    "document_id": "doc-m104",
+    "project_id": "proj-m104",
+    "base_revision": 7,
+    "final_revision": 8,
+    "initial_document_sha256": "82673cda0801227d2ebe8a66491f7191fb60f1d77e97b4b7a244318d8b360b3d",
+    "final_document_sha256": "8aab2ec7eb8b79b5fc5b90d76dac418f7d4faf572693e21d7c50d546b899e109",
+    "initial_content_sha256": "71b9a923b46c387bab01f80884ee62ae937a4edf3c81469b20ae496fba952cb7",
+    "final_content_sha256": "6d7cb52064243a0bcc9322696b5931090ca3571bd83247face6148b82852f1c1",
+    "applied": true,
+    "proposal_id": "prop-970e5405-cdda-4530-9540-308efac40e28",
+    "operations_digest": "[{\"id\":{\"value\":\"card\"},\"kind\":\"SetStyle\",\"paint\":{\"a\":255,\"b\":216,\"g\":78,\"kind\":\"solid\",\"r\":29}}]",
+    "changed_ids": [
+      "card"
+    ]
+  }
+}

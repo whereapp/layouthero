@@ -1,7 +1,7 @@
 // MCP server — M3-07 / C3-05.
 // JSON-RPC 2.0 over stdio and remote (HTTP/SSE). Discovers versioned
 // read/propose/apply/reject/undo/render tools; tool scopes are enforced.
-import type { DocumentStore, Operation } from "@layouthero/core";
+import { canonicalJson, type DocumentStore, type Operation } from "@layouthero/core";
 import type { Provider } from "@layouthero/provider";
 import { ProposalEngine } from "@layouthero/proposal";
 import {
@@ -19,6 +19,7 @@ import type {
   McpJsonRpcResult,
   McpStdioIo,
   McpTransport,
+  BuildDefaultToolsOptions,
 } from "./types";
 
 function createId(): string {
@@ -192,8 +193,11 @@ export async function serveStdio(server: McpServer, io: McpStdioIo): Promise<voi
 export function buildDefaultTools(
   store: DocumentStore,
   provider: Provider,
-  engine: ProposalEngine
+  engine: ProposalEngine,
+  options: BuildDefaultToolsOptions = {},
 ): McpTool[] {
+  const approvalGate = options.approval;
+  const approvalRequired = Boolean(approvalGate && approvalGate.require_approval !== false);
   return [
     {
       name: "read",
@@ -249,6 +253,10 @@ export function buildDefaultTools(
           base_revision: result.value.base_revision,
           status: result.value.status,
           diff: result.value.diff,
+          operations_digest: canonicalJson(result.value.operations),
+          requires_approval: approvalRequired,
+          ...(approvalGate?.ttl_ms !== undefined ? { approval_ttl_ms: approvalGate.ttl_ms } : {}),
+          ...(approvalGate?.issued_by ? { approval_issued_by: approvalGate.issued_by } : {}),
         };
       },
     },
@@ -261,6 +269,7 @@ export function buildDefaultTools(
         properties: {
           proposal_id: { type: "string" },
           actor_id: { type: "string" },
+          approval_id: { type: "string" },
         },
         required: ["proposal_id", "actor_id"],
         additionalProperties: false,
@@ -271,6 +280,44 @@ export function buildDefaultTools(
         const actorId = (args.actor_id as string) ?? session.actorId;
         const proposal = engine.getProposal(proposalId);
         if (!proposal) throw new Error(`Proposal ${proposalId} not found`);
+        if (proposal.status === "applied") {
+          throw new Error(`PROPOSAL_ALREADY_APPLIED: Proposal "${proposalId}" already applied.`);
+        }
+        if (proposal.status !== "draft" && proposal.status !== "review") {
+          throw new Error(`PROPOSAL_NOT_DRAFT: Proposal "${proposalId}" is ${proposal.status}.`);
+        }
+        const currentRevision = store.getRevision();
+        if (proposal.base_revision !== currentRevision) {
+          throw new Error(
+            `STALE_CONFLICT: Proposal "${proposalId}" was built on revision ${proposal.base_revision}, but document is at ${currentRevision}.`,
+          );
+        }
+        if (approvalRequired && approvalGate) {
+          const approvalId = args.approval_id;
+          if (typeof approvalId !== "string" || approvalId.length === 0) {
+            throw new Error(
+              "APPROVAL_REQUIRED: explicit approval is required to apply this proposal",
+            );
+          }
+          const digest = canonicalJson(proposal.operations);
+          const now = approvalGate.now ? approvalGate.now() : new Date().toISOString();
+          const consumed = approvalGate.permissions.consumeApproval(
+            approvalId,
+            session.actorId,
+            proposal.base_revision,
+            digest,
+            now,
+          );
+          if (!consumed) {
+            const audit = approvalGate.permissions.getAuditLog();
+            const last = audit[audit.length - 1];
+            const reason =
+              last && last.action === `consume_approval:${approvalId}` && last.reason
+                ? last.reason
+                : "approval rejected";
+            throw new Error(`APPROVAL_DENIED: ${reason}`);
+          }
+        }
         const result = engine.applyProposal(store, proposalId, actorId);
         if (!result.ok) throw new Error(`${result.error.code}: ${result.error.message}`);
         return {

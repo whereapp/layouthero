@@ -6,6 +6,7 @@ export type {
   PermissionGrant,
   AuditEntry,
   OneUseApproval,
+  OneUseApprovalOptions,
   PermissionManager,
   PermissionManagerOptions,
 } from "./types";

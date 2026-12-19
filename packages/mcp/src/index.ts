@@ -8,5 +8,7 @@ export type {
   McpServerOptions,
   McpServer,
   McpStdioIo,
+  McpApprovalGateOptions,
+  BuildDefaultToolsOptions,
 } from "./types";
 export { McpServerImpl, createMcpServer, buildDefaultTools, serveStdio } from "./server";

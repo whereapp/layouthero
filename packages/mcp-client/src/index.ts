@@ -9,3 +9,19 @@ export type {
 } from "./types";
 export { McpClientImpl } from "./client";
 export { ConnectionRegistryImpl, createConnectionRegistry } from "./registry";
+export type {
+  ExternalClientInfo,
+  ExternalScenarioScope,
+  ExternalConsentRequest,
+  ExternalConsentDecision,
+  ExternalConsentHandler,
+  ExternalScenarioPhase,
+  ExternalScenarioStep,
+  ExternalScenarioResult,
+  ExternalScenarioTranscript,
+  ExternalClientScenarioOptions,
+} from "./external-client-scenario";
+export {
+  EXTERNAL_CLIENT_INFO,
+  runExternalClientScenario,
+} from "./external-client-scenario";

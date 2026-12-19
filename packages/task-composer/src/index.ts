@@ -95,6 +95,30 @@ export type {
 export { fitContextToBudget, sendWithinBudget } from "./context-budget";
 
 export type {
+  DecisionScope,
+  ApprovedDecisionInput,
+  IndexedDecision,
+  DecisionMemoryErrorCode,
+  RegisterDecisionResult,
+  DecisionSuggestionInput,
+  DecisionCitation,
+  DecisionSuggestion,
+  DecisionMemorySnapshot,
+  DeleteDecisionResult,
+} from "./decision-memory";
+export { DecisionMemory, createDecisionMemory } from "./decision-memory";
+
+export type {
+  BriefConflictRequirement,
+  BriefDecisionTraceEntry,
+  CompliantVariant,
+  BriefConflictCheckInput,
+  BriefConflictResult,
+  GuardedGenerationResult,
+} from "./brief-conflict";
+export { checkRequestAgainstBrief, guardBriefConflict } from "./brief-conflict";
+
+export type {
   RunStage,
   RunEventType,
   RunJournalEvent,
@@ -110,3 +134,31 @@ export type {
   ResumeResult,
 } from "./run-resume";
 export { RunJournal, createRunJournal } from "./run-resume";
+
+export type {
+  AiMemoryCategory,
+  DocumentDataRegistration,
+  RegisterDocumentDataInput,
+  LocalSummaryInput,
+  LocalSummaryRecord,
+  LocalVectorInput,
+  LocalVectorRecord,
+  SendRegistryInput,
+  SendRegistryRecord,
+  RequestMemoryNotesOptions,
+  RequestMemoryNote,
+  RequestMemoryNotes,
+  MemoryCategoryReport,
+  RemoteExposure,
+  RemoteDeletionLimitation,
+  RemoteDeletionReport,
+  OtherProjectMemoryCounts,
+  ProjectMemoryClearReport,
+  ProjectAiMemoryOptions,
+  ProjectMemoryClearOptions,
+} from "./project-memory";
+export {
+  ProjectAiMemory,
+  createProjectAiMemory,
+  clearProjectAiMemory,
+} from "./project-memory";
