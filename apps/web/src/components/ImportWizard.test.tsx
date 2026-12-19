@@ -180,7 +180,7 @@ describe("AssetPanel", () => {
     expect(screen.queryByText("other-asset")).not.toBeInTheDocument();
   });
 
-  it("renders list view", () => {
+  it("renders list view with accessible controls and remove action", () => {
     render(
       <AssetPanel
         isOpen
@@ -191,7 +191,15 @@ describe("AssetPanel", () => {
         onRemove={mockOnRemove}
       />,
     );
-    fireEvent.click(screen.getByRole("button", { name: /list/i }));
+    expect(screen.getByRole("textbox", { name: /search assets/i })).toBeInTheDocument();
+    const gridBtn = screen.getByRole("button", { name: /grid/i });
+    const listBtn = screen.getByRole("button", { name: /list/i });
+    expect(gridBtn).toHaveAttribute("aria-pressed", "true");
+    expect(listBtn).toHaveAttribute("aria-pressed", "false");
+    fireEvent.click(listBtn);
+    expect(listBtn).toHaveAttribute("aria-pressed", "true");
     expect(screen.getByText(testAsset.id)).toBeInTheDocument();
+    fireEvent.click(screen.getByRole("button", { name: /remove/i }));
+    expect(mockOnRemove).toHaveBeenCalledWith(testAsset.sha256);
   });
 });

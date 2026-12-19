@@ -17,3 +17,15 @@ export {
   exportHtml,
   exportReact,
 } from "./html";
+export type {
+  PreviewSessionOptions,
+  PreviewMessageEvent,
+  PreviewMessageResult,
+  PreviewIframeAttributes,
+  PreviewSession,
+} from "./previewIsolation";
+export {
+  PREVIEW_SANDBOX,
+  PREVIEW_CSP,
+  createPreviewSession,
+} from "./previewIsolation";

@@ -1,0 +1,53 @@
+{
+  "gate": "C4-05",
+  "ok": true,
+  "generatedCodeBuild": {
+    "input": "docs/competitive/evidence/C4-03/bundle/source/Document-doc-c305.tsx",
+    "bundler": "rolldown",
+    "external": [
+      "react"
+    ],
+    "outputBytes": 481,
+    "outputSha256": "c904f73adbeafe986b46f41deb0204f2cf2a4bcd9b84b4977cc51265eca94cff",
+    "ok": true
+  },
+  "screenshots": {
+    "viewport": {
+      "width": 1440,
+      "height": 900
+    },
+    "deterministic": true,
+    "kitsDiffer": true,
+    "hashes": {
+      "kit-saas": "ef445481274230701a1f40b15dd506f59e69d1f7588240cda833e5cd9c4487c4",
+      "kit-commerce": "96e6ec6fcea74323f51424cb5829b761a344c78cc3b64cb69fa755c8078d9e10",
+      "kit-mobile": "54d95ab1f921545b623b84baffd90c5154820024739d3cee5a8a0a2bda2bb358"
+    },
+    "bytes": {
+      "kit-saas": 6999,
+      "kit-commerce": 8818,
+      "kit-mobile": 9247
+    },
+    "file": "screenshots/kit-*.png",
+    "ok": true
+  },
+  "issues": {
+    "total": 0,
+    "highOrCritical": 0,
+    "status": "complete",
+    "ok": true
+  },
+  "cleanFixture": {
+    "input": "docs/competitive/evidence/C3-05/fixture-document.json",
+    "outputBundle": "docs/competitive/evidence/C4-03/bundle",
+    "manifestStatus": "complete",
+    "verifiedFiles": 7,
+    "requirementMapped": true,
+    "screenshotPresent": true,
+    "ok": true
+  },
+  "humanReview": "pending (checklist in human-review.md; not signed by a human yet)",
+  "limitations": [
+    "Screenshot comparison verifies deterministic export rendering and kit differences, not pixel parity with an editor canvas."
+  ]
+}

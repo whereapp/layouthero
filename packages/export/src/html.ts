@@ -6,6 +6,7 @@ import type {
   ExportResult,
   ExportDiagnostic,
   ExportContext,
+  ExportProvenance,
 } from "./types";
 import {
   isSupportedKind,
@@ -30,7 +31,7 @@ function layoutToCss(node: Node): Record<string, string> {
   const pad = (v: number): string => `${v}${CSS_UNIT}`;
   const out: Record<string, string> = { display: "block" };
 
-  if (layout.kind === "row" || layout.kind === "column" || layout.kind === "wrap" || layout.kind === "grid") {
+  if ((layout.kind === "row" || layout.kind === "column") && layout.padding) {
     out.padding = `${pad(layout.padding.top)} ${pad(layout.padding.right)} ${pad(layout.padding.bottom)} ${pad(layout.padding.left)}`;
   }
 
@@ -118,6 +119,52 @@ function nodeToHtmlClass(node: Node): string {
   return parts.join(" ");
 }
 
+function escapeHtml(value: string): string {
+  return value
+    .replaceAll("&", "&amp;")
+    .replaceAll("<", "&lt;")
+    .replaceAll(">", "&gt;")
+    .replaceAll('"', "&quot;")
+    .replaceAll("'", "&#39;");
+}
+
+function semanticTag(node: Node): string {
+  switch (node.semantic_role) {
+    case "button":
+      return "button";
+    case "link":
+      return "a";
+    case "heading":
+      return "h2";
+    case "main":
+      return "main";
+    case "header":
+      return "header";
+    case "footer":
+      return "footer";
+    default:
+      if (node.kind === "text") return "p";
+      return "div";
+  }
+}
+
+function collectProvenance(document: Document): ExportProvenance[] {
+  const byAsset = new Map<string, string[]>();
+  for (const page of document.manifest.pages) {
+    for (const node of page.nodes) {
+      if (!node.asset_ref) continue;
+      const list = byAsset.get(node.asset_ref) ?? [];
+      list.push(node.id.value);
+      byAsset.set(node.asset_ref, list);
+    }
+  }
+  return Array.from(byAsset.entries()).map(([assetRef, nodeIds]) => ({
+    assetRef,
+    nodeIds,
+    source: "document.asset_ref" as const,
+  }));
+}
+
 function exportNode(
   node: Node,
   document: Document,
@@ -126,6 +173,16 @@ function exportNode(
 ): { html: string; css: string; diagnostics: ExportDiagnostic[] } {
   const diags: ExportDiagnostic[] = [];
   const cssRules: string[] = [];
+
+  if (node.asset_ref) {
+    diags.push({
+      ruleId: "ASSET_NOT_EMBEDDED",
+      severity: "warning",
+      nodeId: node.id,
+      message: `Asset ${node.asset_ref} is referenced but not embedded in this export.`,
+      suggestion: "Use provenance entry to copy or link the asset in the target project.",
+    });
+  }
 
   if (!isSupportedKind(node.kind)) {
     diags.push({
@@ -215,12 +272,19 @@ function exportNode(
 
   let innerHtml = childrenHtml;
   if (node.text && "characters" in node.text) {
-    innerHtml = `${node.text.characters}${childrenHtml}`;
+    innerHtml = `${escapeHtml(node.text.characters)}${childrenHtml}`;
   } else if (node.kind === "text" && !childrenHtml) {
-    innerHtml = node.name;
+    innerHtml = escapeHtml(node.name);
   }
 
-  const html = `<div class="${nodeToHtmlClass(node)} ${className}">${innerHtml}</div>`;
+  const tag = semanticTag(node);
+  const roleAttrs =
+    tag === "button"
+      ? ' type="button"'
+      : node.semantic_role && ["button", "link"].includes(node.semantic_role) && !innerHtml.trim()
+        ? ` aria-label="${escapeHtml(node.name)}"`
+        : "";
+  const html = `<${tag}${roleAttrs} class="${nodeToHtmlClass(node)} ${className}">${innerHtml}</${tag}>`;
 
   return { html, css: cssRules.join("\n"), diagnostics: diags };
 }
@@ -267,20 +331,27 @@ export function exportHtml(document: Document, options: ExportOptions): ExportRe
   }
   tokenCss += "}\n";
 
-  const fullCss = tokenCss + css;
+  const responsiveCss = [
+    ".lh-document { position: relative; max-width: 100%; }",
+    "@media (max-width: 768px) {",
+    "  .lh-document > * { max-width: 100%; }",
+    "  .lh-document img { max-width: 100%; height: auto; }",
+    "}",
+  ].join("\n");
+  const fullCss = tokenCss + responsiveCss + "\n" + css;
   const fullHtml = [
     "<!DOCTYPE html>",
     `<html lang="en">`,
     "<head>",
     "<meta charset=\"UTF-8\">",
-    `<meta name="viewport" content="width=${options.width ?? 1440}, initial-scale=1.0">`,
-    `<title>${document.manifest.title}</title>`,
+    `<meta name="viewport" content="width=device-width, initial-scale=1.0">`,
+    `<title>${escapeHtml(document.manifest.title)}</title>`,
     "<style>",
     fullCss,
     "</style>",
     "</head>",
     "<body>",
-    `<div class="lh-document" id="${document.manifest.document_id.value}">`,
+    `<div class="lh-document" id="${escapeHtml(document.manifest.document_id.value)}">`,
     ...htmlParts,
     "</div>",
     "</body>",
@@ -298,6 +369,7 @@ export function exportHtml(document: Document, options: ExportOptions): ExportRe
       { path: `document-${document.manifest.document_id.value}.css`, content: fullCss },
     ],
     diagnostics: context.diagnostics,
+    provenance: collectProvenance(document),
     supported: !hasErrors,
     generatedAt: new Date().toISOString(),
   };
@@ -309,7 +381,7 @@ function exportReactNode(
   context: ExportContext,
 ): { component: string; diagnostics: ExportDiagnostic[] } {
   const diags: ExportDiagnostic[] = [];
-  const className = `LH${escapeCssIdent(node.id.value)}`;
+  const className = `LH${escapeCssIdent(node.id.value).replaceAll("-", "_")}`;
   const styleProps: string[] = [];
 
   const geom = geometryToCss(node);
@@ -337,17 +409,34 @@ function exportReactNode(
   const styleObj = `{${styleProps.join(",")}}`;
 
   let childrenJsx = "";
+  let childComponents = "";
   for (const childId of node.children) {
     const child = document.manifest.pages.flatMap((p) => p.nodes).find((n) => n.id.value === childId.value);
     if (child) {
       const result = exportReactNode(child, document, context);
-      const childClassName = `LH${escapeCssIdent(child.id.value)}`;
-      childrenJsx += `<${childClassName} />\n`;
+      const childClassName = `LH${escapeCssIdent(child.id.value).replaceAll("-", "_")}`;
+      childrenJsx += `React.createElement(${childClassName}, null), `;
+      childComponents += result.component + "\n\n";
       diags.push(...result.diagnostics);
     }
   }
 
-  const component = `export const ${className} = () => React.createElement("div", { className: "lh-node lh-kind-${escapeCssIdent(node.kind)} lh-id-${escapeCssIdent(node.id.value)}", style: ${styleObj} }, ${childrenJsx ? childrenJsx.trim() : "null"});`;
+  const tag = semanticTag(node);
+  const attrs = [
+    `className: "lh-node lh-kind-${escapeCssIdent(node.kind)} lh-id-${escapeCssIdent(node.id.value)}"`,
+    `style: ${styleObj}`,
+    ...(tag === "button" ? ['type: "button"'] : []),
+    ...(node.semantic_role && ["button", "link"].includes(node.semantic_role) && !node.text
+      ? [`"aria-label": ${JSON.stringify(node.name)}`]
+      : []),
+  ].join(", ");
+  const content =
+    node.text && "characters" in node.text
+      ? JSON.stringify(node.text.characters)
+      : childrenJsx
+        ? `React.createElement(React.Fragment, null, ${childrenJsx.replace(/,\s*$/, "")})`
+        : "null";
+  const component = `${childComponents}export const ${className} = () => React.createElement("${tag}", { ${attrs} }, ${content});`;
 
   return { component, diagnostics: diags };
 }
@@ -372,7 +461,7 @@ export function exportReact(document: Document, options: ExportOptions): ExportR
     diagnostics.push(...result.diagnostics);
   }
 
-  const tokenContextCode = "import { createContext, useContext } from 'react';\n\nexport const TokenContext = createContext<Record<string, string>>({});\n\n";
+  const tokenContextCode = "import { createContext, useContext } from 'react';\n\nexport const TokenContext = createContext({});\n\n";
 
   const tsxContent = `import React from 'react';\n${tokenContextCode}${componentCode}`;
 
@@ -386,6 +475,7 @@ export function exportReact(document: Document, options: ExportOptions): ExportR
       { path: `Document-${document.manifest.document_id.value}.tsx`, content: tsxContent },
     ],
     diagnostics,
+    provenance: collectProvenance(document),
     supported: !hasErrors,
     generatedAt: new Date().toISOString(),
   };

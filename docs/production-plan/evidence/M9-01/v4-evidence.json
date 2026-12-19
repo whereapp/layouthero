@@ -1,0 +1,52 @@
+{
+  "task": "M9-01",
+  "card": "M9-01.01",
+  "generatedAt": "2026-12-19T16:13:13.336Z",
+  "host": {
+    "node": "v22.23.5",
+    "platform": "linux",
+    "arch": "x64"
+  },
+  "status": "AUTOMATED CONTRACT EVIDENCE ONLY — IN-PROCESS SANDBOX, NO OS-LEVEL ISOLATION",
+  "sdk": {
+    "apiVersion": "1.0.0",
+    "sampleManifestValid": true,
+    "signedPackageValid": true,
+    "tamperedPackageRejected": true,
+    "unsupportedHostRangeRejected": true
+  },
+  "scopeLimiting": {
+    "limitedCommandsBeforeGrant": 0,
+    "limitedPanelsBeforeGrant": 0,
+    "limitedInvokeCode": "PERMISSION_DENIED",
+    "fullCommandsAfterGrant": [
+      "sample.rename-first"
+    ],
+    "fullPanelsAfterGrant": [
+      "sample.panel"
+    ]
+  },
+  "forcedFailures": {
+    "activationFailureCode": "ACTIVATION_FAILED",
+    "activationFailureDocumentUnchanged": true,
+    "commandFailureCode": "COMMAND_FAILED",
+    "commandFailureDocumentUnchanged": true,
+    "unsupportedApiCode": "MAJOR_VERSION_UNSUPPORTED",
+    "unsupportedApiDocumentUnchanged": true
+  },
+  "uninstall": {
+    "unloadOk": true,
+    "uninstallOk": true,
+    "commandsAfterUninstall": 0,
+    "panelsAfterUninstall": 0,
+    "sendMessageAfterUninstallCode": "NOT_INSTALLED",
+    "reloadAfterUninstallCode": "NOT_INSTALLED",
+    "documentUnchangedAfterAll": true,
+    "revisionUnchangedAfterAll": true
+  },
+  "pendingGates": [
+    "OS-level process/network/filesystem sandbox and signed distribution channel",
+    "extension marketplace/install UI and key custody policy",
+    "maintainer C6-08/major-API decisions"
+  ]
+}

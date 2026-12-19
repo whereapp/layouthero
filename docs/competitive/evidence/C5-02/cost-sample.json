@@ -1,0 +1,83 @@
+{
+  "task": "C5-02",
+  "generated_at": "2026-12-19T12:44:56.114Z",
+  "note": "Real ProviderBroker counters; prompts/errors contained synthetic secrets (sk-test..., Bearer ..., user:pass@ URL). All redacted; usage-only, no billing.",
+  "synthetic_secrets_used": [
+    "sk-test-c5-02-abc123def456ghi789",
+    "Bearer c502abcdefghijklmnopqrstuvwxyz123456",
+    "https://c502user:synthetic-pass-123@provider.example/v1"
+  ],
+  "redaction_verified": true,
+  "billing_keys_found": [],
+  "snapshot": {
+    "schema": "layouthero.job-costs.v1",
+    "billing": "none",
+    "generated_at": "2026-12-19T12:44:56.113Z",
+    "totals": {
+      "jobs": 3,
+      "ok": 2,
+      "failed": 1,
+      "duration_ms": 1,
+      "request_bytes": 459,
+      "response_bytes": 1382,
+      "tokens_in": 0,
+      "tokens_out": 0
+    },
+    "by_provider": {
+      "mock-c5-02": {
+        "jobs": 2,
+        "ok": 2,
+        "failed": 0,
+        "duration_ms": 1,
+        "request_bytes": 339,
+        "response_bytes": 1382,
+        "tokens_in": 0,
+        "tokens_out": 0
+      },
+      "fail-c5-02": {
+        "jobs": 1,
+        "ok": 0,
+        "failed": 1,
+        "duration_ms": 0,
+        "request_bytes": 120,
+        "response_bytes": 0,
+        "tokens_in": 0,
+        "tokens_out": 0
+      }
+    },
+    "jobs": [
+      {
+        "job_id": "job-1",
+        "provider_id": "mock-c5-02",
+        "tool": "propose",
+        "ok": true,
+        "started_at": "2026-12-19T12:44:56.110Z",
+        "duration_ms": 1,
+        "request_bytes": 203,
+        "response_bytes": 909
+      },
+      {
+        "job_id": "job-2",
+        "provider_id": "mock-c5-02",
+        "tool": "read",
+        "ok": true,
+        "started_at": "2026-12-19T12:44:56.112Z",
+        "duration_ms": 0,
+        "request_bytes": 136,
+        "response_bytes": 473
+      },
+      {
+        "job_id": "job-3",
+        "provider_id": "fail-c5-02",
+        "tool": "propose",
+        "ok": false,
+        "started_at": "2026-12-19T12:44:56.112Z",
+        "duration_ms": 0,
+        "request_bytes": 120,
+        "response_bytes": 0,
+        "error_code": "AUTHENTICATION_FAILED",
+        "message": "auth failed against https://[REDACTED]@provider.example/v1 with [REDACTED]"
+      }
+    ]
+  }
+}

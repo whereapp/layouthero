@@ -1,30 +1,30 @@
 # M9-01 — Extension SDK and ecosystem
 
 ## Status
-Prepared. Awaiting maintainer review. No tag/release implied.
+**Automated contract tests passed; in-process sandbox only — no OS-level isolation, signed distribution channel or marketplace.** No extension ecosystem claim is made.
 
 ## Acceptance (BACKLOG.md: M9-01)
-"Sandboxed sample extension, API versioning, permissions and distribution rules." Dependencies: M6-12 (done).
+"Sandboxed sample extension, API versioning, permissions and distribution rules." Dependencies: M6-12.
 
-## Deliverable
-- `docs/production-plan/M9-01-extension-sdk.md` — extension SDK spec with:
-  - Sandboxed sample extension: core capabilities demo (read, propose, UI panel, command palette)
-  - Extension API: typed surface (readProject, proposeOperations, addUIPanel, registerCommand, onProjectChange); semver with stability levels
-  - Permissions: extends M3-06 (ROLE_SCOPES, grants, revoke, audit); per-project/global, revocable; one-use approval for destructive ops
-  - Distribution rules: signed packages, sandbox verification, no auto-updates without consent, local/private/public channels
-  - SDK structure: `@layouthero/extension-sdk` typed client; host implements host API; message passing; version negotiation
-  - View/task relationship (view 88), dependencies satisfied (M6-12), known limitations, signoff
+## Implementation
+- `packages/platform/src/extensions.ts` — manifest validation (`layouthero-extension-v1`), API semver negotiation (`negotiateExtensionApi`), per-project `ExtensionPermissionRegistry` (install requests only, explicit grant/deny/revoke/revokeAll, update consent, audit log, uninstall), Ed25519 signed packages (`createSignedExtensionPackage` / `verifyExtensionPackage`), JSON message boundary (`safeJsonParse`), untrusted output sanitising, `ExtensionSandbox` with sample extension, proposal approval/apply flow, `unload` for removing loaded state. Activation failure now clears partial loaded state; messages after uninstall return `NOT_INSTALLED`.
+- Spec: `docs/production-plan/M9-01-extension-sdk.md`.
+- Tests: `packages/platform/src/c7-03.test.ts` (7 tests), `packages/platform/src/m9.test.ts` (M9-01.01). Evidence: `v4-evidence.json` and `docs/competitive/evidence/C7-03/extension-evidence.json`.
 
-## Source of truth
-SCREENS.md view 88 "Plugin install & trust". Referenced, not duplicated.
+## Automated results (Linux x64, node v22.23.5)
+- SDK: sample manifest valid, signed sample package valid, tampered code rejected (`CODE_MISMATCH`), host range `^2.0.0` rejected (`INVALID_HOST_RANGE`).
+- Scope limiting: with only `project:read` granted the sample registered 0 panels and 0 commands; invoking the command returned `PERMISSION_DENIED`. After granting all requested permissions it registered command `sample.rename-first` and panel `sample.panel`.
+- Forced failures: throwing activation returned `ACTIVATION_FAILED` with document unchanged; throwing command returned `COMMAND_FAILED` with document and revision unchanged; manifest with API `2.0.0` rejected with `MAJOR_VERSION_UNSUPPORTED` and document unchanged.
+- Remove: `sandbox.unload` and `registry.uninstall` succeeded; 0 commands and 0 panels remained; `sendMessage` and reload after uninstall returned `NOT_INSTALLED`; after all failures, uninstall and forced errors the document JSON and revision were unchanged.
+- Earlier C7-03 cases still cover install/update consent, grant/revoke, signed package verification, proposal → owner/editor approval → apply, untrusted output handling and message boundary.
 
-## Validation
-- Reviewed against SCREENS.md, PRODUCT.md, SECURITY.md, M6-12, BACKLOG.md, MASTER-DESIGN.md
-- No code changes; no build/test impact
-- No secrets, credentials, or real endpoints
+## Pending / not claimed
+- The sandbox is an in-process API and JSON boundary, not an OS process/network/filesystem sandbox; no extension marketplace, install UI, distribution channel or signing-key custody policy exists.
+- Sample extension is a TypeScript module, not a separately packaged executable.
+- Maintainer C6-08 and major-API/distribution decisions remain open.
 
-## Gate
-Maintainer review required before M9-01 signoff (HANDOFF.md). Link one focused PR with task ID M9-01.
-
-## Next (M9)
-- M9-02 Website adaptation and implementation verification (depends M9-01, M6-11 — both done)
+## Reproduce
+```sh
+pnpm --filter @layouthero/platform run test
+pnpm --filter @layouthero/platform run lint
+```

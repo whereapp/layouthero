@@ -1,0 +1,183 @@
+{
+  "gate": "C7-03",
+  "requirement": "M9-01/M9-02 — scoped extension API, revocation, untrusted plugin boundary, authorized website adaptation",
+  "generatedAt": "2026-12-19T16:13:12.815Z",
+  "host": {
+    "node": "v22.23.5",
+    "platform": "linux",
+    "arch": "x64"
+  },
+  "status": "AUTOMATED CONTRACT AND FIXTURE EVIDENCE — NO OS-LEVEL SANDBOX, NO GENERIC HOSTING PROMISE",
+  "dependencyGate": {
+    "C7_02": "automated model only; native device builds pending",
+    "C6_08": "NO-GO TODAY — PENDING MAINTAINER"
+  },
+  "deliverable": "extension evidence + adaptation report",
+  "manifestValidation": [
+    {
+      "id": "valid",
+      "ok": true,
+      "codes": []
+    },
+    {
+      "id": "unknown-permission",
+      "ok": false,
+      "codes": [
+        "UNKNOWN_PERMISSION"
+      ]
+    },
+    {
+      "id": "invalid-id",
+      "ok": false,
+      "codes": [
+        "INVALID_ID"
+      ]
+    },
+    {
+      "id": "invalid-host-range",
+      "ok": false,
+      "codes": [
+        "INVALID_HOST_RANGE"
+      ]
+    },
+    {
+      "id": "duplicate-permission",
+      "ok": false,
+      "codes": [
+        "DUPLICATE_PERMISSION"
+      ]
+    },
+    {
+      "id": "wrong-schema",
+      "ok": false,
+      "codes": [
+        "UNKNOWN_SCHEMA"
+      ]
+    }
+  ],
+  "apiNegotiation": [
+    {
+      "id": "exact",
+      "ok": true,
+      "code": "OK",
+      "status": "exact"
+    },
+    {
+      "id": "compatible-minor",
+      "ok": true,
+      "code": "OK",
+      "status": "compatible"
+    },
+    {
+      "id": "host-range-mismatch",
+      "ok": false,
+      "code": "HOST_RANGE_MISMATCH"
+    },
+    {
+      "id": "major-unsupported",
+      "ok": false,
+      "code": "MAJOR_VERSION_UNSUPPORTED"
+    },
+    {
+      "id": "requires-newer-api",
+      "ok": false,
+      "code": "REQUIRES_NEWER_API"
+    },
+    {
+      "id": "invalid-host-version",
+      "ok": false,
+      "code": "INVALID_HOST_VERSION"
+    }
+  ],
+  "permissions": {
+    "requestedOnInstall": [
+      "project:read",
+      "project:propose"
+    ],
+    "grantedOnInstall": [],
+    "readDeniedBeforeGrant": true,
+    "readAllowedAfterGrant": true,
+    "readDeniedAfterRevoke": true,
+    "unrequestedGrantRejected": true,
+    "updateAddedRequested": [
+      "command:register"
+    ],
+    "updateRequiresConsent": true,
+    "newPermissionNotAutoGranted": true,
+    "revokeAllWorked": true,
+    "auditEntries": 7
+  },
+  "signedPackages": {
+    "validVerified": true,
+    "tamperedCodeCode": "CODE_MISMATCH",
+    "tamperedSignatureCode": "DIGEST_MISMATCH",
+    "wrongKeyCode": "KEY_MISMATCH",
+    "unsignedOrMalformedCode": "MALFORMED_PACKAGE"
+  },
+  "sandbox": {
+    "loadedWithoutGrantsCommandCount": 0,
+    "loadedWithoutGrantsPanelCount": 0,
+    "commandsAfterGrant": [
+      "sample.rename-first"
+    ],
+    "panelsAfterGrant": [
+      "sample.panel"
+    ],
+    "commandInvoked": true,
+    "proposalCreated": true,
+    "documentUnchangedBeforeApproval": true,
+    "unapprovedApplyBlocked": true,
+    "nonOwnerApprovalBlocked": true,
+    "approvedApplyWorked": true,
+    "nodeRenamedAfterApply": true,
+    "permissionDeniedOnProposeAfterRevoke": true,
+    "panelsHiddenAfterPanelRevoke": true,
+    "commandBlockedAfterCommandRevoke": true
+  },
+  "messageBoundary": [
+    {
+      "id": "valid-json",
+      "ok": true,
+      "code": null
+    },
+    {
+      "id": "non-string",
+      "ok": false,
+      "code": "MESSAGE_NOT_STRING"
+    },
+    {
+      "id": "prototype-key",
+      "ok": false,
+      "code": "FORBIDDEN_KEY"
+    },
+    {
+      "id": "constructor-key",
+      "ok": false,
+      "code": "FORBIDDEN_KEY"
+    },
+    {
+      "id": "invalid-json",
+      "ok": false,
+      "code": "MESSAGE_INVALID_JSON"
+    },
+    {
+      "id": "oversized",
+      "ok": false,
+      "code": "MESSAGE_TOO_LARGE"
+    }
+  ],
+  "untrustedOutput": {
+    "ok": true,
+    "suspiciousPatterns": [
+      "ignore_instructions"
+    ],
+    "scriptEscaped": true,
+    "originalDocumentUnchanged": true
+  },
+  "pendingGates": [
+    "OS-level process/network/filesystem sandbox is not implemented; current boundary is in-process API + JSON message validation",
+    "maintainer distribution policy and signing key custody for extension packages",
+    "real extension installation UI on future native hosts",
+    "maintainer C6-08/C7-01/C7-02 gates and release approval"
+  ]
+}

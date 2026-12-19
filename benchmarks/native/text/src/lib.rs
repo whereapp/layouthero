@@ -21,6 +21,9 @@ use std::collections::{BTreeMap, BTreeSet};
 use std::ops::Range;
 use thiserror::Error;
 
+mod cache;
+pub use cache::*;
+
 /// Licensed font face identity (digest + axes recorded at registration time; bytes passed per call).
 #[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct FontFace {
@@ -88,6 +91,47 @@ pub struct MeasuredParagraph {
     pub descender: f32,
 }
 
+/// One line of a pinned paragraph measurement.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct ParagraphLineMetrics {
+    pub start: usize,
+    pub end: usize,
+    pub width: f32,
+    pub height: f32,
+    pub baseline_y: f32,
+}
+
+/// Layout-facing paragraph metrics using the same pinned-font line height and
+/// line-break plan as [`shape_pinned_ink`].
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct ParagraphMetrics {
+    pub lines: Vec<ParagraphLineMetrics>,
+    pub width: f32,
+    pub height: f32,
+    pub ascender: f32,
+    pub descender: f32,
+    pub line_height: f32,
+    pub font_size: f32,
+    pub font_id: String,
+}
+
+/// Metrics of the primary face in a registered pinned font chain.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct PinnedFontMetrics {
+    pub font_id: String,
+    pub font_name: String,
+    pub data_hash: String,
+    pub license: String,
+    pub units_per_em: u16,
+    pub hhea_ascent_units: i16,
+    pub hhea_descent_units: i16,
+    pub hhea_line_gap_units: i16,
+    pub ascent_ratio: f32,
+    pub descender_ratio: f32,
+    pub line_gap_ratio: f32,
+    pub line_height_ratio: f32,
+}
+
 /// Missing-font diagnostic (not silently substituted).
 #[derive(Debug, Clone, Serialize, Deserialize)]
 pub enum FontDiagnostic {
@@ -130,7 +174,7 @@ pub fn measure_text(
     }
     let fonts = [FontEntry::from_parsed(face.clone(), &font, font_size)?];
     let bidi = BidiParagraph::new(text, None);
-    let line_plans = plan_paragraph_lines(&bidi, &fonts, max_width)?;
+    let line_plans = plan_paragraph_lines(&bidi, &fonts, max_width, None)?;
 
     let line_height = font_size * 1.2;
     let mut lines: Vec<Line> = Vec::new();
@@ -340,6 +384,79 @@ pub struct ShapedInkReport {
 
 const FLATTEN_STEPS: u16 = 8;
 
+/// Measure `text` with a registered pinned font ID and its fallback chain.
+///
+/// The line height, ascent, baseline step and line breaks match [`shape_pinned_ink`],
+/// so layout boxes and rendered ink use the same paragraph flow. Tokens wider than
+/// `max_width` are broken between clusters instead of overflowing the paragraph.
+///
+/// # Errors
+/// Returns [`TextError::MissingFont`] for an unregistered font, or [`TextError`]
+/// when shaping fails.
+pub fn measure_pinned_paragraph(
+    font_id: &str,
+    text: &str,
+    font_size: f32,
+    max_width: f32,
+) -> Result<ParagraphMetrics, TextError> {
+    measure_pinned_paragraph_with_style(
+        font_id,
+        text,
+        font_size,
+        max_width,
+        &TextStyleOptions::default(),
+    )
+}
+
+/// Measure `text` with explicit PF09 style parameters (variation axes, language, direction).
+///
+/// # Errors
+/// Returns [`TextError::MissingFont`] for an unregistered font, or [`TextError`]
+/// when shaping fails.
+pub fn measure_pinned_paragraph_with_style(
+    font_id: &str,
+    text: &str,
+    font_size: f32,
+    max_width: f32,
+    style: &TextStyleOptions,
+) -> Result<ParagraphMetrics, TextError> {
+    let chain = pinned_font_chain(font_id).ok_or_else(|| {
+        let id = Id::parse(font_id)
+            .unwrap_or_else(|_| Id::parse("unknown-font").expect("static font id"));
+        TextError::MissingFont(id)
+    })?;
+    measure_paragraph_with_chain_opts(&chain, font_id, text, font_size, max_width, style)
+}
+
+/// Metrics of the primary face in the pinned chain for `font_id`.
+///
+/// # Errors
+/// Returns [`TextError::MissingFont`] for an unregistered font, or [`TextError`]
+/// when the pinned face cannot be parsed.
+pub fn pinned_font_metrics(font_id: &str) -> Result<PinnedFontMetrics, TextError> {
+    let chain = pinned_font_chain(font_id).ok_or_else(|| {
+        let id = Id::parse(font_id)
+            .unwrap_or_else(|_| Id::parse("unknown-font").expect("static font id"));
+        TextError::MissingFont(id)
+    })?;
+    let (face, bytes) = &chain[0];
+    let entry = FontEntry::from_bytes(face.clone(), bytes, 1.0)?;
+    Ok(PinnedFontMetrics {
+        font_id: face.id.as_str().to_string(),
+        font_name: face.name.clone(),
+        data_hash: face.data_hash.clone(),
+        license: face.license.clone(),
+        units_per_em: entry.units_per_em,
+        hhea_ascent_units: entry.hhea_ascent,
+        hhea_descent_units: entry.hhea_descent,
+        hhea_line_gap_units: entry.hhea_line_gap,
+        ascent_ratio: entry.ascent,
+        descender_ratio: entry.descent,
+        line_gap_ratio: entry.line_height - entry.ascent - entry.descent,
+        line_height_ratio: entry.line_height,
+    })
+}
+
 /// Shape `text` using a registered pinned OFL font ID and its pinned OFL fallback chain.
 ///
 /// # Errors
@@ -353,12 +470,39 @@ pub fn shape_pinned_ink(
     origin_x: f32,
     origin_y: f32,
 ) -> Result<ShapedInkReport, TextError> {
+    shape_pinned_ink_with_style(
+        font_id,
+        text,
+        font_size,
+        max_width,
+        origin_x,
+        origin_y,
+        &TextStyleOptions::default(),
+    )
+}
+
+/// Shape `text` into ink contours with explicit PF09 style options.
+///
+/// # Errors
+/// Returns [`TextError::MissingFont`] when `font_id` is not registered, or [`TextError`]
+/// when shaping or outline extraction fails.
+pub fn shape_pinned_ink_with_style(
+    font_id: &str,
+    text: &str,
+    font_size: f32,
+    max_width: f32,
+    origin_x: f32,
+    origin_y: f32,
+    style: &TextStyleOptions,
+) -> Result<ShapedInkReport, TextError> {
     let chain = pinned_font_chain(font_id).ok_or_else(|| {
         let id = Id::parse(font_id)
             .unwrap_or_else(|_| Id::parse("unknown-font").expect("static font id"));
         TextError::MissingFont(id)
     })?;
-    shape_ink_with_chain(&chain, text, font_size, max_width, origin_x, origin_y)
+    shape_ink_with_chain_opts(
+        &chain, text, font_size, max_width, origin_x, origin_y, style,
+    )
 }
 
 /// Closed contours in CSS px, y down, for `text` set in `font_data`.
@@ -387,14 +531,44 @@ struct FontEntry<'a> {
     font: Font<'a>,
     scale: f32,
     ascent: f32,
+    descent: f32,
     line_height: f32,
+    units_per_em: u16,
+    hhea_ascent: i16,
+    hhea_descent: i16,
+    hhea_line_gap: i16,
 }
 
 impl<'a> FontEntry<'a> {
     fn from_bytes(face: FontFace, bytes: &'a [u8], font_size: f32) -> Result<Self, TextError> {
+        Self::from_bytes_with_axes(face, bytes, font_size, &[])
+    }
+
+    fn from_bytes_with_axes(
+        face: FontFace,
+        bytes: &'a [u8],
+        font_size: f32,
+        axes: &[(String, f32)],
+    ) -> Result<Self, TextError> {
         let parsed = Face::parse_bytes(bytes, 0)
             .map_err(|err| TextError::FontParse(face.id.clone(), err.to_string()))?;
-        let font = Font::new(parsed, font_size);
+        let parsed_axes: Vec<([u8; 4], f32)> = axes
+            .iter()
+            .filter_map(|(tag, val)| {
+                let bytes = tag.as_bytes();
+                if bytes.len() == 4 && tag.is_ascii() {
+                    Some(([bytes[0], bytes[1], bytes[2], bytes[3]], *val))
+                } else {
+                    None
+                }
+            })
+            .collect();
+        let raw_font = Font::new(parsed, font_size);
+        let font = if parsed_axes.is_empty() {
+            raw_font
+        } else {
+            raw_font.with_variations(&parsed_axes)
+        };
         Self::from_parsed(face, &font, font_size)
     }
 
@@ -415,15 +589,24 @@ impl<'a> FontEntry<'a> {
             .hhea()
             .map_err(|err| TextError::Shape(face.id.clone(), err.to_string()))?;
         let ascent = f32::from(hhea.ascent) * scale;
+        let descent = -f32::from(hhea.descent) * scale;
         let line_units =
             i32::from(hhea.ascent) - i32::from(hhea.descent) + i32::from(hhea.line_gap);
         let line_height = line_units as f32 * scale;
+        let units_per_em = u16::try_from(upem as u32).map_err(|_| {
+            TextError::Shape(face.id.clone(), format!("units per em {upem} out of range"))
+        })?;
         Ok(Self {
             face,
             font: font.clone(),
             scale,
             ascent,
+            descent,
             line_height,
+            units_per_em,
+            hhea_ascent: hhea.ascent,
+            hhea_descent: hhea.descent,
+            hhea_line_gap: hhea.line_gap,
         })
     }
 
@@ -438,9 +621,18 @@ impl<'a> FontEntry<'a> {
 }
 
 fn default_buffer() -> Buffer {
+    buffer_with_language(None)
+}
+
+fn buffer_with_language(language: Option<&str>) -> Buffer {
     let mut buf = Buffer::new();
     buf.set_flags(BufferFlags::DEFAULT);
     buf.set_cluster_level(ClusterLevel::MonotoneCharacters);
+    if let Some(tag) = language.map(str::trim).filter(|s| !s.is_empty())
+        && let Some(lang) = sigilbuzz::Language::new(tag)
+    {
+        buf.set_language(Some(lang));
+    }
     buf
 }
 
@@ -652,6 +844,7 @@ fn shape_visual_line(
     bidi: &BidiParagraph,
     fonts: &[FontEntry<'_>],
     line_range: Range<usize>,
+    language: Option<&str>,
     mut tracker: Option<&mut DiagnosticTracker>,
 ) -> Result<(Vec<PlacedGlyph>, f32), TextError> {
     let text = bidi.text();
@@ -671,7 +864,7 @@ fn shape_visual_line(
                 level: run.level,
             };
             let shaped = bidi
-                .shape_run(&entry.font, &default_buffer(), &[], &sub_run)
+                .shape_run(&entry.font, &buffer_with_language(language), &[], &sub_run)
                 .map_err(|err| TextError::Shape(entry.face.id.clone(), err.to_string()))?;
             for glyph in &shaped.glyphs {
                 let glyph_id = u16::try_from(glyph.glyph_id).map_err(|_| {
@@ -711,6 +904,7 @@ fn measure_logical_slice(
     bidi: &BidiParagraph,
     fonts: &[FontEntry<'_>],
     slice_range: Range<usize>,
+    language: Option<&str>,
 ) -> Result<f32, TextError> {
     let text = bidi.text();
     let mut width = 0.0;
@@ -735,7 +929,7 @@ fn measure_logical_slice(
             let shaped = bidi
                 .shape_run(
                     &entry.font,
-                    &default_buffer(),
+                    &buffer_with_language(language),
                     &[],
                     &BidiRun {
                         range: sub_range,
@@ -755,6 +949,7 @@ fn plan_paragraph_lines(
     bidi: &BidiParagraph,
     fonts: &[FontEntry<'_>],
     max_width: f32,
+    language: Option<&str>,
 ) -> Result<Vec<LinePlan>, TextError> {
     let text = bidi.text();
     let wrap_enabled = max_width.is_finite() && max_width > 0.0;
@@ -785,7 +980,7 @@ fn plan_paragraph_lines(
                 Some(prev) if prev == is_ws => {}
                 Some(prev) => {
                     let tok_range = cur_start..abs_idx;
-                    let width = measure_logical_slice(bidi, fonts, tok_range.clone())?;
+                    let width = measure_logical_slice(bidi, fonts, tok_range.clone(), language)?;
                     tokens.push(WordToken {
                         range: tok_range,
                         is_ws: prev,
@@ -802,7 +997,7 @@ fn plan_paragraph_lines(
         }
         if let Some(prev) = cur_is_ws {
             let tok_range = cur_start..content_range.end;
-            let width = measure_logical_slice(bidi, fonts, tok_range.clone())?;
+            let width = measure_logical_slice(bidi, fonts, tok_range.clone(), language)?;
             tokens.push(WordToken {
                 range: tok_range,
                 is_ws: prev,
@@ -820,6 +1015,46 @@ fn plan_paragraph_lines(
                     cur_line = Some((tok.range.start, tok.range.end, tok.width));
                 } else {
                     pending_ws_width += tok.width;
+                }
+                continue;
+            }
+
+            if wrap_enabled && tok.width > max_width {
+                let chunks = split_overlong_token(bidi, fonts, &tok, max_width, language)?;
+                if has_non_ws {
+                    if let Some((ls, le, _)) = cur_line.take() {
+                        plans.push(LinePlan {
+                            range: ls..le,
+                            is_rtl: para.is_rtl(),
+                            hard_break: false,
+                        });
+                    }
+                    pending_ws_width = 0.0;
+                    has_non_ws = false;
+                }
+                for (idx, chunk) in chunks.into_iter().enumerate() {
+                    if idx == 0 {
+                        if let Some((ls, _le, lw)) = cur_line {
+                            if lw + chunk.width <= max_width {
+                                cur_line = Some((ls, chunk.range.end, lw + chunk.width));
+                            } else {
+                                cur_line = Some((chunk.range.start, chunk.range.end, chunk.width));
+                            }
+                        } else {
+                            cur_line = Some((chunk.range.start, chunk.range.end, chunk.width));
+                        }
+                    } else {
+                        if let Some((ls, le, _)) = cur_line.take() {
+                            plans.push(LinePlan {
+                                range: ls..le,
+                                is_rtl: para.is_rtl(),
+                                hard_break: false,
+                            });
+                        }
+                        cur_line = Some((chunk.range.start, chunk.range.end, chunk.width));
+                    }
+                    pending_ws_width = 0.0;
+                    has_non_ws = true;
                 }
                 continue;
             }
@@ -854,7 +1089,181 @@ fn plan_paragraph_lines(
         }
     }
 
+    if plans.is_empty() {
+        plans.push(LinePlan {
+            range: 0..0,
+            is_rtl: false,
+            hard_break: false,
+        });
+    }
+
     Ok(plans)
+}
+
+fn split_overlong_token(
+    bidi: &BidiParagraph,
+    fonts: &[FontEntry<'_>],
+    token: &WordToken,
+    max_width: f32,
+    language: Option<&str>,
+) -> Result<Vec<WordToken>, TextError> {
+    let text = bidi.text();
+    let mut chunks = Vec::new();
+    let mut chunk_start = token.range.start;
+    let mut scan = token.range.start;
+    let mut fit_end = chunk_start;
+    let mut fit_width = 0.0;
+
+    while scan < token.range.end {
+        let next = next_cluster_end(text, scan, token.range.end);
+        let width = measure_logical_slice(bidi, fonts, chunk_start..next, language)?;
+        if width <= max_width {
+            fit_end = next;
+            fit_width = width;
+            scan = next;
+        } else if fit_end > chunk_start {
+            chunks.push(WordToken {
+                range: chunk_start..fit_end,
+                is_ws: false,
+                width: fit_width,
+            });
+            chunk_start = fit_end;
+            scan = fit_end;
+            fit_end = chunk_start;
+            fit_width = 0.0;
+        } else {
+            chunks.push(WordToken {
+                range: chunk_start..next,
+                is_ws: false,
+                width,
+            });
+            chunk_start = next;
+            scan = next;
+            fit_end = chunk_start;
+            fit_width = 0.0;
+        }
+    }
+
+    if fit_end > chunk_start {
+        let width = measure_logical_slice(bidi, fonts, chunk_start..fit_end, language)?;
+        chunks.push(WordToken {
+            range: chunk_start..fit_end,
+            is_ws: false,
+            width,
+        });
+    }
+
+    Ok(chunks)
+}
+
+fn next_cluster_end(text: &str, start: usize, limit: usize) -> usize {
+    let Some(first) = text[start..limit].chars().next() else {
+        return limit;
+    };
+    let mut end = start + first.len_utf8();
+    let mut after_zwj = first == '\u{200D}';
+    while end < limit {
+        let Some(ch) = text[end..limit].chars().next() else {
+            break;
+        };
+        if after_zwj || is_cluster_extension(ch) {
+            end += ch.len_utf8();
+            after_zwj = ch == '\u{200D}';
+        } else {
+            break;
+        }
+    }
+    end
+}
+
+fn is_cluster_extension(ch: char) -> bool {
+    matches!(
+        u32::from(ch),
+        0x0300..=0x036F
+            | 0x0483..=0x0489
+            | 0x0591..=0x05BD
+            | 0x05BF
+            | 0x05C1..=0x05C2
+            | 0x05C4..=0x05C5
+            | 0x05C7
+            | 0x0610..=0x061A
+            | 0x064B..=0x065F
+            | 0x0670
+            | 0x06D6..=0x06ED
+            | 0x1AB0..=0x1AFF
+            | 0x1DC0..=0x1DFF
+            | 0x200C..=0x200D
+            | 0x2060
+            | 0x20D0..=0x20FF
+            | 0xFE00..=0xFE0F
+            | 0xFE20..=0xFE2F
+            | 0x1F3FB..=0x1F3FF
+            | 0xE0100..=0xE01EF
+    )
+}
+
+pub fn measure_paragraph_with_chain_opts(
+    chain: &[(FontFace, &[u8])],
+    font_id: &str,
+    text: &str,
+    font_size: f32,
+    max_width: f32,
+    style: &TextStyleOptions,
+) -> Result<ParagraphMetrics, TextError> {
+    let mut fonts = Vec::with_capacity(chain.len());
+    for (face, bytes) in chain {
+        fonts.push(FontEntry::from_bytes_with_axes(
+            face.clone(),
+            bytes,
+            font_size,
+            &style.variation_axes,
+        )?);
+    }
+    let primary = &fonts[0];
+    let bidi = BidiParagraph::new(text, style.direction.as_bidi());
+    let line_plans = plan_paragraph_lines(&bidi, &fonts, max_width, style.language.as_deref())?;
+    let mut lines = Vec::with_capacity(line_plans.len());
+    let mut cursor_y = 0.0_f32;
+    let mut max_width_used = 0.0_f32;
+
+    for plan in line_plans {
+        let width = if plan.range.is_empty() {
+            0.0
+        } else {
+            let (_, width) = shape_visual_line(
+                &bidi,
+                &fonts,
+                plan.range.clone(),
+                style.language.as_deref(),
+                None,
+            )?;
+            width
+        };
+        max_width_used = f32::max(max_width_used, width);
+        lines.push(ParagraphLineMetrics {
+            start: plan.range.start,
+            end: plan.range.end,
+            width,
+            height: primary.line_height,
+            baseline_y: cursor_y + primary.ascent,
+        });
+        cursor_y += primary.line_height;
+    }
+
+    Ok(ParagraphMetrics {
+        lines,
+        width: max_width_used,
+        height: cursor_y,
+        ascender: primary.ascent,
+        descender: primary.descent,
+        line_height: primary.line_height,
+        font_size,
+        font_id: if font_id.is_empty() {
+            primary.face.id.as_str().to_string()
+        } else {
+            font_id.to_string()
+        },
+    })
 }
 
 fn shape_ink_with_chain(
@@ -865,6 +1274,26 @@ fn shape_ink_with_chain(
     origin_x: f32,
     origin_y: f32,
 ) -> Result<ShapedInkReport, TextError> {
+    shape_ink_with_chain_opts(
+        chain,
+        text,
+        font_size,
+        max_width,
+        origin_x,
+        origin_y,
+        &TextStyleOptions::default(),
+    )
+}
+
+pub fn shape_ink_with_chain_opts(
+    chain: &[(FontFace, &[u8])],
+    text: &str,
+    font_size: f32,
+    max_width: f32,
+    origin_x: f32,
+    origin_y: f32,
+    style: &TextStyleOptions,
+) -> Result<ShapedInkReport, TextError> {
     if text.is_empty() {
         return Ok(ShapedInkReport {
             contours: Vec::new(),
@@ -874,11 +1303,16 @@ fn shape_ink_with_chain(
     }
     let mut fonts = Vec::with_capacity(chain.len());
     for (face, bytes) in chain {
-        fonts.push(FontEntry::from_bytes(face.clone(), bytes, font_size)?);
+        fonts.push(FontEntry::from_bytes_with_axes(
+            face.clone(),
+            bytes,
+            font_size,
+            &style.variation_axes,
+        )?);
     }
     let primary = &fonts[0];
-    let bidi = BidiParagraph::new(text, None);
-    let line_plans = plan_paragraph_lines(&bidi, &fonts, max_width)?;
+    let bidi = BidiParagraph::new(text, style.direction.as_bidi());
+    let line_plans = plan_paragraph_lines(&bidi, &fonts, max_width, style.language.as_deref())?;
 
     let mut contours = Vec::new();
     let mut tracker = DiagnosticTracker::new();
@@ -887,8 +1321,13 @@ fn shape_ink_with_chain(
 
     for plan in line_plans {
         if !plan.range.is_empty() {
-            let (placed, line_width) =
-                shape_visual_line(&bidi, &fonts, plan.range, Some(&mut tracker))?;
+            let (placed, line_width) = shape_visual_line(
+                &bidi,
+                &fonts,
+                plan.range,
+                style.language.as_deref(),
+                Some(&mut tracker),
+            )?;
             let start_x = if plan.is_rtl && align_right_available {
                 origin_x + max_width - line_width
             } else {
@@ -1193,5 +1632,389 @@ mod tests {
             rw_max_y > rs_max_y + 10.0,
             "expected rtl second line y: {rw_max_y} vs {rs_max_y}"
         );
+    }
+
+    #[test]
+    fn pinned_paragraph_metrics_use_hhea_and_break_unbroken_tokens() {
+        let font = pinned_font_metrics(PINNED_FONT_ID).unwrap();
+        assert_eq!(font.font_id, PINNED_FONT_ID);
+        assert_eq!(
+            font.data_hash,
+            "sha256:64f8be6e55c37e32ef03da99714bf3aa58b8f2099bfe4f759a7578e3b8291123"
+        );
+        assert_eq!(font.units_per_em, 2048);
+        assert_eq!(font.hhea_ascent_units, 1984);
+        assert_eq!(font.hhea_descent_units, -494);
+        assert_eq!(font.hhea_line_gap_units, 0);
+        assert!((font.line_height_ratio - 2478.0 / 2048.0).abs() < 1e-6);
+
+        let one = measure_pinned_paragraph(PINNED_FONT_ID, "Forma", 32.0, f32::INFINITY).unwrap();
+        assert_eq!(one.lines.len(), 1);
+        assert!((one.ascender - 31.0).abs() < 1e-4);
+        assert!((one.descender - 7.71875).abs() < 1e-4);
+        assert!((one.line_height - 38.71875).abs() < 1e-4);
+        assert!((one.height - 38.71875).abs() < 1e-4);
+
+        let title_390 = measure_pinned_paragraph(
+            PINNED_FONT_ID,
+            "Przedmioty, które zmieniają przestrzeń",
+            32.0,
+            342.0,
+        )
+        .unwrap();
+        assert_eq!(title_390.lines.len(), 2);
+        assert!((title_390.height - 77.4375).abs() < 1e-4);
+        let title_320 = measure_pinned_paragraph(
+            PINNED_FONT_ID,
+            "Przedmioty, które zmieniają przestrzeń",
+            32.0,
+            272.0,
+        )
+        .unwrap();
+        assert_eq!(title_320.lines.len(), 3);
+        assert!((title_320.height - 116.15625).abs() < 1e-4);
+        for (width, titled) in [(272.0, &title_320), (342.0, &title_390)] {
+            let no_space = measure_pinned_paragraph(
+                PINNED_FONT_ID,
+                "Przedmioty,którezmieniająprzestrzeń",
+                32.0,
+                width,
+            )
+            .unwrap();
+            assert_eq!(no_space.lines.len(), titled.lines.len());
+            assert!((no_space.height - titled.height).abs() < 1e-4);
+        }
+
+        let unbroken = "AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA";
+        let broken = measure_pinned_paragraph(PINNED_FONT_ID, unbroken, 32.0, 80.0).unwrap();
+        assert!(broken.lines.len() > 1);
+        assert!(broken.lines.iter().all(|line| line.width <= 80.001));
+        let joined: String = broken
+            .lines
+            .iter()
+            .map(|line| &unbroken[line.start..line.end])
+            .collect();
+        assert_eq!(joined, unbroken);
+
+        let ink = shape_pinned_ink(
+            PINNED_FONT_ID,
+            "Przedmioty, które zmieniają przestrzeń",
+            32.0,
+            342.0,
+            0.0,
+            0.0,
+        )
+        .unwrap();
+        let (_, _, _, max_y) = contour_bbox(&ink.contours).unwrap();
+        assert!(max_y > one.height && max_y <= title_390.height + 0.5);
+    }
+
+    fn assert_metrics_bit_identical(a: &ParagraphMetrics, b: &ParagraphMetrics) {
+        assert_eq!(a.font_id, b.font_id);
+        assert_eq!(a.font_size.to_bits(), b.font_size.to_bits());
+        assert_eq!(a.width.to_bits(), b.width.to_bits());
+        assert_eq!(a.height.to_bits(), b.height.to_bits());
+        assert_eq!(a.ascender.to_bits(), b.ascender.to_bits());
+        assert_eq!(a.descender.to_bits(), b.descender.to_bits());
+        assert_eq!(a.line_height.to_bits(), b.line_height.to_bits());
+        assert_eq!(a.lines.len(), b.lines.len());
+        for (la, lb) in a.lines.iter().zip(&b.lines) {
+            assert_eq!(la.start, lb.start);
+            assert_eq!(la.end, lb.end);
+            assert_eq!(la.width.to_bits(), lb.width.to_bits());
+            assert_eq!(la.height.to_bits(), lb.height.to_bits());
+            assert_eq!(la.baseline_y.to_bits(), lb.baseline_y.to_bits());
+        }
+    }
+
+    fn assert_ink_bit_identical(a: &ShapedInkReport, b: &ShapedInkReport) {
+        assert_eq!(a.fallbacks, b.fallbacks);
+        assert_eq!(a.missing_glyphs, b.missing_glyphs);
+        assert_eq!(a.contours.len(), b.contours.len());
+        for (ca, cb) in a.contours.iter().zip(&b.contours) {
+            assert_eq!(ca.len(), cb.len());
+            for (pa, pb) in ca.iter().zip(cb) {
+                assert_eq!(pa.0.to_bits(), pb.0.to_bits());
+                assert_eq!(pa.1.to_bits(), pb.1.to_bits());
+            }
+        }
+    }
+
+    #[test]
+    fn pf09_repeat_measurement_and_shaping_hit_cache_byte_identical() {
+        let catalog = FontCatalog::new();
+        let mut cache = TextCache::new(64);
+        let style = TextStyleOptions::default();
+        let text = "LayoutHero PF09 paragraph cache verification שלום";
+        let uncached_m =
+            measure_pinned_paragraph_with_style(PINNED_FONT_ID, text, 20.0, 220.0, &style).unwrap();
+        let first_m = cache
+            .measure_paragraph(&catalog, PINNED_FONT_ID, text, 20.0, 220.0, &style)
+            .unwrap();
+        let second_m = cache
+            .measure_paragraph(&catalog, PINNED_FONT_ID, text, 20.0, 220.0, &style)
+            .unwrap();
+        assert_metrics_bit_identical(&first_m, &uncached_m);
+        assert_metrics_bit_identical(&second_m, &uncached_m);
+
+        let uncached_s =
+            shape_pinned_ink_with_style(PINNED_FONT_ID, text, 20.0, 220.0, 12.0, 24.0, &style)
+                .unwrap();
+        let first_s = cache
+            .shape_ink(
+                &catalog,
+                PINNED_FONT_ID,
+                text,
+                20.0,
+                220.0,
+                12.0,
+                24.0,
+                &style,
+            )
+            .unwrap();
+        let second_s = cache
+            .shape_ink(
+                &catalog,
+                PINNED_FONT_ID,
+                text,
+                20.0,
+                220.0,
+                12.0,
+                24.0,
+                &style,
+            )
+            .unwrap();
+        assert_ink_bit_identical(&first_s, &uncached_s);
+        assert_ink_bit_identical(&second_s, &uncached_s);
+
+        let stats = cache.stats();
+        assert_eq!(stats.measure_misses, 1);
+        assert_eq!(stats.measure_hits, 1);
+        assert_eq!(stats.shape_misses, 1);
+        assert_eq!(stats.shape_hits, 1);
+    }
+
+    #[test]
+    fn pf09_mutating_every_key_component_invalidates_and_matches_uncached() {
+        let catalog = FontCatalog::new();
+        let mut cache = TextCache::new(64);
+        let base_text = "12 abc 34 Alpha Bravo";
+        let base_style = TextStyleOptions {
+            variation_axes: vec![("wght".to_string(), 400.0)],
+            language: Some("en".to_string()),
+            direction: TextDirection::Ltr,
+        };
+
+        let m_base = cache
+            .measure_paragraph(
+                &catalog,
+                PINNED_FONT_ID,
+                base_text,
+                18.0,
+                180.0,
+                &base_style,
+            )
+            .unwrap();
+        let m_hit = cache
+            .measure_paragraph(
+                &catalog,
+                PINNED_FONT_ID,
+                base_text,
+                18.0,
+                180.0,
+                &base_style,
+            )
+            .unwrap();
+        assert_metrics_bit_identical(&m_base, &m_hit);
+        assert_eq!(cache.stats().measure_hits, 1);
+        assert_eq!(cache.stats().measure_misses, 1);
+
+        let mut expected_misses = 1u64;
+        let variants: Vec<(&str, &str, &str, f32, f32, TextStyleOptions)> = vec![
+            (
+                "font",
+                PINNED_ARABIC_FONT_ID,
+                base_text,
+                18.0,
+                180.0,
+                base_style.clone(),
+            ),
+            (
+                "variation_axis",
+                PINNED_FONT_ID,
+                base_text,
+                18.0,
+                180.0,
+                TextStyleOptions {
+                    variation_axes: vec![("wght".to_string(), 700.0)],
+                    ..base_style.clone()
+                },
+            ),
+            (
+                "language",
+                PINNED_FONT_ID,
+                base_text,
+                18.0,
+                180.0,
+                TextStyleOptions {
+                    language: Some("pl".to_string()),
+                    ..base_style.clone()
+                },
+            ),
+            (
+                "direction",
+                PINNED_FONT_ID,
+                base_text,
+                18.0,
+                180.0,
+                TextStyleOptions {
+                    direction: TextDirection::Rtl,
+                    ..base_style.clone()
+                },
+            ),
+            (
+                "width",
+                PINNED_FONT_ID,
+                base_text,
+                18.0,
+                72.0,
+                base_style.clone(),
+            ),
+            (
+                "text",
+                PINNED_FONT_ID,
+                "12 abc 34 Alpha Charlie",
+                18.0,
+                180.0,
+                base_style.clone(),
+            ),
+        ];
+
+        for (label, font_id, text, size, width, style) in variants {
+            let uncached =
+                measure_pinned_paragraph_with_style(font_id, text, size, width, &style).unwrap();
+            let cached_first = cache
+                .measure_paragraph(&catalog, font_id, text, size, width, &style)
+                .unwrap();
+            expected_misses += 1;
+            assert_eq!(
+                cache.stats().measure_misses,
+                expected_misses,
+                "mutating {label} must cause a cache miss"
+            );
+            assert_metrics_bit_identical(&cached_first, &uncached);
+
+            let ink_uncached =
+                shape_pinned_ink_with_style(font_id, text, size, width, 4.0, 8.0, &style).unwrap();
+            let ink_cached = cache
+                .shape_ink(&catalog, font_id, text, size, width, 4.0, 8.0, &style)
+                .unwrap();
+            assert_ink_bit_identical(&ink_cached, &ink_uncached);
+        }
+
+        let ltr_ink = cache
+            .shape_ink(
+                &catalog,
+                PINNED_FONT_ID,
+                base_text,
+                18.0,
+                180.0,
+                4.0,
+                8.0,
+                &base_style,
+            )
+            .unwrap();
+        let rtl_style = TextStyleOptions {
+            direction: TextDirection::Rtl,
+            ..base_style
+        };
+        let rtl_ink = cache
+            .shape_ink(
+                &catalog,
+                PINNED_FONT_ID,
+                base_text,
+                18.0,
+                180.0,
+                4.0,
+                8.0,
+                &rtl_style,
+            )
+            .unwrap();
+        assert_ne!(ltr_ink.contours, rtl_ink.contours);
+    }
+
+    #[test]
+    fn pf09_negative_loaded_font_never_returns_cached_substitute_metrics() {
+        let mut catalog = FontCatalog::new();
+        let mut cache = TextCache::new(32);
+        let style = TextStyleOptions::default();
+
+        catalog
+            .register_pinned_substitute("brand-display", PINNED_FONT_ID)
+            .unwrap();
+        assert!(catalog.is_substitute("brand-display"));
+        let substitute_metrics = cache
+            .measure_paragraph(
+                &catalog,
+                "brand-display",
+                "Display Header",
+                24.0,
+                300.0,
+                &style,
+            )
+            .unwrap();
+        let substitute_hit = cache
+            .measure_paragraph(
+                &catalog,
+                "brand-display",
+                "Display Header",
+                24.0,
+                300.0,
+                &style,
+            )
+            .unwrap();
+        assert_metrics_bit_identical(&substitute_metrics, &substitute_hit);
+        assert_eq!(cache.stats().measure_hits, 1);
+
+        let real_face = pinned_arabic_font_face();
+        catalog.load_font(
+            "brand-display",
+            real_face.clone(),
+            PINNED_ARABIC_FONT_BYTES.to_vec(),
+        );
+        assert!(!catalog.is_substitute("brand-display"));
+
+        let after_load = cache
+            .measure_paragraph(
+                &catalog,
+                "brand-display",
+                "Display Header",
+                24.0,
+                300.0,
+                &style,
+            )
+            .unwrap();
+        let uncached_real = measure_paragraph_with_chain_opts(
+            &[(real_face, PINNED_ARABIC_FONT_BYTES)],
+            "brand-display",
+            "Display Header",
+            24.0,
+            300.0,
+            &style,
+        )
+        .unwrap();
+
+        assert_ne!(
+            after_load.ascender.to_bits(),
+            substitute_metrics.ascender.to_bits(),
+            "post-load metrics must not match provisional substitute metrics"
+        );
+        assert_ne!(
+            after_load.line_height.to_bits(),
+            substitute_metrics.line_height.to_bits()
+        );
+        assert_metrics_bit_identical(&after_load, &uncached_real);
+        assert_eq!(cache.stats().measure_misses, 2);
+        assert_eq!(cache.stats().measure_hits, 1);
     }
 }

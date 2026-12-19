@@ -1,0 +1,339 @@
+{
+  "schemaVersion": "1.0.0",
+  "card": "PF16",
+  "cycles": 30,
+  "pngSha256": "37360dcb5af74d187fe9f76d87508519689c17fd6c67f112a4a31981f6da8576",
+  "chromiumVersion": "160.0.8195.19",
+  "environment": {
+    "platform": "linux 7.0.0-48-generic x64",
+    "cpu": "Intel(R) Core(TM) i5-7400 CPU @ 3.00GHz",
+    "cores": 4,
+    "totalRamMb": 23403,
+    "nodeVersion": "v22.23.5"
+  },
+  "analysis": {
+    "cycles": 30,
+    "steadyHeapBytes": 4105513.6,
+    "peakHeapBytes": 4141632,
+    "steadyRssBytes": 1215454412.8,
+    "peakRssBytes": 1229930496,
+    "heapGrowthBytes": 175233.6000000001,
+    "rssGrowthBytes": 114093260.79999995,
+    "leakingOwners": [],
+    "leaked": false
+  },
+  "negativeAttribution": {
+    "leaked": true,
+    "leakingOwners": [
+      {
+        "owner": "assetLayers.imageCache.entries",
+        "startCount": 7,
+        "endCount": 30,
+        "deltaPerCycle": 1,
+        "monotonicNonDecreasing": true
+      }
+    ]
+  },
+  "snapshots": [
+    {
+      "cycle": 1,
+      "rssBytes": 1030823936,
+      "heapUsedBytes": 3036248,
+      "heapTotalBytes": 3702784,
+      "handles": {
+        "assetLayers.imageCache.entries": 0,
+        "assetLayers.imageCache.activeRefs": 0
+      }
+    },
+    {
+      "cycle": 2,
+      "rssBytes": 1040584704,
+      "heapUsedBytes": 3328388,
+      "heapTotalBytes": 3964928,
+      "handles": {
+        "assetLayers.imageCache.entries": 0,
+        "assetLayers.imageCache.activeRefs": 0
+      }
+    },
+    {
+      "cycle": 3,
+      "rssBytes": 1050730496,
+      "heapUsedBytes": 3648488,
+      "heapTotalBytes": 4227072,
+      "handles": {
+        "assetLayers.imageCache.entries": 0,
+        "assetLayers.imageCache.activeRefs": 0
+      }
+    },
+    {
+      "cycle": 4,
+      "rssBytes": 1074561024,
+      "heapUsedBytes": 3803704,
+      "heapTotalBytes": 4227072,
+      "handles": {
+        "assetLayers.imageCache.entries": 0,
+        "assetLayers.imageCache.activeRefs": 0
+      }
+    },
+    {
+      "cycle": 5,
+      "rssBytes": 1069203456,
+      "heapUsedBytes": 3850788,
+      "heapTotalBytes": 4489216,
+      "handles": {
+        "assetLayers.imageCache.entries": 0,
+        "assetLayers.imageCache.activeRefs": 0
+      }
+    },
+    {
+      "cycle": 6,
+      "rssBytes": 1077850112,
+      "heapUsedBytes": 3867028,
+      "heapTotalBytes": 4489216,
+      "handles": {
+        "assetLayers.imageCache.entries": 0,
+        "assetLayers.imageCache.activeRefs": 0
+      }
+    },
+    {
+      "cycle": 7,
+      "rssBytes": 1101361152,
+      "heapUsedBytes": 3930280,
+      "heapTotalBytes": 4489216,
+      "handles": {
+        "assetLayers.imageCache.entries": 0,
+        "assetLayers.imageCache.activeRefs": 0
+      }
+    },
+    {
+      "cycle": 8,
+      "rssBytes": 1096916992,
+      "heapUsedBytes": 3938668,
+      "heapTotalBytes": 4489216,
+      "handles": {
+        "assetLayers.imageCache.entries": 0,
+        "assetLayers.imageCache.activeRefs": 0
+      }
+    },
+    {
+      "cycle": 9,
+      "rssBytes": 1106288640,
+      "heapUsedBytes": 4039700,
+      "heapTotalBytes": 4751360,
+      "handles": {
+        "assetLayers.imageCache.entries": 0,
+        "assetLayers.imageCache.activeRefs": 0
+      }
+    },
+    {
+      "cycle": 10,
+      "rssBytes": 1115197440,
+      "heapUsedBytes": 4051920,
+      "heapTotalBytes": 4751360,
+      "handles": {
+        "assetLayers.imageCache.entries": 0,
+        "assetLayers.imageCache.activeRefs": 0
+      }
+    },
+    {
+      "cycle": 11,
+      "rssBytes": 1124585472,
+      "heapUsedBytes": 4063488,
+      "heapTotalBytes": 4751360,
+      "handles": {
+        "assetLayers.imageCache.entries": 0,
+        "assetLayers.imageCache.activeRefs": 0
+      }
+    },
+    {
+      "cycle": 12,
+      "rssBytes": 1146867712,
+      "heapUsedBytes": 4099440,
+      "heapTotalBytes": 4751360,
+      "handles": {
+        "assetLayers.imageCache.entries": 0,
+        "assetLayers.imageCache.activeRefs": 0
+      }
+    },
+    {
+      "cycle": 13,
+      "rssBytes": 1141149696,
+      "heapUsedBytes": 4066000,
+      "heapTotalBytes": 4751360,
+      "handles": {
+        "assetLayers.imageCache.entries": 0,
+        "assetLayers.imageCache.activeRefs": 0
+      }
+    },
+    {
+      "cycle": 14,
+      "rssBytes": 1150160896,
+      "heapUsedBytes": 4066656,
+      "heapTotalBytes": 4751360,
+      "handles": {
+        "assetLayers.imageCache.entries": 0,
+        "assetLayers.imageCache.activeRefs": 0
+      }
+    },
+    {
+      "cycle": 15,
+      "rssBytes": 1159024640,
+      "heapUsedBytes": 4069452,
+      "heapTotalBytes": 4751360,
+      "handles": {
+        "assetLayers.imageCache.entries": 0,
+        "assetLayers.imageCache.activeRefs": 0
+      }
+    },
+    {
+      "cycle": 16,
+      "rssBytes": 1168494592,
+      "heapUsedBytes": 4069992,
+      "heapTotalBytes": 4751360,
+      "handles": {
+        "assetLayers.imageCache.entries": 0,
+        "assetLayers.imageCache.activeRefs": 0
+      }
+    },
+    {
+      "cycle": 17,
+      "rssBytes": 1177055232,
+      "heapUsedBytes": 4070668,
+      "heapTotalBytes": 4751360,
+      "handles": {
+        "assetLayers.imageCache.entries": 0,
+        "assetLayers.imageCache.activeRefs": 0
+      }
+    },
+    {
+      "cycle": 18,
+      "rssBytes": 1187741696,
+      "heapUsedBytes": 4095088,
+      "heapTotalBytes": 4751360,
+      "handles": {
+        "assetLayers.imageCache.entries": 0,
+        "assetLayers.imageCache.activeRefs": 0
+      }
+    },
+    {
+      "cycle": 19,
+      "rssBytes": 1196593152,
+      "heapUsedBytes": 4096104,
+      "heapTotalBytes": 4751360,
+      "handles": {
+        "assetLayers.imageCache.entries": 0,
+        "assetLayers.imageCache.activeRefs": 0
+      }
+    },
+    {
+      "cycle": 20,
+      "rssBytes": 1204629504,
+      "heapUsedBytes": 4096104,
+      "heapTotalBytes": 4751360,
+      "handles": {
+        "assetLayers.imageCache.entries": 0,
+        "assetLayers.imageCache.activeRefs": 0
+      }
+    },
+    {
+      "cycle": 21,
+      "rssBytes": 1213665280,
+      "heapUsedBytes": 4096200,
+      "heapTotalBytes": 4751360,
+      "handles": {
+        "assetLayers.imageCache.entries": 0,
+        "assetLayers.imageCache.activeRefs": 0
+      }
+    },
+    {
+      "cycle": 22,
+      "rssBytes": 1229930496,
+      "heapUsedBytes": 4134928,
+      "heapTotalBytes": 4751360,
+      "handles": {
+        "assetLayers.imageCache.entries": 0,
+        "assetLayers.imageCache.activeRefs": 0
+      }
+    },
+    {
+      "cycle": 23,
+      "rssBytes": 1213714432,
+      "heapUsedBytes": 4098380,
+      "heapTotalBytes": 4751360,
+      "handles": {
+        "assetLayers.imageCache.entries": 0,
+        "assetLayers.imageCache.activeRefs": 0
+      }
+    },
+    {
+      "cycle": 24,
+      "rssBytes": 1214328832,
+      "heapUsedBytes": 4101160,
+      "heapTotalBytes": 4751360,
+      "handles": {
+        "assetLayers.imageCache.entries": 0,
+        "assetLayers.imageCache.activeRefs": 0
+      }
+    },
+    {
+      "cycle": 25,
+      "rssBytes": 1228095488,
+      "heapUsedBytes": 4141632,
+      "heapTotalBytes": 4751360,
+      "handles": {
+        "assetLayers.imageCache.entries": 0,
+        "assetLayers.imageCache.activeRefs": 0
+      }
+    },
+    {
+      "cycle": 26,
+      "rssBytes": 1215856640,
+      "heapUsedBytes": 4102460,
+      "heapTotalBytes": 4751360,
+      "handles": {
+        "assetLayers.imageCache.entries": 0,
+        "assetLayers.imageCache.activeRefs": 0
+      }
+    },
+    {
+      "cycle": 27,
+      "rssBytes": 1214795776,
+      "heapUsedBytes": 4104900,
+      "heapTotalBytes": 4751360,
+      "handles": {
+        "assetLayers.imageCache.entries": 0,
+        "assetLayers.imageCache.activeRefs": 0
+      }
+    },
+    {
+      "cycle": 28,
+      "rssBytes": 1216172032,
+      "heapUsedBytes": 4105600,
+      "heapTotalBytes": 4751360,
+      "handles": {
+        "assetLayers.imageCache.entries": 0,
+        "assetLayers.imageCache.activeRefs": 0
+      }
+    },
+    {
+      "cycle": 29,
+      "rssBytes": 1215832064,
+      "heapUsedBytes": 4107304,
+      "heapTotalBytes": 4751360,
+      "handles": {
+        "assetLayers.imageCache.entries": 0,
+        "assetLayers.imageCache.activeRefs": 0
+      }
+    },
+    {
+      "cycle": 30,
+      "rssBytes": 1214615552,
+      "heapUsedBytes": 4107304,
+      "heapTotalBytes": 4751360,
+      "handles": {
+        "assetLayers.imageCache.entries": 0,
+        "assetLayers.imageCache.activeRefs": 0
+      }
+    }
+  ]
+}

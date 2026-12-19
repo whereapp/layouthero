@@ -1,0 +1,121 @@
+{
+  "gate": "C7-03",
+  "requirement": "M9-02 — authorized synthetic site fixture, DOM/style extraction and visual comparison",
+  "generatedAt": "2026-12-19T16:13:12.818Z",
+  "status": "AUTOMATED FIXTURE EVIDENCE ONLY — PRIVATE ADAPTERS NOT INCLUDED",
+  "authorizedFixture": {
+    "location": "packages/platform/fixtures/authorized-site",
+    "pages": [
+      "index.html",
+      "about.html"
+    ],
+    "synthetic": true,
+    "containsCustomerData": false
+  },
+  "extraction": {
+    "pages": [
+      "index.html",
+      "about.html"
+    ],
+    "elementCount": 19,
+    "boxElementCount": 9,
+    "components": [
+      {
+        "name": "about-hero",
+        "count": 1
+      },
+      {
+        "name": "button",
+        "count": 1
+      },
+      {
+        "name": "card",
+        "count": 2
+      },
+      {
+        "name": "footer",
+        "count": 2
+      },
+      {
+        "name": "header",
+        "count": 2
+      },
+      {
+        "name": "hero",
+        "count": 1
+      }
+    ],
+    "colors": [
+      "#1d4ed8",
+      "#16a34a",
+      "#ffffff",
+      "#f4f6fb",
+      "#0f172a",
+      "#e2e8f0"
+    ],
+    "fontFamilies": [
+      "Arial, sans-serif"
+    ],
+    "spacing": [
+      "8px",
+      "16px"
+    ],
+    "radii": [
+      "12px"
+    ],
+    "breakpoints": [
+      "(max-width: 480px)"
+    ],
+    "cleanDiagnostics": [],
+    "unsupportedDiagnostics": [
+      "SCRIPT_NOT_EXECUTED",
+      "IFRAME_UNSUPPORTED",
+      "SHADOW_DOM_UNSUPPORTED",
+      "EXTERNAL_ASSET_UNSUPPORTED"
+    ],
+    "viewportMediaQueryVerified": true
+  },
+  "outputQuality": {
+    "documentValid": true,
+    "exportSupported": true,
+    "diagnosticErrors": 0,
+    "diagnosticWarnings": 0,
+    "semanticTagsPresent": [
+      "<header",
+      "<main",
+      "<footer",
+      "<button"
+    ],
+    "tokenVariablesPresent": true,
+    "absoluteGeometryPreserved": true,
+    "files": [
+      "document-doc-adapted-site.html",
+      "document-doc-adapted-site.css"
+    ]
+  },
+  "visualComparison": {
+    "status": "RAN",
+    "reference": "Chromium screenshot of authorized index fixture at 640x480",
+    "candidate": "Rust WASM renderer projection of adapted LayoutHero document at 640x480",
+    "width": 640,
+    "height": 480,
+    "diffPixels": 928,
+    "diffPct": 0.3021,
+    "maxChannelDelta": 146,
+    "channelTolerance": 16,
+    "maxDiffPct": 0.5,
+    "withinTolerance": true,
+    "reason": null
+  },
+  "privateAdapterBoundary": {
+    "corePipelineOpenSource": true,
+    "privateAdaptersInRepo": false,
+    "note": "customer-specific adapters must be separate signed/sandboxed extensions, not part of this core module"
+  },
+  "pendingGates": [
+    "browser-rendered visual comparison depends on a local Chromium binary; see visualComparison.reason for this run",
+    "authorization and scope review for any real website fixture",
+    "no generic hosting or arbitrary-site adaptation promise is made",
+    "maintainer C6-08/C7-02 gates and release approval"
+  ]
+}

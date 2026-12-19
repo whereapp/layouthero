@@ -414,6 +414,8 @@ pub fn import_tokens_from_dtcg(raw: &Value) -> DtcgImportResult {
             value,
             alias,
             modes: entry.modes.clone(),
+            tier: None,
+            extensions: None,
         };
         tokens.push(token);
     }
@@ -570,20 +572,29 @@ fn parse_dtcg_dimension(raw: &Value, label: &str) -> Result<f32, String> {
         return parse_non_negative_scalar(&serde_json::json!(num), label);
     }
     let Some(text) = raw.as_str() else {
-        return Err(format!("{label} must be a px string or number"));
+        return Err(format!("{label} must be a px/rem string or number"));
     };
     let trimmed = text.trim();
-    let numeric_part = if let Some(px) = trimmed.strip_suffix("px") {
-        px.trim()
+    let lower = trimmed.to_ascii_lowercase();
+    if lower.ends_with("ms") || (lower.ends_with('s') && !lower.ends_with("ms")) {
+        let unit = if lower.ends_with("ms") { "ms" } else { "s" };
+        return Err(format!(
+            "time unit '{unit}' is not a length; '{trimmed}' cannot be used where a length (px or rem) is required"
+        ));
+    }
+    let (numeric_part, multiplier) = if let Some(px) = trimmed.strip_suffix("px") {
+        (px.trim(), 1.0_f64)
+    } else if let Some(rem) = trimmed.strip_suffix("rem") {
+        (rem.trim(), 16.0_f64)
     } else {
         return Err(format!(
-            "unsupported dimension unit in '{trimmed}' (only px supported)"
+            "unsupported dimension unit in '{trimmed}' (supported: px, rem)"
         ));
     };
     let num: f64 = numeric_part
         .parse()
-        .map_err(|_| format!("invalid px dimension '{trimmed}'"))?;
-    parse_non_negative_scalar(&serde_json::json!(num), label)
+        .map_err(|_| format!("invalid dimension '{trimmed}'"))?;
+    parse_non_negative_scalar(&serde_json::json!(num * multiplier), label)
 }
 
 fn parse_dtcg_concrete_value(kind: TokenKind, raw: &Value) -> Result<Value, String> {

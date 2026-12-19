@@ -1,0 +1,11 @@
+{
+  "schema": "layouthero-c3-06-client-edit-v1",
+  "path": "MCP client / CLI stdio -> propose -> apply -> undo",
+  "baseRevision": 1,
+  "approvedRevision": 2,
+  "undoneRevision": 3,
+  "operation": "SetStyle n-1 solid(16,185,129,255)",
+  "approvedContentSha256": "bbc68fe6b2cdcca405b4a6c79ec9e870dc149898ec95c635edfafca889eb7ce5",
+  "equalsUiContentSha256": true,
+  "replayBlocked": true
+}

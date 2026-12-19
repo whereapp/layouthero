@@ -36,6 +36,11 @@ export interface EditorCommandActions {
   fitSelection: () => void;
   focusLayers: () => void;
   focusInspector: () => void;
+  copy?: () => void;
+  paste?: () => void;
+  pasteInPlace?: () => void;
+  copyStyle?: () => void;
+  pasteStyle?: () => void;
 }
 
 interface CommandSeed {
@@ -167,6 +172,58 @@ const SEEDS: readonly CommandSeed[] = [
     keywords: "history rewizja checkpoint punkt",
     unavailable: (ctx) => (ctx.canEdit ? null : EDITING),
     run: (actions) => actions.openHistory(),
+  },
+  {
+    id: "copy",
+    label: "Kopiuj",
+    shortcut: "Mod+C",
+    keywords: "copy kopiuj schowek",
+    unavailable: (ctx) => {
+      if (!ctx.canEdit) return EDITING;
+      if (ctx.selectionCount === 0) return "Nie zaznaczono warstwy.";
+      return null;
+    },
+    run: (actions) => actions.copy?.(),
+  },
+  {
+    id: "paste",
+    label: "Wklej",
+    shortcut: "Mod+V",
+    keywords: "paste wklej schowek",
+    unavailable: (ctx) => (ctx.canEdit ? null : EDITING),
+    run: (actions) => actions.paste?.(),
+  },
+  {
+    id: "paste-in-place",
+    label: "Wklej w miejscu",
+    shortcut: "Mod+Shift+V",
+    keywords: "paste in place wklej w miejscu",
+    unavailable: (ctx) => (ctx.canEdit ? null : EDITING),
+    run: (actions) => actions.pasteInPlace?.(),
+  },
+  {
+    id: "copy-style",
+    label: "Kopiuj styl",
+    shortcut: "Mod+Alt+C",
+    keywords: "copy style kopiuj styl",
+    unavailable: (ctx) => {
+      if (!ctx.canEdit) return EDITING;
+      if (ctx.selectionCount === 0) return "Nie zaznaczono warstwy.";
+      return null;
+    },
+    run: (actions) => actions.copyStyle?.(),
+  },
+  {
+    id: "paste-style",
+    label: "Wklej styl",
+    shortcut: "Mod+Alt+V",
+    keywords: "paste style wklej styl",
+    unavailable: (ctx) => {
+      if (!ctx.canEdit) return EDITING;
+      if (ctx.selectionCount === 0) return "Nie zaznaczono warstwy.";
+      return null;
+    },
+    run: (actions) => actions.pasteStyle?.(),
   },
   {
     id: "delete",
@@ -311,13 +368,25 @@ export function matchEditorShortcut(event: {
   shiftKey: boolean;
   altKey: boolean;
 }): string | null {
-  if (event.altKey || !(event.ctrlKey || event.metaKey)) return null;
+  if (!(event.ctrlKey || event.metaKey)) return null;
   const key = event.key.toLowerCase();
-  if (event.shiftKey) return key === "z" ? "Mod+Shift+Z" : null;
+  if (event.altKey) {
+    if (event.shiftKey) return null;
+    if (key === "c") return "Mod+Alt+C";
+    if (key === "v") return "Mod+Alt+V";
+    return null;
+  }
+  if (event.shiftKey) {
+    if (key === "z") return "Mod+Shift+Z";
+    if (key === "v") return "Mod+Shift+V";
+    return null;
+  }
   if (key === "z") return "Mod+Z";
   if (key === "y") return "Mod+Y";
   if (key === "k") return "Mod+K";
   if (key === "s") return "Mod+S";
+  if (key === "c") return "Mod+C";
+  if (key === "v") return "Mod+V";
   return null;
 }
 

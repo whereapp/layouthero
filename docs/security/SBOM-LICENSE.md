@@ -37,5 +37,13 @@ Pinned in Cargo.lock (66 KB). Audit target: `cargo audit` / `cargo tree` on rele
 - Third-party licenses recorded in LICENSES/ directory (MIT-legacy.txt retained)
 
 ## Known limitations
-- No automated SBOM generation step in CI yet (recommended before M6)
-- Transitive dependency license enumeration not automated; manual spot-check above
+- Automated provenance gate added by SE01 (2026-12-19): `scripts/se01/build-provenance.mts`
+  builds `docs/security/provenance-register.json` + `distribution-manifest.json`
+  from pnpm-lock.yaml/Cargo.lock and fails CI on unknown licenses for shipping
+  components (`.github/workflows/ci.yml` `provenance` job). SBOM generation
+  (`scripts/c5-02/generate-sbom.mjs`) remains a separate evidence step.
+- Transitive license enumeration is automated for installed npm packages and
+  cached crate sources; crates not cached on the build host stay NOASSERTION
+  and are excluded from distribution until clarified.
+- Formal legal review of the distribution allowlist policy remains pending
+  maintainer/legal approval.

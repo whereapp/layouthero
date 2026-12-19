@@ -35,6 +35,32 @@ export interface SanitizedSvg {
   diagnostics: SanitizeDiagnostic[];
 }
 
+export const LHPROJ_ARCHIVE_VERSION = 1 as const;
+
+export interface ArchiveDocumentSummary {
+  /** Archive entry that holds the document JSON. */
+  entry: "document.json";
+  sha256: string;
+  byte_size: number;
+  format_version: number;
+  document_id: string;
+  project_id: string;
+  title: string;
+  revision: number;
+}
+
+export interface ArchiveTokensSummary {
+  count: number;
+  sha256: string;
+}
+
+export interface ArchiveDependencySummary {
+  assets: string[];
+  components: string[];
+  tokens: string[];
+  sha256: string;
+}
+
 export interface ImportArchive {
   manifest: AssetManifest;
   document: unknown; // Document v1 JSON
@@ -48,6 +74,14 @@ export interface ExportArchiveOptions {
 }
 
 export interface AssetManifest {
+  /** Present in every full .lhproj manifest written by packArchive. */
+  archive_version?: number;
+  format_version?: number;
+  /** Features a reader must support before it may deserialize this package. */
+  required_features?: string[];
+  document?: ArchiveDocumentSummary;
+  tokens?: ArchiveTokensSummary;
+  dependencies?: ArchiveDependencySummary;
   assets: Record<string, AssetEntry>;
 }
 
@@ -56,6 +90,11 @@ export const MAX_ASSET_BYTES = 10 * 1024 * 1024; // 10 MB per asset
 export const MAX_ARCHIVE_BYTES = 100 * 1024 * 1024; // 100 MB archive
 export const MAX_ARCHIVE_ENTRIES = 1000;
 export const MAX_ARCHIVE_DEPTH = 16;
+// SE09: entry name length cap and SVG parser caps.
+export const MAX_ARCHIVE_NAME_BYTES = 1024;
+export const MAX_SVG_BYTES = 2 * 1024 * 1024; // 2 MB SVG source
+export const MAX_SVG_DEPTH = 64;
+export const MAX_SVG_ELEMENTS = 20000;
 
 // Executable/unsafe URI schemes stripped from SVG.
 export const UNSAFE_URI_SCHEMES = ["javascript:", "data:", "vbscript:", "file:"];

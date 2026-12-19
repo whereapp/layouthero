@@ -30,29 +30,38 @@ describe("T-04 endpoint validation (provider adapter)", () => {
     expect(r.allowed).toBe(true);
   });
 
-  it("block() does not affect check() (gap: check() never reads blocked map)", () => {
+  it("SE11: block() is enforced by check() for any URL on the blocked host (T-12 fixed)", () => {
     const c = createEndpointChecker({ requireTls: false, allowedHosts: [] });
     c.block("https://evil.example.com/read", "test block");
-    // check() creates a fresh endpoint (blocked: false) and never consults the map.
     const r = c.check("https://evil.example.com/read");
-    expect(r.allowed).toBe(true);
-    // isBlocked() reads the map directly (works independently).
+    expect(r.allowed).toBe(false);
+    expect(r.reason).toContain("blocked");
+    // Other paths on the same host are blocked too.
+    expect(c.check("https://evil.example.com/other").allowed).toBe(false);
     expect(c.isBlocked("https://evil.example.com/read")).toBe(true);
+    c.unblock("https://evil.example.com/read");
+    expect(c.check("https://evil.example.com/read").allowed).toBe(true);
   });
 
-  it("does NOT block private/metadata IP by default (gap T-03)", () => {
-    // Local-first default: endpoint is user-controlled; no SSRF blocklist enforced.
-    // Documents known gap — fix required before hosted deployment.
+  it("SE11: private/metadata IPs are blocked by default (T-03 fixed for IP literals)", () => {
     for (const url of [
       "https://169.254.169.254/",
       "https://127.0.0.1/",
       "https://10.0.0.1/",
       "https://172.16.0.1/",
       "https://192.168.1.1/",
+      "https://localhost/",
+      "https://[::1]/",
     ]) {
       const r = checker.check(url);
-      expect(r.allowed).toBe(true);
+      expect(r.allowed).toBe(false);
     }
+    // Metadata is always blocked, even with an explicit local opt-in.
+    const local = createEndpointChecker({ requireTls: false, allowPrivateNetwork: true });
+    expect(local.check("http://169.254.169.254/latest/meta-data/").allowed).toBe(false);
+    expect(local.check("http://169.254.169.254/").reason).toContain("metadata");
+    // An explicit local profile may use a loopback model endpoint.
+    expect(local.check("http://127.0.0.1:11434/v1").allowed).toBe(true);
   });
 
   it("enforces allowedHosts allowlist when configured", () => {

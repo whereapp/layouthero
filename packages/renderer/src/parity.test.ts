@@ -820,12 +820,20 @@ function findChrome(): string {
     .sort((a, b) => Number(a.slice("chromium-".length)) - Number(b.slice("chromium-".length)));
   const latest = dirs.at(-1);
   if (!latest) throw new Error(`no Playwright Chromium under ${root}`);
-  const exe = path.join(root, latest, "chrome-linux64/chrome");
-  if (!fs.existsSync(exe)) throw new Error(`missing Chromium executable ${exe}`);
+  // Newer Playwright builds ship chrome-linux64/, older ones (e.g. 1.55 in CI) chrome-linux/.
+  const candidates = ["chrome-linux64/chrome", "chrome-linux/chrome"].map((rel) => path.join(root, latest, rel));
+  const exe = candidates.find((candidate) => fs.existsSync(candidate));
+  if (!exe) throw new Error(`missing Chromium executable under ${path.join(root, latest)}`);
   return exe;
 }
 
 function findPlaywright(): string {
+  // Prefer the workspace devDependency (root package.json pins playwright), then the npx cache.
+  try {
+    return createRequire(import.meta.url).resolve("playwright");
+  } catch {
+    // fall through to the npx cache lookup
+  }
   const root = path.join(os.homedir(), ".npm/_npx");
   if (fs.existsSync(root)) {
     for (const entry of fs.readdirSync(root)) {

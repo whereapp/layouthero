@@ -1,0 +1,11 @@
+{
+  "schema": "layouthero-c3-04-negative-matrix-v1",
+  "cases": [
+    { "case": "path traversal outside allowed roots", "expected": "rejected", "test": "checkPathWithinRoots" },
+    { "case": "network target to metadata/private address", "expected": "rejected", "test": "checkNetworkTarget" },
+    { "case": "secret-like audit metadata", "expected": "redacted", "test": "redactAuditMetadata" },
+    { "case": "untrusted prompt/script input", "expected": "flagged", "test": "scanUntrustedInput" }
+  ],
+  "suite": "packages/permissions/src/c3-04.test.ts",
+  "result": "19/19 passed"
+}

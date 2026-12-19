@@ -13,4 +13,5 @@ packages:
   - packages/quality
   - packages/export
   - packages/handoff
+  - packages/platform
   - packages/cli

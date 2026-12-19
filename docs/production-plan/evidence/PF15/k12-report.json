@@ -1,0 +1,75 @@
+{
+  "schemaVersion": "1.0.0",
+  "card": "PF15",
+  "measuredAt": "2026-12-19T18:38:24.337Z",
+  "budgetVersion": "k12-v1",
+  "hardwareClass": "desktop-i5-7400-4c-24g-linux-x64",
+  "environment": {
+    "platform": "linux 7.0.0-48-generic x64",
+    "cpu": "Intel(R) Core(TM) i5-7400 CPU @ 3.00GHz",
+    "cores": 4,
+    "totalRamMb": 23403,
+    "nodeVersion": "v22.23.5",
+    "chromiumVersion": "160.0.8195.19",
+    "wasmBytes": 6806772
+  },
+  "scene": {
+    "nodes": 500,
+    "exportPngBytes": 33923
+  },
+  "measurements": {
+    "coldStartMs": 684.856,
+    "warmStartMs": 538.211,
+    "steadyRssBytes": 8142848,
+    "peakRssBytes": 23461888,
+    "steadyHeapBytes": 7342880,
+    "exportPngMs": 41.301,
+    "cliColdInspectMs": 16.323,
+    "cliInspectRssBytes": 8142848,
+    "cliRenderRssBytes": 23461888,
+    "uiColdHeapBytes": 7342880,
+    "uiWarmHeapBytes": 6768232
+  },
+  "evaluation": {
+    "overall": "pass",
+    "rated": true,
+    "metrics": {
+      "coldStartMs": {
+        "limit": 1750,
+        "measured": 684.856,
+        "rating": "pass"
+      },
+      "warmStartMs": {
+        "limit": 686,
+        "measured": 538.211,
+        "rating": "pass"
+      },
+      "steadyRssBytes": {
+        "limit": 12619776,
+        "measured": 8142848,
+        "rating": "pass"
+      },
+      "peakRssBytes": {
+        "limit": 34603008,
+        "measured": 23461888,
+        "rating": "pass"
+      },
+      "steadyHeapBytes": {
+        "limit": 15133962,
+        "measured": 7342880,
+        "rating": "pass"
+      },
+      "exportPngMs": {
+        "limit": 96,
+        "measured": 41.301,
+        "rating": "pass"
+      }
+    }
+  },
+  "negativeMissingClass": {
+    "overall": "unassessed",
+    "rated": false,
+    "reason": "missing_hardware_class",
+    "metrics": {}
+  }
+}

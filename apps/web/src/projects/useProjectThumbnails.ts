@@ -2,6 +2,7 @@ import * as React from "react";
 import type { Document, Page } from "@layouthero/core";
 import type { RustRenderer } from "@layouthero/renderer";
 import { surfaceForPage } from "../canvas/surface.ts";
+import { assetDataUrl, composeSceneThumbnail } from "../canvas/assetLayers.ts";
 import { loadCanvasRenderer } from "../canvas/wasmArtifact.ts";
 import type {
   IndexedDbCheckpointRepository,
@@ -42,7 +43,8 @@ export type ProjectThumbnailSummary = Pick<
 >;
 
 export type ThumbnailRendererLoader = (signal?: AbortSignal) => Promise<RustRenderer>;
-export type ThumbnailRepository = Pick<IndexedDbCheckpointRepository, "open">;
+export type ThumbnailRepository = Pick<IndexedDbCheckpointRepository, "open"> &
+  Partial<Pick<IndexedDbCheckpointRepository, "listProjectAssets">>;
 
 /**
  * Stable cache/preview identity for a durable project record.
@@ -328,12 +330,38 @@ export function useProjectThumbnails({
           commit(summary, unavailable("too-heavy", "Obraz podglądu przekracza limit rozmiaru."));
           continue;
         }
-        commit(summary, {
+        let thumbnail: ProjectThumbnailState = {
           status: "ready",
           src: pngBytesToDataUrl(scene.png),
           width: scene.width,
           height: scene.height,
-        });
+        };
+        const hasImageRefs = page.nodes.some(
+          (node) => node.kind === "image" && Boolean(node.asset_ref),
+        );
+        if (hasImageRefs && repository.listProjectAssets) {
+          const listed = await repository.listProjectAssets(summary.projectId);
+          if (!isCurrent()) return;
+          if (listed.ok) {
+            const assetUrls: Record<string, string> = {};
+            for (const asset of listed.value.assets) {
+              assetUrls[asset.sha256] = assetDataUrl(asset.mimeType, asset.bytes);
+            }
+            const composed = await composeSceneThumbnail({
+              width: scene.width,
+              height: scene.height,
+              png: scene.png,
+              page,
+              sceneNodes: scene.nodes,
+              assetUrls,
+            });
+            if (!isCurrent()) return;
+            if (composed) {
+              thumbnail = { status: "ready", ...composed };
+            }
+          }
+        }
+        commit(summary, thumbnail);
       }
     })();
 

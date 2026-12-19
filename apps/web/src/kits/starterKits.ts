@@ -938,28 +938,20 @@ export async function buildStarterKitArchiveEntries(kitId: StarterKitId): Promis
     };
   }
 
-  const packed = packArchive({
+  const packed = await packArchive({
     document: kit.document,
     assets: assetsMap,
     manifest,
   });
-  if (!packed.ok || !packed.archive) {
+  if (!packed.ok || !packed.archive || !packed.entries) {
     return { entries: [], manifest, roundtripOk: false, errors: packed.errors };
   }
 
-  const entries: ArchiveEntry[] = [
-    { name: "manifest.json", data: encoder.encode(JSON.stringify(manifest, null, 2)) },
-    { name: "document.json", data: encoder.encode(JSON.stringify(kit.document)) },
-    ...Object.entries(assetsMap).map(([sha, data]) => ({
-      name: `assets/${sha}`,
-      data,
-    })),
-  ];
-
+  const entries: ArchiveEntry[] = packed.entries;
   const unpacked = await unpackArchive(entries);
   return {
     entries,
-    manifest,
+    manifest: packed.archive.manifest,
     roundtripOk: unpacked.ok,
     errors: unpacked.errors,
   };

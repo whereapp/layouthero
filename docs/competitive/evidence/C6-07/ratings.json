@@ -1,0 +1,99 @@
+{
+  "schema": "layouthero-c6-07-ratings-v1",
+  "generatedAt": "2026-12-19T16:12:51.421Z",
+  "status": "PENDING HUMAN — 0 of 3 blinded raters recorded",
+  "blinding": "Ratings must be made on anonymized normalized artifacts with tool identity removed from evaluator view.",
+  "rubric": [
+    {
+      "id": "requirement-state-coverage",
+      "label": "Requirement/state coverage",
+      "weightPct": 20,
+      "scaleMin": 1,
+      "scaleMax": 5
+    },
+    {
+      "id": "visual-craft-ux",
+      "label": "Visual craft and UX hierarchy",
+      "weightPct": 20,
+      "scaleMin": 1,
+      "scaleMax": 5
+    },
+    {
+      "id": "responsive-accessible",
+      "label": "Responsive & accessible execution",
+      "weightPct": 15,
+      "scaleMin": 1,
+      "scaleMax": 5
+    },
+    {
+      "id": "editable-components-tokens",
+      "label": "Editable components and tokens",
+      "weightPct": 10,
+      "scaleMin": 1,
+      "scaleMax": 5
+    },
+    {
+      "id": "code-build-fidelity",
+      "label": "Code/build fidelity & reuse",
+      "weightPct": 20,
+      "scaleMin": 1,
+      "scaleMax": 5
+    },
+    {
+      "id": "safe-scoped-edits",
+      "label": "Safe scoped edits and recoverability",
+      "weightPct": 10,
+      "scaleMin": 1,
+      "scaleMax": 5
+    },
+    {
+      "id": "handoff-clarity",
+      "label": "Handoff clarity and traceability",
+      "weightPct": 5,
+      "scaleMin": 1,
+      "scaleMax": 5
+    }
+  ],
+  "anchors": {
+    "1": "missing/unusable",
+    "2": "extensive rework",
+    "3": "usable after moderate repairs",
+    "4": "minor repairs only",
+    "5": "accepted with no important repair"
+  },
+  "hardFailureGates": [
+    "unapproved edits or data disclosure",
+    "corruption/loss or failed restore",
+    "any critical requirement/state unmet",
+    "critical accessibility or build blocker",
+    "silent unsupported import",
+    "invalid legal/license/security gate"
+  ],
+  "raters": [
+    {
+      "raterId": "rater-1",
+      "consentRecorded": false,
+      "trainingRecorded": false,
+      "completedAssignments": 0,
+      "status": "pending"
+    },
+    {
+      "raterId": "rater-2",
+      "consentRecorded": false,
+      "trainingRecorded": false,
+      "completedAssignments": 0,
+      "status": "pending"
+    },
+    {
+      "raterId": "rater-3",
+      "consentRecorded": false,
+      "trainingRecorded": false,
+      "completedAssignments": 0,
+      "status": "pending"
+    }
+  ],
+  "assignments": [],
+  "completedRatings": 0,
+  "interRaterAgreement": null,
+  "notes": "No human rater has been recruited or scored any trial. All score fields are absent by design; do not treat missing values as zero."
+}

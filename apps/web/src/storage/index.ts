@@ -38,6 +38,7 @@ export {
   type DuplicateProjectResult,
   type ExportBackupInput,
   type ExportBackupResult,
+  type ImportArchiveProjectInput,
   type ImportRecoveryInput,
   type IndexedDbRepositoryOptions,
   type JournalBatchInput,

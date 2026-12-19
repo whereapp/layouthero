@@ -1,0 +1,162 @@
+{
+  "schema": "layouthero-c6-08-claims-register-v1",
+  "generatedAt": "2026-12-19T00:00:00.000Z",
+  "status": "PENDING MAINTAINER — no public comparative or release claim approved",
+  "owner": "Maintainer",
+  "reviewNote": "Each claim lists its evidence and limits. Missing benchmark outcomes are not zero and do not authorize a claim. Only claims marked allowed in the current state may be stated, with their limits.",
+  "claims": [
+    {
+      "id": "CL-01",
+      "claim": "LayoutHero has a local alpha candidate build with tested local edit/save/undo, proposal review and export paths.",
+      "status": "ALLOWED WITH QUALIFIERS",
+      "allowedWording": "Local alpha candidate; supported paths are demonstrated in test/demo evidence. Not a public release.",
+      "prohibitedWording": "Released product, stable beta, production-ready, installer-ready.",
+      "evidence": [
+        "docs/competitive/evidence/C5-04/demo-report.json",
+        "docs/competitive/evidence/C5-04/alpha-checklist.md"
+      ],
+      "limits": "Human gates open: manual keyboard/AT, 12-user onboarding trial, K14 partner trial, C4-03/C4-05 signatures, independent clean install, maintainer release approval. No tag exists.",
+      "approvedByMaintainer": false
+    },
+    {
+      "id": "CL-02",
+      "claim": "The structured brief graph (requirements, screens, states, actions, decisions) preserves stable IDs and reaches 100% critical-pair coverage on the six pilot briefs.",
+      "status": "ALLOWED WITH QUALIFIERS",
+      "allowedWording": "On the six pilot brief graphs derived from the frozen corpus, 100% of critical requirement/state/action pairs are traced; brief is stored in browser localStorage only.",
+      "prohibitedWording": "Universal coverage, full-product coverage, 100% coverage of real projects or rendered designs.",
+      "evidence": [
+        "docs/competitive/evidence/C6-01/comparison.json",
+        "docs/competitive/evidence/C6-01/README.md"
+      ],
+      "limits": "Pilot fixtures only; brief graph is specification-level, not rendered UI; no export/MCP; persisted in localStorage only.",
+      "approvedByMaintainer": false
+    },
+    {
+      "id": "CL-03",
+      "claim": "State coverage and prototype validation detects missing critical/required states, unreachable states/actions, dangling transitions and unsupported prototype interactions on the six pilot briefs.",
+      "status": "ALLOWED WITH QUALIFIERS",
+      "allowedWording": "On the six frozen pilot brief fixtures, 36/36 states and 18/18 actions are covered in the brief graph; 12 non-critical states have no incoming action and are reported as warnings; prototype playback is deterministic and read-only.",
+      "prohibitedWording": "Complete product-level state coverage, interactive prototype editor, rendered click-through product.",
+      "evidence": [
+        "docs/competitive/evidence/C6-03/coverage-report.json",
+        "docs/competitive/evidence/C6-03/interaction-report.json",
+        "docs/competitive/evidence/C6-03/README.md"
+      ],
+      "limits": "Specification-level package functions only; no interactive prototype UI wiring; holdout briefs not evidenced; warnings are reported, not hidden.",
+      "approvedByMaintainer": false
+    },
+    {
+      "id": "CL-04",
+      "claim": "Component mapping and scoped Git handoff block unapproved, permission-denied, conflicting, untested and human-changes-overwriting operations, and never rewrite the repository automatically.",
+      "status": "ALLOWED WITH QUALIFIERS",
+      "allowedWording": "In package tests on a throwaway React-like fixture repository, approved patches applied only to a non-default branch, tests passed before and after, and all blocking checks rejected unsafe cases.",
+      "prohibitedWording": "Real GitHub/GitLab PR integration, production repository migration, guaranteed compatibility with any React codebase.",
+      "evidence": [
+        "docs/competitive/evidence/C6-04/mapping-manifest.json",
+        "docs/competitive/evidence/C6-04/patch-and-ci-proof.json",
+        "docs/competitive/evidence/C6-04/README.md"
+      ],
+      "limits": "Temporary fixture repo under os.tmpdir only; no remote or push tested; PR success checked with a stub provider only; limited TS export/props parser; views 63/65 not wired.",
+      "approvedByMaintainer": false
+    },
+    {
+      "id": "CL-05",
+      "claim": "The in-memory collaboration module enforces project isolation, roles, revision conflict handling, offline queue replay, comment lifecycle and audit redaction in tests.",
+      "status": "ALLOWED WITH QUALIFIERS",
+      "allowedWording": "Package-level tests passed 5/5 concurrency traces and 38/38 threat cases for the in-memory collaboration module.",
+      "prohibitedWording": "Real-time collaboration, hosted service, CRDT, multi-user network product, hosted authentication.",
+      "evidence": [
+        "docs/competitive/evidence/C6-05/concurrency-traces.json",
+        "docs/competitive/evidence/C6-05/threat-tests.json",
+        "docs/competitive/evidence/C6-05/ADR-collaboration.md"
+      ],
+      "limits": "Single-process in-memory module; no network transport or UI; revision-based conflicts, not CRDT; ADR status proposed and pending maintainer approval.",
+      "approvedByMaintainer": false
+    },
+    {
+      "id": "CL-06",
+      "claim": "The renderer precision module provides tested vector path editing, invertible transforms, snapping constraints, text-box snapping and polygon boolean operations.",
+      "status": "ALLOWED WITH QUALIFIERS",
+      "allowedWording": "Renderer package tests passed: 200/200 transform inverse fuzz and 200/200 anchor-move fuzz restored geometry; 16/16 projected edges integer-aligned in real WASM/native interaction; native and WASM layout matched in that test.",
+      "prohibitedWording": "Figma-level vector fidelity, full Bézier boolean support, persisted vector nodes in core documents.",
+      "evidence": [
+        "docs/competitive/evidence/C6-06/geometry-report.json",
+        "docs/competitive/evidence/C6-06/interaction-report.json",
+        "docs/competitive/evidence/C6-06/README.md"
+      ],
+      "limits": "No vector node kind in core document; booleans for closed straight-segment polygons only; SVG import only absolute M/L/C/Z; axis-aligned snap constraints; no browser UI test.",
+      "approvedByMaintainer": false
+    },
+    {
+      "id": "CL-07",
+      "claim": "On the frozen 24-task corpus, candidate preflight produced valid brief and prototype graphs with 100% critical and total graph coverage across 24 tasks x 3 repeats.",
+      "status": "ALLOWED WITH QUALIFIERS",
+      "allowedWording": "Candidate objective preflight passed 72/72 brief/prototype graph checks (Wilson 95% interval 0.949–1.000 for preflight only), with deterministic hashes across seeds.",
+      "prohibitedWording": "Benchmark passed, 100% task success, complete design/export artifacts accepted, end-to-end acceptance rate.",
+      "evidence": [
+        "docs/competitive/evidence/C6-07/raw-trials.json",
+        "docs/competitive/evidence/C6-07/paired-report.json"
+      ],
+      "limits": "Specification-level preflight only; 0 full artifacts, no build/export/accessibility/timing measurement, no human ratings, no competitor lanes, no visual fixture assets frozen.",
+      "approvedByMaintainer": false
+    },
+    {
+      "id": "CL-08",
+      "claim": "LayoutHero is faster than a named competitor.",
+      "status": "NOT ALLOWED",
+      "allowedWording": null,
+      "prohibitedWording": "Any speed advantage or time-to-accepted-output comparison.",
+      "evidence": [],
+      "limits": "K03 not evaluated; 0 competitor trials; no paired timing data.",
+      "approvedByMaintainer": false
+    },
+    {
+      "id": "CL-09",
+      "claim": "LayoutHero produces higher quality output than a named competitor or is noninferior on blind ratings.",
+      "status": "NOT ALLOWED",
+      "allowedWording": null,
+      "prohibitedWording": "Any quality superiority, design-quality leadership or noninferiority claim.",
+      "evidence": [],
+      "limits": "K04 not evaluated; 0/3 blinded raters; ratings.json is an empty template.",
+      "approvedByMaintainer": false
+    },
+    {
+      "id": "CL-10",
+      "claim": "LayoutHero has commercial validation, design-partner traction or validated pricing.",
+      "status": "NOT ALLOWED",
+      "allowedWording": null,
+      "prohibitedWording": "Customer adoption, paying users, design-partner validation, demand proven, pricing validated.",
+      "evidence": [],
+      "limits": "K14 pending: 0/5 consenting design partners, no interviews or weekly trials; no fake traction.",
+      "approvedByMaintainer": false
+    },
+    {
+      "id": "CL-11",
+      "claim": "LayoutHero competitive beta is released and approved for public use.",
+      "status": "NOT ALLOWED",
+      "allowedWording": null,
+      "prohibitedWording": "Competitive beta, stable release, v1.0, production ready, publicly available download.",
+      "evidence": [],
+      "limits": "C6-08 decision NO-GO today / pending maintainer; C5-04 candidate pending human gates; no tag or release exists.",
+      "approvedByMaintainer": false
+    },
+    {
+      "id": "CL-12",
+      "claim": "Accessibility conformance or keyboard/AT acceptance is complete.",
+      "status": "NOT ALLOWED",
+      "allowedWording": "Automated accessibility audit evidence exists for tested workflows; manual keyboard/AT acceptance is pending.",
+      "prohibitedWording": "WCAG certified, fully accessible, accessibility complete.",
+      "evidence": [
+        "docs/competitive/evidence/C5-01/README.md"
+      ],
+      "limits": "Manual keyboard/AT review (C4-03/C5-01) and human review (C4-05) remain pending; no blanket certification.",
+      "approvedByMaintainer": false
+    }
+  ],
+  "prohibitedUntilApproved": [
+    "Any named-competitor comparison",
+    "Any beta, release, tag or production-ready announcement",
+    "Any customer, partner, revenue or pricing-validation statement",
+    "Any blanket accessibility certification"
+  ]
+}

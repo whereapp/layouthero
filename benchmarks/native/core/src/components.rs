@@ -12,7 +12,7 @@ use crate::{
 };
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
-use std::collections::{BTreeMap, BTreeSet, HashMap, HashSet};
+use std::collections::{BTreeMap, BTreeSet, HashMap, HashSet, VecDeque};
 
 /// Named variant axis on a [`Component`], e.g. `tone: ["primary", "secondary"]`.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
@@ -31,6 +31,42 @@ pub struct ComponentVariant {
     pub properties: BTreeMap<String, Value>,
 }
 
+/// Type of a typed component property (DS05).
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum ComponentPropertyType {
+    Boolean,
+    Text,
+    Select,
+}
+
+/// Typed component property with a default value (DS05).
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct ComponentProperty {
+    pub name: String,
+    #[serde(rename = "type")]
+    pub prop_type: ComponentPropertyType,
+    pub default: Value,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub options: Option<Vec<String>>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub target: Option<String>,
+}
+
+/// Named content slot on a component definition (DS06).
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct ComponentSlot {
+    pub name: String,
+    pub node_id: Id,
+    pub allowed_kinds: Vec<NodeKind>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub allowed_components: Option<Vec<Id>>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub min: Option<u32>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub max: Option<u32>,
+}
+
 /// Machine-readable diagnostic codes for component/instance semantics.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "snake_case")]
@@ -40,6 +76,9 @@ pub enum ComponentDiagnosticCode {
     InvalidOverride,
     DuplicateVariantCombination,
     MissingVariantCombination,
+    InvalidSlotFill,
+    OrphanedOverride,
+    ComponentCycle,
 }
 
 impl ComponentDiagnosticCode {
@@ -51,6 +90,9 @@ impl ComponentDiagnosticCode {
             Self::InvalidOverride => "invalid_override",
             Self::DuplicateVariantCombination => "duplicate_variant_combination",
             Self::MissingVariantCombination => "missing_variant_combination",
+            Self::InvalidSlotFill => "invalid_slot_fill",
+            Self::OrphanedOverride => "orphaned_override",
+            Self::ComponentCycle => "component_cycle",
         }
     }
 }
@@ -103,6 +145,7 @@ pub struct ResolvedInstance {
     pub instance_id: Id,
     pub component_id: Option<Id>,
     pub variant: BTreeMap<String, String>,
+    pub property_values: BTreeMap<String, Value>,
     pub resolved_nodes: Vec<ResolvedInstanceNode>,
     pub diagnostics: Vec<ComponentDiagnostic>,
     pub overridden_keys: Vec<String>,
@@ -643,6 +686,135 @@ pub fn validate_component_definition(component: &Component, tokens: &[Token]) ->
             .map_err(|msg| ValidationError::InvalidFormat(format!("whitelist: {msg}")))?;
     }
 
+    if let Some(slots) = &component.slots {
+        if slots.len() > 1 {
+            return Err(ValidationError::InvalidFormat(format!(
+                "component {} declares {} slots; at most one content slot per component is supported",
+                component.id,
+                slots.len()
+            )));
+        }
+        for (si, slot) in slots.iter().enumerate() {
+            if slot.name.trim().is_empty() {
+                return Err(ValidationError::InvalidFormat(format!(
+                    "component {} slots[{si}] name must be non-empty",
+                    component.id
+                )));
+            }
+            if !component.nodes.iter().any(|n| n.id == slot.node_id) {
+                return Err(ValidationError::InvalidFormat(format!(
+                    "component {} slot '{}' references unknown host node '{}'",
+                    component.id, slot.name, slot.node_id
+                )));
+            }
+            if slot.allowed_kinds.is_empty() {
+                return Err(ValidationError::InvalidFormat(format!(
+                    "component {} slot '{}' must allow at least one node kind",
+                    component.id, slot.name
+                )));
+            }
+            if let (Some(min), Some(max)) = (slot.min, slot.max)
+                && min > max
+            {
+                return Err(ValidationError::InvalidFormat(format!(
+                    "component {} slot '{}' min cannot exceed max",
+                    component.id, slot.name
+                )));
+            }
+        }
+    }
+
+    if let Some(properties) = &component.properties {
+        let mut seen_names = HashSet::new();
+        for (pi, prop) in properties.iter().enumerate() {
+            if prop.name.is_empty()
+                || !prop
+                    .name
+                    .chars()
+                    .next()
+                    .is_some_and(|c| c.is_ascii_alphabetic())
+                || !prop
+                    .name
+                    .chars()
+                    .all(|c| c.is_ascii_alphanumeric() || c == '_' || c == '-')
+            {
+                return Err(ValidationError::InvalidFormat(format!(
+                    "component {} properties[{pi}] has invalid name '{}'",
+                    component.id, prop.name
+                )));
+            }
+            if !seen_names.insert(prop.name.as_str()) {
+                return Err(ValidationError::InvalidFormat(format!(
+                    "component {} has duplicate property '{}'",
+                    component.id, prop.name
+                )));
+            }
+            if component
+                .overrides_whitelist
+                .iter()
+                .any(|w| w == &prop.name)
+            {
+                return Err(ValidationError::InvalidFormat(format!(
+                    "component {} property '{}' collides with overrides_whitelist key",
+                    component.id, prop.name
+                )));
+            }
+            match prop.prop_type {
+                ComponentPropertyType::Select => {
+                    let Some(options) = &prop.options else {
+                        return Err(ValidationError::InvalidFormat(format!(
+                            "component {} select property '{}' must declare non-empty options",
+                            component.id, prop.name
+                        )));
+                    };
+                    if options.is_empty() {
+                        return Err(ValidationError::InvalidFormat(format!(
+                            "component {} select property '{}' must declare non-empty options",
+                            component.id, prop.name
+                        )));
+                    }
+                    let mut seen_options = HashSet::new();
+                    for opt in options {
+                        if opt.trim().is_empty() {
+                            return Err(ValidationError::InvalidFormat(format!(
+                                "component {} select property '{}' has blank option",
+                                component.id, prop.name
+                            )));
+                        }
+                        if !seen_options.insert(opt.as_str()) {
+                            return Err(ValidationError::InvalidFormat(format!(
+                                "component {} select property '{}' has duplicate option '{opt}'",
+                                component.id, prop.name
+                            )));
+                        }
+                    }
+                }
+                _ => {
+                    if prop.options.is_some() {
+                        return Err(ValidationError::InvalidFormat(format!(
+                            "component {} property '{}' of type '{:?}' cannot declare options",
+                            component.id, prop.name, prop.prop_type
+                        )));
+                    }
+                }
+            }
+            validate_component_property_value(prop, &prop.default).map_err(|msg| {
+                ValidationError::InvalidFormat(format!(
+                    "component {} property '{}' default: {msg}",
+                    component.id, prop.name
+                ))
+            })?;
+            if let Some(target) = &prop.target {
+                parse_property_path(component, target).map_err(|msg| {
+                    ValidationError::InvalidFormat(format!(
+                        "component {} property '{}' target: {msg}",
+                        component.id, prop.name
+                    ))
+                })?;
+            }
+        }
+    }
+
     let mut axis_map: HashMap<&str, &VariantAxis> = HashMap::new();
     if let Some(axes) = &component.variant_axes {
         for axis in axes {
@@ -746,6 +918,231 @@ pub fn validate_components(components: &[Component], tokens: &[Token]) -> crate:
     for component in components {
         validate_component_definition(component, tokens)?;
     }
+    if let Some(cycle) = find_component_cycle(components) {
+        return Err(ValidationError::InvalidFormat(cycle));
+    }
+    Ok(())
+}
+
+fn find_component_cycle(components: &[Component]) -> Option<String> {
+    let ids: HashSet<&str> = components.iter().map(|c| c.id.as_str()).collect();
+    let mut adjacency: BTreeMap<String, Vec<(String, String)>> = BTreeMap::new();
+    for component in components {
+        let from = component.id.as_str().to_string();
+        for node in &component.nodes {
+            if node.kind == NodeKind::Instance
+                && let Some(ref_id) = &node.component_ref
+                && ids.contains(ref_id.as_str())
+            {
+                adjacency.entry(from.clone()).or_default().push((
+                    ref_id.as_str().to_string(),
+                    format!(
+                        "{} -[nested instance {}]-> {}",
+                        component.id,
+                        node.id,
+                        ref_id.as_str()
+                    ),
+                ));
+            }
+        }
+        for slot in component.slots.iter().flatten() {
+            for allowed in slot.allowed_components.iter().flatten() {
+                if ids.contains(allowed.as_str()) {
+                    adjacency.entry(from.clone()).or_default().push((
+                        allowed.as_str().to_string(),
+                        format!(
+                            "{} -[slot '{}' allowed_components]-> {}",
+                            component.id,
+                            slot.name,
+                            allowed.as_str()
+                        ),
+                    ));
+                }
+            }
+        }
+    }
+    #[allow(clippy::too_many_arguments)]
+    fn dfs(
+        node: &str,
+        adjacency: &BTreeMap<String, Vec<(String, String)>>,
+        state: &mut HashMap<String, u8>,
+        path: &mut Vec<String>,
+        path_desc: &mut Vec<String>,
+    ) -> Option<String> {
+        state.insert(node.to_string(), 1);
+        path.push(node.to_string());
+        if let Some(neighbors) = adjacency.get(node) {
+            for (to, desc) in neighbors {
+                match state.get(to).copied().unwrap_or(0) {
+                    1 => {
+                        let start = path.iter().position(|p| p == to).unwrap_or(0);
+                        let mut chain = path[start..].to_vec();
+                        chain.push(to.clone());
+                        let mut edges = path_desc[start..].to_vec();
+                        edges.push(desc.clone());
+                        return Some(format!(
+                            "component cycle: {} (edges: {})",
+                            chain.join(" -> "),
+                            edges.join("; ")
+                        ));
+                    }
+                    0 => {
+                        path_desc.push(desc.clone());
+                        if let Some(found) = dfs(to, adjacency, state, path, path_desc) {
+                            return Some(found);
+                        }
+                        path_desc.pop();
+                    }
+                    _ => {}
+                }
+            }
+        }
+        path.pop();
+        state.insert(node.to_string(), 2);
+        None
+    }
+    let mut state: HashMap<String, u8> = HashMap::new();
+    let mut path: Vec<String> = Vec::new();
+    let mut path_desc: Vec<String> = Vec::new();
+    for component in components {
+        let id = component.id.as_str().to_string();
+        if state.get(&id).copied().unwrap_or(0) == 0
+            && let Some(found) = dfs(&id, &adjacency, &mut state, &mut path, &mut path_desc)
+        {
+            return Some(found);
+        }
+    }
+    None
+}
+
+/// Validate slot references and instance slot fills across a document (DS06).
+///
+/// # Errors
+/// Returns [`ValidationError`] when a slot references an unknown component or an instance fill
+/// violates the slot's kind, component allow-list, count or fallback presence rules.
+pub fn validate_slots_for_document(document: &Document) -> crate::Result<()> {
+    let component_ids: HashSet<&str> = document.components.iter().map(|c| c.id.as_str()).collect();
+    for component in &document.components {
+        for slot in component.slots.iter().flatten() {
+            if let Some(allowed) = &slot.allowed_components {
+                for cid in allowed {
+                    if !component_ids.contains(cid.as_str()) {
+                        return Err(ValidationError::InvalidFormat(format!(
+                            "component {} slot '{}' references unknown allowed component '{}'",
+                            component.id, slot.name, cid
+                        )));
+                    }
+                }
+            }
+            if !component.nodes.iter().any(|n| n.id == slot.node_id) {
+                return Err(ValidationError::InvalidFormat(format!(
+                    "component {} slot '{}' host node '{}' not found",
+                    component.id, slot.name, slot.node_id
+                )));
+            }
+        }
+    }
+    let mut all_nodes: HashMap<&str, &Node> = HashMap::new();
+    for page in &document.manifest.pages {
+        for node in &page.nodes {
+            all_nodes.insert(node.id.as_str(), node);
+        }
+    }
+    for component in &document.components {
+        for node in &component.nodes {
+            all_nodes.insert(node.id.as_str(), node);
+        }
+    }
+    let check_instance = |node: &Node| -> crate::Result<()> {
+        if node.kind != NodeKind::Instance {
+            return Ok(());
+        }
+        let Some(comp_id) = &node.component_ref else {
+            return Ok(());
+        };
+        let Some(component) = document.components.iter().find(|c| &c.id == comp_id) else {
+            return Ok(());
+        };
+        let slots = component.slots.as_deref().unwrap_or(&[]);
+        if node.children.is_empty() && slots.is_empty() {
+            return Ok(());
+        }
+        if !node.children.is_empty() && slots.is_empty() {
+            return Err(ValidationError::InvalidFormat(format!(
+                "instance {} has child nodes but component {} declares no slots",
+                node.id, component.id
+            )));
+        }
+        let slot = &slots[0];
+        let fill_nodes: Vec<&Node> = node
+            .children
+            .iter()
+            .filter_map(|cid| all_nodes.get(cid.as_str()).copied())
+            .collect();
+        let host = component.nodes.iter().find(|n| n.id == slot.node_id);
+        let fallback_count = host.map_or(0, |h| h.children.len());
+        let effective_count = if fill_nodes.is_empty() {
+            fallback_count
+        } else {
+            fill_nodes.len()
+        };
+        if let Some(min) = slot.min
+            && effective_count < min as usize
+        {
+            return Err(ValidationError::InvalidFormat(format!(
+                "slot '{}' of component {} requires at least {min} child node(s), got {effective_count}",
+                slot.name, component.id
+            )));
+        }
+        if !fill_nodes.is_empty() {
+            if let Some(max) = slot.max
+                && fill_nodes.len() > max as usize
+            {
+                return Err(ValidationError::InvalidFormat(format!(
+                    "slot '{}' of component {} accepts at most {max} child node(s), got {}",
+                    slot.name,
+                    component.id,
+                    fill_nodes.len()
+                )));
+            }
+            for fill in &fill_nodes {
+                if !slot.allowed_kinds.contains(&fill.kind) {
+                    return Err(ValidationError::InvalidFormat(format!(
+                        "slot '{}' of component {} does not allow kind {:?} (node {})",
+                        slot.name, component.id, fill.kind, fill.id
+                    )));
+                }
+                if fill.kind == NodeKind::Instance
+                    && let Some(allowed) = &slot.allowed_components
+                {
+                    let ok = fill
+                        .component_ref
+                        .as_ref()
+                        .is_some_and(|r| allowed.contains(r));
+                    if !ok {
+                        return Err(ValidationError::InvalidFormat(format!(
+                            "slot '{}' of component {} does not allow component '{}' (node {})",
+                            slot.name,
+                            component.id,
+                            fill.component_ref.as_ref().map_or("", |r| r.as_str()),
+                            fill.id
+                        )));
+                    }
+                }
+            }
+        }
+        Ok(())
+    };
+    for page in &document.manifest.pages {
+        for node in &page.nodes {
+            check_instance(node)?;
+        }
+    }
+    for component in &document.components {
+        for node in &component.nodes {
+            check_instance(node)?;
+        }
+    }
     Ok(())
 }
 
@@ -759,6 +1156,13 @@ pub fn validate_override_entry(
     value: &Value,
     tokens: &[Token],
 ) -> std::result::Result<(), String> {
+    if let Some(declared) = component
+        .properties
+        .as_ref()
+        .and_then(|props| props.iter().find(|p| p.name == key))
+    {
+        return validate_component_property_value(declared, value);
+    }
     if !component.overrides_whitelist.iter().any(|w| w == key) {
         return Err(format!(
             "override key '{key}' is not in component {} ({}) overrides_whitelist",
@@ -767,6 +1171,210 @@ pub fn validate_override_entry(
     }
     let (_, prop_name) = parse_property_path(component, key)?;
     validate_property_value(&prop_name, value, tokens, true)
+}
+
+/// Validate an override key (flat or nested stable-ID path) against a document's components (DS07).
+///
+/// # Errors
+/// Returns an explicit error message when the path is orphaned, not whitelisted, or the value
+/// does not match the declared property type.
+pub fn validate_override_entry_with_components(
+    components: &[Component],
+    component: &Component,
+    key: &str,
+    value: &Value,
+    tokens: &[Token],
+) -> std::result::Result<(), String> {
+    if !key.contains('/') {
+        return validate_override_entry(component, key, value, tokens);
+    }
+    let (_, target_component, final_key) =
+        resolve_nested_override_path(components, component, key).map_err(|(_, message)| message)?;
+    if let Some(declared) = target_component
+        .properties
+        .as_ref()
+        .and_then(|props| props.iter().find(|p| p.name == final_key))
+    {
+        return validate_component_property_value(declared, value);
+    }
+    let (_, prop_name) = parse_property_path(target_component, &final_key)?;
+    validate_property_value(&prop_name, value, tokens, true)
+}
+
+/// Resolve a nested override key (`card-btn-2/label`) using stable template node ids (DS07).
+///
+/// # Errors
+/// Returns `(orphaned, message)`: `orphaned` is true when a path segment or target node no
+/// longer exists after a source component change.
+fn resolve_nested_override_path<'a>(
+    components: &'a [Component],
+    component: &'a Component,
+    key: &str,
+) -> std::result::Result<(Vec<Id>, &'a Component, String), (bool, String)> {
+    let segments: Vec<&str> = key.split('/').collect();
+    if segments.iter().any(|s| s.trim().is_empty()) {
+        return Err((
+            false,
+            format!("nested override '{key}' has an empty path segment"),
+        ));
+    }
+    let mut current = component;
+    let mut chain: Vec<Id> = Vec::new();
+    for seg in &segments[..segments.len() - 1] {
+        let Some(node) = current.nodes.iter().find(|n| n.id.as_str() == *seg) else {
+            let chain_text = format!(
+                "{}{}",
+                chain
+                    .iter()
+                    .map(|c| c.as_str().to_string())
+                    .collect::<Vec<_>>()
+                    .join(" -> "),
+                if chain.is_empty() { "" } else { " -> " }
+            );
+            return Err((
+                true,
+                format!(
+                    "nested override '{key}' path segment '{seg}' not found in component {} (chain: {chain_text}{seg})",
+                    current.id
+                ),
+            ));
+        };
+        if node.kind != NodeKind::Instance || node.component_ref.is_none() {
+            return Err((
+                true,
+                format!(
+                    "nested override '{key}' path segment '{seg}' is not an instance with a component source in component {} (chain: {seg})",
+                    current.id
+                ),
+            ));
+        }
+        let Some(next) = components
+            .iter()
+            .find(|c| Some(&c.id) == node.component_ref.as_ref())
+        else {
+            return Err((
+                true,
+                format!(
+                    "nested override '{key}' path segment '{seg}' references missing component {}",
+                    node.component_ref.as_ref().map_or("", |c| c.as_str())
+                ),
+            ));
+        };
+        chain.push(node.id.clone());
+        current = next;
+    }
+    let final_key = segments[segments.len() - 1].to_string();
+    let declared = current
+        .properties
+        .as_ref()
+        .is_some_and(|props| props.iter().any(|p| p.name == final_key));
+    if declared || current.overrides_whitelist.iter().any(|w| w == &final_key) {
+        if !declared && parse_property_path(current, &final_key).is_err() {
+            return Err((
+                true,
+                format!(
+                    "nested override '{key}': {}",
+                    parse_property_path(current, &final_key)
+                        .err()
+                        .unwrap_or_default()
+                ),
+            ));
+        }
+        return Ok((chain, current, final_key));
+    }
+    if parse_property_path(current, &final_key).is_err() {
+        return Err((
+            true,
+            format!(
+                "nested override '{key}': {}",
+                parse_property_path(current, &final_key)
+                    .err()
+                    .unwrap_or_default()
+            ),
+        ));
+    }
+    Err((
+        false,
+        format!(
+            "nested override '{key}' final key '{final_key}' is not in component {} ({}) overrides_whitelist or properties",
+            current.name, current.id
+        ),
+    ))
+}
+
+/// Validate a typed component property value against its declaration (DS05).
+///
+/// # Errors
+/// Returns an error description when the value does not match the declared type or options.
+pub fn validate_component_property_value(
+    prop: &ComponentProperty,
+    value: &Value,
+) -> std::result::Result<(), String> {
+    match prop.prop_type {
+        ComponentPropertyType::Boolean => {
+            if value.is_boolean() {
+                Ok(())
+            } else {
+                Err(format!(
+                    "property '{}' expects boolean, got {}",
+                    prop.name,
+                    json_type_name(value)
+                ))
+            }
+        }
+        ComponentPropertyType::Text => {
+            if value.is_string() {
+                Ok(())
+            } else {
+                Err(format!(
+                    "property '{}' expects text, got {}",
+                    prop.name,
+                    json_type_name(value)
+                ))
+            }
+        }
+        ComponentPropertyType::Select => {
+            let Some(s) = value.as_str() else {
+                return Err(format!(
+                    "property '{}' expects select string, got {}",
+                    prop.name,
+                    json_type_name(value)
+                ));
+            };
+            let options = prop.options.clone().unwrap_or_default();
+            if !options.iter().any(|o| o == s) {
+                return Err(format!(
+                    "property '{}' value '{s}' is not one of [{}]",
+                    prop.name,
+                    options.join(", ")
+                ));
+            }
+            Ok(())
+        }
+    }
+}
+
+fn json_type_name(value: &Value) -> &'static str {
+    match value {
+        Value::Null => "null",
+        Value::Bool(_) => "boolean",
+        Value::Number(_) => "number",
+        Value::String(_) => "string",
+        Value::Array(_) => "object",
+        Value::Object(_) => "object",
+    }
+}
+
+/// Default property values declared on a component (DS05).
+#[must_use]
+pub fn default_property_values(component: &Component) -> BTreeMap<String, Value> {
+    let mut out = BTreeMap::new();
+    if let Some(properties) = &component.properties {
+        for prop in properties {
+            out.insert(prop.name.clone(), prop.default.clone());
+        }
+    }
+    out
 }
 
 /// Resolve default variant values from `component.variant_axes`.
@@ -978,6 +1586,325 @@ pub fn document_dependency_graph(document: &Document) -> DocumentDependencyGraph
     graph
 }
 
+/// How one component depends on another (DS09).
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum ComponentDependencyVia {
+    /// A template node is an instance of the target component.
+    TemplateInstance,
+    /// A content slot lists the target component in `allowed_components`.
+    SlotAllowed,
+}
+
+/// One directed dependency from a component to a component it uses.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct ComponentDependencyEdge {
+    /// Component that uses `to`.
+    pub from: Id,
+    /// Component that `from` uses.
+    pub to: Id,
+    /// Nested instance or slot allow-list.
+    pub via: ComponentDependencyVia,
+    /// Template node id when `via` is a nested instance.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub node_id: Option<Id>,
+    /// Slot name when `via` is an allow-list.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub slot_name: Option<String>,
+}
+
+/// One dependent component and the path from the changed component to it.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct ComponentImpactChain {
+    /// Dependent component at the end of `chain`.
+    pub component_id: Id,
+    /// Changed component first, then each dependent, ending at `component_id`.
+    pub chain: Vec<Id>,
+    /// Dependency edges walked from the changed component toward `component_id`.
+    pub edges: Vec<ComponentDependencyEdge>,
+}
+
+/// Where a dependent instance lives.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum ComponentImpactOwner {
+    /// Instance node on a page.
+    Page,
+    /// Nested instance inside a component template.
+    Component,
+}
+
+/// An instance whose component is the changed component or a dependent of it.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct ComponentImpactInstance {
+    /// Instance node id.
+    pub instance_id: Id,
+    /// Component the instance uses.
+    pub component_id: Option<Id>,
+    /// Page or component template.
+    pub owner: ComponentImpactOwner,
+    /// Page id when `owner` is [`ComponentImpactOwner::Page`].
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub page_id: Option<Id>,
+    /// Owning component id when `owner` is [`ComponentImpactOwner::Component`].
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub owner_component_id: Option<Id>,
+    /// Ancestor ids from the page or component root down to the instance.
+    pub path: Vec<Id>,
+}
+
+/// A frame that contains an instance affected by the change.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct ComponentImpactFrame {
+    /// Frame node id.
+    pub frame_id: Id,
+    /// Page that owns the frame.
+    pub page_id: Id,
+    /// Affected instance inside the frame.
+    pub instance_id: Id,
+    /// Frame id first, then descendants, ending at the instance.
+    pub chain: Vec<Id>,
+}
+
+/// Direct and transitive impact of changing one component (DS09).
+///
+/// `transitive_components` is the closure and includes `direct_components`.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct ComponentImpactReport {
+    /// Component whose change is being measured.
+    pub component_id: Id,
+    /// Components that use it directly.
+    pub direct_components: Vec<Id>,
+    /// Every component reached by following those uses.
+    pub transitive_components: Vec<Id>,
+    /// One chain per transitive component.
+    pub component_chains: Vec<ComponentImpactChain>,
+    /// Page and template instances of the changed component or its dependents.
+    pub dependent_instances: Vec<ComponentImpactInstance>,
+    /// Frames that contain those page instances.
+    pub using_frames: Vec<ComponentImpactFrame>,
+}
+
+/// Direct component-level dependency edges: nested template instances and slot allow-lists.
+#[must_use]
+pub fn component_dependency_edges(components: &[Component]) -> Vec<ComponentDependencyEdge> {
+    let ids: HashSet<&str> = components
+        .iter()
+        .map(|component| component.id.as_str())
+        .collect();
+    let mut edges = Vec::new();
+    for component in components {
+        for node in &component.nodes {
+            if node.kind == NodeKind::Instance
+                && let Some(ref_id) = &node.component_ref
+                && ids.contains(ref_id.as_str())
+            {
+                edges.push(ComponentDependencyEdge {
+                    from: component.id.clone(),
+                    to: ref_id.clone(),
+                    via: ComponentDependencyVia::TemplateInstance,
+                    node_id: Some(node.id.clone()),
+                    slot_name: None,
+                });
+            }
+        }
+        for slot in component.slots.iter().flatten() {
+            for allowed in slot.allowed_components.iter().flatten() {
+                if ids.contains(allowed.as_str()) {
+                    edges.push(ComponentDependencyEdge {
+                        from: component.id.clone(),
+                        to: allowed.clone(),
+                        via: ComponentDependencyVia::SlotAllowed,
+                        node_id: None,
+                        slot_name: Some(slot.name.clone()),
+                    });
+                }
+            }
+        }
+    }
+    edges
+}
+
+fn ancestor_ids(start: &Id, nodes: &[Node]) -> Vec<Id> {
+    let mut ids = Vec::new();
+    let mut cursor = Some(start.clone());
+    let mut seen = HashSet::new();
+    while let Some(id) = cursor {
+        if !seen.insert(id.as_str().to_string()) {
+            break;
+        }
+        let parent = nodes
+            .iter()
+            .find(|node| node.id == id)
+            .and_then(|node| node.parent_id.clone());
+        ids.push(id);
+        cursor = parent;
+    }
+    ids.reverse();
+    ids
+}
+
+/// Compute direct and transitive dependents, using instances and frames (DS09).
+#[must_use]
+pub fn component_impact_report(document: &Document, component_id: &Id) -> ComponentImpactReport {
+    let edges = component_dependency_edges(&document.components);
+    let mut reverse: HashMap<String, Vec<ComponentDependencyEdge>> = HashMap::new();
+    for edge in edges {
+        reverse
+            .entry(edge.to.as_str().to_string())
+            .or_default()
+            .push(edge);
+    }
+
+    let mut chains = Vec::new();
+    let mut queue = VecDeque::new();
+    queue.push_back((
+        component_id.as_str().to_string(),
+        vec![component_id.clone()],
+        Vec::<ComponentDependencyEdge>::new(),
+    ));
+    let mut visited = HashSet::new();
+    visited.insert(component_id.as_str().to_string());
+    while let Some((current_id, current_chain, current_edges)) = queue.pop_front() {
+        let Some(outgoing) = reverse.get(&current_id) else {
+            continue;
+        };
+        for edge in outgoing {
+            let from_id = edge.from.as_str().to_string();
+            if from_id == current_id || visited.contains(&from_id) {
+                continue;
+            }
+            visited.insert(from_id.clone());
+            let mut chain = current_chain.clone();
+            chain.push(edge.from.clone());
+            let mut chain_edges = current_edges.clone();
+            chain_edges.push(edge.clone());
+            chains.push(ComponentImpactChain {
+                component_id: edge.from.clone(),
+                chain: chain.clone(),
+                edges: chain_edges.clone(),
+            });
+            queue.push_back((from_id, chain, chain_edges));
+        }
+    }
+
+    let mut direct_components: Vec<Id> = reverse
+        .get(component_id.as_str())
+        .map(|list| {
+            let mut ids: Vec<Id> = list.iter().map(|edge| edge.from.clone()).collect();
+            ids.sort();
+            ids.dedup();
+            ids
+        })
+        .unwrap_or_default();
+    direct_components.sort();
+    let mut transitive_components: Vec<Id> = visited
+        .iter()
+        .filter(|id| id.as_str() != component_id.as_str())
+        .filter_map(|id| Id::parse(id).ok())
+        .collect();
+    transitive_components.sort();
+    chains.sort_by(|left, right| left.component_id.cmp(&right.component_id));
+
+    let affected: HashSet<String> = std::iter::once(component_id.as_str().to_string())
+        .chain(
+            transitive_components
+                .iter()
+                .map(|id| id.as_str().to_string()),
+        )
+        .collect();
+
+    let mut dependent_instances = Vec::new();
+    let mut using_frames = Vec::new();
+    let mut seen_frames = HashSet::new();
+    for page in &document.manifest.pages {
+        for node in &page.nodes {
+            if node.kind != NodeKind::Instance {
+                continue;
+            }
+            let Some(used) = &node.component_ref else {
+                continue;
+            };
+            if !affected.contains(used.as_str()) {
+                continue;
+            }
+            let path = ancestor_ids(&node.id, &page.nodes);
+            dependent_instances.push(ComponentImpactInstance {
+                instance_id: node.id.clone(),
+                component_id: Some(used.clone()),
+                owner: ComponentImpactOwner::Page,
+                page_id: Some(page.id.clone()),
+                owner_component_id: None,
+                path: path.clone(),
+            });
+            for ancestor_id in &path {
+                let Some(ancestor) = page
+                    .nodes
+                    .iter()
+                    .find(|candidate| &candidate.id == ancestor_id)
+                else {
+                    continue;
+                };
+                if ancestor.kind != NodeKind::Frame {
+                    continue;
+                }
+                let key = format!("{}|{}", ancestor_id.as_str(), node.id.as_str());
+                if !seen_frames.insert(key) {
+                    continue;
+                }
+                let chain_start = path
+                    .iter()
+                    .position(|step| step == ancestor_id)
+                    .unwrap_or(0);
+                using_frames.push(ComponentImpactFrame {
+                    frame_id: ancestor_id.clone(),
+                    page_id: page.id.clone(),
+                    instance_id: node.id.clone(),
+                    chain: path[chain_start..].to_vec(),
+                });
+            }
+        }
+    }
+    for component in &document.components {
+        for node in &component.nodes {
+            if node.kind != NodeKind::Instance {
+                continue;
+            }
+            let Some(used) = &node.component_ref else {
+                continue;
+            };
+            if !affected.contains(used.as_str()) {
+                continue;
+            }
+            let mut path = vec![component.id.clone()];
+            path.extend(ancestor_ids(&node.id, &component.nodes));
+            dependent_instances.push(ComponentImpactInstance {
+                instance_id: node.id.clone(),
+                component_id: Some(used.clone()),
+                owner: ComponentImpactOwner::Component,
+                page_id: None,
+                owner_component_id: Some(component.id.clone()),
+                path,
+            });
+        }
+    }
+    dependent_instances.sort_by(|left, right| left.instance_id.cmp(&right.instance_id));
+    using_frames.sort_by(|left, right| {
+        left.frame_id
+            .cmp(&right.frame_id)
+            .then(left.instance_id.cmp(&right.instance_id))
+    });
+
+    ComponentImpactReport {
+        component_id: component_id.clone(),
+        direct_components,
+        transitive_components,
+        component_chains: chains,
+        dependent_instances,
+        using_frames,
+    }
+}
+
 /// Resolve an [`NodeKind::Instance`] node against its master [`Component`], active variant,
 /// controlled `overrides`, and active [`ArtworkTheme`] tokens.
 #[must_use]
@@ -999,6 +1926,7 @@ pub fn resolve_instance(
             instance_id: instance_node.id.clone(),
             component_id: None,
             variant: instance_node.variant.clone().unwrap_or_default(),
+            property_values: BTreeMap::new(),
             resolved_nodes: Vec::new(),
             diagnostics,
             overridden_keys: Vec::new(),
@@ -1022,6 +1950,7 @@ pub fn resolve_instance(
             instance_id: instance_node.id.clone(),
             component_id: Some(comp_id.clone()),
             variant: instance_node.variant.clone().unwrap_or_default(),
+            property_values: BTreeMap::new(),
             resolved_nodes: Vec::new(),
             diagnostics,
             overridden_keys: Vec::new(),
@@ -1074,7 +2003,81 @@ pub fn resolve_instance(
 
     let mut overridden_keys = Vec::new();
     let mut overridden_per_node: HashMap<String, Vec<String>> = HashMap::new();
+    let mut property_values = default_property_values(component);
     for (raw_key, raw_val) in &instance_node.overrides {
+        if raw_key.contains('/') {
+            match resolve_nested_override_path(&document.components, component, raw_key) {
+                Err((orphaned, message)) => {
+                    diagnostics.push(ComponentDiagnostic {
+                        code: if orphaned {
+                            ComponentDiagnosticCode::OrphanedOverride
+                        } else {
+                            ComponentDiagnosticCode::InvalidOverride
+                        },
+                        component_id: Some(component.id.clone()),
+                        node_id: Some(instance_node.id.clone()),
+                        key: Some(raw_key.clone()),
+                        message,
+                    });
+                }
+                Ok((_, target_component, final_key)) => {
+                    let valid = if let Some(declared) = target_component
+                        .properties
+                        .as_ref()
+                        .and_then(|props| props.iter().find(|p| p.name == final_key))
+                    {
+                        validate_component_property_value(declared, raw_val)
+                    } else {
+                        parse_property_path(target_component, &final_key).and_then(
+                            |(_, prop_name)| {
+                                validate_property_value(&prop_name, raw_val, &document.tokens, true)
+                            },
+                        )
+                    };
+                    if let Err(message) = valid {
+                        diagnostics.push(ComponentDiagnostic {
+                            code: ComponentDiagnosticCode::InvalidOverride,
+                            component_id: Some(component.id.clone()),
+                            node_id: Some(instance_node.id.clone()),
+                            key: Some(raw_key.clone()),
+                            message,
+                        });
+                    } else {
+                        overridden_keys.push(raw_key.clone());
+                    }
+                }
+            }
+            continue;
+        }
+        if let Some(declared) = component
+            .properties
+            .as_ref()
+            .and_then(|props| props.iter().find(|p| &p.name == raw_key))
+        {
+            if let Err(msg) = validate_component_property_value(declared, raw_val) {
+                diagnostics.push(ComponentDiagnostic {
+                    code: ComponentDiagnosticCode::InvalidOverride,
+                    component_id: Some(component.id.clone()),
+                    node_id: Some(instance_node.id.clone()),
+                    key: Some(raw_key.clone()),
+                    message: msg,
+                });
+                continue;
+            }
+            property_values.insert(raw_key.clone(), raw_val.clone());
+            overridden_keys.push(raw_key.clone());
+            if let Some(target) = &declared.target
+                && let Ok((target_id, prop_name)) = parse_property_path(component, target)
+                && let Some(target_node) = cloned_nodes.iter_mut().find(|n| n.id == target_id)
+                && apply_property_to_node(target_node, &prop_name, raw_val).is_ok()
+            {
+                overridden_per_node
+                    .entry(target_id.as_str().to_string())
+                    .or_default()
+                    .push(raw_key.clone());
+            }
+            continue;
+        }
         if let Err(msg) = validate_override_entry(component, raw_key, raw_val, &document.tokens) {
             diagnostics.push(ComponentDiagnostic {
                 code: ComponentDiagnosticCode::InvalidOverride,
@@ -1106,12 +2109,19 @@ pub fn resolve_instance(
         }
     }
 
-    let inherited_keys: Vec<String> = component
+    let mut inherited_keys: Vec<String> = component
         .overrides_whitelist
         .iter()
         .filter(|k| !overridden_keys.contains(k))
         .cloned()
         .collect();
+    if let Some(properties) = &component.properties {
+        for prop in properties {
+            if !overridden_keys.contains(&prop.name) {
+                inherited_keys.push(prop.name.clone());
+            }
+        }
+    }
 
     let mut token_dep_set = BTreeSet::new();
     let mut resolved_nodes = Vec::with_capacity(cloned_nodes.len());
@@ -1178,6 +2188,7 @@ pub fn resolve_instance(
         instance_id: instance_node.id.clone(),
         component_id: Some(component.id.clone()),
         variant: effective_variant,
+        property_values,
         resolved_nodes,
         diagnostics,
         overridden_keys,
@@ -1478,6 +2489,8 @@ mod tests {
                     properties: sec_props,
                 },
             ]),
+            properties: None,
+            slots: None,
         };
 
         let mut inst1 = make_base_node("inst-1", NodeKind::Instance, None);
@@ -1531,6 +2544,8 @@ mod tests {
                         light: Some(serde_json::json!({ "r": 88, "g": 73, "b": 213, "a": 255 })),
                         dark: Some(serde_json::json!({ "r": 178, "g": 169, "b": 255, "a": 255 })),
                     }),
+                    tier: None,
+                    extensions: None,
                 },
                 Token {
                     id: Id::parse("tok-secondary").unwrap(),
@@ -1539,6 +2554,8 @@ mod tests {
                     value: serde_json::json!({ "r": 226, "g": 232, "b": 240, "a": 255 }),
                     alias: None,
                     modes: None,
+                    tier: None,
+                    extensions: None,
                 },
             ],
             components: vec![comp],
@@ -1647,5 +2664,559 @@ mod tests {
         doc.components[0].variants.as_mut().unwrap().push(dup);
         let err = validate_components(&doc.components, &doc.tokens).unwrap_err();
         assert!(matches!(err, ValidationError::InvalidFormat(_)));
+    }
+
+    #[test]
+    fn ds05_typed_component_properties_apply_defaults_overrides_and_reject_bad_types() {
+        let mut doc = make_sample_doc();
+        let icon_id = Id::parse("btn-icon").unwrap();
+        let mut icon = make_base_node("btn-icon", NodeKind::Rect, Some("btn-root"));
+        icon.visible = true;
+        doc.components[0].nodes.push(icon);
+        doc.components[0]
+            .nodes
+            .iter_mut()
+            .find(|n| n.id == Id::parse("btn-root").unwrap())
+            .unwrap()
+            .children
+            .push(icon_id);
+        doc.components[0].properties = Some(vec![
+            ComponentProperty {
+                name: "showIcon".to_string(),
+                prop_type: ComponentPropertyType::Boolean,
+                default: serde_json::json!(true),
+                options: None,
+                target: Some("btn-icon.visible".to_string()),
+            },
+            ComponentProperty {
+                name: "label".to_string(),
+                prop_type: ComponentPropertyType::Text,
+                default: serde_json::json!("Continue"),
+                options: None,
+                target: Some("btn-label.text.characters".to_string()),
+            },
+            ComponentProperty {
+                name: "variant".to_string(),
+                prop_type: ComponentPropertyType::Select,
+                default: serde_json::json!("primary"),
+                options: Some(vec!["primary".to_string(), "secondary".to_string()]),
+                target: None,
+            },
+        ]);
+        validate_components(&doc.components, &doc.tokens).unwrap();
+
+        // Roundtrip preserves typed properties.
+        let wire = to_json(&doc).unwrap();
+        let parsed = parse_and_validate_json(&wire).unwrap();
+        assert_eq!(to_json(&parsed).unwrap(), wire);
+
+        // Valid overrides: turn off the icon and change the caption.
+        let mut doc = parsed;
+        doc.manifest.pages[0].nodes[0]
+            .overrides
+            .insert("showIcon".to_string(), serde_json::json!(false));
+        doc.manifest.pages[0].nodes[0]
+            .overrides
+            .insert("label".to_string(), serde_json::json!("Send"));
+        let resolved = resolve_instance(&doc, &doc.manifest.pages[0].nodes[0], ArtworkTheme::Light);
+        assert!(resolved.diagnostics.is_empty());
+        assert_eq!(
+            resolved.property_values.get("showIcon"),
+            Some(&serde_json::json!(false))
+        );
+        assert_eq!(
+            resolved.property_values.get("label"),
+            Some(&serde_json::json!("Send"))
+        );
+        assert_eq!(
+            resolved.property_values.get("variant"),
+            Some(&serde_json::json!("primary"))
+        );
+        let icon_resolved = resolved
+            .resolved_nodes
+            .iter()
+            .find(|n| n.template_node_id == Id::parse("btn-icon").unwrap())
+            .unwrap();
+        assert!(!icon_resolved.node.visible);
+        let label_resolved = resolved
+            .resolved_nodes
+            .iter()
+            .find(|n| n.template_node_id == Id::parse("btn-label").unwrap())
+            .unwrap();
+        assert_eq!(
+            label_resolved.node.text.as_ref().unwrap().characters,
+            "Send"
+        );
+
+        // Invalid type does not overwrite the valid value (compile-time rule + diagnostic).
+        doc.manifest.pages[0].nodes[0]
+            .overrides
+            .insert("showIcon".to_string(), serde_json::json!("no"));
+        let bad = resolve_instance(&doc, &doc.manifest.pages[0].nodes[0], ArtworkTheme::Light);
+        assert_eq!(
+            bad.property_values.get("showIcon"),
+            Some(&serde_json::json!(true))
+        );
+        assert!(
+            bad.diagnostics
+                .iter()
+                .any(|d| d.code == ComponentDiagnosticCode::InvalidOverride)
+        );
+        let bad_override = doc.manifest.pages[0].nodes[0]
+            .overrides
+            .get("showIcon")
+            .unwrap()
+            .clone();
+        assert!(
+            validate_override_entry(&doc.components[0], "showIcon", &bad_override, &doc.tokens)
+                .is_err()
+        );
+
+        // Schema rejects wrong default type for boolean property.
+        let mut bad_doc = make_sample_doc();
+        bad_doc.components[0].properties = Some(vec![ComponentProperty {
+            name: "showIcon".to_string(),
+            prop_type: ComponentPropertyType::Boolean,
+            default: serde_json::json!("yes"),
+            options: None,
+            target: None,
+        }]);
+        assert!(validate_components(&bad_doc.components, &bad_doc.tokens).is_err());
+    }
+
+    #[test]
+    fn ds06_slots_validate_fill_kinds_limits_fallback_and_reject_cycles_chain() {
+        let mut doc = make_sample_doc();
+        // Card with a content slot whose fallback is the example title text.
+        let mut card_root = make_base_node("card-root", NodeKind::Frame, None);
+        card_root.children = vec![Id::parse("card-body").unwrap()];
+        let mut card_body = make_base_node("card-body", NodeKind::Frame, Some("card-root"));
+        card_body.children = vec![Id::parse("card-default").unwrap()];
+        let mut card_default = make_base_node("card-default", NodeKind::Text, Some("card-body"));
+        card_default.text = Some(TextBody {
+            characters: "Example".to_string(),
+            font_size: 14.0,
+            font_id: crate::PINNED_FONT_ID.to_string(),
+        });
+        doc.components.push(Component {
+            id: Id::parse("comp-card").unwrap(),
+            name: "Card".to_string(),
+            root_node_id: Id::parse("card-root").unwrap(),
+            nodes: vec![card_root, card_body, card_default],
+            overrides_whitelist: Vec::new(),
+            group: None,
+            variant_axes: None,
+            variants: None,
+            properties: None,
+            slots: Some(vec![ComponentSlot {
+                name: "content".to_string(),
+                node_id: Id::parse("card-body").unwrap(),
+                allowed_kinds: vec![NodeKind::Frame, NodeKind::Instance],
+                allowed_components: Some(vec![Id::parse("comp-btn").unwrap()]),
+                min: Some(0),
+                max: Some(1),
+            }]),
+        });
+
+        let mut inst = make_base_node("inst-card", NodeKind::Instance, None);
+        inst.paint = Paint::None;
+        inst.component_ref = Some(Id::parse("comp-card").unwrap());
+        let mut form = make_base_node("form-root", NodeKind::Frame, Some("inst-card"));
+        form.children = vec![Id::parse("form-field").unwrap()];
+        let form_field = make_base_node("form-field", NodeKind::Text, Some("form-root"));
+        inst.children = vec![Id::parse("form-root").unwrap()];
+        doc.manifest.pages[0].nodes = vec![inst, form, form_field];
+        doc.manifest.pages[0].ordered_root_ids = vec![Id::parse("inst-card").unwrap()];
+
+        // Fill satisfies slot constraints; fallback is replaced by fill.
+        crate::validate_strict(&doc).unwrap();
+
+        // Disallowed kind.
+        let mut bad_kind = doc.clone();
+        bad_kind.manifest.pages[0].nodes[1].kind = NodeKind::Image;
+        assert!(validate_slots_for_document(&bad_kind).is_err());
+
+        // Too many children / disallowed component.
+        let mut bad_count = doc.clone();
+        let extra = make_base_node("extra-frame", NodeKind::Frame, Some("inst-card"));
+        bad_count.manifest.pages[0].nodes[0]
+            .children
+            .push(extra.id.clone());
+        bad_count.manifest.pages[0].nodes.push(extra);
+        assert!(validate_slots_for_document(&bad_count).is_err());
+
+        // Empty fill uses fallback example without violations.
+        let mut fallback = doc.clone();
+        fallback.manifest.pages[0].nodes[0].children.clear();
+        fallback.manifest.pages[0]
+            .nodes
+            .retain(|n| n.id.as_str() != "form-root" && n.id.as_str() != "form-field");
+        crate::validate_strict(&fallback).unwrap();
+
+        // Component with wrong host node is rejected.
+        let mut bad_def = doc.clone();
+        if let Some(slots) = bad_def.components[1].slots.as_mut() {
+            slots[0].node_id = Id::parse("missing-host").unwrap();
+        }
+        assert!(validate_components(&bad_def.components, &bad_def.tokens).is_err());
+    }
+
+    #[test]
+    fn ds07_nested_override_uses_stable_ids_and_reports_orphans_after_source_change() {
+        let mut doc = make_sample_doc();
+        // Card component with two nested Button instances that share name "Button".
+        let mut root = make_base_node("cards-root", NodeKind::Frame, None);
+        root.children = vec![
+            Id::parse("card-btn-1").unwrap(),
+            Id::parse("card-btn-2").unwrap(),
+        ];
+        let mut btn1 = make_base_node("card-btn-1", NodeKind::Instance, Some("cards-root"));
+        btn1.name = "Button".to_string();
+        btn1.paint = Paint::None;
+        btn1.component_ref = Some(Id::parse("comp-btn").unwrap());
+        let mut btn2 = make_base_node("card-btn-2", NodeKind::Instance, Some("cards-root"));
+        btn2.name = "Button".to_string();
+        btn2.paint = Paint::None;
+        btn2.component_ref = Some(Id::parse("comp-btn").unwrap());
+        doc.components.push(Component {
+            id: Id::parse("comp-card-b").unwrap(),
+            name: "CardWithButtons".to_string(),
+            root_node_id: Id::parse("cards-root").unwrap(),
+            nodes: vec![root, btn1, btn2],
+            overrides_whitelist: Vec::new(),
+            group: None,
+            variant_axes: None,
+            variants: None,
+            properties: None,
+            slots: None,
+        });
+        // Add typed property 'label' to Button so nested path card-btn-2/label resolves.
+        doc.components[0].properties = Some(vec![ComponentProperty {
+            name: "label".to_string(),
+            prop_type: ComponentPropertyType::Text,
+            default: serde_json::json!("Continue"),
+            options: None,
+            target: Some("btn-label.text.characters".to_string()),
+        }]);
+        let mut card1 = make_base_node("inst-card-1", NodeKind::Instance, None);
+        card1.paint = Paint::None;
+        card1.component_ref = Some(Id::parse("comp-card-b").unwrap());
+        let mut card2 = make_base_node("inst-card-2", NodeKind::Instance, None);
+        card2.paint = Paint::None;
+        card2.component_ref = Some(Id::parse("comp-card-b").unwrap());
+        card2.overrides.insert(
+            "card-btn-2/label".to_string(),
+            serde_json::json!("Pay invoice"),
+        );
+        doc.manifest.pages[0].nodes = vec![card1, card2];
+        doc.manifest.pages[0].ordered_root_ids = vec![
+            Id::parse("inst-card-1").unwrap(),
+            Id::parse("inst-card-2").unwrap(),
+        ];
+        crate::validate_strict(&doc).unwrap();
+
+        let r1 = resolve_instance(&doc, &doc.manifest.pages[0].nodes[0], ArtworkTheme::Light);
+        assert!(r1.diagnostics.is_empty());
+        let r2 = resolve_instance(&doc, &doc.manifest.pages[0].nodes[1], ArtworkTheme::Light);
+        assert!(r2.diagnostics.is_empty());
+        assert!(r2.overridden_keys.iter().any(|k| k == "card-btn-2/label"));
+        assert!(
+            resolve_nested_override_path(&doc.components, &doc.components[1], "card-btn-2/label")
+                .is_ok()
+        );
+        assert!(
+            resolve_nested_override_path(&doc.components, &doc.components[1], "card-btn-2/label")
+                .is_err()
+                == false
+        );
+
+        // Invalid nested value type is rejected by nested validation path.
+        let mut bad = doc.clone();
+        bad.manifest.pages[0].nodes[1]
+            .overrides
+            .insert("card-btn-2/label".to_string(), serde_json::json!(42));
+        let r_bad = resolve_instance(&bad, &bad.manifest.pages[0].nodes[1], ArtworkTheme::Light);
+        assert!(
+            r_bad
+                .diagnostics
+                .iter()
+                .any(|d| d.code == ComponentDiagnosticCode::InvalidOverride)
+        );
+
+        // Source change: nested instance template node loses its component source.
+        doc.components[1].nodes[2].component_ref = None;
+        let orphaned = resolve_instance(&doc, &doc.manifest.pages[0].nodes[1], ArtworkTheme::Light);
+        let orphan = orphaned
+            .diagnostics
+            .iter()
+            .find(|d| d.code == ComponentDiagnosticCode::OrphanedOverride)
+            .expect("orphaned override diagnostic");
+        assert_eq!(orphan.key.as_deref(), Some("card-btn-2/label"));
+        assert!(
+            orphan
+                .message
+                .contains("not an instance with a component source")
+        );
+    }
+
+    #[test]
+    fn ds09_blocks_component_cycles_through_slots_and_nested_instances_with_full_chain() {
+        // Two components whose slots allow each other.
+        let mut a_root = make_base_node("a-root", NodeKind::Frame, None);
+        a_root.children.clear();
+        let b_root = make_base_node("b-root", NodeKind::Frame, None);
+        let comp_a = Component {
+            id: Id::parse("comp-a").unwrap(),
+            name: "A".to_string(),
+            root_node_id: Id::parse("a-root").unwrap(),
+            nodes: vec![a_root],
+            overrides_whitelist: Vec::new(),
+            group: None,
+            variant_axes: None,
+            variants: None,
+            properties: None,
+            slots: Some(vec![ComponentSlot {
+                name: "content".to_string(),
+                node_id: Id::parse("a-root").unwrap(),
+                allowed_kinds: vec![NodeKind::Instance],
+                allowed_components: Some(vec![Id::parse("comp-b").unwrap()]),
+                min: Some(0),
+                max: Some(1),
+            }]),
+        };
+        let comp_b = Component {
+            id: Id::parse("comp-b").unwrap(),
+            name: "B".to_string(),
+            root_node_id: Id::parse("b-root").unwrap(),
+            nodes: vec![b_root],
+            overrides_whitelist: Vec::new(),
+            group: None,
+            variant_axes: None,
+            variants: None,
+            properties: None,
+            slots: Some(vec![ComponentSlot {
+                name: "content".to_string(),
+                node_id: Id::parse("b-root").unwrap(),
+                allowed_kinds: vec![NodeKind::Instance],
+                allowed_components: Some(vec![Id::parse("comp-a").unwrap()]),
+                min: Some(0),
+                max: Some(1),
+            }]),
+        };
+        let err = validate_components(&[comp_a, comp_b], &[]).unwrap_err();
+        let ValidationError::InvalidFormat(message) = err else {
+            panic!("expected invalid format");
+        };
+        assert!(
+            message.contains("component cycle: comp-a -> comp-b -> comp-a"),
+            "{message}"
+        );
+        assert!(message.contains("comp-a -[slot 'content' allowed_components]-> comp-b"));
+        assert!(message.contains("comp-b -[slot 'content' allowed_components]-> comp-a"));
+
+        // Cycle via nested template instances.
+        let mut e_root = make_base_node("e-root", NodeKind::Frame, None);
+        let mut f_root = make_base_node("f-root", NodeKind::Frame, None);
+        let mut e_inst = make_base_node("e-inst-f", NodeKind::Instance, Some("e-root"));
+        e_inst.paint = Paint::None;
+        e_inst.component_ref = Some(Id::parse("comp-f").unwrap());
+        e_root.children = vec![Id::parse("e-inst-f").unwrap()];
+        let mut f_inst = make_base_node("f-inst-e", NodeKind::Instance, Some("f-root"));
+        f_inst.paint = Paint::None;
+        f_inst.component_ref = Some(Id::parse("comp-e").unwrap());
+        f_root.children = vec![Id::parse("f-inst-e").unwrap()];
+        let comp_e = Component {
+            id: Id::parse("comp-e").unwrap(),
+            name: "E".to_string(),
+            root_node_id: Id::parse("e-root").unwrap(),
+            nodes: vec![e_root, e_inst],
+            overrides_whitelist: Vec::new(),
+            group: None,
+            variant_axes: None,
+            variants: None,
+            properties: None,
+            slots: None,
+        };
+        let comp_f = Component {
+            id: Id::parse("comp-f").unwrap(),
+            name: "F".to_string(),
+            root_node_id: Id::parse("f-root").unwrap(),
+            nodes: vec![f_root, f_inst],
+            overrides_whitelist: Vec::new(),
+            group: None,
+            variant_axes: None,
+            variants: None,
+            properties: None,
+            slots: None,
+        };
+        let err_nested = validate_components(&[comp_e, comp_f], &[]).unwrap_err();
+        let ValidationError::InvalidFormat(msg_nested) = err_nested else {
+            panic!("expected invalid format");
+        };
+        assert!(
+            msg_nested.contains("component cycle: comp-e -> comp-f -> comp-e"),
+            "{msg_nested}"
+        );
+    }
+
+    #[test]
+    fn ds09_icon_change_points_at_button_card_and_using_frames() {
+        let icon_root = make_base_node("icon-root", NodeKind::Frame, None);
+        let mut btn_root = make_base_node("btn-root", NodeKind::Frame, None);
+        let mut btn_icon = make_base_node("btn-icon", NodeKind::Instance, Some("btn-root"));
+        btn_icon.paint = Paint::None;
+        btn_icon.component_ref = Some(Id::parse("comp-icon").unwrap());
+        btn_root.children = vec![Id::parse("btn-icon").unwrap()];
+        let mut card_root = make_base_node("card-root", NodeKind::Frame, None);
+        let mut card_btn = make_base_node("card-btn", NodeKind::Instance, Some("card-root"));
+        card_btn.paint = Paint::None;
+        card_btn.component_ref = Some(Id::parse("comp-btn").unwrap());
+        card_root.children = vec![Id::parse("card-btn").unwrap()];
+
+        let icon = Component {
+            id: Id::parse("comp-icon").unwrap(),
+            name: "Icon".to_string(),
+            root_node_id: Id::parse("icon-root").unwrap(),
+            nodes: vec![icon_root],
+            overrides_whitelist: Vec::new(),
+            group: None,
+            variant_axes: None,
+            variants: None,
+            properties: None,
+            slots: None,
+        };
+        let button = Component {
+            id: Id::parse("comp-btn").unwrap(),
+            name: "Button".to_string(),
+            root_node_id: Id::parse("btn-root").unwrap(),
+            nodes: vec![btn_root, btn_icon],
+            overrides_whitelist: Vec::new(),
+            group: None,
+            variant_axes: None,
+            variants: None,
+            properties: None,
+            slots: None,
+        };
+        let card = Component {
+            id: Id::parse("comp-card").unwrap(),
+            name: "Card".to_string(),
+            root_node_id: Id::parse("card-root").unwrap(),
+            nodes: vec![card_root, card_btn],
+            overrides_whitelist: Vec::new(),
+            group: None,
+            variant_axes: None,
+            variants: None,
+            properties: None,
+            slots: None,
+        };
+
+        let mut section = make_base_node("frame-section", NodeKind::Frame, None);
+        let mut hero = make_base_node("frame-hero", NodeKind::Frame, Some("frame-section"));
+        let mut inst_card = make_base_node("inst-card", NodeKind::Instance, Some("frame-hero"));
+        inst_card.paint = Paint::None;
+        inst_card.component_ref = Some(Id::parse("comp-card").unwrap());
+        section.children = vec![Id::parse("frame-hero").unwrap()];
+        hero.children = vec![Id::parse("inst-card").unwrap()];
+        let mut toolbar = make_base_node("frame-toolbar", NodeKind::Frame, None);
+        let mut inst_btn = make_base_node("inst-btn", NodeKind::Instance, Some("frame-toolbar"));
+        inst_btn.paint = Paint::None;
+        inst_btn.component_ref = Some(Id::parse("comp-btn").unwrap());
+        toolbar.children = vec![Id::parse("inst-btn").unwrap()];
+        let mut icons = make_base_node("frame-icons", NodeKind::Frame, None);
+        let mut inst_icon = make_base_node("inst-icon", NodeKind::Instance, Some("frame-icons"));
+        inst_icon.paint = Paint::None;
+        inst_icon.component_ref = Some(Id::parse("comp-icon").unwrap());
+        icons.children = vec![Id::parse("inst-icon").unwrap()];
+        let unused = make_base_node("frame-unused", NodeKind::Frame, None);
+
+        let doc = Document {
+            manifest: Manifest {
+                format_version: crate::FORMAT_VERSION,
+                document_id: Id::parse("doc-ds09").unwrap(),
+                project_id: Id::parse("proj-ds09").unwrap(),
+                title: "DS09".to_string(),
+                created_at: "0".to_string(),
+                updated_at: "0".to_string(),
+                pages: vec![Page {
+                    id: Id::parse("page-1").unwrap(),
+                    name: "Main".to_string(),
+                    nodes: vec![
+                        section, hero, inst_card, toolbar, inst_btn, icons, inst_icon, unused,
+                    ],
+                    ordered_root_ids: vec![
+                        Id::parse("frame-section").unwrap(),
+                        Id::parse("frame-toolbar").unwrap(),
+                        Id::parse("frame-icons").unwrap(),
+                        Id::parse("frame-unused").unwrap(),
+                    ],
+                }],
+                active_branch: None,
+                revision: 1,
+                artwork_theme: Some(ArtworkTheme::Light),
+            },
+            tokens: Vec::new(),
+            components: vec![icon, button, card],
+        };
+        crate::validate_strict(&doc).unwrap();
+        let report = component_impact_report(&doc, &Id::parse("comp-icon").unwrap());
+        assert_eq!(
+            report
+                .direct_components
+                .iter()
+                .map(|id| id.as_str().to_string())
+                .collect::<Vec<_>>(),
+            vec!["comp-btn".to_string()]
+        );
+        assert_eq!(
+            report
+                .transitive_components
+                .iter()
+                .map(|id| id.as_str().to_string())
+                .collect::<Vec<_>>(),
+            vec!["comp-btn".to_string(), "comp-card".to_string()]
+        );
+        let card_chain = report
+            .component_chains
+            .iter()
+            .find(|chain| chain.component_id.as_str() == "comp-card")
+            .expect("card chain");
+        assert_eq!(
+            card_chain
+                .chain
+                .iter()
+                .map(|id| id.as_str().to_string())
+                .collect::<Vec<_>>(),
+            vec![
+                "comp-icon".to_string(),
+                "comp-btn".to_string(),
+                "comp-card".to_string()
+            ]
+        );
+        let frame_ids: Vec<String> = report
+            .using_frames
+            .iter()
+            .map(|frame| frame.frame_id.as_str().to_string())
+            .collect();
+        for expected in [
+            "frame-hero",
+            "frame-icons",
+            "frame-section",
+            "frame-toolbar",
+        ] {
+            assert!(frame_ids.iter().any(|id| id == expected), "{frame_ids:?}");
+        }
+        assert!(!frame_ids.iter().any(|id| id == "frame-unused"));
+        let hero = report
+            .using_frames
+            .iter()
+            .find(|frame| frame.frame_id.as_str() == "frame-hero")
+            .expect("hero frame");
+        assert_eq!(
+            hero.chain
+                .iter()
+                .map(|id| id.as_str().to_string())
+                .collect::<Vec<_>>(),
+            vec!["frame-hero".to_string(), "inst-card".to_string()]
+        );
     }
 }

@@ -1,0 +1,1001 @@
+{
+  "schema": "layouthero-c2-05-gate-v1",
+  "task": "C2-05",
+  "ok": true,
+  "startedAt": "2026-12-19T11:41:17.271Z",
+  "finishedAt": "2026-12-19T11:41:40.985Z",
+  "branch": "m2-01-layout-fill",
+  "commit": "19189f4c6f05c99c60069ba88882b9d0ac9f7777",
+  "chromium": "160.0.8195.19",
+  "offline": {
+    "externalRequestsBlocked": [],
+    "externalRequestsSeen": []
+  },
+  "references": [
+    {
+      "file": "docs/competitive/evidence/C2-01/layout-oracle.expected.json",
+      "exists": true
+    },
+    {
+      "file": "docs/competitive/evidence/C2-01/dirty-counts.json",
+      "exists": true
+    },
+    {
+      "file": "docs/competitive/evidence/C2-02/theme-dtcg-report.json",
+      "exists": true
+    },
+    {
+      "file": "docs/competitive/evidence/C2-03/propagation-diffs.json",
+      "exists": true
+    },
+    {
+      "file": "docs/production-plan/evidence/M2-01-PF02/README.md",
+      "exists": true
+    },
+    {
+      "file": "docs/production-plan/evidence/M2-01.03/README.md",
+      "exists": true
+    },
+    {
+      "file": "docs/production-plan/evidence/M2-05/README.md",
+      "exists": true
+    },
+    {
+      "file": "docs/production-plan/evidence/PF20/pf20-report.json",
+      "exists": true,
+      "ok": true,
+      "task": "PF20"
+    },
+    {
+      "file": "docs/production-plan/evidence/PF21/pf21-report.json",
+      "exists": true,
+      "ok": true,
+      "task": "PF21"
+    },
+    {
+      "file": "docs/production-plan/evidence/DS14/ds14-report.json",
+      "exists": true,
+      "ok": true,
+      "task": "DS14"
+    },
+    {
+      "file": "docs/production-plan/evidence/RS07/rs07-report.json",
+      "exists": true,
+      "ok": true,
+      "task": "RS07"
+    }
+  ],
+  "widthsMatrix": [
+    {
+      "kitId": "kit-saas",
+      "title": "C2-05 SaaS",
+      "cells": [
+        {
+          "width": 320,
+          "beforeScreenshot": "c2-05-kit-saas-320-before.png",
+          "afterScreenshot": "c2-05-kit-saas-320-after.png",
+          "beforePixelHash": "8d622becb81e1751251cae332becb64b260008836beba244af85589be2c161ab",
+          "afterPixelHash": "8d622becb81e1751251cae332becb64b260008836beba244af85589be2c161ab",
+          "source": "C2-05",
+          "status": "passed"
+        },
+        {
+          "width": 390,
+          "beforeScreenshot": "pf21-kit-saas-390-before.png",
+          "afterScreenshot": "pf21-kit-saas-390-after.png",
+          "beforePixelHash": "309008b35f1baaa97a690aabee827fb8c6bde4eb91ab3dcfe29dac6888ffedb9",
+          "afterPixelHash": "309008b35f1baaa97a690aabee827fb8c6bde4eb91ab3dcfe29dac6888ffedb9",
+          "source": "PF21",
+          "status": "passed"
+        },
+        {
+          "width": 768,
+          "beforeScreenshot": "pf21-kit-saas-768-before.png",
+          "afterScreenshot": "pf21-kit-saas-768-after.png",
+          "beforePixelHash": "fb89525f19028a5636d1a9d44764f9a5d25031777424b15434870665a9d261ee",
+          "afterPixelHash": "fb89525f19028a5636d1a9d44764f9a5d25031777424b15434870665a9d261ee",
+          "source": "PF21",
+          "status": "passed"
+        },
+        {
+          "width": 1440,
+          "beforeScreenshot": "pf21-kit-saas-1440-before.png",
+          "afterScreenshot": "pf21-kit-saas-1440-after.png",
+          "beforePixelHash": "c40b594311a2ca450cd9f9fe558b85cc132270ef3130640db221d506cc716486",
+          "afterPixelHash": "c40b594311a2ca450cd9f9fe558b85cc132270ef3130640db221d506cc716486",
+          "source": "PF21",
+          "status": "passed"
+        }
+      ]
+    },
+    {
+      "kitId": "kit-commerce",
+      "title": "C2-05 Commerce",
+      "cells": [
+        {
+          "width": 320,
+          "beforeScreenshot": "c2-05-kit-commerce-320-before.png",
+          "afterScreenshot": "c2-05-kit-commerce-320-after.png",
+          "beforePixelHash": "157b12e3400db447948fa1a695429958186ade05f3502487d0690d20354343a5",
+          "afterPixelHash": "157b12e3400db447948fa1a695429958186ade05f3502487d0690d20354343a5",
+          "source": "C2-05",
+          "status": "passed"
+        },
+        {
+          "width": 390,
+          "beforeScreenshot": "pf21-kit-commerce-390-before.png",
+          "afterScreenshot": "pf21-kit-commerce-390-after.png",
+          "beforePixelHash": "189b611376cd525fead5f66c8c00afd500f92db3ff8ccd20d799806f4b0f3736",
+          "afterPixelHash": "189b611376cd525fead5f66c8c00afd500f92db3ff8ccd20d799806f4b0f3736",
+          "source": "PF21",
+          "status": "passed"
+        },
+        {
+          "width": 768,
+          "beforeScreenshot": "pf21-kit-commerce-768-before.png",
+          "afterScreenshot": "pf21-kit-commerce-768-after.png",
+          "beforePixelHash": "750e495e7a60472850a092a667c448bc833ebd11203d37a872c4c338ff312259",
+          "afterPixelHash": "750e495e7a60472850a092a667c448bc833ebd11203d37a872c4c338ff312259",
+          "source": "PF21",
+          "status": "passed"
+        },
+        {
+          "width": 1440,
+          "beforeScreenshot": "pf21-kit-commerce-1440-before.png",
+          "afterScreenshot": "pf21-kit-commerce-1440-after.png",
+          "beforePixelHash": "1ae4ea2603f88df704fc8534e4f7e68643b4467be2444095ce9eddad122ff6dc",
+          "afterPixelHash": "1ae4ea2603f88df704fc8534e4f7e68643b4467be2444095ce9eddad122ff6dc",
+          "source": "PF21",
+          "status": "passed"
+        }
+      ]
+    },
+    {
+      "kitId": "kit-mobile",
+      "title": "C2-05 Mobile",
+      "cells": [
+        {
+          "width": 320,
+          "beforeScreenshot": "c2-05-kit-mobile-320-before.png",
+          "afterScreenshot": "c2-05-kit-mobile-320-after.png",
+          "beforePixelHash": "3698c4733836923c93b9a2d2593fac4444da6348472ec8a9d47b7ba2dad18831",
+          "afterPixelHash": "3698c4733836923c93b9a2d2593fac4444da6348472ec8a9d47b7ba2dad18831",
+          "source": "C2-05",
+          "status": "passed"
+        },
+        {
+          "width": 390,
+          "beforeScreenshot": "pf21-kit-mobile-390-before.png",
+          "afterScreenshot": "pf21-kit-mobile-390-after.png",
+          "beforePixelHash": "a33fed0423af945bd7e39c42bada1b80e319245de81db4161946c9b8b2ffe74b",
+          "afterPixelHash": "a33fed0423af945bd7e39c42bada1b80e319245de81db4161946c9b8b2ffe74b",
+          "source": "PF21",
+          "status": "passed"
+        },
+        {
+          "width": 768,
+          "beforeScreenshot": "pf21-kit-mobile-768-before.png",
+          "afterScreenshot": "pf21-kit-mobile-768-after.png",
+          "beforePixelHash": "7deb3bf0cf1fad36eef0436f6172bc2accd4a40cfae21c3eb42a3ed75247e8f1",
+          "afterPixelHash": "7deb3bf0cf1fad36eef0436f6172bc2accd4a40cfae21c3eb42a3ed75247e8f1",
+          "source": "PF21",
+          "status": "passed"
+        },
+        {
+          "width": 1440,
+          "beforeScreenshot": "pf21-kit-mobile-1440-before.png",
+          "afterScreenshot": "pf21-kit-mobile-1440-after.png",
+          "beforePixelHash": "2986f9b4134923443cc949ed81efa71a86ae278cb9970fb174d8f169e439456b",
+          "afterPixelHash": "2986f9b4134923443cc949ed81efa71a86ae278cb9970fb174d8f169e439456b",
+          "source": "PF21",
+          "status": "passed"
+        }
+      ]
+    }
+  ],
+  "kits": [
+    {
+      "kitId": "kit-saas",
+      "title": "C2-05 SaaS",
+      "sourceProjectId": "0c77eb94-1bd3-49a2-8bbb-2bc5835a4ec1",
+      "importedProjectId": "116213da-0fba-4b58-801b-7d074b9a9ad9",
+      "archive": {
+        "byteSize": 12060,
+        "sha256": "367d8bfc9c2199c758333e3db3487b6020db4be0ca4f183968eded67964a63e7"
+      },
+      "canonicalDocumentSha256": "e03e9ea123083e21753e3705f22849bc92453f99bd8cb4eeb53e21d027293531",
+      "preserved": {
+        "pageIds": [
+          "c6b30cb5-082a-4508-82ef-f02619d36ef6"
+        ],
+        "nodeIds": [
+          [
+            "ef110c10-8a6b-4c35-8197-c329ac5a7ca2",
+            "21c7873e-a7ec-4db4-8d0f-230ecaf19e23",
+            "cb0f1e4d-48ff-445c-84ae-0c73df56eb63",
+            "df825a8e-100c-4624-8c7f-837ae7358d70",
+            "2045e150-e044-49ea-8445-2e69aef779b5",
+            "44905103-5630-4a85-8ab4-dd028bf9ac2d",
+            "01679799-df6b-469a-8b99-3c3edbcdfa1d",
+            "f6b2fa70-8f76-4b90-8dee-cac14262ffb7",
+            "4e1ffb22-3d46-45cd-800b-0026c5f4dc8f",
+            "760f4c83-3a27-4987-80ee-43f4c62c0173",
+            "8c601fad-c8fa-43ad-84ba-eca617385074"
+          ]
+        ],
+        "tokenIds": [
+          "tok-surface-canvas",
+          "tok-surface-card",
+          "tok-accent-primary",
+          "tok-space-md",
+          "tok-radius-card",
+          "tok-type-heading"
+        ],
+        "componentIds": [
+          "comp-saas-btn"
+        ],
+        "overrides": [
+          {
+            "nodeId": "8c601fad-c8fa-43ad-84ba-eca617385074",
+            "overrides": {
+              "text": {
+                "align": "center",
+                "characters": "Export Report",
+                "font_id": "inter-regular-4.0",
+                "font_size": 14,
+                "line_height": 20
+              }
+            }
+          }
+        ],
+        "assetRefs": [
+          "1ec0647eef89c8d27c72390f32c2966fd504c06ede55de04af68247f42ea05be"
+        ]
+      },
+      "roundtripIdentical": true,
+      "status": "passed"
+    },
+    {
+      "kitId": "kit-commerce",
+      "title": "C2-05 Commerce",
+      "sourceProjectId": "ea8eb0cb-d618-4f55-8ea4-d56684057ebd",
+      "importedProjectId": "1af23ed8-4c89-4c72-816e-b81fffcee5ed",
+      "archive": {
+        "byteSize": 9505,
+        "sha256": "6083c4bd6be8906c17417ed6df51e5198557d17c1611d683cf4e5fa6db168056"
+      },
+      "canonicalDocumentSha256": "da838bbcda5915ff68a7deb728f5eebbfb39d3905d2773eba317a03fb9c49d4d",
+      "preserved": {
+        "pageIds": [
+          "14d4505d-dc94-4b6a-88fc-ea4eeb7e7f27"
+        ],
+        "nodeIds": [
+          [
+            "d797b644-eef1-4948-836a-6b8cf6e7a070",
+            "458d8138-7c66-40b6-890a-eb23ad2e1a9c",
+            "9da53064-9e04-411d-8754-34b3b181a8af",
+            "fcc1d2e2-b7e9-421e-8e76-0100c7cc0b0a",
+            "a0e5cb29-9890-4573-8ba2-8b2d653809ad",
+            "d4b7d05d-ab8b-47c2-8284-a6c0457ae661",
+            "a5fd34f3-06a3-40f7-8de2-e07aa16c9586"
+          ]
+        ],
+        "tokenIds": [
+          "tok-surface-canvas",
+          "tok-surface-card",
+          "tok-accent-primary",
+          "tok-space-md",
+          "tok-radius-card",
+          "tok-type-heading"
+        ],
+        "componentIds": [
+          "comp-commerce-btn"
+        ],
+        "overrides": [
+          {
+            "nodeId": "a5fd34f3-06a3-40f7-8de2-e07aa16c9586",
+            "overrides": {
+              "text": {
+                "align": "center",
+                "characters": "Add to Bag",
+                "font_id": "inter-regular-4.0",
+                "font_size": 14,
+                "line_height": 20
+              }
+            }
+          }
+        ],
+        "assetRefs": [
+          "917aafeae5b57bf16994732f68a4ff3afe77b1261412b27c6ae6b76c0e4d5ed0"
+        ]
+      },
+      "roundtripIdentical": true,
+      "status": "passed"
+    },
+    {
+      "kitId": "kit-mobile",
+      "title": "C2-05 Mobile",
+      "sourceProjectId": "08184e46-0994-49f6-83b6-db753214bf41",
+      "importedProjectId": "635c7c46-1fc5-4d4d-8b7e-40296c4c48db",
+      "archive": {
+        "byteSize": 9489,
+        "sha256": "40830fc73b3eb79e4c8b69d05842c612bd852ad0c41c9e9db2ad1998078fec47"
+      },
+      "canonicalDocumentSha256": "90dd8c881683641b4ca17bd31d5cb661d29036dd693e5122d173d51ffc9ef256",
+      "preserved": {
+        "pageIds": [
+          "89e2da32-9851-44bc-8d88-b66fd2b3b8cc"
+        ],
+        "nodeIds": [
+          [
+            "e2311902-9517-478d-80c9-d0439023e3d4",
+            "33a80a41-b12e-421b-8e1e-e4eb1b52d3ab",
+            "70b31c2b-0961-4414-8c90-ea40902ab114",
+            "f55818a6-969d-48a1-8b51-204b8afffebf",
+            "1426ee50-536f-4cda-8390-2134a09e718a",
+            "e1a2c93f-5037-4bce-89f8-b7571506c71d",
+            "692d362a-81b9-41f4-860c-3e2999eab15c"
+          ]
+        ],
+        "tokenIds": [
+          "tok-surface-canvas",
+          "tok-surface-card",
+          "tok-accent-primary",
+          "tok-space-md",
+          "tok-radius-card",
+          "tok-type-heading"
+        ],
+        "componentIds": [
+          "comp-mobile-btn"
+        ],
+        "overrides": [
+          {
+            "nodeId": "692d362a-81b9-41f4-860c-3e2999eab15c",
+            "overrides": {
+              "text": {
+                "align": "center",
+                "characters": "Get Started",
+                "font_id": "inter-regular-4.0",
+                "font_size": 14,
+                "line_height": 20
+              }
+            }
+          }
+        ],
+        "assetRefs": [
+          "c3e56b57c195e50341b7843b0d62f1bb1090de9ac5280ef2fa8289dae74a118d"
+        ]
+      },
+      "roundtripIdentical": true,
+      "status": "passed"
+    }
+  ],
+  "variantDrift": [
+    {
+      "kitId": "kit-saas",
+      "widths": [
+        {
+          "width": 320,
+          "phase": "secondary",
+          "pixelHash": "8d622becb81e1751251cae332becb64b260008836beba244af85589be2c161ab",
+          "baselinePixelHash": "8d622becb81e1751251cae332becb64b260008836beba244af85589be2c161ab",
+          "changedPixelHash": "8d622becb81e1751251cae332becb64b260008836beba244af85589be2c161ab",
+          "undoPixelHash": "8d622becb81e1751251cae332becb64b260008836beba244af85589be2c161ab",
+          "changed": false,
+          "visibleVariantChange": false,
+          "undoEqualsBaseline": true
+        },
+        {
+          "width": 390,
+          "phase": "secondary",
+          "pixelHash": "df574d9cbaeeafba8e0c766cfe88d9d9a66a5d3a7749c104d5ef35b31edc2f7b",
+          "baselinePixelHash": "309008b35f1baaa97a690aabee827fb8c6bde4eb91ab3dcfe29dac6888ffedb9",
+          "changedPixelHash": "df574d9cbaeeafba8e0c766cfe88d9d9a66a5d3a7749c104d5ef35b31edc2f7b",
+          "undoPixelHash": "309008b35f1baaa97a690aabee827fb8c6bde4eb91ab3dcfe29dac6888ffedb9",
+          "changed": true,
+          "visibleVariantChange": true,
+          "undoEqualsBaseline": true
+        },
+        {
+          "width": 768,
+          "phase": "secondary",
+          "pixelHash": "08d93433df98bb93a724045e52e7d9b57e32f4d6614131c82d1ba7a5633d8de3",
+          "baselinePixelHash": "fb89525f19028a5636d1a9d44764f9a5d25031777424b15434870665a9d261ee",
+          "changedPixelHash": "08d93433df98bb93a724045e52e7d9b57e32f4d6614131c82d1ba7a5633d8de3",
+          "undoPixelHash": "fb89525f19028a5636d1a9d44764f9a5d25031777424b15434870665a9d261ee",
+          "changed": true,
+          "visibleVariantChange": true,
+          "undoEqualsBaseline": true
+        },
+        {
+          "width": 1440,
+          "phase": "secondary",
+          "pixelHash": "3fd15bc7ea4342d46ce1235db239ab62363993c7fc63c3125e2ff43bef740f04",
+          "baselinePixelHash": "c40b594311a2ca450cd9f9fe558b85cc132270ef3130640db221d506cc716486",
+          "changedPixelHash": "3fd15bc7ea4342d46ce1235db239ab62363993c7fc63c3125e2ff43bef740f04",
+          "undoPixelHash": "c40b594311a2ca450cd9f9fe558b85cc132270ef3130640db221d506cc716486",
+          "changed": true,
+          "visibleVariantChange": true,
+          "undoEqualsBaseline": true
+        }
+      ],
+      "status": "passed",
+      "changedAtThreeWidths": true,
+      "undoRestoredAllWidths": true,
+      "nodeIdsIdentical": true
+    },
+    {
+      "kitId": "kit-commerce",
+      "widths": [
+        {
+          "width": 320,
+          "phase": "secondary",
+          "pixelHash": "5a58ebc8c864628dedebd8189edf78d1c54d7d922235da0781a1a09d511a0de9",
+          "baselinePixelHash": "157b12e3400db447948fa1a695429958186ade05f3502487d0690d20354343a5",
+          "changedPixelHash": "5a58ebc8c864628dedebd8189edf78d1c54d7d922235da0781a1a09d511a0de9",
+          "undoPixelHash": "157b12e3400db447948fa1a695429958186ade05f3502487d0690d20354343a5",
+          "changed": true,
+          "visibleVariantChange": false,
+          "undoEqualsBaseline": true
+        },
+        {
+          "width": 390,
+          "phase": "secondary",
+          "pixelHash": "e2f4595be3606fc1c91d1af8a8ea62c62c53fdfb7976f14c9ae42390ed7bb9bd",
+          "baselinePixelHash": "189b611376cd525fead5f66c8c00afd500f92db3ff8ccd20d799806f4b0f3736",
+          "changedPixelHash": "e2f4595be3606fc1c91d1af8a8ea62c62c53fdfb7976f14c9ae42390ed7bb9bd",
+          "undoPixelHash": "189b611376cd525fead5f66c8c00afd500f92db3ff8ccd20d799806f4b0f3736",
+          "changed": true,
+          "visibleVariantChange": true,
+          "undoEqualsBaseline": true
+        },
+        {
+          "width": 768,
+          "phase": "secondary",
+          "pixelHash": "6670c2731f8ea82abd58ae20476f304662ec984b3bf67b345644e1e26defbc4a",
+          "baselinePixelHash": "750e495e7a60472850a092a667c448bc833ebd11203d37a872c4c338ff312259",
+          "changedPixelHash": "6670c2731f8ea82abd58ae20476f304662ec984b3bf67b345644e1e26defbc4a",
+          "undoPixelHash": "750e495e7a60472850a092a667c448bc833ebd11203d37a872c4c338ff312259",
+          "changed": true,
+          "visibleVariantChange": true,
+          "undoEqualsBaseline": true
+        },
+        {
+          "width": 1440,
+          "phase": "secondary",
+          "pixelHash": "9379072337150d24168d1196d0248c558e8de6167c3bdf2de3cd24796a97073a",
+          "baselinePixelHash": "1ae4ea2603f88df704fc8534e4f7e68643b4467be2444095ce9eddad122ff6dc",
+          "changedPixelHash": "9379072337150d24168d1196d0248c558e8de6167c3bdf2de3cd24796a97073a",
+          "undoPixelHash": "1ae4ea2603f88df704fc8534e4f7e68643b4467be2444095ce9eddad122ff6dc",
+          "changed": true,
+          "visibleVariantChange": true,
+          "undoEqualsBaseline": true
+        }
+      ],
+      "status": "passed",
+      "changedAtThreeWidths": true,
+      "undoRestoredAllWidths": true,
+      "nodeIdsIdentical": true
+    },
+    {
+      "kitId": "kit-mobile",
+      "widths": [
+        {
+          "width": 320,
+          "phase": "secondary",
+          "pixelHash": "3698c4733836923c93b9a2d2593fac4444da6348472ec8a9d47b7ba2dad18831",
+          "baselinePixelHash": "3698c4733836923c93b9a2d2593fac4444da6348472ec8a9d47b7ba2dad18831",
+          "changedPixelHash": "3698c4733836923c93b9a2d2593fac4444da6348472ec8a9d47b7ba2dad18831",
+          "undoPixelHash": "3698c4733836923c93b9a2d2593fac4444da6348472ec8a9d47b7ba2dad18831",
+          "changed": false,
+          "visibleVariantChange": false,
+          "undoEqualsBaseline": true
+        },
+        {
+          "width": 390,
+          "phase": "secondary",
+          "pixelHash": "dc9cfa60c916df950c840290d90c9d9aec165b2e0e0949844406566eacb7fe5d",
+          "baselinePixelHash": "a33fed0423af945bd7e39c42bada1b80e319245de81db4161946c9b8b2ffe74b",
+          "changedPixelHash": "dc9cfa60c916df950c840290d90c9d9aec165b2e0e0949844406566eacb7fe5d",
+          "undoPixelHash": "a33fed0423af945bd7e39c42bada1b80e319245de81db4161946c9b8b2ffe74b",
+          "changed": true,
+          "visibleVariantChange": true,
+          "undoEqualsBaseline": true
+        },
+        {
+          "width": 768,
+          "phase": "secondary",
+          "pixelHash": "725ac0f6203f8c62a95641afdafb677ae59bff10e386b0c3a49cdee1a5cfa007",
+          "baselinePixelHash": "7deb3bf0cf1fad36eef0436f6172bc2accd4a40cfae21c3eb42a3ed75247e8f1",
+          "changedPixelHash": "725ac0f6203f8c62a95641afdafb677ae59bff10e386b0c3a49cdee1a5cfa007",
+          "undoPixelHash": "7deb3bf0cf1fad36eef0436f6172bc2accd4a40cfae21c3eb42a3ed75247e8f1",
+          "changed": true,
+          "visibleVariantChange": true,
+          "undoEqualsBaseline": true
+        },
+        {
+          "width": 1440,
+          "phase": "secondary",
+          "pixelHash": "b56c2ccdc9671bf91bca70104b6c749e84cbb2d7d555d5deaf25558f9fc7684a",
+          "baselinePixelHash": "2986f9b4134923443cc949ed81efa71a86ae278cb9970fb174d8f169e439456b",
+          "changedPixelHash": "b56c2ccdc9671bf91bca70104b6c749e84cbb2d7d555d5deaf25558f9fc7684a",
+          "undoPixelHash": "2986f9b4134923443cc949ed81efa71a86ae278cb9970fb174d8f169e439456b",
+          "changed": true,
+          "visibleVariantChange": true,
+          "undoEqualsBaseline": true
+        }
+      ],
+      "status": "passed",
+      "changedAtThreeWidths": true,
+      "undoRestoredAllWidths": true,
+      "nodeIdsIdentical": true
+    }
+  ],
+  "keyboardLibrary": {
+    "id": "keyboard-add-variant-reject-invalid-return-instance",
+    "status": "passed",
+    "projectId": "116213da-0fba-4b58-801b-7d074b9a9ad9",
+    "revisionBeforeAdd": 3,
+    "revisionAfterAdd": 4,
+    "summaryAfterAdd": "SaaSButton: 0 wspieranych kombinacji, 4 niedozwolonych. Rozmiary S/M/L, tryby Light/Dark, długa etykieta i obsługa z klawiatury (Enter/Spacja).",
+    "invalidUpdate": {
+      "alertText": "component comp-saas-btn has duplicate variant axis 'state'",
+      "duplicateAxisCount": 1,
+      "revisionBefore": 4,
+      "revisionAfter": 4,
+      "unchanged": true
+    },
+    "returnToInstance": {
+      "sourceInfo": "Źródło: SaaSButton · ID: comp-saas-btn · 1 instancji",
+      "variant": "primary"
+    },
+    "keys": [
+      {
+        "key": "Enter",
+        "targetTag": "BUTTON",
+        "targetRole": "tab",
+        "targetAriaLabel": null
+      },
+      {
+        "key": "Enter",
+        "targetTag": "BUTTON",
+        "targetRole": "tab",
+        "targetAriaLabel": null
+      },
+      {
+        "key": "Control",
+        "targetTag": "INPUT",
+        "targetRole": null,
+        "targetAriaLabel": null
+      },
+      {
+        "key": "a",
+        "targetTag": "INPUT",
+        "targetRole": null,
+        "targetAriaLabel": null
+      },
+      {
+        "key": "s",
+        "targetTag": "INPUT",
+        "targetRole": null,
+        "targetAriaLabel": null
+      },
+      {
+        "key": "t",
+        "targetTag": "INPUT",
+        "targetRole": null,
+        "targetAriaLabel": null
+      },
+      {
+        "key": "a",
+        "targetTag": "INPUT",
+        "targetRole": null,
+        "targetAriaLabel": null
+      },
+      {
+        "key": "t",
+        "targetTag": "INPUT",
+        "targetRole": null,
+        "targetAriaLabel": null
+      },
+      {
+        "key": "e",
+        "targetTag": "INPUT",
+        "targetRole": null,
+        "targetAriaLabel": null
+      },
+      {
+        "key": "Control",
+        "targetTag": "INPUT",
+        "targetRole": null,
+        "targetAriaLabel": null
+      },
+      {
+        "key": "a",
+        "targetTag": "INPUT",
+        "targetRole": null,
+        "targetAriaLabel": null
+      },
+      {
+        "key": "d",
+        "targetTag": "INPUT",
+        "targetRole": null,
+        "targetAriaLabel": null
+      },
+      {
+        "key": "e",
+        "targetTag": "INPUT",
+        "targetRole": null,
+        "targetAriaLabel": null
+      },
+      {
+        "key": "f",
+        "targetTag": "INPUT",
+        "targetRole": null,
+        "targetAriaLabel": null
+      },
+      {
+        "key": "a",
+        "targetTag": "INPUT",
+        "targetRole": null,
+        "targetAriaLabel": null
+      },
+      {
+        "key": "u",
+        "targetTag": "INPUT",
+        "targetRole": null,
+        "targetAriaLabel": null
+      },
+      {
+        "key": "l",
+        "targetTag": "INPUT",
+        "targetRole": null,
+        "targetAriaLabel": null
+      },
+      {
+        "key": "t",
+        "targetTag": "INPUT",
+        "targetRole": null,
+        "targetAriaLabel": null
+      },
+      {
+        "key": ",",
+        "targetTag": "INPUT",
+        "targetRole": null,
+        "targetAriaLabel": null
+      },
+      {
+        "key": " ",
+        "targetTag": "INPUT",
+        "targetRole": null,
+        "targetAriaLabel": null
+      },
+      {
+        "key": "d",
+        "targetTag": "INPUT",
+        "targetRole": null,
+        "targetAriaLabel": null
+      },
+      {
+        "key": "i",
+        "targetTag": "INPUT",
+        "targetRole": null,
+        "targetAriaLabel": null
+      },
+      {
+        "key": "s",
+        "targetTag": "INPUT",
+        "targetRole": null,
+        "targetAriaLabel": null
+      },
+      {
+        "key": "a",
+        "targetTag": "INPUT",
+        "targetRole": null,
+        "targetAriaLabel": null
+      },
+      {
+        "key": "b",
+        "targetTag": "INPUT",
+        "targetRole": null,
+        "targetAriaLabel": null
+      },
+      {
+        "key": "l",
+        "targetTag": "INPUT",
+        "targetRole": null,
+        "targetAriaLabel": null
+      },
+      {
+        "key": "e",
+        "targetTag": "INPUT",
+        "targetRole": null,
+        "targetAriaLabel": null
+      },
+      {
+        "key": "d",
+        "targetTag": "INPUT",
+        "targetRole": null,
+        "targetAriaLabel": null
+      },
+      {
+        "key": "Control",
+        "targetTag": "INPUT",
+        "targetRole": null,
+        "targetAriaLabel": null
+      },
+      {
+        "key": "a",
+        "targetTag": "INPUT",
+        "targetRole": null,
+        "targetAriaLabel": null
+      },
+      {
+        "key": "d",
+        "targetTag": "INPUT",
+        "targetRole": null,
+        "targetAriaLabel": null
+      },
+      {
+        "key": "e",
+        "targetTag": "INPUT",
+        "targetRole": null,
+        "targetAriaLabel": null
+      },
+      {
+        "key": "f",
+        "targetTag": "INPUT",
+        "targetRole": null,
+        "targetAriaLabel": null
+      },
+      {
+        "key": "a",
+        "targetTag": "INPUT",
+        "targetRole": null,
+        "targetAriaLabel": null
+      },
+      {
+        "key": "u",
+        "targetTag": "INPUT",
+        "targetRole": null,
+        "targetAriaLabel": null
+      },
+      {
+        "key": "l",
+        "targetTag": "INPUT",
+        "targetRole": null,
+        "targetAriaLabel": null
+      },
+      {
+        "key": "t",
+        "targetTag": "INPUT",
+        "targetRole": null,
+        "targetAriaLabel": null
+      },
+      {
+        "key": "Enter",
+        "targetTag": "BUTTON",
+        "targetRole": null,
+        "targetAriaLabel": null
+      },
+      {
+        "key": "Control",
+        "targetTag": "INPUT",
+        "targetRole": null,
+        "targetAriaLabel": null
+      },
+      {
+        "key": "a",
+        "targetTag": "INPUT",
+        "targetRole": null,
+        "targetAriaLabel": null
+      },
+      {
+        "key": "s",
+        "targetTag": "INPUT",
+        "targetRole": null,
+        "targetAriaLabel": null
+      },
+      {
+        "key": "t",
+        "targetTag": "INPUT",
+        "targetRole": null,
+        "targetAriaLabel": null
+      },
+      {
+        "key": "a",
+        "targetTag": "INPUT",
+        "targetRole": null,
+        "targetAriaLabel": null
+      },
+      {
+        "key": "t",
+        "targetTag": "INPUT",
+        "targetRole": null,
+        "targetAriaLabel": null
+      },
+      {
+        "key": "e",
+        "targetTag": "INPUT",
+        "targetRole": null,
+        "targetAriaLabel": null
+      },
+      {
+        "key": "Control",
+        "targetTag": "INPUT",
+        "targetRole": null,
+        "targetAriaLabel": null
+      },
+      {
+        "key": "a",
+        "targetTag": "INPUT",
+        "targetRole": null,
+        "targetAriaLabel": null
+      },
+      {
+        "key": "x",
+        "targetTag": "INPUT",
+        "targetRole": null,
+        "targetAriaLabel": null
+      },
+      {
+        "key": "Enter",
+        "targetTag": "BUTTON",
+        "targetRole": null,
+        "targetAriaLabel": null
+      },
+      {
+        "key": "Enter",
+        "targetTag": "BUTTON",
+        "targetRole": "tab",
+        "targetAriaLabel": null
+      },
+      {
+        "key": "End",
+        "targetTag": "DIV",
+        "targetRole": "tree",
+        "targetAriaLabel": "Layers"
+      },
+      {
+        "key": "Enter",
+        "targetTag": "DIV",
+        "targetRole": "tree",
+        "targetAriaLabel": "Layers"
+      }
+    ]
+  },
+  "keyLog": [
+    {
+      "key": "1",
+      "code": "Digit1",
+      "ctrlKey": false,
+      "metaKey": false,
+      "targetTag": "DIV",
+      "targetRole": "application",
+      "targetAriaLabel": "Design canvas"
+    },
+    {
+      "key": "End",
+      "code": "End",
+      "ctrlKey": false,
+      "metaKey": false,
+      "targetTag": "DIV",
+      "targetRole": "tree",
+      "targetAriaLabel": "Layers"
+    },
+    {
+      "key": "Enter",
+      "code": "Enter",
+      "ctrlKey": false,
+      "metaKey": false,
+      "targetTag": "DIV",
+      "targetRole": "tree",
+      "targetAriaLabel": "Layers"
+    },
+    {
+      "key": "ArrowDown",
+      "code": "ArrowDown",
+      "ctrlKey": false,
+      "metaKey": false,
+      "targetTag": "SELECT",
+      "targetRole": null,
+      "targetAriaLabel": null
+    },
+    {
+      "key": "1",
+      "code": "Digit1",
+      "ctrlKey": false,
+      "metaKey": false,
+      "targetTag": "DIV",
+      "targetRole": "application",
+      "targetAriaLabel": "Design canvas"
+    },
+    {
+      "key": "2",
+      "code": "Digit2",
+      "ctrlKey": false,
+      "metaKey": false,
+      "targetTag": "DIV",
+      "targetRole": "application",
+      "targetAriaLabel": "Design canvas"
+    },
+    {
+      "key": "3",
+      "code": "Digit3",
+      "ctrlKey": false,
+      "metaKey": false,
+      "targetTag": "DIV",
+      "targetRole": "application",
+      "targetAriaLabel": "Design canvas"
+    },
+    {
+      "key": "4",
+      "code": "Digit4",
+      "ctrlKey": false,
+      "metaKey": false,
+      "targetTag": "DIV",
+      "targetRole": "application",
+      "targetAriaLabel": "Design canvas"
+    },
+    {
+      "key": "Control",
+      "code": "ControlLeft",
+      "ctrlKey": true,
+      "metaKey": false,
+      "targetTag": "MAIN",
+      "targetRole": null,
+      "targetAriaLabel": null
+    },
+    {
+      "key": "z",
+      "code": "KeyZ",
+      "ctrlKey": true,
+      "metaKey": false,
+      "targetTag": "MAIN",
+      "targetRole": null,
+      "targetAriaLabel": null
+    },
+    {
+      "key": "1",
+      "code": "Digit1",
+      "ctrlKey": false,
+      "metaKey": false,
+      "targetTag": "DIV",
+      "targetRole": "application",
+      "targetAriaLabel": "Design canvas"
+    },
+    {
+      "key": "2",
+      "code": "Digit2",
+      "ctrlKey": false,
+      "metaKey": false,
+      "targetTag": "DIV",
+      "targetRole": "application",
+      "targetAriaLabel": "Design canvas"
+    },
+    {
+      "key": "3",
+      "code": "Digit3",
+      "ctrlKey": false,
+      "metaKey": false,
+      "targetTag": "DIV",
+      "targetRole": "application",
+      "targetAriaLabel": "Design canvas"
+    },
+    {
+      "key": "4",
+      "code": "Digit4",
+      "ctrlKey": false,
+      "metaKey": false,
+      "targetTag": "DIV",
+      "targetRole": "application",
+      "targetAriaLabel": "Design canvas"
+    }
+  ],
+  "network": {
+    "consoleErrors": [],
+    "pageErrors": [],
+    "failedUrls": []
+  },
+  "error": null
+}

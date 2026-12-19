@@ -1,0 +1,162 @@
+{
+  "card": "DS04",
+  "base_collection": [
+    {
+      "id": "tok-base-primary",
+      "name": "primary",
+      "value": {
+        "r": 17,
+        "g": 17,
+        "b": 17,
+        "a": 255
+      }
+    },
+    {
+      "id": "tok-base-semantic",
+      "name": "semantic.primary",
+      "value": null
+    }
+  ],
+  "incoming_collection": [
+    {
+      "id": "tok-incoming-primary",
+      "name": "primary",
+      "value": {
+        "r": 34,
+        "g": 34,
+        "b": 34,
+        "a": 255
+      },
+      "alias": null
+    },
+    {
+      "id": "tok-incoming-semantic",
+      "name": "semantic.incoming",
+      "value": null,
+      "alias": "tok-incoming-primary"
+    }
+  ],
+  "id_map": [
+    {
+      "incoming_id": {
+        "value": "tok-incoming-primary"
+      },
+      "final_id": {
+        "value": "tok-incoming-primary"
+      },
+      "incoming_name": "primary",
+      "final_name": "primary-b",
+      "outcome": "renamed_by_name_conflict"
+    },
+    {
+      "incoming_id": {
+        "value": "tok-incoming-semantic"
+      },
+      "final_id": {
+        "value": "tok-incoming-semantic"
+      },
+      "incoming_name": "semantic.incoming",
+      "final_name": "semantic.incoming",
+      "outcome": "add"
+    }
+  ],
+  "conflicts": [
+    {
+      "type": "same_name_different_id",
+      "base_id": {
+        "value": "tok-base-primary"
+      },
+      "incoming_id": {
+        "value": "tok-incoming-primary"
+      },
+      "base_name": "primary",
+      "incoming_name": "primary",
+      "differences": [
+        "value"
+      ],
+      "message": "token name 'primary' exists with different id ('tok-base-primary' vs 'tok-incoming-primary'); incoming renamed to 'primary-b'"
+    }
+  ],
+  "entries": [
+    {
+      "kind": "renamed_by_name_conflict",
+      "incoming_id": {
+        "value": "tok-incoming-primary"
+      },
+      "incoming_name": "primary",
+      "base_id": {
+        "value": "tok-base-primary"
+      },
+      "base_name": "primary",
+      "final_id": {
+        "value": "tok-incoming-primary"
+      },
+      "final_name": "primary-b",
+      "action": "create",
+      "conflict": {
+        "type": "same_name_different_id",
+        "base_id": {
+          "value": "tok-base-primary"
+        },
+        "incoming_id": {
+          "value": "tok-incoming-primary"
+        },
+        "base_name": "primary",
+        "incoming_name": "primary",
+        "differences": [
+          "value"
+        ],
+        "message": "token name 'primary' exists with different id ('tok-base-primary' vs 'tok-incoming-primary'); incoming renamed to 'primary-b'"
+      }
+    },
+    {
+      "kind": "add",
+      "incoming_id": {
+        "value": "tok-incoming-semantic"
+      },
+      "incoming_name": "semantic.incoming",
+      "base_id": null,
+      "base_name": null,
+      "final_id": {
+        "value": "tok-incoming-semantic"
+      },
+      "final_name": "semantic.incoming",
+      "action": "create",
+      "conflict": null
+    }
+  ],
+  "operation_summary": [
+    {
+      "kind": "CreateToken",
+      "id": "tok-incoming-primary",
+      "name": "primary-b"
+    },
+    {
+      "kind": "CreateToken",
+      "id": "tok-incoming-semantic",
+      "name": "semantic.incoming"
+    }
+  ],
+  "has_blocking_conflicts": false,
+  "id_conflict_probe": {
+    "has_blocking_conflicts": true,
+    "conflicts": [
+      {
+        "type": "same_id_different_content",
+        "base_id": {
+          "value": "tok-base-primary"
+        },
+        "incoming_id": {
+          "value": "tok-base-primary"
+        },
+        "base_name": "primary",
+        "incoming_name": "primary",
+        "differences": [
+          "value"
+        ],
+        "message": "token id 'tok-base-primary' exists in both collections with different value ('primary' vs 'primary'); resolve manually before applying"
+      }
+    ],
+    "operations": []
+  }
+}

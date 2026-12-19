@@ -1,0 +1,88 @@
+{
+  "schema": "layouthero-delivery-bundle-v1",
+  "documentId": {
+    "value": "doc-c305"
+  },
+  "revision": 1,
+  "title": "C3-05 MCP fixture",
+  "generatedAt": "2026-12-19T15:39:02.472Z",
+  "status": "complete",
+  "tokens": {
+    "path": "tokens.json",
+    "count": 0
+  },
+  "issues": {
+    "path": "issues.json",
+    "count": 0
+  },
+  "screenshots": [
+    {
+      "frameId": "n-1",
+      "path": "screenshots/n-1.png",
+      "bytes": 68,
+      "sha256": "431ced6916a2a21a156e38701afe55bbd7f88969fbbfc56d7fe099d47f265460"
+    }
+  ],
+  "sourceArchive": {
+    "path": "archive.lhproj",
+    "bytes": 1398,
+    "sha256": "5356bcd7c66d8c809a11250d0637900d6032677ea5a4b8b49d734f908eba45b2"
+  },
+  "requirementMapping": [
+    {
+      "requirementId": "REQ-1",
+      "requirement": "Render fixture frame in green",
+      "pageId": "page-1",
+      "screenId": "page-1:n-1",
+      "frameId": "n-1",
+      "sourceNodeIds": [
+        "n-1"
+      ],
+      "status": "mapped"
+    }
+  ],
+  "files": [
+    {
+      "path": "tokens.json",
+      "bytes": 72,
+      "sha256": "a27fb4a80d8428f58b12d6bb20ba606dc64c9c26280ccb3204626c7171d226be"
+    },
+    {
+      "path": "issues.json",
+      "bytes": 79,
+      "sha256": "5069b4bbf2d37d0276398eb1c42ce376cebcb1ba551312f5ba2c609f4d25e004"
+    },
+    {
+      "path": "archive.lhproj",
+      "bytes": 1398,
+      "sha256": "5356bcd7c66d8c809a11250d0637900d6032677ea5a4b8b49d734f908eba45b2"
+    },
+    {
+      "path": "source/document-doc-c305.html",
+      "bytes": 699,
+      "sha256": "d7b083c1a9988c015004894c8bf17379ebc5ae0532630d8f9dfc49a6e009d224"
+    },
+    {
+      "path": "source/document-doc-c305.css",
+      "bytes": 379,
+      "sha256": "b00bf2828ec392a6c65e4f242b239478d4b4d62f674a0f2ed6b4a4385760cbdf"
+    },
+    {
+      "path": "source/Document-doc-c305.tsx",
+      "bytes": 396,
+      "sha256": "0801c3d805cf5b30380942bf2655753e12ef12a6357e1edee47d936435f79395"
+    },
+    {
+      "path": "screenshots/n-1.png",
+      "bytes": 68,
+      "sha256": "431ced6916a2a21a156e38701afe55bbd7f88969fbbfc56d7fe099d47f265460"
+    }
+  ],
+  "manualReview": {
+    "keyboard": {
+      "status": "pending",
+      "required": true,
+      "note": "Keyboard path review is a human gate; see evidence README/checklist."
+    }
+  }
+}

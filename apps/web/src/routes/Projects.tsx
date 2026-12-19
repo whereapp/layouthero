@@ -18,6 +18,9 @@ import type { RustRenderer } from "@layouthero/renderer";
 import { effectiveArtworkTheme, type ArtworkTheme } from "@layouthero/core";
 import { StarterTemplatePicker, type StarterSelection } from "../components/StarterTemplatePicker";
 import { getStarterKit, instantiateStarterKit, starterKitAssetDrafts } from "../kits/starterKits";
+import { useStorageCapabilityState } from "../components/StorageCompatibilityBanner.tsx";
+import { editingGate } from "../storage/storageCapabilityStore.ts";
+import { isTemporaryModeEnabled } from "../storage/temporaryMode.ts";
 
 export const Projects: React.FC<{
   repository?: IndexedDbCheckpointRepository;
@@ -41,6 +44,9 @@ export const Projects: React.FC<{
     restoreFromTrash,
     deleteTrashedProject,
     restoreCopy,
+    importArchive,
+    preservedOriginal,
+    clearPreservedOriginal,
     exportRecoveryJson,
   } = useProjects({ repository: thumbnailRepository });
 
@@ -66,6 +72,7 @@ export const Projects: React.FC<{
   const [trashDeleteOpen, setTrashDeleteOpen] = React.useState<string | null>(null);
   const [notice, setNotice] = React.useState<string | null>(null);
   const recoveryInput = React.useRef<HTMLInputElement>(null);
+  const archiveInput = React.useRef<HTMLInputElement>(null);
   const [exporting, setExporting] = React.useState<string | null>(null);
   const [searchQuery, setSearchQuery] = React.useState("");
   const [sortMode, setSortMode] = React.useState<ProjectSortMode>("updated-desc");
@@ -80,6 +87,8 @@ export const Projects: React.FC<{
     loadRenderer,
   });
   const trimmedQuery = searchQuery.trim();
+  const storageGate = editingGate(useStorageCapabilityState());
+  const temporaryMode = isTemporaryModeEnabled();
 
   const summaryFor = (projectId: string) => summaries.find((s) => s.projectId === projectId);
   const trashFor = (projectId: string) => trash.find((item) => item.projectId === projectId);
@@ -198,6 +207,32 @@ export const Projects: React.FC<{
     }
   };
 
+  const handleImportArchive = async (file: File) => {
+    setNotice(null);
+    const imported = await importArchive(file);
+    if (imported) {
+      setNotice(`Zaimportowano projekt „${imported.title}” z archiwum .lhproj.`);
+    }
+  };
+
+  const handleKeepOriginalArchive = () => {
+    if (!preservedOriginal) return;
+    const buffer = new ArrayBuffer(preservedOriginal.bytes.byteLength);
+    new Uint8Array(buffer).set(preservedOriginal.bytes);
+    const blob = new Blob([buffer], {
+      type: "application/octet-stream",
+    });
+    const url = URL.createObjectURL(blob);
+    const anchor = document.createElement("a");
+    anchor.href = url;
+    anchor.download = preservedOriginal.fileName;
+    document.body.appendChild(anchor);
+    anchor.click();
+    document.body.removeChild(anchor);
+    URL.revokeObjectURL(url);
+    clearPreservedOriginal();
+  };
+
   const handleExport = async (projectId: string) => {
     setExporting(projectId);
     const json = await exportRecoveryJson(projectId);
@@ -220,16 +255,28 @@ export const Projects: React.FC<{
       <div className="lh-projects-hero">
         <h1>Projekty</h1>
         <p>
-          Twoje lokalne projekty są przechowywane w przeglądarce (IndexedDB). Nie
-          wymagają konta ani połączenia z AI.
+          {temporaryMode
+            ? "Tryb tymczasowy: projekty są tylko w pamięci tej karty i znikną po jej zamknięciu. Pobierz kopię, jeśli chcesz je zachować."
+            : "Twoje lokalne projekty są przechowywane w przeglądarce (IndexedDB). Nie wymagają konta ani połączenia z AI."}
         </p>
         <div className="lh-projects-actions">
-          <Link
-            className="lh-button lh-button--primary lh-button--comfortable"
-            to="/projects/new"
-          >
-            Utwórz projekt
-          </Link>
+          {storageGate === "ready" ? (
+            <Link
+              className="lh-button lh-button--primary lh-button--comfortable"
+              to="/projects/new"
+            >
+              Utwórz projekt
+            </Link>
+          ) : (
+            <button
+              type="button"
+              className="lh-button lh-button--primary lh-button--comfortable"
+              disabled
+              data-testid="create-project-locked"
+            >
+              Utwórz projekt
+            </button>
+          )}
           <button type="button" className="lh-button lh-button--ghost lh-button--comfortable"
             disabled={status === "saving"} onClick={() => recoveryInput.current?.click()}>
             Odtwórz kopię jako nowy projekt
@@ -241,12 +288,32 @@ export const Projects: React.FC<{
                 if (file) void restoreCopy(file);
               }}
             />
+          <button type="button" className="lh-button lh-button--ghost lh-button--comfortable"
+            disabled={status === "saving"} onClick={() => archiveInput.current?.click()}>
+            Importuj .lhproj
+          </button>
+          <input ref={archiveInput} hidden aria-label="Plik archiwum .lhproj" type="file" accept=".lhproj" disabled={status === "saving"}
+            onChange={(event) => {
+              const file = event.currentTarget.files?.[0];
+              event.currentTarget.value = "";
+              if (file) void handleImportArchive(file);
+            }}
+          />
         </div>
       </div>
 
       {error && (
         <div className="lh-projects-banner lh-banner--error" role="alert">
-          {error}
+          <span>{error}</span>
+          {preservedOriginal && (
+            <button
+              type="button"
+              className="lh-button lh-button--ghost lh-button--compact"
+              onClick={handleKeepOriginalArchive}
+            >
+              Zachowaj oryginalny plik ({preservedOriginal.fileName})
+            </button>
+          )}
         </div>
       )}
       {notice && (
@@ -340,7 +407,6 @@ export const Projects: React.FC<{
           ) : (
             <div className="lh-projects-list">
               {displayedProjects.map((summary) => {
-                const renaming = renameOpen === summary.projectId;
                 const thumbnailKey = projectThumbnailKey(summary);
                 return (
                   <article
@@ -355,44 +421,11 @@ export const Projects: React.FC<{
                   >
                     <ProjectThumbnail summary={summary} state={thumbnails[thumbnailKey]} />
                 <div className="lh-project-info">
-                  {renaming ? (
-                    <form onSubmit={handleRenameSubmit} className="lh-rename-form">
-                      <input
-                        data-testid="rename-input"
-                        defaultValue={summary.title}
-                        autoFocus
-                        required
-                        maxLength={128}
-                      />
-                      <button
-                        data-testid="rename-save"
-                        className="lh-button lh-button--ghost lh-button--compact"
-                        disabled={status === "saving" && renamePendingId === summary.projectId}
-                      >
-                        Zapisz
-                      </button>
-                      <button
-                        type="button"
-                        data-testid="rename-cancel"
-                        className="lh-button lh-button--ghost lh-button--compact"
-                        onClick={() => {
-                          setRenameOpen(null);
-                          setRenameTitle("");
-                        }}
-                        disabled={status === "saving" && renamePendingId === summary.projectId}
-                      >
-                        Anuluj
-                      </button>
-                    </form>
-                  ) : (
-                    <>
-                      <h3 data-testid="project-title">{summary.title}</h3>
-                      <p className="lh-project-meta">
-                        Zmienione {formatDateShort(summary.updatedAt)} &middot;
-                        rewizja dokumentu {summary.documentRevision}
-                      </p>
-                    </>
-                  )}
+                  <h3 data-testid="project-title">{summary.title}</h3>
+                  <p className="lh-project-meta">
+                    Zmienione {formatDateShort(summary.updatedAt)} &middot;
+                    rewizja dokumentu {summary.documentRevision}
+                  </p>
                 </div>
                 <div className="lh-project-actions">
                   <Link
@@ -763,6 +796,12 @@ export const NewProject: React.FC<{ repository?: IndexedDbCheckpointRepository }
   const { createProject, status, error } = useProjects({ repository });
   const [title, setTitle] = React.useState("");
   const [starter, setStarter] = React.useState<StarterSelection>("blank");
+  const createReasonId = React.useId();
+  const createDisabledReason = status === "saving"
+    ? "Trwa tworzenie projektu…"
+    : !title.trim()
+      ? "Wpisz nazwę projektu, aby utworzyć projekt."
+      : undefined;
 
   const handleStarterChange = (next: StarterSelection) => {
     setStarter(next);
@@ -816,10 +855,17 @@ export const NewProject: React.FC<{ repository?: IndexedDbCheckpointRepository }
             variant="primary"
             type="submit"
             disabled={!title.trim() || status === "saving"}
+            aria-describedby={createDisabledReason ? createReasonId : undefined}
+            title={createDisabledReason}
           >
             {status === "saving" ? "Tworzenie…" : "Utwórz projekt"}
           </Button>
         </div>
+        {createDisabledReason && (
+          <p id={createReasonId} className="lh-hint">
+            {createDisabledReason}
+          </p>
+        )}
       </form>
     </div>
   );

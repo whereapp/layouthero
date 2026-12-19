@@ -17,6 +17,12 @@ export interface SessionHistoryEntry {
 const OPERATION_LABELS: Record<Operation["kind"], string> = {
   CreatePage: "Nowa strona",
   RenamePage: "Zmiana nazwy strony",
+  ReorderPage: "Zmiana kolejności stron",
+  DeletePage: "Usunięcie strony",
+  CreateSection: "Nowa sekcja",
+  RenameSection: "Zmiana nazwy sekcji",
+  DeleteSection: "Usunięcie sekcji",
+  SetSectionFrames: "Przypisanie ramek do sekcji",
   CreateNode: "Nowa warstwa",
   UpdateNode: "Zmiana warstwy",
   MoveNode: "Zmiana kolejności",
@@ -36,6 +42,7 @@ const OPERATION_LABELS: Record<Operation["kind"], string> = {
   ResetOverride: "Reset nadpisania",
   SetInstanceVariant: "Zmiana wariantu",
   DetachInstance: "Odłączenie instancji",
+  SwapInstance: "Zamiana instancji",
 };
 
 export function countNodes(document: Document): number {

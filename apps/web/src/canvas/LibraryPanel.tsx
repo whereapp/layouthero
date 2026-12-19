@@ -829,7 +829,7 @@ export const LibraryPanel: React.FC<LibraryPanelProps> = ({
               const lHex =
                 lRes.ok && lRes.value.typed.kind === "color"
                   ? colorValueToHex(lRes.value.typed.value)
-                  : "#000000";
+                  : null;
               const dHex =
                 dRes.ok && dRes.value.typed.kind === "color"
                   ? colorValueToHex(dRes.value.typed.value)
@@ -845,18 +845,20 @@ export const LibraryPanel: React.FC<LibraryPanelProps> = ({
                     <span className="lh-library-swatches">
                       <span
                         className="lh-library-swatch"
-                        style={{ backgroundColor: lHex }}
-                        title={`Light: ${lHex}`}
+                        style={lHex ? { backgroundColor: lHex } : undefined}
+                        title={`Light: ${lHex ?? "brak wartości (błąd rozwiązania)"}`}
                       />
                       <span
                         className="lh-library-swatch"
-                        style={{ backgroundColor: dHex }}
-                        title={`Dark: ${dHex}`}
+                        style={dHex ? { backgroundColor: dHex } : undefined}
+                        title={`Dark: ${dHex ?? "brak wartości (błąd rozwiązania)"}`}
                       />
                     </span>
                     <span>{token.name}</span>
                     <span className="lh-library-meta">
-                      {artworkTheme === "dark" ? dHex : lHex}
+                      {artworkTheme === "dark"
+                        ? (dHex ?? "brak wartości")
+                        : (lHex ?? "brak wartości")}
                       {token.alias ? " · alias" : ""}
                       {` · ${usage.node_bindings.length} bound`}
                     </span>

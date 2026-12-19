@@ -1,0 +1,152 @@
+{
+  "ok": true,
+  "task": "RS14 / M5-01 full offline session",
+  "route": "/projects -> /projects/new -> /p/:projectId/plan -> /p/:projectId/design/:pageId -> export .lhproj",
+  "account": "none (local project, no account or AI)",
+  "database": "layouthero-checkpoints",
+  "browser": "140.0.7339.16",
+  "steps": [
+    {
+      "name": "first-online-run-precache",
+      "ok": true,
+      "expected": "service worker stores versioned shell, assets, and WASM after first successful online run",
+      "result": {
+        "version": "10cb405f1ca8",
+        "cacheName": "layouthero-shell-10cb405f1ca8",
+        "cachedFiles": [
+          "/__lh_offline_meta__",
+          "/assets/index-8a7z8P0h.css",
+          "/assets/index-DAi2LOmH.js",
+          "/index.html",
+          "/lh_adapter.wasm"
+        ]
+      }
+    },
+    {
+      "name": "offline-restart-create-and-edit",
+      "ok": true,
+      "expected": "after browser restart with network offline: shell opens from cache, project created and Frame 1 saved (revision 2)",
+      "result": {
+        "projectId": "b02c16d5-a2b6-4e97-81ac-0883c9c70dbc",
+        "revision": 2,
+        "stored": {
+          "storageRevision": 2,
+          "documentRevision": 2,
+          "bodyLength": 853
+        },
+        "wasmRequestUrls": [
+          "http://127.0.0.1:45495/lh_adapter.wasm?v=10cb405f1ca8"
+        ],
+        "requestsFromServiceWorker": 4
+      }
+    },
+    {
+      "name": "offline-export-lhproj",
+      "ok": true,
+      "expected": "Export .lhproj downloads a valid length-prefixed archive containing manifest and document with Frame 1 while network is offline",
+      "result": {
+        "fileName": "RS14_Offline.lhproj",
+        "byteLength": 1702,
+        "entryNames": [
+          "manifest.json",
+          "document.json"
+        ],
+        "archiveVersion": 1,
+        "documentTitle": "RS14 Offline",
+        "documentRevision": 2,
+        "nodeNames": [
+          "Frame 1"
+        ],
+        "artifact": "docs/production-plan/evidence/RS14/rs14-offline-export.lhproj",
+        "notice": "Exported .lhproj archive"
+      }
+    },
+    {
+      "name": "first-launch-without-cache-explains-requirements",
+      "ok": true,
+      "expected": "without a cache/service worker the app shows explicit offline requirements instead of an empty screen",
+      "result": {
+        "serviceWorkerAvailable": false,
+        "requirementsText": "Tryb offline wymaga pierwszego uruchomienia online w przeglądarce z service worker, Cache Storage i IndexedDB. Po pierwszym poprawnym uruchomieniu powłoka, WASM, fonty systemowe i pliki lokalne zostają w pamięci cache.",
+        "projectsHeadingVisible": true
+      }
+    }
+  ],
+  "requests": {
+    "onlineFirstRun": [
+      {
+        "url": "http://127.0.0.1:45495/projects",
+        "method": "GET",
+        "resourceType": "document",
+        "status": 200,
+        "fromServiceWorker": false
+      },
+      {
+        "url": "http://127.0.0.1:45495/assets/index-8a7z8P0h.css",
+        "method": "GET",
+        "resourceType": "stylesheet",
+        "status": 200,
+        "fromServiceWorker": false
+      },
+      {
+        "url": "http://127.0.0.1:45495/assets/index-DAi2LOmH.js",
+        "method": "GET",
+        "resourceType": "script",
+        "status": 200,
+        "fromServiceWorker": false
+      }
+    ],
+    "offlineRestart": [
+      {
+        "url": "http://127.0.0.1:45495/projects",
+        "method": "GET",
+        "resourceType": "document",
+        "status": 200,
+        "fromServiceWorker": true
+      },
+      {
+        "url": "http://127.0.0.1:45495/assets/index-8a7z8P0h.css",
+        "method": "GET",
+        "resourceType": "stylesheet",
+        "status": 200,
+        "fromServiceWorker": true
+      },
+      {
+        "url": "http://127.0.0.1:45495/assets/index-DAi2LOmH.js",
+        "method": "GET",
+        "resourceType": "script",
+        "status": 200,
+        "fromServiceWorker": true
+      },
+      {
+        "url": "http://127.0.0.1:45495/lh_adapter.wasm?v=10cb405f1ca8",
+        "method": "GET",
+        "resourceType": "fetch",
+        "status": 200,
+        "fromServiceWorker": true
+      }
+    ]
+  },
+  "cache": {
+    "version": "10cb405f1ca8",
+    "caches": {
+      "layouthero-shell-10cb405f1ca8": [
+        "/__lh_offline_meta__",
+        "/assets/index-8a7z8P0h.css",
+        "/assets/index-DAi2LOmH.js",
+        "/index.html",
+        "/lh_adapter.wasm"
+      ]
+    }
+  },
+  "limitations": [
+    "Fonts are system fonts (the CSS uses no webfont files); the precache therefore covers HTML, JS, CSS and WASM.",
+    "Video recording depends on Playwright ffmpeg availability in the local Chromium install."
+  ],
+  "error": null,
+  "serverUrl": "http://127.0.0.1:45495",
+  "video": {
+    "onlinePrecache": "rs14-online-precache.webm",
+    "offlineSession": "rs14-offline-session.webm"
+  }
+}

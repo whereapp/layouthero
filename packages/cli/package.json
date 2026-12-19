@@ -2,6 +2,7 @@
   "name": "@layouthero/cli",
   "version": "0.1.0",
   "private": true,
+  "license": "AGPL-3.0-only",
   "type": "module",
   "main": "./src/index.ts",
   "types": "./src/index.ts",
@@ -16,7 +17,11 @@
     "@layouthero/core": "workspace:*",
     "@layouthero/quality": "workspace:*",
     "@layouthero/export": "workspace:*",
-    "@layouthero/handoff": "workspace:*"
+    "@layouthero/handoff": "workspace:*",
+    "@layouthero/mcp": "workspace:*",
+    "@layouthero/provider": "workspace:*",
+    "@layouthero/proposal": "workspace:*",
+    "@layouthero/permissions": "workspace:*"
   },
   "devDependencies": {
     "@types/node": "^22.0.0",

@@ -8,7 +8,9 @@ import type {
 import { computeProposalDiff } from "./diff";
 import type {
   Proposal,
+  ProposalDiff,
   ProposalEngineOptions,
+  ProposalPreview,
   ProposalResult,
   StaleConflict,
 } from "./types";
@@ -25,13 +27,11 @@ export class ProposalEngine {
     };
   }
 
-  /** Create an isolated proposal diff from a base document and operations. No mutation. */
-  createProposal(
-    base: Document,
-    operations: Operation[],
-    context: TaskContext,
-    proposalId?: string
-  ): ProposalResult {
+  /**
+   * Build an isolated preview document (deep clone, base untouched) plus its diff.
+   * Used for visual before/after diff previews; never stores a proposal.
+   */
+  previewOperations(base: Document, operations: Operation[]): ProposalResult<ProposalPreview> {
     if (operations.length === 0) {
       return {
         ok: false,
@@ -48,7 +48,6 @@ export class ProposalEngine {
       };
     }
 
-    // Build proposed document by applying operations to a deep clone (isolated, no store mutation).
     const proposed = structuredClone(base) as Document;
     for (const op of operations) {
       const err = this.applyOperationToDoc(proposed, op);
@@ -56,8 +55,20 @@ export class ProposalEngine {
         return { ok: false, error: { code: "INVALID_OPERATION", message: err } };
       }
     }
+    const diff: ProposalDiff = computeProposalDiff(base, proposed);
+    return { ok: true, value: { document: proposed, diff } };
+  }
 
-    const diff = computeProposalDiff(base, proposed);
+  /** Create an isolated proposal diff from a base document and operations. No mutation. */
+  createProposal(
+    base: Document,
+    operations: Operation[],
+    context: TaskContext,
+    proposalId?: string
+  ): ProposalResult {
+    const preview = this.previewOperations(base, operations);
+    if (!preview.ok) return preview;
+    const { diff } = preview.value;
     const id = proposalId ?? `prop-${crypto.randomUUID?.() ?? this.fallbackId()}`;
     const now = new Date().toISOString();
     const proposal: Proposal = {
@@ -101,6 +112,20 @@ export class ProposalEngine {
     return { ok: true, value: proposal };
   }
 
+  /** Revoke a draft/review proposal before apply (no document mutation). */
+  revokeProposal(id: string): ProposalResult {
+    const proposal = this.proposals.get(id);
+    if (!proposal) {
+      return { ok: false, error: { code: "PROPOSAL_NOT_FOUND", message: `Proposal "${id}" not found.` } };
+    }
+    if (proposal.status !== "draft" && proposal.status !== "review") {
+      return { ok: false, error: { code: "PROPOSAL_NOT_DRAFT", message: `Proposal "${id}" is ${proposal.status}.` } };
+    }
+    proposal.status = "revoked";
+    proposal.updated_at = new Date().toISOString();
+    return { ok: true, value: proposal };
+  }
+
   /**
    * Apply a proposal through the DocumentStore.
    * Stale-conflict guard: proposal.base_revision must equal store current revision.
@@ -115,6 +140,12 @@ export class ProposalEngine {
     const proposal = this.proposals.get(proposalId);
     if (!proposal) {
       return { ok: false, error: { code: "PROPOSAL_NOT_FOUND", message: `Proposal "${proposalId}" not found.` } };
+    }
+    if (proposal.status === "applied") {
+      return {
+        ok: false,
+        error: { code: "PROPOSAL_ALREADY_APPLIED", message: `Proposal "${proposalId}" already applied.` },
+      };
     }
     if (proposal.status !== "draft" && proposal.status !== "review") {
       return {

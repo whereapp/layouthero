@@ -439,20 +439,134 @@ pub fn parse_non_negative_scalar(value: &Value, label: &str) -> Result<f32, Stri
     Ok(v)
 }
 
+/// CSS pixels per `rem` used for explicit unit mapping (DS01/DS03).
+pub const PX_PER_REM: f32 = 16.0;
+
+fn dimension_error(path: Option<&str>, message: String) -> String {
+    match path {
+        Some(p) => format!("{p}: {message}"),
+        None => message,
+    }
+}
+
+/// Parse a spacing/radius dimension with explicit units (px/rem) or legacy px number.
+///
+/// Rejects time units (`ms`, `s`) and unknown units with the provided full path.
+///
+/// # Errors
+/// Returns a descriptive error string including `path` when provided.
+pub fn parse_dimension_value(raw: &Value, path: Option<&str>) -> Result<f32, String> {
+    if let Some(num) = raw.as_f64() {
+        let v = parse_non_negative_scalar(
+            &serde_json::json!(num),
+            &dimension_error(path, "length".to_string()),
+        )?;
+        return Ok(v);
+    }
+    if let Some(text) = raw.as_str() {
+        let trimmed = text.trim();
+        let split = trimmed
+            .find(|c: char| !(c.is_ascii_digit() || c == '.' || c == '+' || c == '-'))
+            .unwrap_or(trimmed.len());
+        let (num_part, unit_part) = trimmed.split_at(split);
+        let unit = unit_part.to_ascii_lowercase();
+        if unit == "ms" || unit == "s" {
+            return Err(dimension_error(
+                path,
+                format!(
+                    "time unit '{unit}' is not a length; '{trimmed}' cannot be used where a length (px or rem) is required"
+                ),
+            ));
+        }
+        if unit != "px" && unit != "rem" {
+            return Err(dimension_error(
+                path,
+                format!(
+                    "unsupported length unit '{unit_part}' in '{trimmed}' (supported: px, rem)"
+                ),
+            ));
+        }
+        let num: f64 = num_part
+            .trim()
+            .parse()
+            .map_err(|_| dimension_error(path, format!("invalid length '{trimmed}'")))?;
+        let v = parse_non_negative_scalar(
+            &serde_json::json!(num),
+            &dimension_error(path, "length".to_string()),
+        )?;
+        return Ok(if unit == "rem" { v * PX_PER_REM } else { v });
+    }
+    if let Some(obj) = raw.as_object() {
+        for key in obj.keys() {
+            if key != "value" && key != "unit" {
+                return Err(dimension_error(
+                    path,
+                    format!("unexpected dimension field '{key}'"),
+                ));
+            }
+        }
+        let unit = obj
+            .get("unit")
+            .and_then(Value::as_str)
+            .ok_or_else(|| {
+                dimension_error(
+                    path,
+                    "dimension.unit must be a string ('px' or 'rem')".to_string(),
+                )
+            })?
+            .trim()
+            .to_ascii_lowercase();
+        if unit == "ms" || unit == "s" {
+            return Err(dimension_error(
+                path,
+                format!(
+                    "time unit '{unit}' is not a length; time values cannot be used where a length (px or rem) is required"
+                ),
+            ));
+        }
+        if unit != "px" && unit != "rem" {
+            return Err(dimension_error(
+                path,
+                format!("unsupported length unit '{unit}' (supported: px, rem)"),
+            ));
+        }
+        let num = obj.get("value").and_then(Value::as_f64).ok_or_else(|| {
+            dimension_error(path, "dimension.value must be a finite number".to_string())
+        })?;
+        let v = parse_non_negative_scalar(
+            &serde_json::json!(num),
+            &dimension_error(path, "length".to_string()),
+        )?;
+        return Ok(if unit == "rem" { v * PX_PER_REM } else { v });
+    }
+    Err(dimension_error(
+        path,
+        "length must be a number, a px/rem string, or an {value, unit} object".to_string(),
+    ))
+}
+
 /// Parse a typed token value matching `kind`.
 ///
 /// # Errors
 /// Returns an error string when `value` does not conform to `kind`.
 pub fn parse_typed_token_value(kind: TokenKind, value: &Value) -> Result<TypedTokenValue, String> {
+    parse_typed_token_value_at(kind, value, None)
+}
+
+/// Parse a typed token value with an optional full token path used in error messages.
+///
+/// # Errors
+/// Returns an error string when `value` does not conform to `kind`.
+pub fn parse_typed_token_value_at(
+    kind: TokenKind,
+    value: &Value,
+    path: Option<&str>,
+) -> Result<TypedTokenValue, String> {
     match kind {
         TokenKind::Color => parse_color_value(value).map(TypedTokenValue::Color),
         TokenKind::Typography => parse_typography_value(value).map(TypedTokenValue::Typography),
-        TokenKind::Spacing => {
-            parse_non_negative_scalar(value, "spacing").map(TypedTokenValue::Spacing)
-        }
-        TokenKind::Radius => {
-            parse_non_negative_scalar(value, "radius").map(TypedTokenValue::Radius)
-        }
+        TokenKind::Spacing => parse_dimension_value(value, path).map(TypedTokenValue::Spacing),
+        TokenKind::Radius => parse_dimension_value(value, path).map(TypedTokenValue::Radius),
     }
 }
 
@@ -492,24 +606,71 @@ pub fn validate_tokens(
 ) -> crate::Result<()> {
     let token_map: BTreeMap<&str, &Token> = tokens.iter().map(|t| (t.id.as_str(), t)).collect();
 
-    for token in tokens {
+    let valid_tier = |tier: &Option<String>| match tier.as_deref() {
+        None => Ok(None),
+        Some("base") => Ok(Some("base")),
+        Some("semantic") => Ok(Some("semantic")),
+        Some("component") => Ok(Some("component")),
+        Some(other) => Err(ValidationError::InvalidFormat(format!(
+            "unknown token tier '{other}'; expected base, semantic, or component"
+        ))),
+    };
+    let check_tier_alias = |source: &Token, target_id: &Id, path: &str| -> crate::Result<()> {
+        let Some(source_tier) = valid_tier(&source.tier)? else {
+            return Ok(());
+        };
+        let target_tier = token_map
+            .get(target_id.as_str())
+            .and_then(|t| t.tier.as_deref());
+        if source_tier == "base" {
+            return Err(ValidationError::InvalidFormat(format!(
+                "token '{}' ({path}): base token cannot alias token '{}'; base tier must hold concrete values",
+                source.name, target_id
+            )));
+        }
+        if source_tier == "semantic" && target_tier == Some("component") {
+            return Err(ValidationError::InvalidFormat(format!(
+                "token '{}' ({path}): semantic token cannot alias component token '{}'",
+                source.name, target_id
+            )));
+        }
+        Ok(())
+    };
+
+    for (ti, token) in tokens.iter().enumerate() {
+        let token_path = format!("tokens[{ti}]");
         if token.name.trim().is_empty() {
             return Err(ValidationError::InvalidFormat(format!(
                 "token {} name must be non-empty",
                 token.id
             )));
         }
+        valid_tier(&token.tier).map_err(|e| {
+            ValidationError::InvalidFormat(format!(
+                "token '{}' ({token_path}.tier): {e}",
+                token.name
+            ))
+        })?;
         if let Some(alias) = &token.alias {
             Id::parse(alias.as_str())?;
+            check_tier_alias(token, alias, &format!("{token_path}.alias"))?;
             if !is_empty_json_object_or_null(&token.value) {
-                parse_typed_token_value(token.kind, &token.value).map_err(|msg| {
-                    ValidationError::InvalidFormat(format!("token {}: {msg}", token.id))
-                })?;
+                let value_path = format!("{token_path}.value");
+                parse_typed_token_value_at(token.kind, &token.value, Some(&value_path)).map_err(
+                    |msg| ValidationError::InvalidFormat(format!("token '{}' {msg}", token.name)),
+                )?;
             }
         } else {
-            parse_typed_token_value(token.kind, &token.value).map_err(|msg| {
-                ValidationError::InvalidFormat(format!("token {}: {msg}", token.id))
-            })?;
+            let has_mode_values = token
+                .modes
+                .as_ref()
+                .is_some_and(|m| m.light.is_some() || m.dark.is_some());
+            if !(is_empty_json_object_or_null(&token.value) && has_mode_values) {
+                let value_path = format!("{token_path}.value");
+                parse_typed_token_value_at(token.kind, &token.value, Some(&value_path)).map_err(
+                    |msg| ValidationError::InvalidFormat(format!("token '{}' {msg}", token.name)),
+                )?;
+            }
         }
 
         if let Some(modes) = &token.modes {
@@ -517,26 +678,27 @@ pub fn validate_tokens(
                 let Some(entry) = mode_val else {
                     continue;
                 };
+                let mode_path = format!("{token_path}.modes.{theme_name}");
                 if let Some(alias_res) = parse_mode_alias(entry) {
                     let target_id = alias_res.map_err(|msg| {
                         ValidationError::InvalidFormat(format!(
-                            "token {} modes.{theme_name}: {msg}",
-                            token.id
+                            "token '{}' ({mode_path}): {msg}",
+                            token.name
                         ))
                     })?;
                     let target = token_map
                         .get(target_id.as_str())
-                        .ok_or(ValidationError::UnknownAlias(target_id))?;
+                        .ok_or(ValidationError::UnknownAlias(target_id.clone()))?;
                     if target.kind != token.kind {
                         return Err(ValidationError::AliasTypeMismatch(token.id.clone()));
                     }
+                    check_tier_alias(token, &target_id, &mode_path)?;
                 } else {
-                    parse_typed_token_value(token.kind, entry).map_err(|msg| {
-                        ValidationError::InvalidFormat(format!(
-                            "token {} modes.{theme_name}: {msg}",
-                            token.id
-                        ))
-                    })?;
+                    parse_typed_token_value_at(token.kind, entry, Some(&mode_path)).map_err(
+                        |msg| {
+                            ValidationError::InvalidFormat(format!("token '{}' {msg}", token.name))
+                        },
+                    )?;
                 }
             }
         }
@@ -681,6 +843,17 @@ pub fn resolve_token(
 
         if let Some(modes) = &current.modes {
             if let Some(entry) = modes.get(theme) {
+                if is_empty_json_object_or_null(entry) {
+                    let chain = trail
+                        .iter()
+                        .map(Id::as_str)
+                        .collect::<Vec<_>>()
+                        .join(" -> ");
+                    return Err(ValidationError::InvalidFormat(format!(
+                        "token '{}' has an empty {:?} mode value; chain: {chain}",
+                        current.name, theme
+                    )));
+                }
                 if let Some(alias_res) = parse_mode_alias(entry) {
                     let next_id = alias_res.map_err(ValidationError::InvalidFormat)?;
                     let next = map
@@ -733,6 +906,17 @@ pub fn resolve_token(
 
         if current.modes.is_some() {
             used_fallback = true;
+        }
+        if is_empty_json_object_or_null(&current.value) {
+            let chain = trail
+                .iter()
+                .map(Id::as_str)
+                .collect::<Vec<_>>()
+                .join(" -> ");
+            return Err(ValidationError::InvalidFormat(format!(
+                "token '{}' has no value for artwork theme '{:?}' and no explicit fallback; chain: {chain}",
+                current.name, theme
+            )));
         }
         let value = parse_typed_token_value(current.kind, &current.value).map_err(|msg| {
             ValidationError::InvalidFormat(format!("token {}: {msg}", current.id))

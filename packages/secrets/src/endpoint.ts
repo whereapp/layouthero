@@ -1,6 +1,9 @@
-// Endpoint security checker — M3-02.
+// Endpoint security checker — M3-02, hardened by SE11.
 // Validates endpoint URLs against allowed hosts, TLS requirements,
 // auth schemes, and blocklist. No secrets are logged.
+// SE11: check() consults the block map by hostname (fixes T-12) and blocks
+// cloud metadata / private network addresses unless an explicit local profile
+// opts in (fixes T-03 for IP literals; DNS resolution is a runtime concern).
 
 import type { EndpointConfig, EndpointCheckResult } from "./types";
 
@@ -27,6 +30,38 @@ function matchesHost(host: string, allowed: string[]): boolean {
   });
 }
 
+const METADATA_HOSTS = new Set([
+  "169.254.169.254",
+  "fd00:ec2::254",
+  "metadata.google.internal",
+  "metadata",
+]);
+
+/** Cloud metadata endpoints are always blocked (SSRF credential theft). */
+export function isMetadataHost(host: string): boolean {
+  return METADATA_HOSTS.has(host.toLowerCase().replace(/^\[|\]$/g, ""));
+}
+
+/** Private/local network addresses (IP literals and localhost names). */
+export function isPrivateNetworkHost(host: string): boolean {
+  const h = host.toLowerCase().replace(/^\[|\]$/g, "");
+  if (h === "localhost" || h.endsWith(".localhost")) return true;
+  if (h.includes(":")) {
+    // IPv6: loopback, unique-local (fc00::/7), link-local (fe80::/10).
+    return h === "::1" || h.startsWith("fc") || h.startsWith("fd") || h.startsWith("fe80");
+  }
+  const parts = h.split(".");
+  if (parts.length === 4 && parts.every((part) => /^\d+$/.test(part))) {
+    const [a, b] = parts.map(Number);
+    if (a === 0 || a === 127 || a === 10) return true;
+    if (a === 172 && b >= 16 && b <= 31) return true;
+    if (a === 192 && b === 168) return true;
+    if (a === 169 && b === 254) return true;
+    if (a === 100 && b >= 64 && b <= 127) return true;
+  }
+  return false;
+}
+
 export function createEndpointChecker(defaultConfig?: Partial<EndpointConfig>): {
   check(url: string, config?: Partial<EndpointConfig>): EndpointCheckResult;
   register(endpoint: EndpointConfig): void;
@@ -36,6 +71,7 @@ export function createEndpointChecker(defaultConfig?: Partial<EndpointConfig>): 
   isBlocked(url: string): boolean;
 } {
   const endpoints = new Map<string, EndpointConfig>();
+  const blockedHosts = new Map<string, string>();
 
   function normalizeEndpoint(
     url: string,
@@ -47,6 +83,7 @@ export function createEndpointChecker(defaultConfig?: Partial<EndpointConfig>): 
       requireTls: true,
       allowedAuthSchemes: ["bearer"],
       blocked: false,
+      allowPrivateNetwork: false,
       ...defaultConfig,
       ...override,
     };
@@ -61,10 +98,23 @@ export function createEndpointChecker(defaultConfig?: Partial<EndpointConfig>): 
       return { allowed: false, reason: "Invalid endpoint URL", endpoint };
     }
 
-    if (endpoint.blocked) {
+    const blockedReason = blockedHosts.get(host);
+    if (endpoint.blocked || blockedReason !== undefined) {
       return {
         allowed: false,
-        reason: `Endpoint blocked: ${endpoint.blockReason ?? "no reason given"}`,
+        reason: `Endpoint blocked: ${endpoint.blockReason ?? blockedReason ?? "no reason given"}`,
+        endpoint,
+      };
+    }
+
+    if (isMetadataHost(host)) {
+      return { allowed: false, reason: "Cloud metadata endpoint is always blocked", endpoint };
+    }
+
+    if (isPrivateNetworkHost(host) && !endpoint.allowPrivateNetwork) {
+      return {
+        allowed: false,
+        reason: "Private/local network address requires an explicit local profile",
         endpoint,
       };
     }
@@ -95,17 +145,22 @@ export function createEndpointChecker(defaultConfig?: Partial<EndpointConfig>): 
   function block(url: string, reason: string): void {
     const host = parseHost(url);
     if (!host) return;
+    blockedHosts.set(host, reason);
     const existing = endpoints.get(url) || normalizeEndpoint(url);
     endpoints.set(url, { ...existing, blocked: true, blockReason: reason });
   }
 
   function unblock(url: string): void {
+    const host = parseHost(url);
+    if (host) blockedHosts.delete(host);
     const existing = endpoints.get(url);
     if (!existing) return;
     endpoints.set(url, { ...existing, blocked: false, blockReason: undefined });
   }
 
   function isBlocked(url: string): boolean {
+    const host = parseHost(url);
+    if (host && blockedHosts.has(host)) return true;
     const existing = endpoints.get(url);
     return existing?.blocked ?? false;
   }

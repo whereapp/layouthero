@@ -1,0 +1,265 @@
+{
+  "schemaVersion": "1.0.0",
+  "card": "PF12",
+  "measuredAt": "2026-12-19T18:19:58.464Z",
+  "environment": {
+    "platform": "linux 7.0.0-48-generic x64",
+    "cpu": "Intel(R) Core(TM) i5-7400 CPU @ 3.00GHz",
+    "cores": 4,
+    "totalRamMb": 23403,
+    "nodeVersion": "v22.23.5",
+    "chromiumVersion": "160.0.8195.19",
+    "wasmBytes": 6806772
+  },
+  "thresholds": {
+    "visibleFrameP95Ms": 16.7,
+    "drawP95Ms": 12,
+    "commandP95Ms": 100
+  },
+  "interactions": {
+    "pan": {
+      "interaction": "pan",
+      "elementCount": 500,
+      "viewport": "1440x900",
+      "status": "OPEN",
+      "checks": {
+        "visibleFrame": {
+          "thresholdMs": 16.7,
+          "comparator": "<=",
+          "n": 32,
+          "min": 4,
+          "mean": 16.213,
+          "p50": 16.6,
+          "p95": 18.2,
+          "max": 19.5,
+          "status": "OPEN"
+        },
+        "draw": {
+          "thresholdMs": 12,
+          "comparator": "<=",
+          "n": 0,
+          "min": 0,
+          "mean": 0,
+          "p50": 0,
+          "p95": 0,
+          "max": 0,
+          "status": "OPEN"
+        },
+        "command": {
+          "thresholdMs": 100,
+          "comparator": "<",
+          "n": 0,
+          "min": 0,
+          "mean": 0,
+          "p50": 0,
+          "p95": 0,
+          "max": 0,
+          "status": "OPEN"
+        }
+      },
+      "raw": {
+        "visibleFrameMs": [
+          4,
+          15.4,
+          17.3,
+          15.8,
+          18,
+          16.6,
+          15.4,
+          16.6,
+          16.5,
+          18.2,
+          16.2,
+          15.9,
+          17.8,
+          16.5,
+          15.5,
+          17.7,
+          16.9,
+          15.3,
+          17.8,
+          16.8,
+          17.4,
+          17.3,
+          14,
+          17.7,
+          16.7,
+          15.5,
+          18,
+          15.5,
+          19.5,
+          14.8,
+          17,
+          15.2
+        ],
+        "drawMs": [],
+        "commandMs": []
+      }
+    },
+    "zoom": {
+      "interaction": "zoom",
+      "elementCount": 500,
+      "viewport": "1440x900",
+      "status": "OPEN",
+      "checks": {
+        "visibleFrame": {
+          "thresholdMs": 16.7,
+          "comparator": "<=",
+          "n": 32,
+          "min": 8.5,
+          "mean": 16.397,
+          "p50": 16.6,
+          "p95": 18.4,
+          "max": 19.4,
+          "status": "OPEN"
+        },
+        "draw": {
+          "thresholdMs": 12,
+          "comparator": "<=",
+          "n": 0,
+          "min": 0,
+          "mean": 0,
+          "p50": 0,
+          "p95": 0,
+          "max": 0,
+          "status": "OPEN"
+        },
+        "command": {
+          "thresholdMs": 100,
+          "comparator": "<",
+          "n": 0,
+          "min": 0,
+          "mean": 0,
+          "p50": 0,
+          "p95": 0,
+          "max": 0,
+          "status": "OPEN"
+        }
+      },
+      "raw": {
+        "visibleFrameMs": [
+          8.5,
+          17.1,
+          16.1,
+          16.3,
+          16.8,
+          18.1,
+          15.2,
+          18.2,
+          16.7,
+          16.7,
+          15.3,
+          18.1,
+          16.7,
+          14.9,
+          18.4,
+          16.2,
+          15.6,
+          18.4,
+          16.4,
+          16.6,
+          16.6,
+          15,
+          19.4,
+          14,
+          16.8,
+          18.1,
+          15,
+          18.1,
+          15.4,
+          18.2,
+          16.8,
+          15
+        ],
+        "drawMs": [],
+        "commandMs": []
+      }
+    },
+    "drag": {
+      "interaction": "drag",
+      "elementCount": 500,
+      "viewport": "1440x900",
+      "status": "OPEN",
+      "checks": {
+        "visibleFrame": {
+          "thresholdMs": 16.7,
+          "comparator": "<=",
+          "n": 33,
+          "min": 26.753,
+          "mean": 40.289,
+          "p50": 33.395,
+          "p95": 49.806,
+          "max": 236.373,
+          "status": "OPEN"
+        },
+        "draw": {
+          "thresholdMs": 12,
+          "comparator": "<=",
+          "n": 1,
+          "min": 3.2,
+          "mean": 3.2,
+          "p50": 3.2,
+          "p95": 3.2,
+          "max": 3.2,
+          "status": "PASS"
+        },
+        "command": {
+          "thresholdMs": 100,
+          "comparator": "<",
+          "n": 2,
+          "min": 17.3,
+          "mean": 20.3,
+          "p50": 17.3,
+          "p95": 23.3,
+          "max": 23.3,
+          "status": "PASS"
+        }
+      },
+      "raw": {
+        "visibleFrameMs": [
+          28.415,
+          35.807,
+          30.51,
+          33.08,
+          30.757,
+          33.243,
+          33.413,
+          39.829,
+          26.784,
+          33.395,
+          34.306,
+          34.01,
+          32.486,
+          32.336,
+          33.812,
+          49.806,
+          49.679,
+          33.419,
+          36.05,
+          30.432,
+          34.585,
+          32.328,
+          33.199,
+          33.332,
+          35.444,
+          34.674,
+          30.185,
+          35.811,
+          33.018,
+          40.008,
+          26.753,
+          32.267,
+          236.373
+        ],
+        "drawMs": [
+          3.2
+        ],
+        "commandMs": [
+          23.3,
+          17.3
+        ]
+      }
+    }
+  },
+  "overallStatus": "OPEN"
+}

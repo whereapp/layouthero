@@ -1,0 +1,137 @@
+{
+  "schema": "layouthero.project-memory-sent-data-negative.v1",
+  "report": {
+    "schema": "layouthero.project-memory-clear-report.v1",
+    "project_id": "proj-c",
+    "cleared_at": "2026-12-19T13:00:10.000Z",
+    "categories": [
+      {
+        "category": "document_data",
+        "description": "Project document data registrations (documents themselves are preserved and not modified)",
+        "scope": "document_data",
+        "available": true,
+        "before_count": 1,
+        "after_count": 1,
+        "removed_count": 0,
+        "removed_ids": [],
+        "cleared": false,
+        "preserved": true
+      },
+      {
+        "category": "local_summaries",
+        "description": "Local AI summaries and notes stored for the project",
+        "scope": "ai_memory",
+        "available": true,
+        "before_count": 1,
+        "after_count": 0,
+        "removed_count": 1,
+        "removed_ids": [
+          "sum-c1"
+        ],
+        "cleared": true,
+        "preserved": false
+      },
+      {
+        "category": "vectors",
+        "description": "Local vector embeddings stored for the project",
+        "scope": "ai_memory",
+        "available": true,
+        "before_count": 0,
+        "after_count": 0,
+        "removed_count": 0,
+        "removed_ids": [],
+        "cleared": false,
+        "preserved": false
+      },
+      {
+        "category": "send_registry",
+        "description": "Local registry of provider sends (metadata only; provider copies are not deleted)",
+        "scope": "ai_memory",
+        "available": true,
+        "before_count": 2,
+        "after_count": 0,
+        "removed_count": 2,
+        "removed_ids": [
+          "send-c1",
+          "send-c2"
+        ],
+        "cleared": true,
+        "preserved": false
+      },
+      {
+        "category": "decision_memory",
+        "description": "Approved decision memory scoped to the project/documents (AI09)",
+        "scope": "ai_memory",
+        "available": false,
+        "before_count": 0,
+        "after_count": 0,
+        "removed_count": 0,
+        "removed_ids": [],
+        "cleared": false,
+        "preserved": false
+      }
+    ],
+    "document_data": {
+      "preserved": true,
+      "registrations": [
+        {
+          "project_id": "proj-c",
+          "document_id": "doc-c",
+          "revision": 1,
+          "snapshot_sha256": "af41c6a1666a72f3beaad9d219f6ba8e6ff3b901eaa9917796b454db44ae99f2",
+          "page_count": 1,
+          "node_count": 1,
+          "token_count": 0,
+          "component_count": 0,
+          "registered_at": "2026-12-19T13:00:00.000Z"
+        }
+      ],
+      "statement": "Document data registrations are preserved; clearing AI memory does not modify project documents."
+    },
+    "remote_deletion": {
+      "requested_project_id": "proj-c",
+      "remote_deletions_performed": 0,
+      "provider_side_deletion_possible": false,
+      "provider_side_deletion_verified": false,
+      "exposures_before_clear": [
+        {
+          "send_id": "send-c1",
+          "project_id": "proj-c",
+          "document_id": "doc-c",
+          "provider_id": "provider-one",
+          "destination": "provider-one://chat",
+          "sent_at": "2026-12-19T13:00:01.000Z",
+          "payload_sha256": "0423de23fdca4536e45b77d1b7a0f3aac55711cb89877d7f9138b6ae617268ba",
+          "provider_copy_status": "not_deleted"
+        },
+        {
+          "send_id": "send-c2",
+          "project_id": "proj-c",
+          "document_id": "doc-c",
+          "provider_id": "provider-two",
+          "destination": "provider-two://completion",
+          "sent_at": "2026-12-19T13:00:02.000Z",
+          "payload_sha256": "6c1b977a99f21922f8dbbaecad55f494dc02411b1b08c28e667b519e651f9181",
+          "provider_copy_status": "not_deleted"
+        }
+      ],
+      "provider_copy_status": "not_deleted",
+      "limitations": [
+        {
+          "code": "PROVIDER_COPIES_NOT_ACCESSIBLE",
+          "statement": "Provider-side copies, request logs, caches and backups of already sent data are outside this local memory and cannot be deleted by clearing local AI memory."
+        },
+        {
+          "code": "NO_REMOTE_DELETION_REQUEST_SENT",
+          "statement": "This operation removes only local summaries, vectors, send registry entries and decisions; it does not send a deletion request to any provider."
+        },
+        {
+          "code": "REMOTE_DELETION_NOT_VERIFIABLE_LOCALLY",
+          "statement": "Verification of remote deletion is not possible from local storage; any provider deletion must be requested and confirmed through the provider's own process and retention policy."
+        }
+      ],
+      "statement": "Removed 2 local send registry entries; 2 provider-side copy record(s) remain and cannot be deleted or verified locally."
+    },
+    "other_projects_after_clear": []
+  }
+}

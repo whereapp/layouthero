@@ -18,6 +18,44 @@ import {
 
 export type ArtworkTheme = "light" | "dark";
 
+/** Design-token tiers used to separate raw, semantic and component values (DS01). */
+export type TokenTier = "base" | "semantic" | "component";
+
+/** Explicit length units supported for spacing and radius tokens (DS01/DS03). */
+export type LengthUnit = "px" | "rem";
+
+export interface DimensionValue {
+  value: number;
+  unit: LengthUnit;
+}
+
+export interface ParsedDimension {
+  /** Canonical value in pixels. */
+  px: number;
+  /** Authored unit; `implicit` means a legacy bare number interpreted as px. */
+  unit: LengthUnit | "implicit";
+  /** Authored numeric part before unit mapping. */
+  value: number;
+  explicit: boolean;
+}
+
+export const PX_PER_REM = 16;
+export const TOKEN_TIERS: readonly TokenTier[] = ["base", "semantic", "component"];
+const LENGTH_UNITS = new Set<string>(["px", "rem"]);
+const TIME_UNITS = new Set<string>(["ms", "s"]);
+
+export function isTokenTier(value: unknown): value is TokenTier {
+  return typeof value === "string" && (TOKEN_TIERS as readonly string[]).includes(value);
+}
+
+export function dimensionToPx(dimension: DimensionValue): number {
+  return dimension.unit === "rem" ? dimension.value * PX_PER_REM : dimension.value;
+}
+
+export function formatDimension(dimension: DimensionValue): string {
+  return `${dimension.value}${dimension.unit}`;
+}
+
 export interface TokenModes {
   light?: unknown;
   dark?: unknown;
@@ -230,9 +268,121 @@ export function parseNonNegativeScalar(
   return { ok: true, value };
 }
 
+function dimensionError(path: string | undefined, message: string): string {
+  return path ? `${path}: ${message}` : message;
+}
+
+/**
+ * Parse an explicit or legacy dimension value for spacing/radius tokens.
+ *
+ * Accepted forms: bare number (legacy implicit px), `"16px"`, `"1.5rem"`, or
+ * `{ value: 16, unit: "px" }`. Time units (`ms`, `s`) and other units are
+ * rejected with the full token path so callers can show the exact location.
+ */
+export function parseDimensionValue(
+  raw: unknown,
+  path?: string,
+): { ok: true; value: ParsedDimension } | { ok: false; error: string } {
+  if (typeof raw === "number") {
+    const scalar = parseNonNegativeScalar(raw, dimensionError(path, "length"));
+    if (!scalar.ok) return scalar;
+    return {
+      ok: true,
+      value: { px: scalar.value, unit: "implicit", value: scalar.value, explicit: false },
+    };
+  }
+  if (typeof raw === "string") {
+    const trimmed = raw.trim();
+    const match = /^([+-]?(?:\d+\.?\d*|\.\d+))([a-zA-Z%]*)$/.exec(trimmed);
+    if (!match) {
+      return {
+        ok: false,
+        error: dimensionError(path, `dimension '${trimmed}' must be a number with a length unit (px or rem)`),
+      };
+    }
+    const numeric = Number(match[1]);
+    const unit = match[2].toLowerCase();
+    if (TIME_UNITS.has(unit)) {
+      return {
+        ok: false,
+        error: dimensionError(
+          path,
+          `time unit '${unit}' is not a length; '${trimmed}' cannot be used where a length (px or rem) is required`,
+        ),
+      };
+    }
+    if (!LENGTH_UNITS.has(unit)) {
+      return {
+        ok: false,
+        error: dimensionError(
+          path,
+          `unsupported length unit '${unit || "(none)"}' in '${trimmed}' (supported: px, rem)`,
+        ),
+      };
+    }
+    const scalar = parseNonNegativeScalar(numeric, dimensionError(path, "length"));
+    if (!scalar.ok) return scalar;
+    const px = unit === "rem" ? scalar.value * PX_PER_REM : scalar.value;
+    return {
+      ok: true,
+      value: { px, unit: unit as LengthUnit, value: scalar.value, explicit: true },
+    };
+  }
+  if (isPlainObject(raw)) {
+    for (const key of Object.keys(raw)) {
+      if (key !== "value" && key !== "unit") {
+        return {
+          ok: false,
+          error: dimensionError(path, `unexpected dimension field '${key}'`),
+        };
+      }
+    }
+    if (typeof raw.unit !== "string") {
+      return {
+        ok: false,
+        error: dimensionError(path, "dimension.unit must be a string ('px' or 'rem')"),
+      };
+    }
+    const unit = raw.unit.trim().toLowerCase();
+    if (TIME_UNITS.has(unit)) {
+      return {
+        ok: false,
+        error: dimensionError(
+          path,
+          `time unit '${unit}' is not a length; time values cannot be used where a length (px or rem) is required`,
+        ),
+      };
+    }
+    if (!LENGTH_UNITS.has(unit)) {
+      return {
+        ok: false,
+        error: dimensionError(path, `unsupported length unit '${unit}' (supported: px, rem)`),
+      };
+    }
+    if (typeof raw.value !== "number") {
+      return {
+        ok: false,
+        error: dimensionError(path, "dimension.value must be a finite number"),
+      };
+    }
+    const scalar = parseNonNegativeScalar(raw.value, dimensionError(path, "length"));
+    if (!scalar.ok) return scalar;
+    const px = unit === "rem" ? scalar.value * PX_PER_REM : scalar.value;
+    return {
+      ok: true,
+      value: { px, unit: unit as LengthUnit, value: scalar.value, explicit: true },
+    };
+  }
+  return {
+    ok: false,
+    error: dimensionError(path, "length must be a number, a px/rem string, or an {value, unit} object"),
+  };
+}
+
 export function parseTypedTokenValue(
   kind: TokenKind["kind"],
   value: unknown,
+  path?: string,
 ): { ok: true; value: TypedTokenValue } | { ok: false; error: string } {
   switch (kind) {
     case "color": {
@@ -244,12 +394,12 @@ export function parseTypedTokenValue(
       return parsed.ok ? { ok: true, value: { kind: "typography", value: parsed.value } } : parsed;
     }
     case "spacing": {
-      const parsed = parseNonNegativeScalar(value, "spacing");
-      return parsed.ok ? { ok: true, value: { kind: "spacing", value: parsed.value } } : parsed;
+      const parsed = parseDimensionValue(value, path);
+      return parsed.ok ? { ok: true, value: { kind: "spacing", value: parsed.value.px } } : parsed;
     }
     case "radius": {
-      const parsed = parseNonNegativeScalar(value, "radius");
-      return parsed.ok ? { ok: true, value: { kind: "radius", value: parsed.value } } : parsed;
+      const parsed = parseDimensionValue(value, path);
+      return parsed.ok ? { ok: true, value: { kind: "radius", value: parsed.value.px } } : parsed;
     }
   }
 }
@@ -293,27 +443,76 @@ export function validateTokensAndBindings(
     tokenMap.set(token.id.value, token);
   }
 
-  for (const token of tokens) {
+  const tierOf = (token: Token): TokenTier | null => (isTokenTier(token.tier) ? token.tier : null);
+  const checkTierAlias = (
+    source: Token,
+    targetId: Id,
+    path: string,
+  ): ValidationError | null => {
+    const sourceTier = tierOf(source);
+    if (!sourceTier) return null;
+    const target = tokenMap.get(targetId.value);
+    const targetTier = target ? tierOf(target) : null;
+    if (sourceTier === "base") {
+      return new ValidationError(
+        "TIER_VIOLATION",
+        `Token '${source.name}' (${path}): base token cannot alias token '${targetId.value}'; base tier must hold concrete values`,
+        { id: source.id.value, path, tier: sourceTier },
+      );
+    }
+    if (sourceTier === "semantic" && targetTier === "component") {
+      return new ValidationError(
+        "TIER_VIOLATION",
+        `Token '${source.name}' (${path}): semantic token cannot alias component token '${targetId.value}'`,
+        { id: source.id.value, path, tier: sourceTier, targetTier },
+      );
+    }
+    return null;
+  };
+
+  for (let ti = 0; ti < tokens.length; ti++) {
+    const token = tokens[ti]!;
+    const tokenPath = `tokens[${ti}]`;
     if (token.name.trim().length === 0) {
       return new ValidationError("INVALID_FORMAT", `Token ${token.id.value} name must be non-empty`, {
         id: token.id.value,
       });
     }
+    if (token.tier !== undefined && token.tier !== null && !isTokenTier(token.tier)) {
+      return new ValidationError(
+        "INVALID_FORMAT",
+        `Token '${token.name}' (${tokenPath}.tier): unknown token tier '${String(token.tier)}'; expected base, semantic, or component`,
+        { id: token.id.value, path: `${tokenPath}.tier` },
+      );
+    }
     if (token.alias) {
+      const tierErr = checkTierAlias(token, token.alias, `${tokenPath}.alias`);
+      if (tierErr) return tierErr;
       if (!isEmptyJsonObjectOrNull(token.value)) {
-        const valRes = parseTypedTokenValue(token.kind.kind, token.value);
+        const valRes = parseTypedTokenValue(token.kind.kind, token.value, `${tokenPath}.value`);
         if (!valRes.ok) {
-          return new ValidationError("INVALID_FORMAT", `Token ${token.id.value}: ${valRes.error}`, {
-            id: token.id.value,
-          });
+          return new ValidationError(
+            "INVALID_FORMAT",
+            `Token '${token.name}' ${valRes.error}`,
+            { id: token.id.value, path: `${tokenPath}.value`, tokenPath: token.name },
+          );
         }
       }
     } else {
-      const valRes = parseTypedTokenValue(token.kind.kind, token.value);
-      if (!valRes.ok) {
-        return new ValidationError("INVALID_FORMAT", `Token ${token.id.value}: ${valRes.error}`, {
-          id: token.id.value,
-        });
+      const hasModeValues =
+        token.modes !== undefined &&
+        token.modes !== null &&
+        ((token.modes.light !== undefined && token.modes.light !== null) ||
+          (token.modes.dark !== undefined && token.modes.dark !== null));
+      if (!(isEmptyJsonObjectOrNull(token.value) && hasModeValues)) {
+        const valRes = parseTypedTokenValue(token.kind.kind, token.value, `${tokenPath}.value`);
+        if (!valRes.ok) {
+          return new ValidationError(
+            "INVALID_FORMAT",
+            `Token '${token.name}' ${valRes.error}`,
+            { id: token.id.value, path: `${tokenPath}.value`, tokenPath: token.name },
+          );
+        }
       }
     }
 
@@ -321,13 +520,14 @@ export function validateTokensAndBindings(
       for (const themeName of ["light", "dark"] as const) {
         const entry = token.modes[themeName];
         if (entry === undefined || entry === null) continue;
+        const modePath = `${tokenPath}.modes.${themeName}`;
         const aliasParsed = parseModeAlias(entry);
         if (aliasParsed) {
           if (!aliasParsed.ok) {
             return new ValidationError(
               "INVALID_FORMAT",
-              `Token ${token.id.value} modes.${themeName}: ${aliasParsed.error}`,
-              { id: token.id.value },
+              `Token '${token.name}' (${modePath}): ${aliasParsed.error}`,
+              { id: token.id.value, path: modePath },
             );
           }
           const target = tokenMap.get(aliasParsed.id.value);
@@ -343,13 +543,15 @@ export function validateTokensAndBindings(
               { id: token.id.value, targetId: target.id.value },
             );
           }
+          const tierErr = checkTierAlias(token, aliasParsed.id, modePath);
+          if (tierErr) return tierErr;
         } else {
-          const valRes = parseTypedTokenValue(token.kind.kind, entry);
+          const valRes = parseTypedTokenValue(token.kind.kind, entry, modePath);
           if (!valRes.ok) {
             return new ValidationError(
               "INVALID_FORMAT",
-              `Token ${token.id.value} modes.${themeName}: ${valRes.error}`,
-              { id: token.id.value },
+              `Token '${token.name}' ${valRes.error}`,
+              { id: token.id.value, path: modePath, tokenPath: token.name },
             );
           }
         }
@@ -425,28 +627,51 @@ export function validateTokensAndBindings(
   const checkBindings = (nodes: Node[]): ValidationError | null => {
     for (const node of nodes) {
       const bindings = node.token_bindings;
-      if (!bindings) continue;
-      for (const prop of ["fill", "typography", "gap", "padding", "radius"] as const) {
-        const tid = bindings[prop];
-        if (!tid) continue;
-        if (!isValidId(tid.value)) {
-          return new ValidationError("INVALID_ID", `Invalid token binding id ${tid.value}`, {
-            id: tid.value,
+      if (bindings) {
+        for (const prop of ["fill", "typography", "gap", "padding", "radius"] as const) {
+          const tid = bindings[prop];
+          if (!tid) continue;
+          if (!isValidId(tid.value)) {
+            return new ValidationError("INVALID_ID", `Invalid token binding id ${tid.value}`, {
+              id: tid.value,
+            });
+          }
+          const tok = tokenMap.get(tid.value);
+          if (!tok) {
+            return new ValidationError("DANGLING_REFERENCE", `Dangling token binding ${tid.value}`, {
+              id: tid.value,
+              nodeId: node.id.value,
+            });
+          }
+          const expected = expectedKindForBindingProperty(prop);
+          if (tok.kind.kind !== expected) {
+            return new ValidationError(
+              "ALIAS_TYPE_MISMATCH",
+              `Token binding ${prop} on ${node.id.value} requires ${expected} token, got ${tok.kind.kind}`,
+              { id: tid.value, nodeId: node.id.value },
+            );
+          }
+        }
+      }
+      const baselineTid = node.baseline_grid?.typography_token_id;
+      if (baselineTid) {
+        if (!isValidId(baselineTid.value)) {
+          return new ValidationError("INVALID_ID", `Invalid baseline token id ${baselineTid.value}`, {
+            id: baselineTid.value,
           });
         }
-        const tok = tokenMap.get(tid.value);
+        const tok = tokenMap.get(baselineTid.value);
         if (!tok) {
-          return new ValidationError("DANGLING_REFERENCE", `Dangling token binding ${tid.value}`, {
-            id: tid.value,
+          return new ValidationError("DANGLING_REFERENCE", `Dangling baseline token ${baselineTid.value}`, {
+            id: baselineTid.value,
             nodeId: node.id.value,
           });
         }
-        const expected = expectedKindForBindingProperty(prop);
-        if (tok.kind.kind !== expected) {
+        if (tok.kind.kind !== "typography") {
           return new ValidationError(
             "ALIAS_TYPE_MISMATCH",
-            `Token binding ${prop} on ${node.id.value} requires ${expected} token, got ${tok.kind.kind}`,
-            { id: tid.value, nodeId: node.id.value },
+            `Baseline grid on ${node.id.value} requires typography token, got ${tok.kind.kind}`,
+            { id: baselineTid.value, nodeId: node.id.value },
           );
         }
       }
@@ -466,11 +691,35 @@ export function validateTokensAndBindings(
   return null;
 }
 
-export function resolveToken(
+export interface TokenResolutionRow {
+  id: Id;
+  name: string;
+  source: "mode" | "explicit_fallback" | "missing";
+  action: "value" | "alias" | "missing";
+  target?: Id;
+  value?: TypedTokenValue;
+}
+
+export interface TokenResolutionReport {
+  ok: boolean;
+  theme: ArtworkTheme;
+  trail: Id[];
+  used_fallback: boolean;
+  missing_theme_value: boolean;
+  value?: TypedTokenValue;
+  error?: { code: string; message: string };
+  rows: TokenResolutionRow[];
+}
+
+type TokenWalkResult =
+  | { ok: true; resolved: ResolvedToken; rows: TokenResolutionRow[] }
+  | { ok: false; error: ValidationError; rows: TokenResolutionRow[]; trail: Id[] };
+
+function walkTokenResolution(
   tokens: readonly Token[],
   tokenId: Id,
   theme: ArtworkTheme,
-): { ok: true; value: ResolvedToken } | { ok: false; error: ValidationError } {
+): TokenWalkResult {
   const map = new Map<string, Token>();
   for (const token of tokens) {
     map.set(token.id.value, token);
@@ -482,71 +731,164 @@ export function resolveToken(
       error: new ValidationError("DANGLING_REFERENCE", `Unknown token ${tokenId.value}`, {
         id: tokenId.value,
       }),
+      rows: [],
+      trail: [],
     };
   }
   const otherTheme: ArtworkTheme = theme === "light" ? "dark" : "light";
   const visited = new Set<string>();
   const trail: Id[] = [start.id];
+  const rows: TokenResolutionRow[] = [];
   let current = start;
   let missingThemeValue = false;
   let usedFallback = false;
 
+  const fail = (error: ValidationError): TokenWalkResult => ({
+    ok: false,
+    error,
+    rows,
+    trail,
+  });
+
   while (true) {
     if (visited.has(current.id.value)) {
-      return {
-        ok: false,
-        error: new ValidationError("ALIAS_CYCLE", `Token alias cycle involving ${current.id.value}`, {
+      rows.push({
+        id: current.id,
+        name: current.name,
+        source: "missing",
+        action: "missing",
+      });
+      return fail(
+        new ValidationError("ALIAS_CYCLE", `Token alias cycle involving ${current.id.value}`, {
           id: current.id.value,
+          trail: trail.map((id) => id.value),
         }),
-      };
+      );
     }
     visited.add(current.id.value);
+    const tokenPath = `token '${current.name}' (${current.id.value})`;
 
     const modes = current.modes;
+    let modeEntry: unknown;
+    let hasActiveMode = false;
     if (modes) {
-      const entry = modes[theme];
-      if (entry !== undefined && entry !== null) {
-        const aliasParsed = parseModeAlias(entry);
+      modeEntry = modes[theme];
+      if (modeEntry !== undefined && modeEntry !== null) {
+        hasActiveMode = true;
+        const aliasParsed = parseModeAlias(modeEntry);
         if (aliasParsed) {
           if (!aliasParsed.ok) {
-            return {
-              ok: false,
-              error: new ValidationError("INVALID_FORMAT", aliasParsed.error),
-            };
+            rows.push({
+              id: current.id,
+              name: current.name,
+              source: "mode",
+              action: "missing",
+            });
+            return fail(new ValidationError("INVALID_FORMAT", `${tokenPath}: ${aliasParsed.error}`));
           }
           const next = map.get(aliasParsed.id.value);
           if (!next) {
-            return {
-              ok: false,
-              error: new ValidationError("UNKNOWN_ALIAS", `Unknown token alias ${aliasParsed.id.value}`),
-            };
+            rows.push({
+              id: current.id,
+              name: current.name,
+              source: "mode",
+              action: "missing",
+            });
+            return fail(
+              new ValidationError("UNKNOWN_ALIAS", `Unknown token alias ${aliasParsed.id.value}`, {
+                id: aliasParsed.id.value,
+                trail: trail.map((id) => id.value),
+              }),
+            );
           }
           if (next.kind.kind !== current.kind.kind) {
-            return {
-              ok: false,
-              error: new ValidationError("ALIAS_TYPE_MISMATCH", `Token alias type mismatch involving ${current.id.value}`),
-            };
+            rows.push({
+              id: current.id,
+              name: current.name,
+              source: "mode",
+              action: "missing",
+            });
+            return fail(
+              new ValidationError(
+                "ALIAS_TYPE_MISMATCH",
+                `Token alias type mismatch involving ${current.id.value}`,
+                { id: current.id.value, trail: trail.map((id) => id.value) },
+              ),
+            );
           }
           if (visited.has(next.id.value)) {
-            return {
-              ok: false,
-              error: new ValidationError("ALIAS_CYCLE", `Token alias cycle involving ${next.id.value}`),
-            };
+            rows.push({
+              id: current.id,
+              name: current.name,
+              source: "mode",
+              action: "missing",
+            });
+            return fail(
+              new ValidationError(
+                "ALIAS_CYCLE",
+                `Token alias cycle involving ${next.id.value}`,
+                { id: next.id.value, trail: trail.map((id) => id.value) },
+              ),
+            );
           }
+          rows.push({
+            id: current.id,
+            name: current.name,
+            source: "mode",
+            action: "alias",
+            target: next.id,
+          });
           trail.push(next.id);
           current = next;
           continue;
         }
-        const parsed = parseTypedTokenValue(current.kind.kind, entry);
-        if (!parsed.ok) {
-          return {
-            ok: false,
-            error: new ValidationError("INVALID_FORMAT", `Token ${current.id.value}: ${parsed.error}`),
-          };
+        if (isEmptyJsonObjectOrNull(modeEntry)) {
+          rows.push({
+            id: current.id,
+            name: current.name,
+            source: "mode",
+            action: "missing",
+          });
+          return fail(
+            new ValidationError(
+              "MISSING_TOKEN_VALUE",
+              `Token '${current.name}' (${current.id.value}) has an empty ${theme} mode value; chain: ${trail
+                .map((id) => id.value)
+                .join(" -> ")}`,
+              { id: current.id.value, theme, trail: trail.map((id) => id.value) },
+            ),
+          );
         }
+        const parsed = parseTypedTokenValue(
+          current.kind.kind,
+          modeEntry,
+          `${current.id.value}.modes.${theme}`,
+        );
+        if (!parsed.ok) {
+          rows.push({
+            id: current.id,
+            name: current.name,
+            source: "mode",
+            action: "missing",
+          });
+          return fail(
+            new ValidationError("INVALID_FORMAT", `Token '${current.name}' ${parsed.error}`, {
+              id: current.id.value,
+              path: `${current.id.value}.modes.${theme}`,
+            }),
+          );
+        }
+        rows.push({
+          id: current.id,
+          name: current.name,
+          source: "mode",
+          action: "value",
+          value: parsed.value,
+        });
         return {
           ok: true,
-          value: {
+          rows,
+          resolved: {
             id: start.id,
             kind: start.kind.kind,
             theme,
@@ -557,7 +899,7 @@ export function resolveToken(
           },
         };
       }
-      if (modes[otherTheme] !== undefined && modes[otherTheme] !== null) {
+      if (!hasActiveMode && modes[otherTheme] !== undefined && modes[otherTheme] !== null) {
         missingThemeValue = true;
       }
     }
@@ -565,23 +907,55 @@ export function resolveToken(
     if (current.alias) {
       const next = map.get(current.alias.value);
       if (!next) {
-        return {
-          ok: false,
-          error: new ValidationError("UNKNOWN_ALIAS", `Unknown token alias ${current.alias.value}`),
-        };
+        rows.push({
+          id: current.id,
+          name: current.name,
+          source: "explicit_fallback",
+          action: "missing",
+        });
+        return fail(
+          new ValidationError("UNKNOWN_ALIAS", `Unknown token alias ${current.alias.value}`, {
+            id: current.alias.value,
+            trail: trail.map((id) => id.value),
+          }),
+        );
       }
       if (next.kind.kind !== current.kind.kind) {
-        return {
-          ok: false,
-          error: new ValidationError("ALIAS_TYPE_MISMATCH", `Token alias type mismatch involving ${current.id.value}`),
-        };
+        rows.push({
+          id: current.id,
+          name: current.name,
+          source: "explicit_fallback",
+          action: "missing",
+        });
+        return fail(
+          new ValidationError(
+            "ALIAS_TYPE_MISMATCH",
+            `Token alias type mismatch involving ${current.id.value}`,
+            { id: current.id.value, trail: trail.map((id) => id.value) },
+          ),
+        );
       }
       if (visited.has(next.id.value)) {
-        return {
-          ok: false,
-          error: new ValidationError("ALIAS_CYCLE", `Token alias cycle involving ${next.id.value}`),
-        };
+        rows.push({
+          id: current.id,
+          name: current.name,
+          source: "explicit_fallback",
+          action: "missing",
+        });
+        return fail(
+          new ValidationError("ALIAS_CYCLE", `Token alias cycle involving ${next.id.value}`, {
+            id: next.id.value,
+            trail: trail.map((id) => id.value),
+          }),
+        );
       }
+      rows.push({
+        id: current.id,
+        name: current.name,
+        source: "explicit_fallback",
+        action: "alias",
+        target: next.id,
+      });
       trail.push(next.id);
       current = next;
       continue;
@@ -590,16 +964,53 @@ export function resolveToken(
     if (current.modes) {
       usedFallback = true;
     }
-    const parsed = parseTypedTokenValue(current.kind.kind, current.value);
-    if (!parsed.ok) {
-      return {
-        ok: false,
-        error: new ValidationError("INVALID_FORMAT", `Token ${current.id.value}: ${parsed.error}`),
-      };
+    if (isEmptyJsonObjectOrNull(current.value)) {
+      rows.push({
+        id: current.id,
+        name: current.name,
+        source: "missing",
+        action: "missing",
+      });
+      return fail(
+        new ValidationError(
+          "MISSING_TOKEN_VALUE",
+          `Token '${current.name}' (${current.id.value}) has no value for artwork theme '${theme}' and no explicit fallback; chain: ${trail
+            .map((id) => id.value)
+            .join(" -> ")}`,
+          { id: current.id.value, theme, trail: trail.map((id) => id.value), tokenPath: current.name },
+        ),
+      );
     }
+    const parsed = parseTypedTokenValue(
+      current.kind.kind,
+      current.value,
+      `${current.id.value}.value`,
+    );
+    if (!parsed.ok) {
+      rows.push({
+        id: current.id,
+        name: current.name,
+        source: "explicit_fallback",
+        action: "missing",
+      });
+      return fail(
+        new ValidationError("INVALID_FORMAT", `Token '${current.name}' ${parsed.error}`, {
+          id: current.id.value,
+          path: `${current.id.value}.value`,
+        }),
+      );
+    }
+    rows.push({
+      id: current.id,
+      name: current.name,
+      source: "explicit_fallback",
+      action: "value",
+      value: parsed.value,
+    });
     return {
       ok: true,
-      value: {
+      rows,
+      resolved: {
         id: start.id,
         kind: start.kind.kind,
         theme,
@@ -610,6 +1021,44 @@ export function resolveToken(
       },
     };
   }
+}
+
+export function resolveToken(
+  tokens: readonly Token[],
+  tokenId: Id,
+  theme: ArtworkTheme,
+): { ok: true; value: ResolvedToken } | { ok: false; error: ValidationError } {
+  const walked = walkTokenResolution(tokens, tokenId, theme);
+  return walked.ok ? { ok: true, value: walked.resolved } : { ok: false, error: walked.error };
+}
+
+/** Resolve a token with an auditable resolution table (local > mode > explicit fallback) (DS02). */
+export function explainTokenResolution(
+  tokens: readonly Token[],
+  tokenId: Id,
+  theme: ArtworkTheme,
+): TokenResolutionReport {
+  const walked = walkTokenResolution(tokens, tokenId, theme);
+  if (walked.ok) {
+    return {
+      ok: true,
+      theme,
+      trail: walked.resolved.alias_trail,
+      used_fallback: walked.resolved.used_fallback,
+      missing_theme_value: walked.resolved.missing_theme_value,
+      value: walked.resolved.typed,
+      rows: walked.rows,
+    };
+  }
+  return {
+    ok: false,
+    theme,
+    trail: walked.trail,
+    used_fallback: false,
+    missing_theme_value: false,
+    error: { code: walked.error.code, message: walked.error.message },
+    rows: walked.rows,
+  };
 }
 
 export function wouldCreateAliasCycle(
@@ -679,21 +1128,29 @@ export function tokenUsage(document: Document, tokenId: Id): TokenUsage {
   const props: TokenBindingProperty[] = ["fill", "typography", "gap", "padding", "radius"];
   for (const page of document.manifest.pages) {
     for (const node of page.nodes) {
-      if (!node.token_bindings) continue;
-      for (const prop of props) {
-        if (node.token_bindings[prop]?.value === tokenId.value) {
-          node_bindings.push({ page_id: page.id, node_id: node.id, property: prop });
+      if (node.token_bindings) {
+        for (const prop of props) {
+          if (node.token_bindings[prop]?.value === tokenId.value) {
+            node_bindings.push({ page_id: page.id, node_id: node.id, property: prop });
+          }
         }
+      }
+      if (node.baseline_grid?.typography_token_id?.value === tokenId.value) {
+        node_bindings.push({ page_id: page.id, node_id: node.id, property: "typography" });
       }
     }
   }
   for (const comp of document.components) {
     for (const node of comp.nodes) {
-      if (!node.token_bindings) continue;
-      for (const prop of props) {
-        if (node.token_bindings[prop]?.value === tokenId.value) {
-          node_bindings.push({ component_id: comp.id, node_id: node.id, property: prop });
+      if (node.token_bindings) {
+        for (const prop of props) {
+          if (node.token_bindings[prop]?.value === tokenId.value) {
+            node_bindings.push({ component_id: comp.id, node_id: node.id, property: prop });
+          }
         }
+      }
+      if (node.baseline_grid?.typography_token_id?.value === tokenId.value) {
+        node_bindings.push({ component_id: comp.id, node_id: node.id, property: "typography" });
       }
     }
   }
@@ -823,4 +1280,71 @@ export function resolveNodeRadius(
     }
   }
   return null;
+}
+
+export interface TokenTypeGraphNode {
+  id: Id;
+  name: string;
+  kind: TokenKind["kind"];
+  tier: TokenTier | "unclassified";
+  alias_target: Id | null;
+  mode_alias_targets: { light?: Id; dark?: Id };
+  aliased_by: Id[];
+}
+
+export interface TokenTypeGraphEdge {
+  from: Id;
+  to: Id;
+  via: "alias" | "modes.light" | "modes.dark";
+}
+
+export interface TokenTypeGraph {
+  nodes: TokenTypeGraphNode[];
+  edges: TokenTypeGraphEdge[];
+  by_tier: Record<TokenTier | "unclassified", Id[]>;
+}
+
+/** Build a typed dependency graph separating base, semantic and component tiers (DS01). */
+export function tokenTypeGraph(tokens: readonly Token[]): TokenTypeGraph {
+  const by_tier: Record<TokenTier | "unclassified", Id[]> = {
+    base: [],
+    semantic: [],
+    component: [],
+    unclassified: [],
+  };
+  const edges: TokenTypeGraphEdge[] = [];
+  const aliasedBy = new Map<string, Id[]>();
+  for (const token of tokens) {
+    const targets: Array<{ to: Id; via: TokenTypeGraphEdge["via"] }> = [];
+    if (token.alias) targets.push({ to: token.alias, via: "alias" });
+    for (const theme of ["light", "dark"] as const) {
+      const parsed = parseModeAlias(token.modes?.[theme]);
+      if (parsed && parsed.ok) targets.push({ to: parsed.id, via: `modes.${theme}` });
+    }
+    for (const target of targets) {
+      edges.push({ from: token.id, to: target.to, via: target.via });
+      const list = aliasedBy.get(target.to.value) ?? [];
+      if (!list.some((id) => id.value === token.id.value)) list.push(token.id);
+      aliasedBy.set(target.to.value, list);
+    }
+  }
+  const nodes: TokenTypeGraphNode[] = tokens.map((token) => {
+    const tier: TokenTier | "unclassified" = isTokenTier(token.tier) ? token.tier : "unclassified";
+    by_tier[tier].push(token.id);
+    const mode_alias_targets: { light?: Id; dark?: Id } = {};
+    for (const theme of ["light", "dark"] as const) {
+      const parsed = parseModeAlias(token.modes?.[theme]);
+      if (parsed && parsed.ok) mode_alias_targets[theme] = parsed.id;
+    }
+    return {
+      id: token.id,
+      name: token.name,
+      kind: token.kind.kind,
+      tier,
+      alias_target: token.alias ?? null,
+      mode_alias_targets,
+      aliased_by: aliasedBy.get(token.id.value) ?? [],
+    };
+  });
+  return { nodes, edges, by_tier };
 }

@@ -51,6 +51,16 @@ export interface OneUseApproval {
   consumed: boolean;
   created_at: string;
   consumed_at?: string;
+  expires_at?: string;
+  issued_by?: string;
+}
+
+export interface OneUseApprovalOptions {
+  /** Relative expiry from creation; when set, `expires_at` is recorded. */
+  ttl_ms?: number;
+  issued_by?: string;
+  /** Clock override (ISO string) for deterministic expiry checks. */
+  now?: string;
 }
 
 export interface PermissionManagerOptions {
@@ -66,7 +76,17 @@ export interface PermissionManager {
   listGrants(): PermissionGrant[];
   audit(action: string, result: "allowed" | "denied", resource_id?: Id, reason?: string, metadata?: Record<string, unknown>): AuditEntry;
   getAuditLog(): AuditEntry[];
-  createApproval(expected_revision: number, operations_digest: string): OneUseApproval;
-  consumeApproval(approval_id: string, actor_id: string, expected_revision: number, operations_digest: string): boolean;
+  createApproval(
+    expected_revision: number,
+    operations_digest: string,
+    options?: OneUseApprovalOptions,
+  ): OneUseApproval;
+  consumeApproval(
+    approval_id: string,
+    actor_id: string,
+    expected_revision: number,
+    operations_digest: string,
+    now?: string,
+  ): boolean;
   clear(): void;
 }

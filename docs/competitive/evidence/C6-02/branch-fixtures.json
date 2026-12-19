@@ -1,0 +1,393 @@
+{
+  "schema": "layouthero-c6-02-branch-fixtures-v1",
+  "generatedAt": "2026-12-19T16:13:10.027Z",
+  "base": {
+    "revision": 1,
+    "hash": "8710853a360ee51d1cf9734ea74678ec0ad7cdcb5db1eaacef9586d431c17c10",
+    "document_id": "doc-c6-02",
+    "page_ids": [
+      "page-1",
+      "page-2"
+    ],
+    "node_ids": [
+      "frame-a",
+      "heading-a",
+      "cta-a",
+      "frame-b",
+      "heading-b"
+    ],
+    "token_ids": [
+      "color-primary",
+      "color-surface"
+    ],
+    "component_ids": []
+  },
+  "directions": [
+    {
+      "id": "dir-compact",
+      "name": "Compact conversion",
+      "rationale": "Lead with a short headline and a high-contrast call to action.",
+      "tradeoffs": "Denser hierarchy; less room for supporting copy.",
+      "status": "merged",
+      "base_revision": 1,
+      "base_hash": "8710853a360ee51d1cf9734ea74678ec0ad7cdcb5db1eaacef9586d431c17c10",
+      "content_hash": "d745aad52b5caa23bb27baf27a13a1f1949e7fe8466a8451f98e18d5be78770b",
+      "operation_count": 3,
+      "operations": [
+        {
+          "kind": "SetStyle",
+          "id": {
+            "value": "heading-a"
+          },
+          "paint": {
+            "kind": "solid",
+            "r": 220,
+            "g": 30,
+            "b": 30,
+            "a": 255
+          }
+        },
+        {
+          "kind": "SetStyle",
+          "id": {
+            "value": "cta-a"
+          },
+          "paint": {
+            "kind": "solid",
+            "r": 16,
+            "g": 185,
+            "b": 129,
+            "a": 255
+          }
+        },
+        {
+          "kind": "UpdateToken",
+          "id": {
+            "value": "color-primary"
+          },
+          "patch": {
+            "value": {
+              "r": 220,
+              "g": 30,
+              "b": 30,
+              "a": 255
+            }
+          }
+        }
+      ],
+      "requirement_links": [
+        {
+          "requirementId": "req-1",
+          "nodeIds": [
+            "heading-a"
+          ]
+        },
+        {
+          "requirementId": "req-2",
+          "nodeIds": [
+            "cta-a"
+          ]
+        }
+      ],
+      "diff": {
+        "added_ids": [],
+        "removed_ids": [],
+        "modified_ids": [
+          {
+            "value": "heading-a"
+          },
+          {
+            "value": "cta-a"
+          },
+          {
+            "value": "color-primary"
+          }
+        ],
+        "affected_page_ids": [
+          {
+            "value": "page-1"
+          }
+        ],
+        "affected_frame_ids": [
+          {
+            "value": "frame-a"
+          }
+        ]
+      },
+      "edit_count": 1,
+      "merged_change_ids": [
+        "cta-a"
+      ]
+    },
+    {
+      "id": "dir-media",
+      "name": "Media first",
+      "rationale": "Add a hero image and a calm blue hierarchy before the CTA.",
+      "tradeoffs": "Needs image assets; first paint is heavier.",
+      "status": "merged",
+      "base_revision": 1,
+      "base_hash": "8710853a360ee51d1cf9734ea74678ec0ad7cdcb5db1eaacef9586d431c17c10",
+      "content_hash": "4f2dab040f7455de0f67d2b05357ce19d38a4521d2ebc49fae720026665df8f8",
+      "operation_count": 4,
+      "operations": [
+        {
+          "kind": "SetStyle",
+          "id": {
+            "value": "heading-a"
+          },
+          "paint": {
+            "kind": "solid",
+            "r": 30,
+            "g": 64,
+            "b": 220,
+            "a": 255
+          }
+        },
+        {
+          "kind": "SetStyle",
+          "id": {
+            "value": "frame-a"
+          },
+          "paint": {
+            "kind": "solid",
+            "r": 226,
+            "g": 232,
+            "b": 240,
+            "a": 255
+          }
+        },
+        {
+          "kind": "UpdateToken",
+          "id": {
+            "value": "color-surface"
+          },
+          "patch": {
+            "value": {
+              "r": 226,
+              "g": 232,
+              "b": 240,
+              "a": 255
+            }
+          }
+        },
+        {
+          "kind": "CreateNode",
+          "node": {
+            "id": {
+              "value": "hero-image"
+            },
+            "kind": "rect",
+            "name": "Hero image slot",
+            "parent_id": {
+              "value": "frame-a"
+            },
+            "children": [],
+            "visible": true,
+            "locked": false,
+            "geometry": {
+              "x": 20,
+              "y": 96,
+              "width": 350,
+              "height": 120,
+              "rotation": 0
+            },
+            "layout": {
+              "kind": "none"
+            },
+            "size_mode": [
+              "fixed",
+              "fixed"
+            ],
+            "min": [
+              0,
+              0
+            ],
+            "max": [
+              10000,
+              10000
+            ],
+            "paint": {
+              "kind": "solid",
+              "r": 196,
+              "g": 204,
+              "b": 220,
+              "a": 255
+            },
+            "asset_ref": null,
+            "component_ref": null,
+            "overrides": {},
+            "semantic_role": null
+          }
+        }
+      ],
+      "requirement_links": [
+        {
+          "requirementId": "req-1",
+          "nodeIds": [
+            "heading-a",
+            "frame-a"
+          ],
+          "tokenIds": [
+            "color-surface",
+            "color-primary"
+          ]
+        }
+      ],
+      "diff": {
+        "added_ids": [
+          {
+            "value": "hero-image"
+          }
+        ],
+        "removed_ids": [],
+        "modified_ids": [
+          {
+            "value": "frame-a"
+          },
+          {
+            "value": "heading-a"
+          },
+          {
+            "value": "color-surface"
+          }
+        ],
+        "affected_page_ids": [
+          {
+            "value": "page-1"
+          }
+        ],
+        "affected_frame_ids": [
+          {
+            "value": "frame-a"
+          }
+        ]
+      },
+      "edit_count": 1,
+      "merged_change_ids": [
+        "color-surface"
+      ]
+    },
+    {
+      "id": "dir-trust",
+      "name": "Trust and proof",
+      "rationale": "Use a dark frame, proof-led pricing heading and a success accent.",
+      "tradeoffs": "Higher contrast shifts focus away from the primary CTA.",
+      "status": "rejected",
+      "base_revision": 1,
+      "base_hash": "8710853a360ee51d1cf9734ea74678ec0ad7cdcb5db1eaacef9586d431c17c10",
+      "content_hash": "b98c74ed91dfbff1362048fee54b670a7fd17954be37643ac048c19f32b3918a",
+      "operation_count": 4,
+      "operations": [
+        {
+          "kind": "SetStyle",
+          "id": {
+            "value": "cta-a"
+          },
+          "paint": {
+            "kind": "solid",
+            "r": 16,
+            "g": 185,
+            "b": 129,
+            "a": 255
+          }
+        },
+        {
+          "kind": "SetStyle",
+          "id": {
+            "value": "frame-a"
+          },
+          "paint": {
+            "kind": "solid",
+            "r": 15,
+            "g": 23,
+            "b": 42,
+            "a": 255
+          }
+        },
+        {
+          "kind": "SetStyle",
+          "id": {
+            "value": "heading-b"
+          },
+          "paint": {
+            "kind": "solid",
+            "r": 250,
+            "g": 250,
+            "b": 250,
+            "a": 255
+          }
+        },
+        {
+          "kind": "CreateToken",
+          "token": {
+            "id": {
+              "value": "token-success"
+            },
+            "name": "Success",
+            "kind": {
+              "kind": "color"
+            },
+            "value": {
+              "r": 16,
+              "g": 185,
+              "b": 129,
+              "a": 255
+            },
+            "alias": null
+          }
+        }
+      ],
+      "requirement_links": [
+        {
+          "requirementId": "req-2",
+          "nodeIds": [
+            "cta-a",
+            "heading-b"
+          ]
+        }
+      ],
+      "diff": {
+        "added_ids": [
+          {
+            "value": "token-success"
+          }
+        ],
+        "removed_ids": [],
+        "modified_ids": [
+          {
+            "value": "frame-a"
+          },
+          {
+            "value": "cta-a"
+          },
+          {
+            "value": "heading-b"
+          }
+        ],
+        "affected_page_ids": [
+          {
+            "value": "page-1"
+          },
+          {
+            "value": "page-2"
+          }
+        ],
+        "affected_frame_ids": [
+          {
+            "value": "frame-a"
+          },
+          {
+            "value": "frame-b"
+          }
+        ]
+      },
+      "edit_count": 1,
+      "merged_change_ids": []
+    }
+  ],
+  "summary": {
+    "direction_count": 3,
+    "distinct_content_hashes": 3,
+    "all_share_base_revision": true
+  }
+}

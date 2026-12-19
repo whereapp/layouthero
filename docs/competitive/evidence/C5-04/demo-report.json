@@ -1,0 +1,104 @@
+{
+  "gate": "C5-04",
+  "ok": true,
+  "generatedAt": "2026-12-19T12:59:09.995Z",
+  "mode": "offline Chromium against built apps/web/dist; no account or external network",
+  "flows": {
+    "localProject": {
+      "starterKit": "kit-saas",
+      "projectId": "ff1b90fa-562b-464a-80f3-ae6456f73f7f",
+      "reopenedFromList": true,
+      "title": "C5-04 Demo Project",
+      "passed": true
+    },
+    "designEditSaveUndo": {
+      "initialRevision": 1,
+      "initialLayers": 11,
+      "afterCreateRevision": 2,
+      "afterCreateLayers": 12,
+      "savedAndReloadedRevision": 2,
+      "savedAndReloadedLayers": 12,
+      "createdRectangleLabel": "Prostokąt 1, rect",
+      "afterUndoLayers": 12,
+      "passed": true
+    },
+    "proposalReview": {
+      "proposalBaseRevision": 4,
+      "rejectedStatus": "Odrzucono propozycję prop-fbff0eda-f864-4df1-9d7e-d86c5d245850. Dokument bez zmian.",
+      "approvedStatus": "Zatwierdzono propozycję prop-c300abda-476c-4be1-9f1c-af1f489580c2 w rewizji 5.",
+      "undoneStatus": "Cofnięto propozycję prop-c300abda-476c-4be1-9f1c-af1f489580c2. Nowa rewizja 6.",
+      "runText": "Przebieg: done · czas: 6 ms · tokeny: 500 · koszt: nieznany (brak cennika)",
+      "revisionAfterReview": 6,
+      "passed": true
+    }
+  },
+  "exportArtifacts": {
+    "kits": [
+      {
+        "kit": "kit-saas",
+        "supported": true,
+        "filesOk": true,
+        "files": [
+          "document-9e6783be-e86e-4683-89a0-79f2d20906fa.html",
+          "document-9e6783be-e86e-4683-89a0-79f2d20906fa.css",
+          "Document-9e6783be-e86e-4683-89a0-79f2d20906fa.tsx"
+        ],
+        "responsiveCss": true,
+        "reactSyntaxCheck": "node --check (ESM) passed"
+      },
+      {
+        "kit": "kit-commerce",
+        "supported": true,
+        "filesOk": true,
+        "files": [
+          "document-2785cb18-16e0-4fcf-8c7b-e83f6d8bddee.html",
+          "document-2785cb18-16e0-4fcf-8c7b-e83f6d8bddee.css",
+          "Document-2785cb18-16e0-4fcf-8c7b-e83f6d8bddee.tsx"
+        ],
+        "responsiveCss": true,
+        "reactSyntaxCheck": "node --check (ESM) passed"
+      },
+      {
+        "kit": "kit-mobile",
+        "supported": true,
+        "filesOk": true,
+        "files": [
+          "document-5f267e1b-76fc-4aa3-8298-29ebe85edd35.html",
+          "document-5f267e1b-76fc-4aa3-8298-29ebe85edd35.css",
+          "Document-5f267e1b-76fc-4aa3-8298-29ebe85edd35.tsx"
+        ],
+        "responsiveCss": true,
+        "reactSyntaxCheck": "node --check (ESM) passed"
+      }
+    ],
+    "cleanFixture": {
+      "manifestStatus": "complete",
+      "verifiedFiles": 7,
+      "hashesOk": true,
+      "requiredArtifacts": {
+        "tokens": true,
+        "manifest": true,
+        "issues": true,
+        "archive": true,
+        "source": true,
+        "screenshots": true
+      },
+      "requirementMapped": true
+    },
+    "c405": {
+      "ok": true,
+      "humanReview": "pending (checklist in human-review.md; not signed by a human yet)"
+    }
+  },
+  "network": {
+    "externalRequestsBlocked": [],
+    "pageErrors": [],
+    "consoleErrors": []
+  },
+  "humanGates": [
+    "C5-01 manual keyboard/AT audit and 12 consenting user trials",
+    "C5-02 K14 commercial validation with design partners",
+    "C4-03 keyboard review and C4-05 human review signatures",
+    "Clean install by independent tester and maintainer release approval"
+  ]
+}

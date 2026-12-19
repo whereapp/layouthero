@@ -384,6 +384,30 @@ export function createEncryptedSecretStore(): SecretStore {
     return { ok: true };
   }
 
+  async function deleteByScope(
+    scope: SecretScope,
+    projectId?: string,
+    endpoint?: string,
+  ): Promise<{ ok: true; deleted: number } | { ok: false; error: SecretError }> {
+    if (scope === "project" && !projectId) {
+      return {
+        ok: false,
+        error: error("INVALID_INPUT", "Project ID required to delete project-scoped secrets"),
+      };
+    }
+    if (scope === "endpoint" && !endpoint) {
+      return {
+        ok: false,
+        error: error("INVALID_INPUT", "Endpoint required to delete endpoint-scoped secrets"),
+      };
+    }
+    const matches = await listByScope(scope, projectId, endpoint);
+    for (const entry of matches) {
+      localStorage.removeItem(getStorageKey(entry.id));
+    }
+    return { ok: true, deleted: matches.length };
+  }
+
   async function exists(id: string): Promise<boolean> {
     const raw = localStorage.getItem(getStorageKey(id));
     if (!raw) return false;
@@ -406,6 +430,7 @@ export function createEncryptedSecretStore(): SecretStore {
     update,
     revoke,
     delete: _delete,
+    deleteByScope,
     exists,
     dispose,
   };

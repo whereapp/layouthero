@@ -1,0 +1,955 @@
+{
+  "schema": "layouthero-c5-01-route-state-matrix-v1",
+  "task": "C5-01",
+  "generatedAt": "2026-12-19T12:32:53.751Z",
+  "sourceInventory": {
+    "baseScreensFile": "design/master-design-v3.1/screens.json",
+    "supplementalManifestFile": "design/master-design-v3.1/production-manifest.json",
+    "screensContractFile": "docs/production-plan/SCREENS.md"
+  },
+  "appRoutes": [
+    "/",
+    "/projects",
+    "/projects/new",
+    "/p/:projectId",
+    "/p/:projectId/plan",
+    "/p/:projectId/explore",
+    "/p/:projectId/design/:pageId",
+    "/p/:projectId/review",
+    "/p/:projectId/deliver",
+    "/settings/connections",
+    "/settings/preferences",
+    "* (redirects to /projects)"
+  ],
+  "summary": {
+    "baseScreensTotal": 65,
+    "baseScreensByStatus": {
+      "partial": 16,
+      "supported": 18,
+      "disabled-stub": 4,
+      "static-shell": 9,
+      "unsupported": 18
+    },
+    "supplementalSurfacesTotal": 17,
+    "supplementalStatesTotal": 72,
+    "supplementalSurfacesByStatus": {
+      "supported": 8,
+      "partial": 3,
+      "disabled-stub": 2,
+      "unsupported": 4
+    }
+  },
+  "baseScreens": [
+    {
+      "v3Id": 1,
+      "title": "Welcome",
+      "group": "Start",
+      "owner": "M1-07",
+      "route": "/projects (OnboardingHints)",
+      "status": "partial",
+      "impl": "apps/web/src/routes/Projects.tsx",
+      "notes": "No login/provider required; blank, starter kit, and .lhproj import available. Guided product-brief path not implemented."
+    },
+    {
+      "v3Id": 2,
+      "title": "Workspace setup",
+      "group": "Start",
+      "owner": "M1-07",
+      "route": "/projects/new",
+      "status": "partial",
+      "impl": "apps/web/src/routes/Projects.tsx",
+      "notes": "Local IndexedDB workspace creation works on explicit submit; hosted workspace/invitation not implemented."
+    },
+    {
+      "v3Id": 3,
+      "title": "Work preference",
+      "group": "Start",
+      "owner": "M1-07",
+      "route": "/settings/preferences",
+      "status": "partial",
+      "impl": "apps/web/src/routes/Review.tsx",
+      "notes": "Theme and density preferences persist in localStorage; Guided/Professional/Developer work mode switcher not implemented."
+    },
+    {
+      "v3Id": 4,
+      "title": "First project",
+      "group": "Start",
+      "owner": "M1-07",
+      "route": "/projects/new",
+      "status": "supported",
+      "impl": "apps/web/src/routes/Projects.tsx",
+      "notes": "Creates local project with blank page or 3 starter kits (kit-saas, kit-commerce, kit-mobile) atomically in IndexedDB."
+    },
+    {
+      "v3Id": 5,
+      "title": "Connect a model",
+      "group": "Start",
+      "owner": "M3-03",
+      "route": "/settings/connections",
+      "status": "disabled-stub",
+      "impl": "apps/web/src/routes/Review.tsx",
+      "notes": "Configure button explicitly disabled with accessible reason (no credential vault in local alpha)."
+    },
+    {
+      "v3Id": 6,
+      "title": "Import wizard",
+      "group": "Start",
+      "owner": "M2-02",
+      "route": "/p/:projectId/design/:pageId (ImportWizard)",
+      "status": "supported",
+      "impl": "apps/web/src/components/ImportWizard.tsx",
+      "notes": "Isolated file validation for SVG/PNG/JPEG/.lhproj; diagnostics carry role=alert/status; blocks confirm on errors."
+    },
+    {
+      "v3Id": 7,
+      "title": "Projects home",
+      "group": "Projects",
+      "owner": "M1-07",
+      "route": "/projects",
+      "status": "supported",
+      "impl": "apps/web/src/routes/Projects.tsx",
+      "notes": "Recent projects list with thumbnails, empty state, loading state, last edited date, revision metadata, and recovery/archive import."
+    },
+    {
+      "v3Id": 8,
+      "title": "All projects",
+      "group": "Projects",
+      "owner": "M1-07",
+      "route": "/projects",
+      "status": "supported",
+      "impl": "apps/web/src/routes/Projects.tsx",
+      "notes": "Search, sort, clear, empty-results state, rename (single modal Drawer), duplicate, project settings, export recovery, soft-delete to trash, restore, permanent delete."
+    },
+    {
+      "v3Id": 9,
+      "title": "Templates",
+      "group": "Projects",
+      "owner": "M2-05",
+      "route": "/projects/new (StarterTemplatePicker)",
+      "status": "supported",
+      "impl": "apps/web/src/components/StarterTemplatePicker.tsx",
+      "notes": "3 starter kits with platform, attribution, license, version, dependency inspection, and fresh ID instantiation."
+    },
+    {
+      "v3Id": 10,
+      "title": "Project overview",
+      "group": "Projects",
+      "owner": "M1-07",
+      "route": "/p/:projectId/plan",
+      "status": "static-shell",
+      "impl": "apps/web/src/routes/Plan.tsx",
+      "notes": "Route exists; displays descriptive cards only (no metrics, requirements, or fake actions)."
+    },
+    {
+      "v3Id": 11,
+      "title": "Project settings",
+      "group": "Projects",
+      "owner": "M1-07",
+      "route": "/projects (Project settings Drawer)",
+      "status": "partial",
+      "impl": "apps/web/src/routes/Projects.tsx",
+      "notes": "Title and artworkTheme settings persist with expectedRevision check; branch/access visibility settings not implemented."
+    },
+    {
+      "v3Id": 12,
+      "title": "Product brief",
+      "group": "Plan",
+      "owner": "M6-01",
+      "route": "/p/:projectId/plan",
+      "status": "static-shell",
+      "impl": "apps/web/src/routes/Plan.tsx",
+      "notes": "Descriptive card only; M6-01 brief editor not implemented."
+    },
+    {
+      "v3Id": 13,
+      "title": "Audience & scenarios",
+      "group": "Plan",
+      "owner": "M6-01",
+      "route": "/p/:projectId/plan",
+      "status": "unsupported",
+      "impl": null,
+      "notes": "M6-01 personas/scenarios editor not implemented."
+    },
+    {
+      "v3Id": 14,
+      "title": "Product map",
+      "group": "Plan",
+      "owner": "M6-02",
+      "route": "/p/:projectId/plan",
+      "status": "unsupported",
+      "impl": null,
+      "notes": "M6-02 product map not implemented."
+    },
+    {
+      "v3Id": 15,
+      "title": "Screen inventory",
+      "group": "Plan",
+      "owner": "M6-02",
+      "route": "/p/:projectId/plan",
+      "status": "static-shell",
+      "impl": "apps/web/src/routes/Plan.tsx",
+      "notes": "Descriptive card only; M6-02 screen inventory linker not implemented."
+    },
+    {
+      "v3Id": 16,
+      "title": "Requirements & traceability",
+      "group": "Plan",
+      "owner": "M6-01",
+      "route": "/p/:projectId/plan",
+      "status": "static-shell",
+      "impl": "apps/web/src/routes/Plan.tsx",
+      "notes": "Descriptive card only; M6-01 traceability matrix not implemented."
+    },
+    {
+      "v3Id": 17,
+      "title": "Decision memory",
+      "group": "Plan",
+      "owner": "M6-01",
+      "route": "/p/:projectId/plan",
+      "status": "unsupported",
+      "impl": null,
+      "notes": "M6-01 decision memory not implemented."
+    },
+    {
+      "v3Id": 18,
+      "title": "Canvas overview",
+      "group": "Studio",
+      "owner": "M1-08",
+      "route": "/p/:projectId/design/:pageId",
+      "status": "supported",
+      "impl": "apps/web/src/routes/Design.tsx",
+      "notes": "Real WASM-backed canvas viewport, PageBar, save/retry/recovery bar, storage estimate, undo/redo, conflict compare."
+    },
+    {
+      "v3Id": 19,
+      "title": "Frame & layer editing",
+      "group": "Studio",
+      "owner": "M1-09",
+      "route": "/p/:projectId/design/:pageId (LayerTree)",
+      "status": "supported",
+      "impl": "apps/web/src/canvas/LayerTree.tsx",
+      "notes": "Layer selection, keyboard navigation, reorder/lock/hide/rename synced with canvas."
+    },
+    {
+      "v3Id": 20,
+      "title": "Auto layout",
+      "group": "Studio",
+      "owner": "M2-01",
+      "route": "/p/:projectId/design/:pageId (InspectorPanel)",
+      "status": "supported",
+      "impl": "apps/web/src/canvas/InspectorPanel.tsx",
+      "notes": "Auto layout controls and deterministic geometry recomputation."
+    },
+    {
+      "v3Id": 21,
+      "title": "Responsive lab",
+      "group": "Studio",
+      "owner": "M2-05",
+      "route": "/p/:projectId/design/:pageId (320/390/768/1440 buttons)",
+      "status": "supported",
+      "impl": "apps/web/src/routes/Design.tsx",
+      "notes": "Canonical document previewed at all 4 contract widths (320/390/768/1440) without forking."
+    },
+    {
+      "v3Id": 22,
+      "title": "Typography & text",
+      "group": "Studio",
+      "owner": "M1-09",
+      "route": "/p/:projectId/design/:pageId (InlineTextEditor/Inspector)",
+      "status": "partial",
+      "impl": "apps/web/src/canvas/InlineTextEditor.tsx",
+      "notes": "Text editing and inspector controls present; missing-font/glyph diagnostics not audited on all fonts."
+    },
+    {
+      "v3Id": 23,
+      "title": "Vector & shape tools",
+      "group": "Studio",
+      "owner": "M1-09",
+      "route": "/p/:projectId/design/:pageId (Toolbar)",
+      "status": "partial",
+      "impl": "apps/web/src/routes/Design.tsx",
+      "notes": "Frame (F), Rect (R), Ellipse (O) supported; generic Shape button explicitly disabled with title reason."
+    },
+    {
+      "v3Id": 24,
+      "title": "Component instance",
+      "group": "Studio",
+      "owner": "M2-04",
+      "route": "/p/:projectId/design/:pageId (ComponentInstanceInspector)",
+      "status": "supported",
+      "impl": "apps/web/src/canvas/ComponentInstanceInspector.tsx",
+      "notes": "Inspect source, switch variants, override permitted props, reset overrides."
+    },
+    {
+      "v3Id": 25,
+      "title": "Asset browser",
+      "group": "Studio",
+      "owner": "M2-02",
+      "route": "/p/:projectId/design/:pageId (AssetPanel)",
+      "status": "supported",
+      "impl": "apps/web/src/components/AssetPanel.tsx",
+      "notes": "Search (aria-label), grid/list toggle (aria-pressed), preview license/dimensions, place and remove in both views."
+    },
+    {
+      "v3Id": 26,
+      "title": "Prototype connections",
+      "group": "Studio",
+      "owner": "M6-05",
+      "route": null,
+      "status": "unsupported",
+      "impl": null,
+      "notes": "M6-05 prototype connections not implemented."
+    },
+    {
+      "v3Id": 27,
+      "title": "Present & preview",
+      "group": "Studio",
+      "owner": "M6-05",
+      "route": null,
+      "status": "unsupported",
+      "impl": null,
+      "notes": "M6-05 present & preview not implemented."
+    },
+    {
+      "v3Id": 28,
+      "title": "Version history",
+      "group": "Studio",
+      "owner": "M1-10",
+      "route": "/p/:projectId/design/:pageId (HistoryDialog)",
+      "status": "supported",
+      "impl": "apps/web/src/editor/HistoryDialog.tsx",
+      "notes": "Undo/redo history and named checkpoints persisted with project."
+    },
+    {
+      "v3Id": 29,
+      "title": "Keyboard & command palette",
+      "group": "Studio",
+      "owner": "M1-10",
+      "route": "/p/:projectId/design/:pageId (CommandPalette)",
+      "status": "supported",
+      "impl": "apps/web/src/editor/CommandPalette.tsx",
+      "notes": "Keyboard-accessible command palette (Mod+K) scoped to editor actions."
+    },
+    {
+      "v3Id": 30,
+      "title": "Agent workspace",
+      "group": "AI",
+      "owner": "M3-04",
+      "route": "/p/:projectId/review (AiApprovalPanel)",
+      "status": "partial",
+      "impl": "apps/web/src/routes/Review.tsx",
+      "notes": "Uses ScopedTaskComposer with model=mock-local (deterministic local preview proposing fixed SetStyle); clearly labeled after C5-01 fix."
+    },
+    {
+      "v3Id": 31,
+      "title": "Context composer",
+      "group": "AI",
+      "owner": "M3-04",
+      "route": "/p/:projectId/review (AiApprovalPanel)",
+      "status": "partial",
+      "impl": "apps/web/src/routes/Review.tsx",
+      "notes": "Single frame selector only; full multi-node/token/asset context composer not implemented."
+    },
+    {
+      "v3Id": 32,
+      "title": "Task run & progress",
+      "group": "AI",
+      "owner": "M3-04",
+      "route": "/p/:projectId/review (AiApprovalPanel)",
+      "status": "partial",
+      "impl": "apps/web/src/routes/Review.tsx",
+      "notes": "Synchronous mock-local run status + elapsed ms; streaming tool-call progress & live cancel not implemented."
+    },
+    {
+      "v3Id": 33,
+      "title": "Visual diff",
+      "group": "AI",
+      "owner": "M3-05",
+      "route": "/p/:projectId/review (AiApprovalPanel)",
+      "status": "partial",
+      "impl": "apps/web/src/routes/Review.tsx",
+      "notes": "Textual modified_ids/affected_frame_ids diff shown; visual before/after bitmap diff not implemented in UI."
+    },
+    {
+      "v3Id": 34,
+      "title": "Proposal review",
+      "group": "AI",
+      "owner": "M3-05",
+      "route": "/p/:projectId/review (AiApprovalPanel)",
+      "status": "supported",
+      "impl": "apps/web/src/routes/Review.tsx",
+      "notes": "Draft -> approve (atomic apply + IndexedDB persist) / reject (no mutation) / undo (new revision)."
+    },
+    {
+      "v3Id": 35,
+      "title": "Agent permissions",
+      "group": "AI",
+      "owner": "M3-06",
+      "route": null,
+      "status": "unsupported",
+      "impl": null,
+      "notes": "M3-06 permissions engine exists in packages/permissions (unit tested), no dedicated web UI route."
+    },
+    {
+      "v3Id": 36,
+      "title": "Run history & costs",
+      "group": "AI",
+      "owner": "M3-04",
+      "route": "/p/:projectId/review (AiApprovalPanel)",
+      "status": "partial",
+      "impl": "apps/web/src/routes/Review.tsx",
+      "notes": "Last run status, elapsedMs, estimated tokens, and cost=unknown shown; multi-run history table not implemented."
+    },
+    {
+      "v3Id": 37,
+      "title": "Agent error & recovery",
+      "group": "AI",
+      "owner": "M3-04",
+      "route": "/p/:projectId/review (AiApprovalPanel)",
+      "status": "partial",
+      "impl": "apps/web/src/routes/Review.tsx",
+      "notes": "Error banner (role=alert) preserves document without partial mutation; provider switching not implemented."
+    },
+    {
+      "v3Id": 38,
+      "title": "Exploration board",
+      "group": "Explore",
+      "owner": "M6-04",
+      "route": "/p/:projectId/explore",
+      "status": "static-shell",
+      "impl": "apps/web/src/routes/Explore.tsx",
+      "notes": "3 descriptive direction cards only; fake Select direction buttons removed in M1-05."
+    },
+    {
+      "v3Id": 39,
+      "title": "New exploration",
+      "group": "Explore",
+      "owner": "M6-04",
+      "route": "/p/:projectId/explore",
+      "status": "unsupported",
+      "impl": null,
+      "notes": "M6-04 new exploration wizard not implemented."
+    },
+    {
+      "v3Id": 40,
+      "title": "Compare directions",
+      "group": "Explore",
+      "owner": "M6-04",
+      "route": "/p/:projectId/explore",
+      "status": "unsupported",
+      "impl": null,
+      "notes": "M6-04 direction comparison not implemented."
+    },
+    {
+      "v3Id": 41,
+      "title": "Branch & merge",
+      "group": "Explore",
+      "owner": "M6-04",
+      "route": "/p/:projectId/explore",
+      "status": "unsupported",
+      "impl": null,
+      "notes": "M6-04 branch & merge not implemented."
+    },
+    {
+      "v3Id": 42,
+      "title": "Exploration details",
+      "group": "Explore",
+      "owner": "M6-04",
+      "route": "/p/:projectId/explore",
+      "status": "unsupported",
+      "impl": null,
+      "notes": "M6-04 exploration details not implemented."
+    },
+    {
+      "v3Id": 43,
+      "title": "Library overview",
+      "group": "Library",
+      "owner": "M2-03",
+      "route": "/p/:projectId/design/:pageId (LibraryPanel)",
+      "status": "supported",
+      "impl": "apps/web/src/canvas/LibraryPanel.tsx",
+      "notes": "Tokens and components catalog tab inside Design left panel."
+    },
+    {
+      "v3Id": 44,
+      "title": "Color tokens",
+      "group": "Library",
+      "owner": "M2-03",
+      "route": "/p/:projectId/design/:pageId (LibraryPanel)",
+      "status": "supported",
+      "impl": "apps/web/src/canvas/LibraryPanel.tsx",
+      "notes": "Semantic color tokens with theme modes."
+    },
+    {
+      "v3Id": 45,
+      "title": "Typography tokens",
+      "group": "Library",
+      "owner": "M2-03",
+      "route": "/p/:projectId/design/:pageId (LibraryPanel)",
+      "status": "partial",
+      "impl": "apps/web/src/canvas/LibraryPanel.tsx",
+      "notes": "Token editing exists; full typography scale preview panel partial."
+    },
+    {
+      "v3Id": 46,
+      "title": "Spacing & radius",
+      "group": "Library",
+      "owner": "M2-03",
+      "route": "/p/:projectId/design/:pageId (LibraryPanel)",
+      "status": "partial",
+      "impl": "apps/web/src/canvas/LibraryPanel.tsx",
+      "notes": "Spacing/radius token support in core/library; full reference graph UI not implemented."
+    },
+    {
+      "v3Id": 47,
+      "title": "Component library",
+      "group": "Library",
+      "owner": "M2-04",
+      "route": "/p/:projectId/design/:pageId (ComponentLibrarySection)",
+      "status": "supported",
+      "impl": "apps/web/src/canvas/ComponentLibrarySection.tsx",
+      "notes": "Inspect components, variants, and insert instances."
+    },
+    {
+      "v3Id": 48,
+      "title": "Component variants",
+      "group": "Library",
+      "owner": "M2-04",
+      "route": "/p/:projectId/design/:pageId (ComponentMatrixSection)",
+      "status": "supported",
+      "impl": "apps/web/src/canvas/ComponentMatrixSection.tsx",
+      "notes": "Variant axes editor and matrix summary verified by C2-05 Playwright flow."
+    },
+    {
+      "v3Id": 49,
+      "title": "Token audit & themes",
+      "group": "Library",
+      "owner": "M4-01",
+      "route": "/p/:projectId/review",
+      "status": "unsupported",
+      "impl": null,
+      "notes": "M4-01 token audit runs in packages/quality (CLI/tests); not wired to Review UI."
+    },
+    {
+      "v3Id": 50,
+      "title": "Quality overview",
+      "group": "Validate",
+      "owner": "M4-01",
+      "route": "/p/:projectId/review",
+      "status": "static-shell",
+      "impl": "apps/web/src/routes/Review.tsx",
+      "notes": "Quality audit descriptive card only; deterministic engine exists in packages/quality."
+    },
+    {
+      "v3Id": 51,
+      "title": "Accessibility review",
+      "group": "Validate",
+      "owner": "M4-01",
+      "route": "/p/:projectId/review",
+      "status": "unsupported",
+      "impl": null,
+      "notes": "M4-01 accessibility review UI not implemented (covered by this C5-01 automated audit script)."
+    },
+    {
+      "v3Id": 52,
+      "title": "Coverage matrix",
+      "group": "Validate",
+      "owner": "M6-03",
+      "route": "/p/:projectId/review",
+      "status": "unsupported",
+      "impl": null,
+      "notes": "M6-03 coverage matrix not implemented."
+    },
+    {
+      "v3Id": 53,
+      "title": "Responsive audit",
+      "group": "Validate",
+      "owner": "M4-01",
+      "route": "/p/:projectId/design/:pageId",
+      "status": "partial",
+      "impl": "apps/web/src/routes/Design.tsx",
+      "notes": "4-width preview switcher exists in Design; automated overflow audit UI not wired in Review."
+    },
+    {
+      "v3Id": 54,
+      "title": "Review findings & gate",
+      "group": "Validate",
+      "owner": "M4-01",
+      "route": "/p/:projectId/review",
+      "status": "static-shell",
+      "impl": "apps/web/src/routes/Review.tsx",
+      "notes": "Findings descriptive card only; fake Run audit/View findings buttons removed in M1-05."
+    },
+    {
+      "v3Id": 55,
+      "title": "Connection center",
+      "group": "Connect",
+      "owner": "M3-08",
+      "route": "/settings/connections",
+      "status": "disabled-stub",
+      "impl": "apps/web/src/routes/Review.tsx",
+      "notes": "Two explicitly disabled cards (Custom provider, MCP server) with accessible reason text added in C5-01."
+    },
+    {
+      "v3Id": 56,
+      "title": "Provider settings",
+      "group": "Connect",
+      "owner": "M3-03",
+      "route": "/settings/connections",
+      "status": "disabled-stub",
+      "impl": "apps/web/src/routes/Review.tsx",
+      "notes": "Disabled with reason; no credential vault in local alpha."
+    },
+    {
+      "v3Id": 57,
+      "title": "MCP server setup",
+      "group": "Connect",
+      "owner": "M3-07",
+      "route": "/settings/connections",
+      "status": "disabled-stub",
+      "impl": "apps/web/src/routes/Review.tsx",
+      "notes": "Disabled with reason; no live MCP server exposed from browser alpha."
+    },
+    {
+      "v3Id": 58,
+      "title": "MCP client setup",
+      "group": "Connect",
+      "owner": "M3-08",
+      "route": "/settings/connections",
+      "status": "unsupported",
+      "impl": null,
+      "notes": "MCP client setup UI not implemented."
+    },
+    {
+      "v3Id": 59,
+      "title": "Tool registry & logs",
+      "group": "Connect",
+      "owner": "M3-08",
+      "route": "/settings/connections",
+      "status": "unsupported",
+      "impl": null,
+      "notes": "Tool registry & logs UI not implemented."
+    },
+    {
+      "v3Id": 60,
+      "title": "Local bridge & plugins",
+      "group": "Connect",
+      "owner": "M6-07",
+      "route": null,
+      "status": "unsupported",
+      "impl": null,
+      "notes": "M6-07 local bridge & plugins not implemented."
+    },
+    {
+      "v3Id": 61,
+      "title": "Handoff overview",
+      "group": "Deliver",
+      "owner": "M4-03",
+      "route": "/p/:projectId/deliver",
+      "status": "static-shell",
+      "impl": "apps/web/src/routes/Deliver.tsx",
+      "notes": "Descriptive cards only; fake buttons removed in M1-05."
+    },
+    {
+      "v3Id": 62,
+      "title": "Inspect & code",
+      "group": "Deliver",
+      "owner": "M4-02",
+      "route": "/p/:projectId/deliver",
+      "status": "static-shell",
+      "impl": "apps/web/src/routes/Deliver.tsx",
+      "notes": "Descriptive card only; export packages exist in packages/export and packages/handoff."
+    },
+    {
+      "v3Id": 63,
+      "title": "Component mapping",
+      "group": "Deliver",
+      "owner": "M6-06",
+      "route": null,
+      "status": "unsupported",
+      "impl": null,
+      "notes": "M6-06 component code mapping UI not implemented."
+    },
+    {
+      "v3Id": 64,
+      "title": "Export & diagnostics",
+      "group": "Deliver",
+      "owner": "M4-02",
+      "route": "/p/:projectId/design/:pageId (Export .lhproj)",
+      "status": "partial",
+      "impl": "apps/web/src/routes/Design.tsx",
+      "notes": ".lhproj archive export works on Design and recovery JSON export works on /projects; HTML/React/SVG export not wired on /deliver yet."
+    },
+    {
+      "v3Id": 65,
+      "title": "Git & delivery checklist",
+      "group": "Deliver",
+      "owner": "M6-06",
+      "route": null,
+      "status": "unsupported",
+      "impl": null,
+      "notes": "M6-06 Git & delivery checklist UI not implemented."
+    }
+  ],
+  "supplementalSurfaces": [
+    {
+      "surfaceId": 1,
+      "name": "Workspace preferences",
+      "stage": "Settings",
+      "backlog": "M1-05 / M1-10",
+      "states": [
+        "Appearance",
+        "Keyboard",
+        "Reset"
+      ],
+      "route": "/settings/preferences",
+      "status": "supported",
+      "notes": "Light/dark/system theme, compact/comfortable density, reset preferences persisted in localStorage."
+    },
+    {
+      "surfaceId": 2,
+      "name": "First frame",
+      "stage": "Design",
+      "backlog": "M1-08",
+      "states": [
+        "Empty canvas",
+        "Quick insert",
+        "Frame selected"
+      ],
+      "route": "/p/:projectId/design/:pageId",
+      "status": "supported",
+      "notes": "Empty canvas state, Frame (F) quick insert, selection state."
+    },
+    {
+      "surfaceId": 3,
+      "name": "Storage recovery",
+      "stage": "Design",
+      "backlog": "M1-06",
+      "states": [
+        "Saved",
+        "Offline",
+        "Quota exceeded",
+        "Recovered"
+      ],
+      "route": "/p/:projectId/design/:pageId",
+      "status": "supported",
+      "notes": "Save status bar, retry button on error, export recovery JSON escape hatch, conflict comparison."
+    },
+    {
+      "surfaceId": 4,
+      "name": "Project lifecycle",
+      "stage": "Projects",
+      "backlog": "M1-07",
+      "states": [
+        "Recent projects",
+        "Confirm delete",
+        "Trash"
+      ],
+      "route": "/projects",
+      "status": "supported",
+      "notes": "Recent projects, move-to-trash confirmation Drawer, Trash section with restore and permanent delete Drawer."
+    },
+    {
+      "surfaceId": 5,
+      "name": "Selection & layers",
+      "stage": "Design",
+      "backlog": "M1-09",
+      "states": [
+        "Multi-select",
+        "Locked",
+        "Invalid drop",
+        "Snapping"
+      ],
+      "route": "/p/:projectId/design/:pageId",
+      "status": "supported",
+      "notes": "Multi-selection inspector, locked layers, snapping."
+    },
+    {
+      "surfaceId": 6,
+      "name": "Tokens & overrides",
+      "stage": "Library",
+      "backlog": "M2-03 / M2-04",
+      "states": [
+        "Inherited",
+        "Mixed",
+        "Override",
+        "Detach"
+      ],
+      "route": "/p/:projectId/design/:pageId (LibraryPanel)",
+      "status": "supported",
+      "notes": "Inherited/overridden token bindings, variant controls, detach/reset."
+    },
+    {
+      "surfaceId": 7,
+      "name": "Import compatibility",
+      "stage": "Projects",
+      "backlog": "M2-02",
+      "states": [
+        "Choose file",
+        "Diagnostics",
+        "Malformed file",
+        "Ready"
+      ],
+      "route": "/p/:projectId/design/:pageId (ImportWizard)",
+      "status": "supported",
+      "notes": "Choose file, diagnostics (role=alert/status), malformed rejection, confirm import."
+    },
+    {
+      "surfaceId": 8,
+      "name": "AI proposals",
+      "stage": "AI",
+      "backlog": "M3-04 / M3-06",
+      "states": [
+        "Running",
+        "Review",
+        "Stale revision",
+        "Cancelled",
+        "Applied",
+        "Rejected"
+      ],
+      "route": "/p/:projectId/review (AiApprovalPanel)",
+      "status": "partial",
+      "notes": "Draft/review/applied/rejected/undone work with mock-local model; streaming cancel/stale conflict UI partial."
+    },
+    {
+      "surfaceId": 9,
+      "name": "Provider diagnostics",
+      "stage": "Connect",
+      "backlog": "M3-02 / M3-03",
+      "states": [
+        "Not configured",
+        "Checking",
+        "Verified example",
+        "Invalid key",
+        "Budget reached",
+        "Revoked"
+      ],
+      "route": "/settings/connections",
+      "status": "disabled-stub",
+      "notes": "Explicitly disabled with accessible reason."
+    },
+    {
+      "surfaceId": 10,
+      "name": "MCP trust",
+      "stage": "Connect",
+      "backlog": "M3-07 / M3-08",
+      "states": [
+        "Discovery",
+        "Review scopes",
+        "Denied",
+        "Timeout",
+        "Revoked"
+      ],
+      "route": "/settings/connections",
+      "status": "disabled-stub",
+      "notes": "Explicitly disabled with accessible reason."
+    },
+    {
+      "surfaceId": 11,
+      "name": "Export & artifacts",
+      "stage": "Deliver",
+      "backlog": "M4-02 / M4-03",
+      "states": [
+        "Configure",
+        "Unsupported",
+        "Rendering",
+        "Ready example",
+        "Failed"
+      ],
+      "route": "/p/:projectId/deliver & /p/:projectId/design/:pageId",
+      "status": "partial",
+      "notes": ".lhproj export & recovery JSON real; HTML/React/SVG artifact dialog not wired in Deliver UI."
+    },
+    {
+      "surfaceId": 12,
+      "name": "Help & onboarding",
+      "stage": "Projects",
+      "backlog": "M5-01",
+      "states": [
+        "First use",
+        "Shortcut help",
+        "Hints dismissed"
+      ],
+      "route": "HelpDrawer + OnboardingHints",
+      "status": "supported",
+      "notes": "First-use hints, dismiss persists, HelpDrawer restore button fixed in C5-01 to actually reset localStorage and re-show hints. Header/HelpDrawer hidden on /projects."
+    },
+    {
+      "surfaceId": 13,
+      "name": "Collaboration",
+      "stage": "Review",
+      "backlog": "M6-08 / M6-09",
+      "states": [
+        "Invite",
+        "Pending",
+        "Read-only",
+        "Comment",
+        "Resolved"
+      ],
+      "route": null,
+      "status": "unsupported",
+      "notes": "M6-08/M6-09 collaboration deferred."
+    },
+    {
+      "surfaceId": 14,
+      "name": "Branch conflict",
+      "stage": "Explore",
+      "backlog": "M6-04",
+      "states": [
+        "Clean merge",
+        "Conflict",
+        "Stale base",
+        "Abort"
+      ],
+      "route": null,
+      "status": "unsupported",
+      "notes": "M6-04 branch conflict deferred."
+    },
+    {
+      "surfaceId": 15,
+      "name": "Plugin permissions",
+      "stage": "Connect",
+      "backlog": "M6-07 / M9-01",
+      "states": [
+        "Discover",
+        "Permissions",
+        "Incompatible",
+        "Revoked"
+      ],
+      "route": null,
+      "status": "unsupported",
+      "notes": "M6-07/M9-01 plugins deferred."
+    },
+    {
+      "surfaceId": 16,
+      "name": "Desktop lifecycle",
+      "stage": "Settings",
+      "backlog": "M7-01 / M7-02",
+      "states": [
+        "Open local file",
+        "Permission denied",
+        "Migration",
+        "Rollback"
+      ],
+      "route": null,
+      "status": "unsupported",
+      "notes": "M7 desktop lifecycle deferred."
+    },
+    {
+      "surfaceId": 17,
+      "name": "Tablet & phone",
+      "stage": "Review",
+      "backlog": "M8-01 / M8-02",
+      "states": [
+        "Preview",
+        "Layers drawer",
+        "Review approval",
+        "Offline",
+        "Read-only"
+      ],
+      "route": "/p/:projectId/design/:pageId (mobile Drawers)",
+      "status": "partial",
+      "notes": "Responsive drawers at 320/390/768 work; dedicated mobile approval/read-only flows deferred to M8."
+    }
+  ]
+}

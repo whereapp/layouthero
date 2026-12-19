@@ -1,0 +1,117 @@
+:root {
+  --lh-token-tok-surface-canvas: rgb(248,249,252);
+  --lh-token-tok-surface-card: rgb(255,255,255);
+  --lh-token-tok-accent-primary: rgb(16,185,129);
+  --lh-token-tok-space-md: 16px;
+  --lh-token-tok-radius-card: 12px;
+}
+.lh-document { position: relative; max-width: 100%; }
+@media (max-width: 768px) {
+  .lh-document > * { max-width: 100%; }
+  .lh-document img { max-width: 100%; height: auto; }
+}
+.lh-d0c17846-c18e-4b9f-8784-8acdb238e7f0 {
+  width: 100%;
+  minWidth: 0px;
+  maxWidth: 1000000000px;
+  minHeight: 0px;
+  maxHeight: 1000000000px;
+  padding: 16px 16px 16px 16px;
+  flexDirection: column;
+  gap: 16px;
+  alignItems: flex-start;
+  justifyContent: flex-start;
+  background-color: rgb(248,249,252);
+  background-color: var(--lh-token-tok-surface-canvas);
+  position: absolute;
+  left: 0px;
+  top: 0px;
+  transform: rotate(0rad);
+}
+.lh-aa7cdb37-a904-439b-8e56-599423214693 {
+  width: 100%;
+  minWidth: 0px;
+  maxWidth: 1000000000px;
+  minHeight: 0px;
+  maxHeight: 1000000000px;
+  padding: 16px 16px 16px 16px;
+  flexDirection: row;
+  gap: 12px;
+  alignItems: center;
+  justifyContent: flex-start;
+  background-color: rgb(255,255,255);
+  background-color: var(--lh-token-tok-surface-card);
+  position: absolute;
+  left: 0px;
+  top: 0px;
+  transform: rotate(0rad);
+}
+.lh-d9cb351d-d07e-4236-8278-935895dec999 {
+  width: 64px;
+  minWidth: 0px;
+  maxWidth: 1000000000px;
+  height: 64px;
+  minHeight: 0px;
+  maxHeight: 1000000000px;
+  background-color: rgb(16,185,129);
+  position: absolute;
+  left: 0px;
+  top: 0px;
+  transform: rotate(0rad);
+}
+.lh-8fe29296-f607-4bd7-8c9f-18283fec045e {
+  width: 100%;
+  minWidth: 0px;
+  maxWidth: 1000000000px;
+  height: 28px;
+  minHeight: 0px;
+  maxHeight: 1000000000px;
+  background-color: rgb(15,23,42);
+  position: absolute;
+  left: 0px;
+  top: 0px;
+  transform: rotate(0rad);
+}
+.lh-3fb06342-c51b-4d05-80c9-959c71a8a06f {
+  width: 100%;
+  minWidth: 0px;
+  maxWidth: 1000000000px;
+  minHeight: 0px;
+  maxHeight: 1000000000px;
+  padding: 12px 12px 12px 12px;
+  flexDirection: column;
+  gap: 12px;
+  alignItems: flex-start;
+  justifyContent: flex-start;
+  background-color: rgb(255,255,255);
+  background-color: var(--lh-token-tok-surface-card);
+  position: absolute;
+  left: 0px;
+  top: 0px;
+  transform: rotate(0rad);
+}
+.lh-4539b1bb-559e-409b-8895-ebbdf5d06a85 {
+  width: 100%;
+  minWidth: 0px;
+  maxWidth: 1000000000px;
+  height: 26px;
+  minHeight: 0px;
+  maxHeight: 1000000000px;
+  background-color: rgb(15,23,42);
+  position: absolute;
+  left: 0px;
+  top: 0px;
+  transform: rotate(0rad);
+}
+.lh-90e7f392-bc85-4a14-8415-b4b62aa6411a {
+  width: 128px;
+  minWidth: 0px;
+  maxWidth: 1000000000px;
+  height: 40px;
+  minHeight: 0px;
+  maxHeight: 1000000000px;
+  position: absolute;
+  left: 0px;
+  top: 0px;
+  transform: rotate(0rad);
+}

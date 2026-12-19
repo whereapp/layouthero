@@ -1,5 +1,7 @@
 # M2-02 — Assets and safe import/export archive (dowody)
 
+**Uzupełnienie RS07:** pełny manifest i atomowy import `.lhproj` do nowego projektu w IndexedDB opisuje [dowód RS07](../RS07/README.md). Ograniczenie nr 1 poniżej (import tylko w pamięci sesji `Design.tsx`) zostało zastąpione przez RS07.
+
 **Zakres z [`docs/production-plan/BACKLOG.md`](../../BACKLOG.md) (`M2-02`) i [`docs/production-plan/SCREENS.md`](../../SCREENS.md) (ekrany 6, 25):**
 - Hasz SHA-256 zasobów (`sha256Hex` przez Web Crypto API), metadane MIME, rozmiar i wymiary, bez ścieżek bezwzględnych i sekretów.
 - Sanityzacja SVG (`sanitizeSvg` w `packages/core/src/svg.ts`): usuwanie `DOCTYPE`/`ENTITY`, `<script>`, `<foreignObject>`, atrybutów `on*`, niebezpiecznych URI (`javascript:`, `data:`, `vbscript:`, `file:`) w `href`/`xlink:href`/`src` oraz niebezpiecznych `url(...)` w `style`, z jawnymi diagnostykami (`stripped` / `unsupported`).

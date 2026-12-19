@@ -126,6 +126,41 @@ describe("browser-safe host contract", () => {
           rgbaBase64: "AQIDBA==",
         };
       },
+      projectFrame(payloadJson) {
+        const req = JSON.parse(payloadJson) as { width: number; height: number };
+        return {
+          ok: true,
+          revision: 3,
+          width: req.width,
+          height: req.height,
+          layoutContentHash: "hash-1",
+          nodes: [],
+          diagnostics: [],
+          stats: { mode: "full", drawn: 0, culled: 0, pixelsRedrawn: 0, fullRedraw: true, dirtyRects: [] },
+          rgbaPtr: 0,
+          rgbaLen: 4,
+        };
+      },
+      rasterFrame() {
+        return {
+          ok: true,
+          revision: 3,
+          width: 10,
+          height: 10,
+          layoutContentHash: "hash-1",
+          nodes: [],
+          diagnostics: [],
+          stats: { mode: "full", drawn: 0, culled: 0, pixelsRedrawn: 0, fullRedraw: true, dirtyRects: [] },
+          rgbaPtr: 0,
+          rgbaLen: 4,
+        };
+      },
+      patchFrame() {
+        throw new Error("patch not used in this test");
+      },
+      readRgba(_ptr, len) {
+        return new Uint8Array([1, 2, 3, 4]).subarray(0, len);
+      },
       hitTest(x, y) {
         return { ok: true, id: x >= 0 && y >= 0 ? "root" : null };
       },

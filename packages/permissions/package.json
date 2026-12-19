@@ -2,6 +2,7 @@
   "name": "@layouthero/permissions",
   "version": "0.1.0",
   "private": true,
+  "license": "AGPL-3.0-only",
   "type": "module",
   "main": "./src/index.ts",
   "types": "./src/index.ts",
@@ -14,6 +15,7 @@
   },
   "devDependencies": {
     "typescript": "~7.0.2",
-    "vitest": "^5.1.2"
+    "vitest": "^5.1.2",
+    "@types/node": "^26.6.12"
   }
 }

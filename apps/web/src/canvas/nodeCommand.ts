@@ -16,6 +16,8 @@ import {
 } from "@layouthero/core";
 import type { CanvasBatch } from "./types.ts";
 import { validateGeometry } from "./frameCommand.ts";
+import { validateLayoutGridForFrame } from "./layoutGrid.ts";
+import { validateBaselineGridForFrame } from "./baselineGrid.ts";
 import { describeSelectionBlock, selectionBlock } from "./selection.ts";
 
 export type NodeCommandResult =
@@ -144,6 +146,32 @@ export function updateNodeCommand(input: {
       node,
     );
     if (error) return { ok: false, message: error };
+  }
+  if (input.patch.layout_grids !== undefined && input.patch.layout_grids !== null) {
+    if (input.patch.layout_grids.length > 0 && node.kind !== "frame") {
+      return { ok: false, message: "Layout grids can only be attached to frame layers." };
+    }
+    const targetWidth = input.patch.geometry?.width ?? node.geometry.width;
+    const seen = new Set<string>();
+    for (const grid of input.patch.layout_grids) {
+      if (seen.has(grid.id.value)) {
+        return { ok: false, message: `Duplicate layout grid id ${grid.id.value}.` };
+      }
+      seen.add(grid.id.value);
+      const checked = validateLayoutGridForFrame(targetWidth, grid);
+      if (!checked.ok) {
+        return { ok: false, message: checked.message };
+      }
+    }
+  }
+  if (input.patch.baseline_grid !== undefined && input.patch.baseline_grid !== null) {
+    if (node.kind !== "frame") {
+      return { ok: false, message: "Baseline grid can only be attached to frame layers." };
+    }
+    const checked = validateBaselineGridForFrame(input.patch.baseline_grid);
+    if (!checked.ok) {
+      return { ok: false, message: checked.message };
+    }
   }
 
   return {

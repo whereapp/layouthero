@@ -1,0 +1,196 @@
+{
+  "schema": "layouthero-c3-06-pilot-v1",
+  "adapters": [
+    {
+      "id": "mock-provider-1",
+      "kind": "mock",
+      "authorized": true,
+      "calls": 1
+    },
+    {
+      "id": "live-local",
+      "kind": "remote",
+      "transport": "http",
+      "authorized": true,
+      "consent": "granted",
+      "bearerHeaderVerified": true,
+      "calls": 1
+    }
+  ],
+  "beforeConsentBlocked": true,
+  "pilotScopedEdits": [
+    {
+      "id": "pilot-1",
+      "brief": "Pilot 1: accept paint on n-1",
+      "scope": {
+        "frameIds": [
+          "n-1"
+        ],
+        "tokenIds": [],
+        "assetIds": [
+          "none"
+        ]
+      },
+      "status": "accepted",
+      "mode": "accept",
+      "proposalId": "prop-2d537f98-72dc-4126-bac6-f79881b1abd3",
+      "revisionBefore": 1,
+      "revisionAfter": 2,
+      "elapsedMs": 2,
+      "tokens": {
+        "estimated": 500,
+        "actual": null
+      },
+      "cost": {
+        "known": false,
+        "value": null,
+        "label": "unknown (no price list)"
+      }
+    },
+    {
+      "id": "pilot-2",
+      "brief": "Pilot 2: accept paint on n-1",
+      "scope": {
+        "frameIds": [
+          "n-1"
+        ],
+        "tokenIds": [],
+        "assetIds": [
+          "none"
+        ]
+      },
+      "status": "accepted",
+      "mode": "accept",
+      "proposalId": "prop-4da24f92-b146-4933-b581-bbf2df58947b",
+      "revisionBefore": 2,
+      "revisionAfter": 3,
+      "elapsedMs": 1,
+      "tokens": {
+        "estimated": 500,
+        "actual": null
+      },
+      "cost": {
+        "known": false,
+        "value": null,
+        "label": "unknown (no price list)"
+      }
+    },
+    {
+      "id": "pilot-3",
+      "brief": "Pilot 3: accept paint on n-1",
+      "scope": {
+        "frameIds": [
+          "n-1"
+        ],
+        "tokenIds": [],
+        "assetIds": [
+          "none"
+        ]
+      },
+      "status": "accepted",
+      "mode": "accept",
+      "proposalId": "prop-46093b69-42e7-4de8-a72b-b3d802310305",
+      "revisionBefore": 3,
+      "revisionAfter": 4,
+      "elapsedMs": 1,
+      "tokens": {
+        "estimated": 500,
+        "actual": null
+      },
+      "cost": {
+        "known": false,
+        "value": null,
+        "label": "unknown (no price list)"
+      }
+    },
+    {
+      "id": "pilot-4",
+      "brief": "Pilot 4: accept paint on n-1",
+      "scope": {
+        "frameIds": [
+          "n-1"
+        ],
+        "tokenIds": [],
+        "assetIds": [
+          "none"
+        ]
+      },
+      "status": "accepted",
+      "mode": "accept",
+      "proposalId": "prop-8ae63dac-4729-48d8-a4f3-fa2d5ddbd48e",
+      "revisionBefore": 4,
+      "revisionAfter": 5,
+      "elapsedMs": 1,
+      "tokens": {
+        "estimated": 500,
+        "actual": null
+      },
+      "cost": {
+        "known": false,
+        "value": null,
+        "label": "unknown (no price list)"
+      }
+    },
+    {
+      "id": "pilot-5",
+      "brief": "Pilot 5: reject paint on n-1",
+      "scope": {
+        "frameIds": [
+          "n-1"
+        ],
+        "tokenIds": [],
+        "assetIds": [
+          "none"
+        ]
+      },
+      "status": "rejected",
+      "mode": "reject",
+      "proposalId": "prop-3dda93e5-45c8-41d0-8547-965f816f6b04",
+      "revisionBefore": 5,
+      "revisionAfter": 5,
+      "elapsedMs": 0,
+      "tokens": {
+        "estimated": 500,
+        "actual": null
+      },
+      "cost": {
+        "known": false,
+        "value": null,
+        "label": "unknown (no price list)"
+      }
+    },
+    {
+      "id": "pilot-6",
+      "brief": "Pilot 6: stale paint on n-1",
+      "scope": {
+        "frameIds": [
+          "n-1"
+        ],
+        "tokenIds": [],
+        "assetIds": [
+          "none"
+        ]
+      },
+      "status": "failed",
+      "mode": "stale",
+      "proposalId": "prop-1033aedf-1e3d-4466-9cf6-2a04fe4a8806",
+      "revisionBefore": 5,
+      "revisionAfter": 6,
+      "elapsedMs": 1,
+      "tokens": {
+        "estimated": 500,
+        "actual": null
+      },
+      "cost": {
+        "known": false,
+        "value": null,
+        "label": "unknown (no price list)"
+      },
+      "errorCode": "STALE_CONFLICT"
+    }
+  ],
+  "accepted": 4,
+  "rejected": 1,
+  "failed": 1,
+  "uncontrolledWrites": 0
+}

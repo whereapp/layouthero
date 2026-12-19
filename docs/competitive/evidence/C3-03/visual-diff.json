@@ -1,0 +1,17 @@
+{
+  "schema": "layouthero-c3-03-visual-v1",
+  "width": 390,
+  "height": 219,
+  "profile": "shapes",
+  "renderer": "target/wasm32-unknown-unknown/release/lh_adapter.wasm",
+  "beforeRgbaSha256": "c963ef104ffedcf86073154392108b254c288059340edbe43b0659ee968d755b",
+  "afterRgbaSha256": "5f5f6fb19b82486068b04033ac0ae6fdf16eafa52c9006e4164cc6fafee9e9ad",
+  "changedPixels": 85410,
+  "totalPixels": 85410,
+  "affectedPages": [
+    "page-1"
+  ],
+  "affectedFrames": [
+    "frame-a"
+  ]
+}

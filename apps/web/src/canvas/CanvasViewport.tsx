@@ -19,6 +19,15 @@ import {
 import { InlineTextEditor } from "./InlineTextEditor.tsx";
 import { updateNodeCommand } from "./nodeCommand.ts";
 import {
+  deepHitStack,
+  enterGroupHit,
+  exitSelectionToParent,
+  nextDeepHit,
+  type DeepHit,
+} from "./deepSelect.ts";
+import { duplicateSelectionCommand, type DuplicateMemory } from "./duplicate.ts";
+import { Minimap } from "./Minimap.tsx";
+import {
   boundsForIds,
   boundsForPage,
   describeSelectionBlock,
@@ -28,6 +37,7 @@ import {
   topmostIds,
   topmostSelectable,
   worldToLocalRect,
+  type MarqueeMode,
 } from "./selection.ts";
 import {
   collectSnapTargets,
@@ -38,12 +48,31 @@ import {
   type SnapHandle,
 } from "./snap.ts";
 import { surfaceForPage } from "./surface.ts";
+import { collectVisibleLayoutGrids } from "./layoutGrid.ts";
+import { collectVisibleBaselineGrids } from "./baselineGrid.ts";
+import {
+  buildOutlineSceneNodes,
+  collectOutlineShapes,
+  pickOutlineStrokeHit,
+} from "./outline.ts";
+import {
+  PIXEL_GRID_MIN_ZOOM,
+  buildPixelPreviewDocument,
+  computePixelGridLines,
+  isPixelPreviewSceneValid,
+  normalizeSceneBoxesFromRaster,
+  targetRasterSize,
+  type PixelPreviewScale,
+} from "./pixelPreview.ts";
+import { PointerFrameQueue } from "./frameQueue.ts";
+import { collectImageLayers, drawImageLayers, releaseAssetImages } from "./assetLayers.ts";
 import type { Camera, CanvasBatch, CanvasTool, Rect, SceneBox } from "./types.ts";
 import { loadCanvasRenderer } from "./wasmArtifact.ts";
 
 const HANDLES: readonly SnapHandle[] = ["nw", "n", "ne", "e", "se", "s", "sw", "w"];
 const DRAG_THRESHOLD_PX = 3;
 const HANDLE_HIT_RADIUS_PX = 7;
+const EMPTY_ASSET_URLS: Readonly<Record<string, string>> = {};
 
 interface Draft {
   x0: number;
@@ -63,6 +92,8 @@ type PointerGesture =
       initialRect: Rect;
       moved: boolean;
       blockedReason: string | null;
+      lastWorld?: { x: number; y: number };
+      lastAltKey?: boolean;
     }
   | {
       kind: "resize";
@@ -74,6 +105,9 @@ type PointerGesture =
       startWorld: { x: number; y: number };
       initialRect: Rect;
       moved: boolean;
+      lastWorld?: { x: number; y: number };
+      lastShiftKey?: boolean;
+      lastAltKey?: boolean;
     }
   | {
       kind: "marquee";
@@ -88,6 +122,9 @@ interface SceneState {
   scene: RendererScene;
   wire: string;
   pageId: string;
+  pixelPreviewScale: PixelPreviewScale;
+  worldWidth: number;
+  worldHeight: number;
 }
 
 export interface CanvasActions {
@@ -115,6 +152,15 @@ export interface CanvasViewportProps {
   onSceneChange?: (nodes: readonly SceneBox[] | null) => void;
   previewWidth?: number;
   onPreviewWidthChange?: (width: number) => void;
+  /** SHA-256 -> data URL for project assets. Used to paint image layers over the renderer pass. */
+  assetUrls?: Readonly<Record<string, string>>;
+  /** True while the project asset list is still loading; suppresses missing-asset placeholders. */
+  assetsLoading?: boolean;
+  /** Save/validate a replacement image for a missing asset layer and update its asset_ref. */
+  onReattachAsset?: (
+    nodeId: string,
+    file: File,
+  ) => Promise<{ ok: boolean; error?: string }> | { ok: boolean; error?: string };
 }
 
 function roundCoord(value: number): number {
@@ -193,16 +239,27 @@ export const CanvasViewport: React.FC<CanvasViewportProps> = ({
   onSceneChange,
   previewWidth,
   onPreviewWidthChange,
+  assetUrls = EMPTY_ASSET_URLS,
+  assetsLoading = false,
+  onReattachAsset,
 }) => {
   const page = document.manifest.pages.find((item) => item.id.value === pageId) ?? null;
   const viewRef = React.useRef<HTMLDivElement>(null);
   const bitmapRef = React.useRef<HTMLCanvasElement>(null);
+  const reattachInputRef = React.useRef<HTMLInputElement>(null);
+  const reattachNodeIdRef = React.useRef<string | null>(null);
   const userMovedRef = React.useRef(false);
   const spaceRef = React.useRef(false);
   const panRef = React.useRef<{ pointerId: number; x: number; y: number; camera: Camera } | null>(null);
   const draftRef = React.useRef<Draft | null>(null);
   const gestureRef = React.useRef<PointerGesture | null>(null);
   const viewSizeRef = React.useRef({ width: 640, height: 400 });
+  // PF11: coalesce pointer-move preview updates to the latest position per frame.
+  const frameQueueRef = React.useRef<PointerFrameQueue | null>(null);
+  if (frameQueueRef.current === null) {
+    frameQueueRef.current = new PointerFrameQueue();
+  }
+  const frameQueue = frameQueueRef.current;
 
   const [camera, setCamera] = React.useState<Camera>(initialCamera ?? { x: 0, y: 0, zoom: 1 });
   const responsivePreviewWidths = [320, 390, 768, 1440];
@@ -224,8 +281,15 @@ export const CanvasViewport: React.FC<CanvasViewportProps> = ({
   const [viewSize, setViewSize] = React.useState({ width: 0, height: 0 });
   const [spaceDown, setSpaceDown] = React.useState(false);
   const [snapEnabled, setSnapEnabled] = React.useState(true);
+  const snapEnabledRef = React.useRef(true);
+  const [pixelSnapEnabled, setPixelSnapEnabled] = React.useState(false);
+  const pixelSnapEnabledRef = React.useRef(false);
   const [draft, setDraftState] = React.useState<Draft | null>(null);
   const [marquee, setMarquee] = React.useState<Draft | null>(null);
+  const [marqueeMode, setMarqueeMode] = React.useState<MarqueeMode>("intersect");
+  const [hitStack, setHitStack] = React.useState<DeepHit[]>([]);
+  const duplicateMemoryRef = React.useRef<DuplicateMemory | null>(null);
+  const previousSelectionRef = React.useRef<string[]>([]);
   const [dragPreview, setDragPreview] = React.useState<{ nodeId: string; rect: Rect } | null>(null);
   const [snapGuides, setSnapGuides] = React.useState<SnapGuide[]>([]);
   const [status, setStatus] = React.useState("Commands go through the document command service. This canvas does not save.");
@@ -233,24 +297,82 @@ export const CanvasViewport: React.FC<CanvasViewportProps> = ({
   const [sceneError, setSceneError] = React.useState<string | null>(null);
   const [renderer, setRenderer] = React.useState<RustRenderer | null>(null);
   const [sceneState, setSceneState] = React.useState<SceneState | null>(null);
+  const [pixelPreviewScale, setPixelPreviewScale] = React.useState<PixelPreviewScale>("off");
+  const [outlineMode, setOutlineMode] = React.useState(false);
   const [inlineEditNodeId, setInlineEditNodeId] = React.useState<string | null>(null);
   const inlineEditNodeIdRef = React.useRef<string | null>(null);
   const statusId = React.useId();
+  const fitSelectionReasonId = React.useId();
+  const fitSelectionDisabled = selection.length === 0;
+  const fitSelectionDisabledReason = fitSelectionDisabled
+    ? "Select at least one layer to fit the selection."
+    : undefined;
 
   const wire = React.useMemo(() => toJson(document), [document]);
   const surface = React.useMemo(() => (page ? surfaceForPage(page) : null), [page]);
   // The canonical document stays intact. The renderer receives a derived view with only the
-  // active page because the Rust projection paints roots from every page it receives.
+  // active page (and without editor-only section/guide metadata) because the Rust projection
+  // paints roots from every page it receives.
   const renderDocument = React.useMemo(() => {
-    if (!page || document.manifest.pages.length <= 1) return document;
+    if (!page) return document;
+    const hasEditorPageMeta = Boolean(page.sections);
+    const hasNodeGuideMeta = page.nodes.some(
+      (n) => n.layout_grids !== undefined || n.baseline_grid !== undefined,
+    );
+    if (document.manifest.pages.length <= 1 && !hasEditorPageMeta && !hasNodeGuideMeta) {
+      return document;
+    }
+    const cleanNodes = hasNodeGuideMeta
+      ? page.nodes.map((node) => {
+          if (node.layout_grids === undefined && node.baseline_grid === undefined) return node;
+          const { layout_grids: _lg, baseline_grid: _bg, ...rest } = node;
+          return rest;
+        })
+      : page.nodes;
+    const cleanPage = hasEditorPageMeta
+      ? (({ sections: _s, ...rest }) => ({ ...rest, nodes: cleanNodes }))(page)
+      : { ...page, nodes: cleanNodes };
     return {
       ...document,
-      manifest: { ...document.manifest, pages: [page] },
+      manifest: { ...document.manifest, pages: [cleanPage] },
     };
   }, [document, page]);
-  // Guard against stale bounds: only expose scene when it matches the current document wire and page.
+  // Guard against stale bounds/rasters: invalidate immediately when wire, page, or pixel preview scale changes.
   const activeScene =
-    sceneState && sceneState.wire === wire && sceneState.pageId === pageId ? sceneState.scene : null;
+    sceneState &&
+    isPixelPreviewSceneValid(sceneState, { wire, pageId, pixelPreviewScale })
+      ? sceneState.scene
+      : null;
+  const imageLayers = React.useMemo(
+    () => (page && activeScene ? collectImageLayers(page, activeScene.nodes) : []),
+    [activeScene, page],
+  );
+  const missingImageLayers = React.useMemo(
+    () =>
+      assetsLoading
+        ? []
+        : imageLayers.filter((layer) => !assetUrls[layer.sha256]),
+    [assetUrls, assetsLoading, imageLayers],
+  );
+  // Image layers are projected by Rust but marked unpainted (UNSUPPORTED_ASSET).
+  // Expose visible image boxes to hit-selection so they behave like normal layers.
+  // In Outline mode, every non-hidden node acts as a hittable wireframe outline while
+  // hidden layers stay strictly invisible and non-selectable.
+  const hitSceneNodes = React.useMemo(() => {
+    if (!activeScene) return [];
+    if (outlineMode && page) {
+      return buildOutlineSceneNodes(page, activeScene.nodes);
+    }
+    if (imageLayers.length === 0) return activeScene.nodes;
+    const imageIds = new Set(imageLayers.map((layer) => layer.nodeId));
+    return activeScene.nodes.map((node) =>
+      imageIds.has(node.id) ? { ...node, painted: true } : node,
+    );
+  }, [activeScene, imageLayers, outlineMode, page]);
+  const outlineShapes = React.useMemo(
+    () => (outlineMode && page ? collectOutlineShapes(page, activeScene?.nodes ?? null) : []),
+    [activeScene, outlineMode, page],
+  );
 
   React.useEffect(() => {
     onSceneChange?.(activeScene?.nodes ?? null);
@@ -270,13 +392,17 @@ export const CanvasViewport: React.FC<CanvasViewportProps> = ({
   }, []);
 
   const cancelInteractions = React.useCallback(() => {
+    frameQueue.cancel();
     panRef.current = null;
     gestureRef.current = null;
     setDraft(null);
     setMarquee(null);
+    setHitStack([]);
     setDragPreview(null);
     setSnapGuides([]);
-  }, [setDraft]);
+  }, [frameQueue, setDraft]);
+
+  React.useEffect(() => () => frameQueue.cancel(), [frameQueue]);
 
   const closeInlineEditor = React.useCallback((focusCanvas: boolean) => {
     inlineEditNodeIdRef.current = null;
@@ -491,7 +617,21 @@ export const CanvasViewport: React.FC<CanvasViewportProps> = ({
       const renderSize = isResponsivePreviewWidth(effectivePreviewWidth)
         ? toPreviewSize(effectivePreviewWidth)
         : { width: surface.width, height: surface.height };
-      const projected = renderer.projectShapes(renderDocument, renderSize.width, renderSize.height);
+      const rasterTarget = targetRasterSize(renderSize, pixelPreviewScale);
+      if (!rasterTarget.ok) {
+        setSceneState(null);
+        setSceneError(rasterTarget.error);
+        return;
+      }
+      const previewDoc = buildPixelPreviewDocument(renderDocument, rasterTarget.rasterScale);
+      const rawProjected = renderer.projectShapes(previewDoc, rasterTarget.width, rasterTarget.height);
+      const projected: RendererScene =
+        rasterTarget.rasterScale === 1
+          ? rawProjected
+          : {
+              ...rawProjected,
+              nodes: normalizeSceneBoxesFromRaster(rawProjected.nodes, rasterTarget.rasterScale),
+            };
       if (toJson(document) !== wire) {
         setSceneState(null);
         setSceneError("The document changed while the renderer was reading it.");
@@ -501,24 +641,58 @@ export const CanvasViewport: React.FC<CanvasViewportProps> = ({
         current &&
         current.wire === wire &&
         current.pageId === pageId &&
+        current.pixelPreviewScale === pixelPreviewScale &&
+        current.worldWidth === renderSize.width &&
+        current.worldHeight === renderSize.height &&
         current.scene.layoutContentHash === projected.layoutContentHash &&
         current.scene.revision === projected.revision &&
         current.scene.width === projected.width &&
         current.scene.height === projected.height
           ? current
-          : { scene: projected, wire, pageId },
+          : {
+              scene: projected,
+              wire,
+              pageId,
+              pixelPreviewScale,
+              worldWidth: renderSize.width,
+              worldHeight: renderSize.height,
+            },
       );
       setSceneError(null);
     } catch (error) {
       setSceneState(null);
       setSceneError(error instanceof Error ? error.message : String(error));
     }
-  }, [renderer, document, page, pageId, surface, wire, effectivePreviewWidth, renderDocument]);
+  }, [
+    renderer,
+    document,
+    page,
+    pageId,
+    surface,
+    wire,
+    effectivePreviewWidth,
+    renderDocument,
+    pixelPreviewScale,
+  ]);
+
+  const assetUrlsRef = React.useRef(assetUrls);
+  assetUrlsRef.current = assetUrls;
+  React.useEffect(() => {
+    return () => {
+      releaseAssetImages(Object.values(assetUrlsRef.current));
+    };
+  }, []);
 
   React.useLayoutEffect(() => {
     const canvas = bitmapRef.current;
-    if (!canvas || !activeScene) return;
+    if (!canvas) return;
     const context = canvas.getContext("2d");
+    if (!activeScene) {
+      if (context) {
+        context.clearRect(0, 0, Math.max(1, canvas.width), Math.max(1, canvas.height));
+      }
+      return;
+    }
     if (!context) {
       setSceneError("2D canvas is unavailable in this browser.");
       return;
@@ -532,7 +706,12 @@ export const CanvasViewport: React.FC<CanvasViewportProps> = ({
     const image = context.createImageData(activeScene.width, activeScene.height);
     image.data.set(activeScene.rgba);
     context.putImageData(image, 0, 0);
-  }, [activeScene]);
+    let cancelled = false;
+    void drawImageLayers(context, imageLayers, assetUrls, () => cancelled);
+    return () => {
+      cancelled = true;
+    };
+  }, [activeScene, assetUrls, imageLayers]);
 
   React.useEffect(() => {
     if (initialCamera || userMovedRef.current || !page) return;
@@ -679,6 +858,41 @@ export const CanvasViewport: React.FC<CanvasViewportProps> = ({
     [activeScene, document, onCommand, onPreview, page, pageId, report],
   );
 
+  const duplicateSelection = React.useCallback(() => {
+    if (!page || selection.length === 0) return;
+    const built = duplicateSelectionCommand({
+      document,
+      pageId,
+      selection,
+      memory: duplicateMemoryRef.current,
+    });
+    if (!built.ok) {
+      report(built.message);
+      return;
+    }
+    if (onPreview) {
+      const preview = onPreview(built.batch);
+      if (!preview.ok) {
+        report(preview.error.message);
+        return;
+      }
+    }
+    const applied = onCommand(built.batch);
+    if (!applied.ok) {
+      report(applied.error.message);
+      return;
+    }
+    duplicateMemoryRef.current = {
+      revision: applied.value.revision,
+      selectionIds: [...built.newIds],
+      offset: { ...built.offset },
+    };
+    onSelectionChange(built.newIds);
+    report(
+      `Duplicated ${built.newIds.length} layer(s) by ${built.offset.x},${built.offset.y} at revision ${applied.value.revision}.`,
+    );
+  }, [document, onCommand, onPreview, onSelectionChange, page, pageId, report, selection]);
+
   if (!page || !surface) {
     return <p role="alert">Page {pageId} is not in this document. Nothing was saved.</p>;
   }
@@ -760,9 +974,10 @@ export const CanvasViewport: React.FC<CanvasViewportProps> = ({
     }
     const world = pointFromEvent(event);
     if (tool === "frame" || tool === "rect" || tool === "ellipse" || tool === "text") {
-      const targets = collectSnapTargets(page, activeScene?.nodes ?? null);
+      const targets = snapEnabledRef.current ? collectSnapTargets(page, activeScene?.nodes ?? null) : [];
       const snapped = snapPoint(world, targets, camera.zoom, {
-        disabled: !snapEnabled || event.altKey,
+        disabled: event.altKey,
+        pixelSnap: pixelSnapEnabledRef.current,
       });
       setDraft({ x0: snapped.x, y0: snapped.y, x1: snapped.x, y1: snapped.y });
       return;
@@ -771,6 +986,26 @@ export const CanvasViewport: React.FC<CanvasViewportProps> = ({
     if (!activeScene) {
       if (!event.shiftKey) onSelectionChange([]);
       report(sceneError ?? rendererError ?? "Renderer scene is unavailable. Use the layer tree to select.");
+      return;
+    }
+
+    const hitNodes = outlineMode ? hitSceneNodes : activeScene.nodes;
+    const stack = deepHitStack(page, hitNodes, world.x, world.y);
+    setHitStack(stack);
+    if (event.altKey || event.detail >= 2) {
+      const current = selection.length === 1 ? selection[0]! : null;
+      const groupHit = current
+        ? enterGroupHit(page, hitNodes, world.x, world.y, current)
+        : null;
+      const deepHit = groupHit ?? nextDeepHit(stack, selection);
+      if (deepHit) {
+        onSelectionChange([deepHit.id]);
+        report(`Deep selected ${deepHit.name} (${deepHit.kind}).`);
+        return;
+      }
+      const blocked = stack.find((hit) => !hit.selectable);
+      if (blocked?.blockedReason) report(describeSelectionBlock(page, blocked.id, blocked.blockedReason));
+      else report("No deeper layer under cursor.");
       return;
     }
 
@@ -790,7 +1025,12 @@ export const CanvasViewport: React.FC<CanvasViewportProps> = ({
       return;
     }
 
-    const hit = topmostSelectable(page, activeScene.nodes, world.x, world.y);
+    const strokeHit = outlineMode
+      ? pickOutlineStrokeHit(page, activeScene.nodes, world.x, world.y, camera.zoom)
+      : null;
+    const hit = strokeHit
+      ? { id: strokeHit.id, blockedId: null, reason: null }
+      : topmostSelectable(page, hitSceneNodes, world.x, world.y);
     if (hit.id) {
       const nextSelection = event.shiftKey ? toggleSelection(selection, hit.id) : [hit.id];
       onSelectionChange(nextSelection);
@@ -825,6 +1065,7 @@ export const CanvasViewport: React.FC<CanvasViewportProps> = ({
     }
 
     if (!event.shiftKey) {
+      previousSelectionRef.current = [...selection];
       onSelectionChange([]);
       gestureRef.current = {
         kind: "marquee",
@@ -840,20 +1081,97 @@ export const CanvasViewport: React.FC<CanvasViewportProps> = ({
     }
   };
 
+  const computeGestureSnap = (
+    gesture: PointerGesture,
+    world: { x: number; y: number },
+    opts: { shiftKey: boolean; altKey: boolean; magneticSnap: boolean; pixelSnap: boolean },
+  ) => {
+    if (gesture.kind === "move") {
+      const dx = world.x - gesture.startWorld.x;
+      const dy = world.y - gesture.startWorld.y;
+      const candidate: Rect = {
+        x: roundCoord(gesture.initialRect.x + dx),
+        y: roundCoord(gesture.initialRect.y + dy),
+        width: gesture.initialRect.width,
+        height: gesture.initialRect.height,
+      };
+      const targets = opts.magneticSnap
+        ? collectSnapTargets(page, activeScene?.nodes ?? null, [gesture.nodeId])
+        : [];
+      return snapMoveRect(candidate, targets, camera.zoom, {
+        disabled: opts.altKey,
+        pixelSnap: opts.pixelSnap,
+      });
+    }
+    if (gesture.kind === "resize") {
+      const dx = world.x - gesture.startWorld.x;
+      const dy = world.y - gesture.startWorld.y;
+      const candidate = computeResizedRect(
+        gesture.initialRect,
+        gesture.handle,
+        dx,
+        dy,
+        opts.shiftKey,
+      );
+      const targets = opts.magneticSnap
+        ? collectSnapTargets(page, activeScene?.nodes ?? null, [gesture.nodeId])
+        : [];
+      return snapResizeRect(candidate, gesture.handle, targets, camera.zoom, {
+        disabled: opts.altKey,
+        pixelSnap: opts.pixelSnap,
+      });
+    }
+    return null;
+  };
+
+  const refreshActiveGesturePreview = (magneticSnap: boolean, pixelSnap: boolean) => {
+    const gesture = gestureRef.current;
+    if (!gesture || !gesture.moved || gesture.kind === "marquee") return;
+    if (gesture.kind === "move" && gesture.blockedReason) return;
+    const world = gesture.lastWorld ?? gesture.startWorld;
+    const snapped = computeGestureSnap(gesture, world, {
+      shiftKey: gesture.kind === "resize" ? Boolean(gesture.lastShiftKey) : false,
+      altKey: Boolean(gesture.lastAltKey),
+      magneticSnap,
+      pixelSnap,
+    });
+    if (!snapped) return;
+    setDragPreview({ nodeId: gesture.nodeId, rect: snapped.rect });
+    setSnapGuides(snapped.guides);
+  };
+
+  const toggleMagneticSnap = () => {
+    const next = !snapEnabledRef.current;
+    snapEnabledRef.current = next;
+    setSnapEnabled(next);
+    refreshActiveGesturePreview(next, pixelSnapEnabledRef.current);
+  };
+
+  const togglePixelSnap = () => {
+    const next = !pixelSnapEnabledRef.current;
+    pixelSnapEnabledRef.current = next;
+    setPixelSnapEnabled(next);
+    refreshActiveGesturePreview(snapEnabledRef.current, next);
+    report(next ? "Pixel snap enabled." : "Pixel snap disabled.");
+  };
+
   const onPointerMove = (event: React.PointerEvent<HTMLDivElement>) => {
     const pan = panRef.current;
     if (pan && pan.pointerId === event.pointerId) {
       userMovedRef.current = true;
-      setCamera(panBy(pan.camera, event.clientX - pan.x, event.clientY - pan.y));
+      const dx = event.clientX - pan.x;
+      const dy = event.clientY - pan.y;
+      frameQueue.push(() => setCamera(panBy(pan.camera, dx, dy)));
       return;
     }
 
     const world = pointFromEvent(event);
 
     if (draftRef.current) {
-      const targets = collectSnapTargets(page, activeScene?.nodes ?? null);
+      const targets = snapEnabledRef.current ? collectSnapTargets(page, activeScene?.nodes ?? null) : [];
       const snapped = snapPoint(world, targets, camera.zoom, {
-        disabled: !snapEnabled || event.altKey,
+        disabled: event.altKey,
+        pixelSnap: pixelSnapEnabledRef.current,
       });
       setSnapGuides(snapped.guides);
       setDraft({ ...draftRef.current, x1: snapped.x, y1: snapped.y });
@@ -873,55 +1191,61 @@ export const CanvasViewport: React.FC<CanvasViewportProps> = ({
         return;
       }
       gesture.moved = true;
-      const dx = world.x - gesture.startWorld.x;
-      const dy = world.y - gesture.startWorld.y;
-      const candidate: Rect = {
-        x: roundCoord(gesture.initialRect.x + dx),
-        y: roundCoord(gesture.initialRect.y + dy),
-        width: gesture.initialRect.width,
-        height: gesture.initialRect.height,
-      };
-      const targets = collectSnapTargets(page, activeScene?.nodes ?? null, [gesture.nodeId]);
-      const snapped = snapMoveRect(candidate, targets, camera.zoom, {
-        disabled: !snapEnabled || event.altKey,
+      gesture.lastWorld = world;
+      gesture.lastAltKey = event.altKey;
+      const snapped = computeGestureSnap(gesture, world, {
+        shiftKey: false,
+        altKey: event.altKey,
+        magneticSnap: snapEnabledRef.current,
+        pixelSnap: pixelSnapEnabledRef.current,
+      })!;
+      const nodeId = gesture.nodeId;
+      const previewRect = snapped.rect;
+      const guides = snapped.guides;
+      frameQueue.push(() => {
+        setDragPreview({ nodeId, rect: previewRect });
+        setSnapGuides(guides);
       });
-      setDragPreview({ nodeId: gesture.nodeId, rect: snapped.rect });
-      setSnapGuides(snapped.guides);
       return;
     }
 
     if (gesture.kind === "resize") {
       gesture.moved = true;
-      const dx = world.x - gesture.startWorld.x;
-      const dy = world.y - gesture.startWorld.y;
-      const candidate = computeResizedRect(
-        gesture.initialRect,
-        gesture.handle,
-        dx,
-        dy,
-        event.shiftKey,
-      );
-      const targets = collectSnapTargets(page, activeScene?.nodes ?? null, [gesture.nodeId]);
-      const snapped = snapResizeRect(candidate, gesture.handle, targets, camera.zoom, {
-        disabled: !snapEnabled || event.altKey,
+      gesture.lastWorld = world;
+      gesture.lastShiftKey = event.shiftKey;
+      gesture.lastAltKey = event.altKey;
+      const snapped = computeGestureSnap(gesture, world, {
+        shiftKey: event.shiftKey,
+        altKey: event.altKey,
+        magneticSnap: snapEnabledRef.current,
+        pixelSnap: pixelSnapEnabledRef.current,
+      })!;
+      const nodeId = gesture.nodeId;
+      const previewRect = snapped.rect;
+      const guides = snapped.guides;
+      frameQueue.push(() => {
+        setDragPreview({ nodeId, rect: previewRect });
+        setSnapGuides(guides);
       });
-      setDragPreview({ nodeId: gesture.nodeId, rect: snapped.rect });
-      setSnapGuides(snapped.guides);
       return;
     }
 
     if (gesture.kind === "marquee") {
       gesture.moved = true;
-      setMarquee({
+      const next = {
         x0: gesture.startWorld.x,
         y0: gesture.startWorld.y,
         x1: world.x,
         y1: world.y,
-      });
+      };
+      frameQueue.push(() => setMarquee(next));
     }
   };
 
   const onPointerUp = (event: React.PointerEvent<HTMLDivElement>) => {
+    // PF11: apply the latest coalesced position before committing from the
+    // exact release event, so a release before the next frame stays precise.
+    frameQueue.flush();
     if (panRef.current?.pointerId === event.pointerId) {
       panRef.current = null;
       return;
@@ -933,9 +1257,10 @@ export const CanvasViewport: React.FC<CanvasViewportProps> = ({
     if (currentDraft) {
       setDraft(null);
       setSnapGuides([]);
-      const targets = collectSnapTargets(page, activeScene?.nodes ?? null);
+      const targets = snapEnabledRef.current ? collectSnapTargets(page, activeScene?.nodes ?? null) : [];
       const snapped = snapPoint(world, targets, camera.zoom, {
-        disabled: !snapEnabled || event.altKey,
+        disabled: event.altKey,
+        pixelSnap: pixelSnapEnabledRef.current,
       });
       const rect = normalizeRect(currentDraft.x0, currentDraft.y0, snapped.x, snapped.y);
       if (!rect) {
@@ -959,6 +1284,7 @@ export const CanvasViewport: React.FC<CanvasViewportProps> = ({
 
     const gesture = gestureRef.current;
     if (!gesture || gesture.pointerId !== event.pointerId) return;
+    frameQueue.cancel();
     gestureRef.current = null;
     setDragPreview(null);
     setSnapGuides([]);
@@ -968,36 +1294,23 @@ export const CanvasViewport: React.FC<CanvasViewportProps> = ({
 
     if (gesture.kind === "move") {
       if (gesture.blockedReason) return;
-      const dx = world.x - gesture.startWorld.x;
-      const dy = world.y - gesture.startWorld.y;
-      const candidate: Rect = {
-        x: roundCoord(gesture.initialRect.x + dx),
-        y: roundCoord(gesture.initialRect.y + dy),
-        width: gesture.initialRect.width,
-        height: gesture.initialRect.height,
-      };
-      const targets = collectSnapTargets(page, activeScene?.nodes ?? null, [gesture.nodeId]);
-      const snapped = snapMoveRect(candidate, targets, camera.zoom, {
-        disabled: !snapEnabled || event.altKey,
-      });
+      const snapped = computeGestureSnap(gesture, world, {
+        shiftKey: false,
+        altKey: event.altKey,
+        magneticSnap: snapEnabledRef.current,
+        pixelSnap: pixelSnapEnabledRef.current,
+      })!;
       commitGeometryUpdate(gesture.nodeId, snapped.rect, "Moved");
       return;
     }
 
     if (gesture.kind === "resize") {
-      const dx = world.x - gesture.startWorld.x;
-      const dy = world.y - gesture.startWorld.y;
-      const candidate = computeResizedRect(
-        gesture.initialRect,
-        gesture.handle,
-        dx,
-        dy,
-        event.shiftKey,
-      );
-      const targets = collectSnapTargets(page, activeScene?.nodes ?? null, [gesture.nodeId]);
-      const snapped = snapResizeRect(candidate, gesture.handle, targets, camera.zoom, {
-        disabled: !snapEnabled || event.altKey,
-      });
+      const snapped = computeGestureSnap(gesture, world, {
+        shiftKey: event.shiftKey,
+        altKey: event.altKey,
+        magneticSnap: snapEnabledRef.current,
+        pixelSnap: pixelSnapEnabledRef.current,
+      })!;
       commitGeometryUpdate(gesture.nodeId, snapped.rect, "Resized");
       return;
     }
@@ -1005,9 +1318,13 @@ export const CanvasViewport: React.FC<CanvasViewportProps> = ({
     if (gesture.kind === "marquee" && activeScene) {
       const rect = normalizeRect(gesture.startWorld.x, gesture.startWorld.y, world.x, world.y);
       if (!rect) return;
-      const hits = marqueeSelectable(page, activeScene.nodes, rect);
+      const hits = marqueeSelectable(page, hitSceneNodes, rect, marqueeMode);
       onSelectionChange(hits);
-      report(hits.length > 0 ? `Selected ${hits.length} layers.` : "Selection cleared.");
+      report(
+        hits.length > 0
+          ? `Selected ${hits.length} layers (${marqueeMode} mode).`
+          : `Selection cleared (${marqueeMode} mode).`,
+      );
     }
   };
 
@@ -1060,12 +1377,24 @@ export const CanvasViewport: React.FC<CanvasViewportProps> = ({
       if (draftRef.current || gestureRef.current || panRef.current) {
         event.preventDefault();
         event.stopPropagation();
+        const wasMarquee = gestureRef.current?.kind === "marquee";
         cancelInteractions();
-        report("Preview cancelled.");
+        if (wasMarquee) {
+          onSelectionChange([...previousSelectionRef.current]);
+          report("Marquee cancelled. Selection restored.");
+        } else {
+          report("Preview cancelled.");
+        }
       } else if (selection.length > 0) {
         event.preventDefault();
         event.stopPropagation();
-        onSelectionChange([]);
+        const exited = exitSelectionToParent(page, selection);
+        if (exited.exited) {
+          onSelectionChange(exited.selection);
+          report("Selected parent layer.");
+        } else {
+          onSelectionChange([]);
+        }
       } else if (tool !== "select") {
         event.preventDefault();
         event.stopPropagation();
@@ -1079,6 +1408,17 @@ export const CanvasViewport: React.FC<CanvasViewportProps> = ({
       deleteSelection();
       return;
     }
+    if (
+      (event.metaKey || event.ctrlKey) &&
+      !event.altKey &&
+      !event.shiftKey &&
+      event.key.toLowerCase() === "d"
+    ) {
+      event.preventDefault();
+      event.stopPropagation();
+      duplicateSelection();
+      return;
+    }
     if (event.metaKey || event.ctrlKey || event.altKey) return;
     const key = event.key.toLowerCase();
     if (key === "v") {
@@ -1090,6 +1430,10 @@ export const CanvasViewport: React.FC<CanvasViewportProps> = ({
     } else if (key === "r") {
       event.stopPropagation();
       onToolChange("rect");
+    } else if (key === "o" && event.shiftKey) {
+      event.preventDefault();
+      event.stopPropagation();
+      toggleOutlineMode();
     } else if (key === "o") {
       event.stopPropagation();
       onToolChange("ellipse");
@@ -1099,6 +1443,10 @@ export const CanvasViewport: React.FC<CanvasViewportProps> = ({
     } else if (key === "h") {
       event.stopPropagation();
       onToolChange("hand");
+    } else if (key === "p") {
+      event.preventDefault();
+      event.stopPropagation();
+      togglePixelSnap();
     } else if (event.key === "+" || event.key === "=") {
       event.preventDefault();
       event.stopPropagation();
@@ -1192,7 +1540,7 @@ export const CanvasViewport: React.FC<CanvasViewportProps> = ({
     }
     const rect = event.currentTarget.getBoundingClientRect();
     const world = screenToWorld(camera, event.clientX - rect.left, event.clientY - rect.top);
-    const hit = topmostSelectable(page, activeScene.nodes, world.x, world.y);
+    const hit = topmostSelectable(page, hitSceneNodes, world.x, world.y);
     if (hit.id) {
       const node = page.nodes.find((item) => item.id.value === hit.id);
       if (node?.kind === "text") {
@@ -1251,6 +1599,37 @@ export const CanvasViewport: React.FC<CanvasViewportProps> = ({
     return () => bindCommands(null);
   }, [bindCommands]);
 
+  const pixelGridLines = React.useMemo(
+    () =>
+      computePixelGridLines({
+        camera,
+        viewSize,
+        scale: pixelPreviewScale,
+        worldBounds:
+          activeScene && sceneState
+            ? { width: sceneState.worldWidth, height: sceneState.worldHeight }
+            : null,
+      }),
+    [activeScene, camera, pixelPreviewScale, sceneState, viewSize],
+  );
+
+  const selectPixelPreviewScale = (next: PixelPreviewScale) => {
+    setPixelPreviewScale(next);
+    report(
+      next === "off"
+        ? "Podgląd pikselowy wyłączony."
+        : `Podgląd pikselowy ${next}× (siatka pikseli od ${PIXEL_GRID_MIN_ZOOM * 100}%).`,
+    );
+  };
+
+  const toggleOutlineMode = () => {
+    setOutlineMode((prev) => {
+      const next = !prev;
+      report(next ? "Widok konturów włączony." : "Widok konturów wyłączony (pełny widok).");
+      return next;
+    });
+  };
+
   return (
     <div className="lh-canvas-root">
       <div
@@ -1258,12 +1637,15 @@ export const CanvasViewport: React.FC<CanvasViewportProps> = ({
         className={viewClass}
         role="application"
         aria-label="Design canvas"
-        aria-keyshortcuts="1 2 3 4 V F R O T H + - ArrowUp ArrowDown ArrowLeft ArrowRight Delete Backspace Escape"
+        aria-keyshortcuts="1 2 3 4 V F R O Shift+O T H P + - ArrowUp ArrowDown ArrowLeft ArrowRight Delete Backspace Escape"
         aria-describedby={statusId}
         tabIndex={0}
         data-camera={`${camera.x.toFixed(1)},${camera.y.toFixed(1)},${camera.zoom.toFixed(3)}`}
         data-view-size={`${Math.round(viewSize.width)}x${Math.round(viewSize.height)}`}
         data-scene-revision={activeScene ? String(activeScene.revision) : "none"}
+        data-pixel-preview-scale={pixelPreviewScale === "off" ? "off" : String(pixelPreviewScale)}
+        data-pixel-preview-state={activeScene ? "ready" : "invalidated"}
+        data-outline-mode={outlineMode ? "on" : "off"}
         data-artwork-theme={effectiveArtworkTheme(document)}
         onPointerDown={onPointerDown}
         onPointerMove={onPointerMove}
@@ -1281,21 +1663,261 @@ export const CanvasViewport: React.FC<CanvasViewportProps> = ({
           <div
             className="lh-canvas-world"
             style={{
-              width: activeScene?.width ?? surface.width,
-              height: activeScene?.height ?? surface.height,
+              width: activeScene && sceneState ? sceneState.worldWidth : surface.width,
+              height: activeScene && sceneState ? sceneState.worldHeight : surface.height,
               transform: `translate(${-camera.x * camera.zoom}px, ${-camera.y * camera.zoom}px) scale(${camera.zoom})`,
             }}
           >
             <canvas
               ref={bitmapRef}
-              className="lh-canvas-bitmap"
-              width={activeScene?.width ?? surface.width}
-              height={activeScene?.height ?? surface.height}
+              className={
+                pixelPreviewScale !== "off"
+                  ? "lh-canvas-bitmap lh-canvas-bitmap--pixel"
+                  : "lh-canvas-bitmap"
+              }
+              width={activeScene?.width ?? (pixelPreviewScale === "off" ? surface.width : 0)}
+              height={activeScene?.height ?? (pixelPreviewScale === "off" ? surface.height : 0)}
+              style={{
+                ...(pixelPreviewScale !== "off" && activeScene && sceneState
+                  ? { width: sceneState.worldWidth, height: sceneState.worldHeight }
+                  : {}),
+                ...(outlineMode ? { visibility: "hidden" } : {}),
+              }}
+              data-pixel-preview-scale={pixelPreviewScale === "off" ? "off" : String(pixelPreviewScale)}
+              data-pixel-preview-state={activeScene ? "ready" : "invalidated"}
+              data-outline-mode={outlineMode ? "on" : "off"}
+              data-image-layers={imageLayers
+                .map(
+                  (layer) =>
+                    `${layer.nodeId},${layer.sha256},${layer.x},${layer.y},${layer.width},${layer.height}`,
+                )
+                .join(";")}
               aria-hidden="true"
             />
+            {!outlineMode
+              ? missingImageLayers.map((layer) => (
+                  <div
+                    key={`missing-${layer.nodeId}`}
+                    className="lh-canvas-missing-asset"
+                    data-missing-asset={layer.sha256}
+                    data-node-id={layer.nodeId}
+                    role="group"
+                    aria-label={`Brak zasobu dla warstwy ${layer.name}`}
+                    style={{
+                      left: layer.x,
+                      top: layer.y,
+                      width: Math.max(24, layer.width),
+                      height: Math.max(24, layer.height),
+                    }}
+                  >
+                    <span className="lh-canvas-missing-asset__label">Brak zasobu</span>
+                    <span className="lh-canvas-missing-asset__hash">{layer.sha256.slice(0, 12)}…</span>
+                    <button
+                      type="button"
+                      className="lh-button lh-button--compact lh-canvas-missing-asset__action"
+                      data-testid="reattach-asset-button"
+                      onPointerDown={(event) => event.stopPropagation()}
+                      onClick={(event) => {
+                        event.stopPropagation();
+                        reattachNodeIdRef.current = layer.nodeId;
+                        reattachInputRef.current?.click();
+                      }}
+                    >
+                      Podepnij zasób
+                    </button>
+                  </div>
+                ))
+              : null}
           </div>
         ) : null}
+        <input
+          ref={reattachInputRef}
+          type="file"
+          accept=".svg,.png,.jpg,.jpeg"
+          aria-label="Plik zasobu do ponownego podpięcia"
+          data-testid="reattach-asset-input"
+          style={{ display: "none" }}
+          onChange={async (event) => {
+            const input = event.currentTarget;
+            const file = input.files?.[0] ?? null;
+            input.value = "";
+            const nodeId = reattachNodeIdRef.current;
+            reattachNodeIdRef.current = null;
+            if (!file || !nodeId) return;
+            if (!onReattachAsset) {
+              report("Ponowne podpięcie zasobu nie jest dostępne.");
+              return;
+            }
+            try {
+              const result = await onReattachAsset(nodeId, file);
+              if (!result.ok) {
+                report(result.error ?? "Nie udało się ponownie podpiąć zasobu.");
+                return;
+              }
+              const nodeName = page?.nodes.find((item) => item.id.value === nodeId)?.name ?? nodeId;
+              report(`Ponownie podpięto zasób do ${nodeName}.`);
+            } catch (error) {
+              report(error instanceof Error ? error.message : String(error));
+            }
+          }}
+        />
         <div className="lh-canvas-overlay">
+          {page
+            ? collectVisibleLayoutGrids(page, activeScene?.nodes ?? null, boxForNode).map((grid) => (
+                <div
+                  key={`layout-grid-${grid.nodeId}-${grid.gridId}`}
+                  className="lh-canvas-layout-grid"
+                  data-layout-grid-node={grid.nodeId}
+                  data-layout-grid-id={grid.gridId}
+                  data-layout-grid-col-width={String(Math.round(grid.columnWidth * 1000) / 1000)}
+                >
+                  {grid.tracks.map((track) => {
+                    const topLeft = worldToScreen(camera, track.x, track.y);
+                    return (
+                      <div
+                        key={`col-${track.index}`}
+                        className="lh-canvas-layout-grid-col"
+                        data-layout-grid-col={String(track.index)}
+                        style={{
+                          left: topLeft.x,
+                          top: topLeft.y,
+                          width: Math.max(1, track.width * camera.zoom),
+                          height: Math.max(1, track.height * camera.zoom),
+                        }}
+                      />
+                    );
+                  })}
+                </div>
+              ))
+            : null}
+          {page
+            ? collectVisibleBaselineGrids(
+                document,
+                page,
+                activeScene?.nodes ?? null,
+                boxForNode,
+              ).map((bg) => {
+                const frameLeft = worldToScreen(camera, bg.x, bg.y).x;
+                const frameWidthPx = Math.max(1, bg.width * camera.zoom);
+                return (
+                  <div
+                    key={`baseline-grid-${bg.nodeId}`}
+                    className="lh-canvas-baseline-grid"
+                    data-baseline-grid-node={bg.nodeId}
+                    data-baseline-offset={String(bg.offset)}
+                    data-baseline-step={String(bg.step)}
+                    data-baseline-fallback={bg.fontStatus.isFallbackMeasurement ? "true" : "false"}
+                    data-baseline-zoom={String(camera.zoom)}
+                  >
+                    {bg.lines.map((line) => {
+                      const screenY = worldToScreen(camera, bg.x, line.worldY).y;
+                      return (
+                        <div
+                          key={`baseline-line-${bg.nodeId}-${line.index}`}
+                          className={
+                            bg.fontStatus.isFallbackMeasurement
+                              ? "lh-canvas-baseline-line lh-canvas-baseline-line--fallback"
+                              : "lh-canvas-baseline-line"
+                          }
+                          data-baseline-local-y={String(line.localY)}
+                          data-baseline-screen-y={String(Math.round(screenY * 100) / 100)}
+                          style={{
+                            left: frameLeft,
+                            top: screenY,
+                            width: frameWidthPx,
+                          }}
+                        />
+                      );
+                    })}
+                  </div>
+                );
+              })
+            : null}
+          {outlineMode && outlineShapes.length > 0 ? (
+            <svg
+              className="lh-canvas-outline-layer"
+              data-outline-mode="on"
+              aria-hidden="true"
+              width={Math.max(1, Math.round(viewSize.width))}
+              height={Math.max(1, Math.round(viewSize.height))}
+            >
+              {outlineShapes.map((shape) => {
+                const topLeft = worldToScreen(camera, shape.x, shape.y);
+                const w = Math.max(1, shape.width * camera.zoom);
+                const h = Math.max(1, shape.height * camera.zoom);
+                const cx = topLeft.x + w / 2;
+                const cy = topLeft.y + h / 2;
+                const transform =
+                  shape.rotation !== 0 ? `rotate(${shape.rotation} ${cx} ${cy})` : undefined;
+                const shapeClass =
+                  shape.kind === "frame" || shape.kind === "group"
+                    ? "lh-canvas-outline-shape lh-canvas-outline-shape--container"
+                    : "lh-canvas-outline-shape";
+                if (shape.kind === "ellipse") {
+                  return (
+                    <ellipse
+                      key={`outline-${shape.id}`}
+                      className={shapeClass}
+                      data-outline-id={shape.id}
+                      data-outline-kind={shape.kind}
+                      cx={cx}
+                      cy={cy}
+                      rx={w / 2}
+                      ry={h / 2}
+                      fill="none"
+                      transform={transform}
+                    />
+                  );
+                }
+                const r = shape.cornerRadius * camera.zoom;
+                return (
+                  <rect
+                    key={`outline-${shape.id}`}
+                    className={shapeClass}
+                    data-outline-id={shape.id}
+                    data-outline-kind={shape.kind}
+                    x={topLeft.x}
+                    y={topLeft.y}
+                    width={w}
+                    height={h}
+                    rx={r > 0 ? r : undefined}
+                    ry={r > 0 ? r : undefined}
+                    fill="none"
+                    transform={transform}
+                  />
+                );
+              })}
+            </svg>
+          ) : null}
+          {pixelPreviewScale !== "off" && pixelGridLines.length > 0 ? (
+            <svg
+              className="lh-canvas-pixel-grid"
+              data-pixel-grid-scale={String(pixelPreviewScale)}
+              aria-hidden="true"
+              width={Math.max(1, Math.round(viewSize.width))}
+              height={Math.max(1, Math.round(viewSize.height))}
+            >
+              {pixelGridLines.map((line, index) =>
+                line.axis === "x" ? (
+                  <line
+                    key={`px-x-${index}`}
+                    x1={line.screenPos}
+                    y1={0}
+                    x2={line.screenPos}
+                    y2={Math.max(1, viewSize.height)}
+                  />
+                ) : (
+                  <line
+                    key={`px-y-${index}`}
+                    x1={0}
+                    y1={line.screenPos}
+                    x2={Math.max(1, viewSize.width)}
+                    y2={line.screenPos}
+                  />
+                ),
+              )}
+            </svg>
+          ) : null}
           {snapGuides.map((guide, index) => {
             if (guide.axis === "x") {
               const topLeft = worldToScreen(camera, guide.value, guide.from);
@@ -1372,14 +1994,19 @@ export const CanvasViewport: React.FC<CanvasViewportProps> = ({
           ) : null}
           {marqueeRect ? (
             <div
-              className="lh-canvas-marquee"
+              className={`lh-canvas-marquee lh-canvas-marquee--${marqueeMode}`}
+              data-marquee-mode={marqueeMode}
               style={{
                 left: worldToScreen(camera, marqueeRect.x, marqueeRect.y).x,
                 top: worldToScreen(camera, marqueeRect.x, marqueeRect.y).y,
                 width: marqueeRect.width * camera.zoom,
                 height: marqueeRect.height * camera.zoom,
               }}
-            />
+            >
+              <span className="lh-canvas-marquee-label">
+                {marqueeMode === "intersect" ? "Intersect" : "Contain"}
+              </span>
+            </div>
           ) : null}
           {inlineNode && inlineRect ? (
             <InlineTextEditor
@@ -1396,7 +2023,45 @@ export const CanvasViewport: React.FC<CanvasViewportProps> = ({
             />
           ) : null}
         </div>
+        <Minimap
+          page={page}
+          sceneNodes={activeScene?.nodes ?? null}
+          camera={camera}
+          viewSize={viewSize}
+          onCameraChange={(next) => {
+            userMovedRef.current = true;
+            setCamera(next);
+          }}
+        />
       </div>
+      {hitStack.length > 0 ? (
+        <div className="lh-canvas-hit-list" role="group" aria-label="Objects under cursor">
+          <h3 className="lh-canvas-hit-title">Objects under cursor</h3>
+          <ul>
+            {hitStack.map((hit) => (
+              <li key={hit.id}>
+                <button
+                  type="button"
+                  className="lh-button lh-button--ghost lh-button--compact"
+                  disabled={!hit.selectable}
+                  aria-label={`${hit.name}, ${hit.kind}${hit.blockedReason ? `, ${hit.blockedReason}` : ""}`}
+                  onClick={() => {
+                    if (!hit.selectable) {
+                      if (hit.blockedReason) report(describeSelectionBlock(page, hit.id, hit.blockedReason));
+                      return;
+                    }
+                    onSelectionChange([hit.id]);
+                    report(`Selected ${hit.name}.`);
+                  }}
+                >
+                  {hit.name}
+                  {hit.blockedReason ? ` (${hit.blockedReason})` : ""}
+                </button>
+              </li>
+            ))}
+          </ul>
+        </div>
+      ) : null}
       <div className="lh-canvas-toolbar">
         <button type="button" className="lh-button lh-button--ghost lh-button--compact" onClick={() => zoomBy(1 / 1.25)}>
           Zoom out
@@ -1412,19 +2077,100 @@ export const CanvasViewport: React.FC<CanvasViewportProps> = ({
           type="button"
           className="lh-button lh-button--ghost lh-button--compact"
           onClick={fitSelection}
-          disabled={selection.length === 0}
+          disabled={fitSelectionDisabled}
+          aria-describedby={fitSelectionDisabledReason ? fitSelectionReasonId : undefined}
+          title={fitSelectionDisabledReason}
         >
           Fit selection
+        </button>
+        {fitSelectionDisabledReason ? (
+          <span id={fitSelectionReasonId} className="lh-sr-only">
+            {fitSelectionDisabledReason}
+          </span>
+        ) : null}
+        <button
+          type="button"
+          className="lh-button lh-button--ghost lh-button--compact"
+          onClick={duplicateSelection}
+          disabled={selection.length === 0}
+          aria-keyshortcuts="Control+D Meta+D"
+          title="Duplicate selection (Ctrl/Cmd+D)"
+        >
+          Duplicate
+        </button>
+        <button
+          type="button"
+          className="lh-button lh-button--ghost lh-button--compact"
+          aria-pressed={marqueeMode === "contain"}
+          title="Marquee selection mode: intersect selects touching layers, contain selects fully enclosed layers"
+          onClick={() => {
+            setMarqueeMode((current) => {
+              const next: MarqueeMode = current === "intersect" ? "contain" : "intersect";
+              report(`Marquee mode: ${next}.`);
+              return next;
+            });
+          }}
+        >
+          Marquee: {marqueeMode === "intersect" ? "Intersect" : "Contain"}
         </button>
         <button
           type="button"
           className="lh-button lh-button--ghost lh-button--compact"
           aria-pressed={snapEnabled}
           title="Toggle magnetic snapping (hold Alt while dragging to bypass)"
-          onClick={() => setSnapEnabled((prev) => !prev)}
+          onClick={toggleMagneticSnap}
         >
           {snapEnabled ? "Snap: On" : "Snap: Off"}
         </button>
+        <button
+          type="button"
+          className="lh-button lh-button--ghost lh-button--compact"
+          aria-pressed={pixelSnapEnabled}
+          aria-keyshortcuts="p"
+          title="Przyciąganie krawędzi do siatki pikseli (P; Alt omija)"
+          onClick={togglePixelSnap}
+        >
+          {pixelSnapEnabled ? "Pixel snap: On" : "Pixel snap: Off"}
+        </button>
+        <button
+          type="button"
+          className="lh-button lh-button--ghost lh-button--compact"
+          aria-pressed={outlineMode}
+          aria-keyshortcuts="Shift+O"
+          title="Tryb konturów bez wypełnień (Shift+O)"
+          onClick={toggleOutlineMode}
+        >
+          {outlineMode ? "Kontury: Wł" : "Kontury: Wył"}
+        </button>
+        <div className="lh-canvas-pixel-group" role="group" aria-label="Podgląd pikselowy">
+          <button
+            type="button"
+            className="lh-button lh-button--ghost lh-button--compact"
+            aria-pressed={pixelPreviewScale === "off"}
+            aria-label="Podgląd pikselowy: Wyłączony"
+            onClick={() => selectPixelPreviewScale("off")}
+          >
+            Piksele: Wył
+          </button>
+          <button
+            type="button"
+            className="lh-button lh-button--ghost lh-button--compact"
+            aria-pressed={pixelPreviewScale === 1}
+            aria-label="Podgląd pikselowy: 1×"
+            onClick={() => selectPixelPreviewScale(1)}
+          >
+            1×
+          </button>
+          <button
+            type="button"
+            className="lh-button lh-button--ghost lh-button--compact"
+            aria-pressed={pixelPreviewScale === 2}
+            aria-label="Podgląd pikselowy: 2×"
+            onClick={() => selectPixelPreviewScale(2)}
+          >
+            2×
+          </button>
+        </div>
         <span>Revision {document.manifest.revision}</span>
       </div>
       <p id={statusId} className="lh-canvas-status" role="status">{status}</p>

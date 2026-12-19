@@ -1302,6 +1302,10 @@ describe("project route history, shortcuts and conflicts", () => {
   it("does not save immediately after an edit and flushes explicit manual save when autosave is disabled", async () => {
     const harness = await renderProject(undefined, null);
     try {
+      const saveButtonBeforeEdit = screen.getByRole("button", { name: "Zapisz" });
+      expect(saveButtonBeforeEdit).toBeDisabled();
+      expect(saveButtonBeforeEdit).toHaveAccessibleDescription("Brak niezapisanych zmian do zapisania.");
+
       await createWithTool("Frame (F)");
       await screen.findByRole("treeitem", { name: /Frame 1, frame/i });
       expect(harness.session.getState()?.status).toBe("dirty");
@@ -1314,6 +1318,7 @@ describe("project route history, shortcuts and conflicts", () => {
 
       const saveButton = screen.getByRole("button", { name: "Zapisz" });
       expect(saveButton).toBeEnabled();
+      expect(saveButton).not.toHaveAttribute("aria-describedby");
       fireEvent.click(saveButton);
       await waitFor(async () => {
         const saved = await harness.repository.open(harness.created.projectId);
@@ -1327,6 +1332,9 @@ describe("project route history, shortcuts and conflicts", () => {
       await waitFor(() => {
         expect(harness.session.getState()?.status).toBe("clean");
         expect(harness.session.getState()?.dirty).toBe(false);
+        expect(screen.getByRole("button", { name: "Zapisz" })).toHaveAccessibleDescription(
+          "Brak niezapisanych zmian do zapisania.",
+        );
       });
     } finally {
       harness.unmount();
@@ -1992,6 +2000,107 @@ describe("project route history, shortcuts and conflicts", () => {
       } else {
         Reflect.deleteProperty(window.navigator, "storage");
       }
+    }
+  });
+
+  it("ED18: reorders pages keeping active page ID after reopen, replaces deleted last page with safe empty page, and manages sections", async () => {
+    const harness = await renderProject(undefined, null);
+    let firstMounted = true;
+    let reloaded: { unmount: () => void; session: ProjectStorageSession; commands: DocumentStore } | null = null;
+    try {
+      const page1Id = harness.created.document.manifest.pages[0]!.id.value;
+
+      // Create Frame 1 on Page 1 and group it in a section.
+      await createWithTool("Frame (F)");
+      await screen.findByRole("treeitem", { name: /Frame 1, frame/i });
+      fireEvent.click(screen.getByRole("button", { name: "Nowa sekcja" }));
+      const sectionsRegion = screen.getByRole("region", { name: "Sekcje strony" });
+      expect(within(sectionsRegion).getByRole("button", { name: "Wybierz ramki sekcji Sekcja 1" })).toBeInTheDocument();
+      fireEvent.click(within(sectionsRegion).getByRole("button", { name: "Zmień nazwę sekcji Sekcja 1" }));
+      const secInput = within(sectionsRegion).getByLabelText("Nazwa sekcji");
+      fireEvent.change(secInput, { target: { value: "Sekcja Hero" } });
+      fireEvent.click(within(sectionsRegion).getByRole("button", { name: "Zapisz sekcję" }));
+      expect(within(sectionsRegion).getByRole("button", { name: "Wybierz ramki sekcji Sekcja Hero" })).toBeInTheDocument();
+
+      // Create Page 2, switch back to Page 1 (active ID = page1Id), then reorder Page 1 after Page 2.
+      fireEvent.click(screen.getByRole("button", { name: "Nowa strona" }));
+      await screen.findByRole("button", { name: "Strona Page 2" });
+      const page2Id = harness.commands.getDocument().manifest.pages[1]!.id.value;
+      fireEvent.click(screen.getByRole("button", { name: "Strona Page 1" }));
+      expect(screen.getByRole("button", { name: "Strona Page 1" })).toHaveAttribute("aria-current", "page");
+
+      fireEvent.click(screen.getByRole("button", { name: "Przesuń stronę w prawo" }));
+      expect(harness.commands.getDocument().manifest.pages.map((p) => p.id.value)).toEqual([page2Id, page1Id]);
+      expect(screen.getByRole("button", { name: "Strona Page 1" })).toHaveAttribute("aria-current", "page");
+      expect(screen.getByTestId("route-location").textContent).toBe(
+        `/p/${harness.created.projectId}/design/${page1Id}`,
+      );
+
+      // Save and reopen at the active page URL -> still resolves the same page ID (now at index 1) and section!
+      fireEvent.click(screen.getByRole("button", { name: "Zapisz" }));
+      await waitFor(async () => {
+        const saved = await harness.repository.open(harness.created.projectId);
+        expect(saved.ok && saved.value.document.manifest.pages.map((p) => p.id.value)).toEqual([page2Id, page1Id]);
+      });
+
+      harness.unmount();
+      firstMounted = false;
+      harness.session.dispose();
+
+      const reopened = await harness.repository.reopen(harness.created.projectId);
+      expect(reopened.ok).toBe(true);
+      if (!reopened.ok) return;
+      const commands = new DocumentStore({
+        document: reopened.value.document,
+        history: reopened.value.history ?? undefined,
+      });
+      const session = createProjectSession({
+        repository: harness.repository,
+        projectId: reopened.value.projectId,
+        initialProject: reopened.value,
+        autosaveDebounceMs: null,
+      });
+      const view = render(
+        <LocalProjectContext.Provider value={{ opened: reopened.value, commands, session }}>
+          <MemoryRouter initialEntries={[`/p/${reopened.value.projectId}/design/${page1Id}`]}>
+            <RouteLocationProbe />
+            <Routes>
+              <Route path="/p/:projectId/design/:pageId" element={<ProjectDesign />} />
+            </Routes>
+          </MemoryRouter>
+        </LocalProjectContext.Provider>,
+      );
+      reloaded = { unmount: view.unmount, session, commands };
+      await screen.findByRole("application", { name: "Design canvas" });
+      expect(screen.getByRole("button", { name: "Strona Page 1" })).toHaveAttribute("aria-current", "page");
+      expect(await screen.findByRole("treeitem", { name: /Frame 1, frame/i })).toBeInTheDocument();
+      expect(screen.getByRole("button", { name: "Wybierz ramki sekcji Sekcja Hero" })).toBeInTheDocument();
+
+      // Delete Page 1 -> Page 2 remains; delete Page 2 (last page) -> replaced with a safe empty page.
+      fireEvent.click(screen.getByRole("button", { name: "Usuń stronę" }));
+      expect(commands.getDocument().manifest.pages.map((p) => p.id.value)).toEqual([page2Id]);
+      expect(screen.getByRole("button", { name: "Strona Page 2" })).toHaveAttribute("aria-current", "page");
+
+      fireEvent.click(screen.getByRole("button", { name: "Usuń stronę" }));
+      const pagesAfterLastDelete = commands.getDocument().manifest.pages;
+      expect(pagesAfterLastDelete).toHaveLength(1);
+      expect(pagesAfterLastDelete[0]!.id.value).not.toBe(page2Id);
+      expect(pagesAfterLastDelete[0]!.name).toBe("Page 1");
+      expect(pagesAfterLastDelete[0]!.nodes).toHaveLength(0);
+      expect(screen.getByRole("button", { name: "Strona Page 1" })).toHaveAttribute("aria-current", "page");
+      const pageBar = screen.getByRole("region", { name: "Strony projektu" });
+      expect(within(pageBar).getByText(/utworzono bezpieczną pustą stronę/i)).toBeInTheDocument();
+
+      // Undo restores Page 2.
+      fireEvent.click(screen.getByRole("button", { name: "Cofnij" }));
+      expect(commands.getDocument().manifest.pages.map((p) => p.id.value)).toEqual([page2Id]);
+    } finally {
+      if (firstMounted) harness.unmount();
+      reloaded?.unmount();
+      reloaded?.session.dispose();
+      harness.session.dispose();
+      await harness.repository.close();
+      await harness.other.close();
     }
   });
 });

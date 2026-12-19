@@ -1,0 +1,45 @@
+{
+  "task": "M8-01",
+  "card": "M8-01.01",
+  "generatedAt": "2026-12-19T16:13:13.438Z",
+  "host": {
+    "node": "v22.23.5",
+    "platform": "linux",
+    "arch": "x64"
+  },
+  "status": "AUTOMATED MODEL EVIDENCE ONLY — NO NATIVE TABLET/PHONE BUILD OR DEVICE RUN",
+  "offlineReview": {
+    "copyMatchesSource": true,
+    "cacheStatus": {
+      "offline": true,
+      "cachedProject": true,
+      "cachedRevision": 3,
+      "networkRequired": false
+    },
+    "commentDrafts": [
+      "Sprawdź odstęp w stopce"
+    ],
+    "draftCount": 1,
+    "documentUntouchedByDecisions": true,
+    "onlineApprovalWorked": true,
+    "approvedRevision": 3
+  },
+  "staleRevision": {
+    "reconnectCode": "STALE_REVISION",
+    "stale": true,
+    "canApprove": false,
+    "approveCode": "STALE_REVISION",
+    "decisionCreated": false
+  },
+  "roleLoss": {
+    "reconnectCode": "FORBIDDEN",
+    "canApprove": false,
+    "approveCode": "FORBIDDEN",
+    "decisionCreated": false
+  },
+  "pendingGates": [
+    "native iPad/iPhone viewer build and physical device review",
+    "manual accessibility and IME tests on device",
+    "maintainer C6-08/C7 gates and release approval"
+  ]
+}

@@ -1,0 +1,65 @@
+{
+  "task": "C5-02",
+  "drill": "lhproj-pack-temp-file-restore",
+  "performed_at": "2026-12-19T12:44:54.943Z",
+  "temp_dir": "/tmp/lh-c5-02-restore-WasaxH",
+  "archive_file": "/tmp/lh-c5-02-restore-WasaxH/drill.lhproj",
+  "archive": {
+    "byte_length": 2279,
+    "sha256": "a79e8e1ec1f1a2c67b1ba05ec5abc35f4db8706dfb11b04307710327bf9df610"
+  },
+  "restored": {
+    "revision": 7,
+    "document_id": "doc-c5-02",
+    "project_id": "proj-c5-02",
+    "title": "C5-02 restore drill",
+    "document_sha256": "baae7156f8e27f081701b5187c434d9ef10b9624f46f21cce607e73469f37455",
+    "asset_digests": [
+      "28078f95ce3d93724e284e1fc3efe7f95fae238fbcc325b24e1a0dd50cafefeb",
+      "672c2c733905cf7b8f41da077550a98676bafb97cd265c5bfaf31952b042fb9c"
+    ]
+  },
+  "checks": [
+    {
+      "name": "pack",
+      "ok": true,
+      "detail": "packed 2279 bytes"
+    },
+    {
+      "name": "temp-file-roundtrip",
+      "ok": true,
+      "detail": "/tmp/lh-c5-02-restore-WasaxH/drill.lhproj sha256=a79e8e1ec1f1a2c67b1ba05ec5abc35f4db8706dfb11b04307710327bf9df610"
+    },
+    {
+      "name": "restore-ok",
+      "ok": true,
+      "detail": "unpackArchiveBytes ok"
+    },
+    {
+      "name": "revision-identity",
+      "ok": true,
+      "detail": "revision=7 document_id=doc-c5-02 project_id=proj-c5-02"
+    },
+    {
+      "name": "asset-bytes",
+      "ok": true,
+      "detail": "restored 2 assets byte-identical"
+    },
+    {
+      "name": "dependency-summary",
+      "ok": true,
+      "detail": "assets=2 tokens=tok-1"
+    },
+    {
+      "name": "corrupt-rejected",
+      "ok": true,
+      "detail": "SHA-256 mismatch for asset 672c2c733905cf7b8f41da077550a98676bafb97cd265c5bfaf31952b042fb9c: expected 672c2c733905cf7b8f41da077550a98676bafb97cd265c5bfaf31952b042fb9c, computed 83edd8311626f9d659a422dfb25d123c4d5b1ffa89ce151217c6be59ec566a3a."
+    },
+    {
+      "name": "truncated-rejected",
+      "ok": true,
+      "detail": "Truncated archive data for assets/672c2c733905cf7b8f41da077550a98676bafb97cd265c5bfaf31952b042fb9c."
+    }
+  ],
+  "ok": true
+}

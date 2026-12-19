@@ -7,13 +7,14 @@ import {
   type Node,
   type PreviewResult,
   createId,
+  MAX_ASSET_BYTES,
   MAX_COORDINATE,
   parseId,
   sanitizeSvg,
   sha256Hex,
   validateImage,
   packArchive,
-  unpackArchive,
+  unpackArchiveBytes,
   validateStrict,
   type AssetManifest,
 } from "@layouthero/core";
@@ -25,10 +26,16 @@ import { CanvasViewport, type CanvasActions } from "../canvas/CanvasViewport.tsx
 import { LayerTree } from "../canvas/LayerTree.tsx";
 import { LibraryPanel } from "../canvas/LibraryPanel.tsx";
 import { InspectorPanel } from "../canvas/InspectorPanel.tsx";
+import { BatchRenameDialog } from "../canvas/BatchRenameDialog.tsx";
+import { FindReplaceDialog } from "../canvas/FindReplaceDialog.tsx";
 import { setArtworkThemeCommand } from "../canvas/tokenCommand.ts";
+import { updateNodeCommand } from "../canvas/nodeCommand.ts";
 import type { CanvasBatch, CanvasTool, SceneBox } from "../canvas/types.ts";
 import type { RustRenderer } from "@layouthero/renderer";
 import { EditorChrome } from "../editor/EditorChrome.tsx";
+import { ViewErrorBoundary, ViewFaultProbe } from "../components/ViewErrorBoundary";
+import { hasAnySafeMode } from "../components/viewSafeMode.ts";
+import { useEditorClipboard } from "../editor/useClipboard.tsx";
 import type { EditorSession } from "../editor/useEditorSession.ts";
 import {
   StorageError,
@@ -53,22 +60,32 @@ export interface DesignAssetPersistence {
   remove: (sha256: string) => Promise<StorageResult<{ sha256: string }>>;
 }
 
+export interface LhprojImportSummary {
+  archiveBytes: Uint8Array;
+  title: string;
+  assetCount: number;
+  document: Document;
+}
+
 export interface DesignProps {
   document?: Document;
   pageId?: string;
+  initialSelection?: string[];
   onCommand?: (batch: CanvasBatch) => CommandResult<ApplyResult>;
   onPreview?: (batch: CanvasBatch) => CommandResult<PreviewResult>;
   loadRenderer?: (signal?: AbortSignal) => Promise<RustRenderer>;
   editor?: EditorSession;
   previewWidth?: number;
   assetPersistence?: DesignAssetPersistence;
-  onImportLhproj?: (document: Document, assets: LoadedAsset[]) => void;
+  onImportLhproj?: (summary: LhprojImportSummary) => Promise<void> | void;
   onOpenCopyProject?: (projectId: string, pageId: string) => void;
+  onDownloadRecovery?: () => Promise<boolean>;
 }
 
 export const Design: React.FC<DesignProps> = ({
   document,
   pageId,
+  initialSelection,
   onCommand,
   onPreview,
   loadRenderer,
@@ -77,16 +94,30 @@ export const Design: React.FC<DesignProps> = ({
   assetPersistence,
   onImportLhproj,
   onOpenCopyProject,
+  onDownloadRecovery,
 }) => {
   const [activePanel, setActivePanel] = React.useState<Panel | null>(null);
+  const [safeMode, setSafeMode] = React.useState(() => hasAnySafeMode());
+  const handleSafeMode = React.useCallback(() => setSafeMode(true), []);
+  const handleExitSafeMode = React.useCallback(() => setSafeMode(hasAnySafeMode()), []);
   const [leftTab, setLeftTab] = React.useState<LeftTab>("layers");
   const [tool, setTool] = React.useState<CanvasTool>("select");
-  const [selection, setSelection] = React.useState<string[]>([]);
+  const [selection, setSelection] = React.useState<string[]>(() => {
+    if (!initialSelection || initialSelection.length === 0 || !document || !pageId) return [];
+    const page = document.manifest.pages.find((entry) => entry.id.value === pageId);
+    if (!page) return [];
+    const known = new Set(page.nodes.map((node) => node.id.value));
+    return initialSelection.filter((id) => known.has(id));
+  });
   const [importOpen, setImportOpen] = React.useState(false);
   const [assetPanelOpen, setAssetPanelOpen] = React.useState(false);
+  const [renameOpen, setRenameOpen] = React.useState(false);
+  const [findOpen, setFindOpen] = React.useState(false);
+  const [editNotice, setEditNotice] = React.useState<string | null>(null);
   const [previewWidthState, setPreviewWidthState] = React.useState(previewWidth);
   const [assets, setAssets] = React.useState<Asset[]>([]);
   const [assetBytes, setAssetBytes] = React.useState<Record<string, Uint8Array>>({});
+  const [assetsLoaded, setAssetsLoaded] = React.useState(assetPersistence === undefined);
   const [projectedNodes, setProjectedNodes] = React.useState<readonly SceneBox[] | null>(null);
   const assetEpoch = React.useRef(0);
   const notifyAsset = React.useRef(editor?.notify);
@@ -168,6 +199,93 @@ export const Design: React.FC<DesignProps> = ({
     }
   };
 
+  const assetUrls = React.useMemo(() => {
+    const urls: Record<string, string> = {};
+    for (const asset of assets) urls[asset.sha256] = asset.url;
+    return urls;
+  }, [assets]);
+
+  const handleReattachAsset = async (
+    nodeId: string,
+    file: File,
+  ): Promise<{ ok: boolean; error?: string }> => {
+    if (!document || !pageId) return { ok: false, error: "Brak aktywnej strony." };
+    const lower = file.name.toLowerCase();
+    const kind: ImportFileKind = lower.endsWith(".svg")
+      ? "svg"
+      : lower.endsWith(".png")
+        ? "png"
+        : lower.endsWith(".jpg") || lower.endsWith(".jpeg")
+          ? "jpeg"
+          : "unknown";
+    if (kind === "unknown") {
+      return { ok: false, error: "Obsługiwane są pliki SVG, PNG i JPEG." };
+    }
+    let data = new Uint8Array(await file.arrayBuffer());
+    if (data.length > MAX_ASSET_BYTES) {
+      return { ok: false, error: `Plik jest zbyt duży (limit ${MAX_ASSET_BYTES} B).` };
+    }
+    let width: number | undefined;
+    let height: number | undefined;
+    if (kind === "svg") {
+      const text = new TextDecoder().decode(data);
+      if (!/<svg[\s>]/i.test(text)) {
+        return { ok: false, error: "Nieprawidłowy SVG: brak elementu <svg>." };
+      }
+      const sanitized = sanitizeSvg(text);
+      const unsupported = sanitized.diagnostics.find((item) => item.severity === "unsupported");
+      if (unsupported) return { ok: false, error: unsupported.message };
+      if (!sanitized.svg) return { ok: false, error: "Nie udało się zabezpieczyć SVG." };
+      data = new TextEncoder().encode(sanitized.svg);
+    } else {
+      const checked = validateImage(data);
+      if (!checked.ok) {
+        return { ok: false, error: checked.errors.join(" ") || "Nieprawidłowy obraz." };
+      }
+      width = checked.info?.width;
+      height = checked.info?.height;
+    }
+    const sha256 = await sha256Hex(data);
+    const mimeType = kind === "svg" ? "image/svg+xml" : kind === "png" ? "image/png" : "image/jpeg";
+    let entry: Asset;
+    if (assetPersistence) {
+      assetEpoch.current += 1;
+      const saved = await assetPersistence.save({ bytes: data, sha256, mimeType });
+      if (!saved.ok) return { ok: false, error: assetErrorText(saved.error) };
+      entry = panelAsset(saved.value);
+      rememberAsset(entry, saved.value.bytes);
+    } else {
+      entry = {
+        id: `asset-${sha256.slice(0, 8)}`,
+        sha256,
+        mime_type: mimeType,
+        byte_size: data.length,
+        width,
+        height,
+        url: dataUrlFor(kind, data),
+      };
+      setAssetBytes((prev) => ({ ...prev, [sha256]: data }));
+      setAssets((prev) =>
+        prev.some((item) => item.sha256 === sha256) ? prev : [...prev, entry],
+      );
+    }
+    const built = updateNodeCommand({
+      document,
+      pageId,
+      id: nodeId,
+      patch: { asset_ref: sha256 },
+    });
+    if (!built.ok) return { ok: false, error: built.message };
+    if (onPreview) {
+      const preview = onPreview(built.batch);
+      if (!preview.ok) return { ok: false, error: preview.error.message };
+    }
+    if (!onCommand) return { ok: false, error: "Brak połączenia z edytorem dokumentu." };
+    const applied = onCommand(built.batch);
+    if (!applied.ok) return { ok: false, error: applied.error.message };
+    return { ok: true };
+  };
+
   const handleImport = async (
     kind: ImportFileKind,
     rawData: Uint8Array,
@@ -182,66 +300,35 @@ export const Design: React.FC<DesignProps> = ({
     }
     if (kind !== "svg" && kind !== "png" && kind !== "jpeg") {
       if (kind !== "lhproj") return;
-      // Parse .lhproj archive: simple length-prefixed format created by handleExportLhproj
-      let offset = 0;
-      const readName = (): string | null => {
-        if (offset + 4 > rawData.length) return null;
-        const nameLen = new DataView(rawData.buffer, rawData.byteOffset + offset, 4).getUint32(0, true);
-        offset += 4;
-        if (offset + nameLen > rawData.length) return null;
-        const name = new TextDecoder().decode(rawData.subarray(offset, offset + nameLen));
-        offset += nameLen;
-        return name;
-      };
-      const readData = (): Uint8Array | null => {
-        if (offset + 4 > rawData.length) return null;
-        const dataLen = new DataView(rawData.buffer, rawData.byteOffset + offset, 4).getUint32(0, true);
-        offset += 4;
-        if (offset + dataLen > rawData.length) return null;
-        const data = rawData.subarray(offset, offset + dataLen);
-        offset += dataLen;
-        return data;
-      };
-      const entries: { name: string; data: Uint8Array }[] = [];
-      while (true) {
-        const name = readName();
-        if (name === null) break;
-        const data = readData();
-        if (data === null) break;
-        entries.push({ name, data });
-      }
-      const unpacked = await unpackArchive(entries);
+      const unpacked = await unpackArchiveBytes(rawData);
       if (!unpacked.ok || !unpacked.archive) {
-        editor?.notify?.(`Import failed: ${unpacked.errors.join(", ")}`);
+        if (unpacked.newerFormat) {
+          editor?.notify?.(`Import failed: ${unpacked.newerFormat.message}`);
+        } else {
+          editor?.notify?.(`Import failed: ${unpacked.errors.join(", ")}`);
+        }
         return;
       }
-      const { manifest, document: importedDocument, assets: importedAssets } = unpacked.archive;
-      if (!importedDocument || typeof importedDocument !== "object") {
+      if (!unpacked.archive.document || typeof unpacked.archive.document !== "object") {
         editor?.notify?.("Import failed: missing document.json");
         return;
       }
-      const doc = importedDocument as Document;
+      const doc = unpacked.archive.document as Document;
       const valid = validateStrict(doc);
       if (!valid.ok) {
         editor?.notify?.(`Import failed: invalid document (${valid.error.message})`);
         return;
       }
-      if (!assetPersistence) {
-        editor?.notify?.("Asset persistence unavailable; cannot store imported assets.");
+      if (!onImportLhproj) {
+        editor?.notify?.("Import .lhproj requires a project target.");
         return;
       }
-      const savedAssets: LoadedAsset[] = [];
-      for (const [sha256, bytes] of Object.entries(importedAssets)) {
-        const manifestEntry = manifest.assets[sha256];
-        const mimeType = manifestEntry?.mime_type ?? "image/svg+xml";
-        const width = manifestEntry?.dimensions?.width ?? null;
-        const height = manifestEntry?.dimensions?.height ?? null;
-        const saved = await assetPersistence.save({ bytes, sha256, mimeType, width, height });
-        if (saved.ok) savedAssets.push(saved.value);
-        else editor?.notify?.(`Failed to store asset ${sha256.slice(0, 8)}: ${assetErrorText(saved.error)}`);
-      }
-      onImportLhproj?.(doc, savedAssets);
-      editor?.notify?.(`Imported .lhproj: ${doc.manifest.title} (${savedAssets.length} assets)`);
+      await onImportLhproj({
+        archiveBytes: rawData,
+        title: valid.value.manifest.title,
+        assetCount: Object.keys(unpacked.archive.assets).length,
+        document: valid.value,
+      });
       return;
     }
     const sha256 = await sha256Hex(data);
@@ -315,45 +402,17 @@ export const Design: React.FC<DesignProps> = ({
         source: asset.source ?? undefined,
       };
     }
-    const packed = packArchive({
+    const packed = await packArchive({
       document,
       assets: assetBytesMap,
       manifest,
     });
-    if (!packed.ok || !packed.archive) {
+    if (!packed.ok || !packed.archive || !packed.bytes) {
       editor?.notify?.(`Export failed: ${packed.errors.join(", ")}`);
       return;
     }
-    const encoder = new TextEncoder();
-    const entries: { name: string; data: Uint8Array }[] = [
-      { name: "manifest.json", data: encoder.encode(JSON.stringify(manifest, null, 2)) },
-      { name: "document.json", data: encoder.encode(JSON.stringify(document)) },
-      ...Object.entries(assetBytesMap).map(([sha, data]) => ({
-        name: `assets/${sha}`,
-        data,
-      })),
-    ];
-    // Create a simple archive format (concatenated entries with length prefixes)
-    // For a real .lhproj, we'd use a proper zip library, but this matches the unpackArchive format
-    let totalSize = 0;
-    for (const entry of entries) totalSize += entry.data.length + entry.name.length + 8;
-    const archiveBytes = new Uint8Array(totalSize);
-    let offset = 0;
-    for (const entry of entries) {
-      const nameBytes = encoder.encode(entry.name);
-      const nameLen = new DataView(new ArrayBuffer(4));
-      nameLen.setUint32(0, nameBytes.length, true);
-      archiveBytes.set(new Uint8Array(nameLen.buffer), offset);
-      offset += 4;
-      archiveBytes.set(nameBytes, offset);
-      offset += nameBytes.length;
-      const dataLen = new DataView(new ArrayBuffer(4));
-      dataLen.setUint32(0, entry.data.length, true);
-      archiveBytes.set(new Uint8Array(dataLen.buffer), offset);
-      offset += 4;
-      archiveBytes.set(entry.data, offset);
-      offset += entry.data.length;
-    }
+    const archiveBytes = new Uint8Array(packed.bytes.byteLength);
+    archiveBytes.set(packed.bytes);
     const url = URL.createObjectURL(new Blob([archiveBytes], { type: "application/octet-stream" }));
     const link = window.document.createElement("a");
     link.href = url;
@@ -383,11 +442,16 @@ export const Design: React.FC<DesignProps> = ({
   const artworkTheme = document ? effectiveArtworkTheme(document) : "light";
 
   React.useEffect(() => {
-    if (!assetPersistence) return;
+    if (!assetPersistence) {
+      setAssetsLoaded(true);
+      return;
+    }
+    setAssetsLoaded(false);
     const ticket = ++assetEpoch.current;
     let cancelled = false;
     void assetPersistence.load().then((result) => {
       if (cancelled || ticket !== assetEpoch.current) return;
+      setAssetsLoaded(true);
       if (!result.ok) {
         notifyAsset.current?.(assetErrorText(result.error));
         return;
@@ -433,6 +497,20 @@ export const Design: React.FC<DesignProps> = ({
     return node ? `Selected ${node.name} (${node.kind}).` : PANELS.inspector.description;
   }, [page, selection]);
 
+  const clipboard = useEditorClipboard({
+    document,
+    pageId,
+    selection,
+    setSelection,
+    onCommand,
+    canEdit,
+    notify: (message) => editor?.notify?.(message),
+    assets,
+    assetBytes,
+    assetPersistence,
+    rememberAsset,
+  });
+
   const tree = hasPage && document && pageId ? (
     <LayerTree
       document={document}
@@ -448,6 +526,12 @@ export const Design: React.FC<DesignProps> = ({
     <div className="lh-route lh-design">
       <h1>Design</h1>
       <p className="lh-subtitle">Canvas editor. Frame, shape, text, and layer tools.</p>
+      {safeMode ? (
+        <p className="lh-projects-banner" role="status" data-testid="safe-mode-banner">
+          Tryb bezpieczny: rozszerzone panele są wyłączone. Dokument i niezapisane zmiany pozostają w edytorze;
+          pobierz kopię odzyskiwania z panelu błędu.
+        </p>
+      ) : null}
       <div className="lh-design-toolbar">
         <Button
           variant="ghost"
@@ -516,6 +600,7 @@ export const Design: React.FC<DesignProps> = ({
             onTool={setTool}
             canvasActions={canvasActions}
             onOpenCopyProject={onOpenCopyProject}
+            clipboard={clipboard.actions}
           />
         ) : null}
         {canEdit && document ? (
@@ -561,6 +646,24 @@ export const Design: React.FC<DesignProps> = ({
               title="Export .lhproj"
             >
               Export
+            </Button>
+            <Button
+              variant="ghost"
+              size="compact"
+              onClick={() => setRenameOpen(true)}
+              aria-label="Batch rename"
+              title="Batch rename layers"
+            >
+              Rename…
+            </Button>
+            <Button
+              variant="ghost"
+              size="compact"
+              onClick={() => setFindOpen(true)}
+              aria-label="Find and replace"
+              title="Find and replace in names and text"
+            >
+              Find & replace…
             </Button>
             <Button
               variant="ghost"
@@ -638,42 +741,62 @@ export const Design: React.FC<DesignProps> = ({
             <button
               type="button"
               role="tab"
-              aria-selected={leftTab === "layers"}
-              className={`lh-design-panel-tab ${leftTab === "layers" ? "lh-design-panel-tab--active" : ""}`}
+              aria-selected={leftTab === "layers" || safeMode}
+              className={`lh-design-panel-tab ${leftTab === "layers" || safeMode ? "lh-design-panel-tab--active" : ""}`}
               onClick={() => setLeftTab("layers")}
             >
               Layers
             </button>
-            <button
-              type="button"
-              role="tab"
-              aria-selected={leftTab === "library"}
-              className={`lh-design-panel-tab ${leftTab === "library" ? "lh-design-panel-tab--active" : ""}`}
-              onClick={() => setLeftTab("library")}
-            >
-              Library
-            </button>
+            {!safeMode ? (
+              <button
+                type="button"
+                role="tab"
+                aria-selected={leftTab === "library"}
+                className={`lh-design-panel-tab ${leftTab === "library" ? "lh-design-panel-tab--active" : ""}`}
+                onClick={() => setLeftTab("library")}
+              >
+                Library
+              </button>
+            ) : null}
           </div>
-          {leftTab === "layers" ? (
+          {leftTab === "layers" || safeMode ? (
             <>
               <h2>{PANELS.layers.title}</h2>
-              {tree ?? <p>{PANELS.layers.description}</p>}
+              <ViewErrorBoundary
+                scope="panel"
+                label="Warstwy"
+                onDownloadRecovery={onDownloadRecovery}
+                onSafeMode={handleSafeMode}
+                onExitSafeMode={handleExitSafeMode}
+              >
+                <ViewFaultProbe scope="panel" />
+                {tree ?? <p>{PANELS.layers.description}</p>}
+              </ViewErrorBoundary>
             </>
           ) : (
             <>
               <h2>{PANELS.library.title}</h2>
-              {hasPage && onCommand ? (
-                <LibraryPanel
-                  document={document!}
-                  pageId={pageId!}
-                  selection={selection}
-                  onCommand={onCommand}
-                  onPreview={onPreview}
-                  onSelectionChange={setSelection}
-                />
-              ) : (
-                <p>{PANELS.library.description}</p>
-              )}
+              <ViewErrorBoundary
+                scope="panel"
+                label="Biblioteka"
+                onDownloadRecovery={onDownloadRecovery}
+                onSafeMode={handleSafeMode}
+                onExitSafeMode={handleExitSafeMode}
+              >
+                <ViewFaultProbe scope="panel" />
+                {hasPage && onCommand ? (
+                  <LibraryPanel
+                    document={document!}
+                    pageId={pageId!}
+                    selection={selection}
+                    onCommand={onCommand}
+                    onPreview={onPreview}
+                    onSelectionChange={setSelection}
+                  />
+                ) : (
+                  <p>{PANELS.library.description}</p>
+                )}
+              </ViewErrorBoundary>
             </>
           )}
         </aside>
@@ -691,35 +814,56 @@ export const Design: React.FC<DesignProps> = ({
               Frame commands are not connected. Pass onCommand through DocumentStore.applyBatch. This screen does not save.
             </p>
           ) : (
-      <CanvasViewport
-        document={document}
-        pageId={pageId}
-        tool={tool}
-        onToolChange={setTool}
-        selection={selection}
-        onSelectionChange={setSelection}
-        onCommand={onCommand}
-        onPreview={onPreview}
-        loadRenderer={loadRenderer}
-        bindCommands={editor ? bindCommands : undefined}
-        onSceneChange={setProjectedNodes}
-        previewWidth={previewWidthState}
-        onPreviewWidthChange={setPreviewWidthState}
-      />
+            <ViewErrorBoundary
+              scope="renderer"
+              label="Renderer"
+              onDownloadRecovery={onDownloadRecovery}
+              onSafeMode={handleSafeMode}
+                onExitSafeMode={handleExitSafeMode}
+            >
+              <ViewFaultProbe scope="renderer" />
+              <CanvasViewport
+                document={document}
+                pageId={pageId}
+                tool={tool}
+                onToolChange={setTool}
+                selection={selection}
+                onSelectionChange={setSelection}
+                onCommand={onCommand}
+                onPreview={onPreview}
+                loadRenderer={loadRenderer}
+                bindCommands={editor ? bindCommands : undefined}
+                onSceneChange={setProjectedNodes}
+                previewWidth={previewWidthState}
+                onPreviewWidthChange={setPreviewWidthState}
+                assetUrls={assetUrls}
+                assetsLoading={!assetsLoaded}
+                onReattachAsset={handleReattachAsset}
+              />
+            </ViewErrorBoundary>
           )}
         </section>
         <aside className="lh-design-panel" aria-label="Inspector" tabIndex={-1}>
           <h2>{PANELS.inspector.title}</h2>
           {hasPage && onCommand ? (
-            <InspectorPanel
-              document={document!}
-              pageId={pageId!}
-              selection={selection}
-              onCommand={onCommand}
-              onPreview={onPreview}
-              onSelectionChange={setSelection}
-              projectedNodes={projectedNodes}
-            />
+            <ViewErrorBoundary
+              scope="inspector"
+              label="Inspektor"
+              onDownloadRecovery={onDownloadRecovery}
+              onSafeMode={handleSafeMode}
+                onExitSafeMode={handleExitSafeMode}
+            >
+              <ViewFaultProbe scope="inspector" />
+              <InspectorPanel
+                document={document!}
+                pageId={pageId!}
+                selection={selection}
+                onCommand={onCommand}
+                onPreview={onPreview}
+                onSelectionChange={setSelection}
+                projectedNodes={projectedNodes}
+              />
+            </ViewErrorBoundary>
           ) : (
             <p>{inspectorText}</p>
           )}
@@ -740,38 +884,101 @@ export const Design: React.FC<DesignProps> = ({
           }
         >
           {activePanel === "layers" && hasPage ? (
-            <LayerTree
-              document={document!}
-              pageId={pageId!}
-              selection={selection}
-              onSelectionChange={setSelection}
-              onCommand={onCommand}
-              onPreview={onPreview}
-            />
+            <ViewErrorBoundary
+              scope="panel"
+              label="Warstwy"
+              onDownloadRecovery={onDownloadRecovery}
+              onSafeMode={handleSafeMode}
+                onExitSafeMode={handleExitSafeMode}
+            >
+              <ViewFaultProbe scope="panel" />
+              <LayerTree
+                document={document!}
+                pageId={pageId!}
+                selection={selection}
+                onSelectionChange={setSelection}
+                onCommand={onCommand}
+                onPreview={onPreview}
+              />
+            </ViewErrorBoundary>
           ) : activePanel === "library" && hasPage && onCommand ? (
-            <LibraryPanel
-              document={document!}
-              pageId={pageId!}
-              selection={selection}
-              onCommand={onCommand}
-              onPreview={onPreview}
-              onSelectionChange={setSelection}
-            />
+            safeMode ? (
+              <p role="status">Tryb bezpieczny: biblioteka jest wyłączona.</p>
+            ) : (
+              <ViewErrorBoundary
+                scope="panel"
+                label="Biblioteka"
+                onDownloadRecovery={onDownloadRecovery}
+                onSafeMode={handleSafeMode}
+                onExitSafeMode={handleExitSafeMode}
+              >
+                <ViewFaultProbe scope="panel" />
+                <LibraryPanel
+                  document={document!}
+                  pageId={pageId!}
+                  selection={selection}
+                  onCommand={onCommand}
+                  onPreview={onPreview}
+                  onSelectionChange={setSelection}
+                />
+              </ViewErrorBoundary>
+            )
           ) : activePanel === "inspector" && hasPage && onCommand ? (
-            <InspectorPanel
-              document={document!}
-              pageId={pageId!}
-              selection={selection}
-              onCommand={onCommand}
-              onPreview={onPreview}
-              onSelectionChange={setSelection}
-              projectedNodes={projectedNodes}
-            />
+            <ViewErrorBoundary
+              scope="inspector"
+              label="Inspektor"
+              onDownloadRecovery={onDownloadRecovery}
+              onSafeMode={handleSafeMode}
+                onExitSafeMode={handleExitSafeMode}
+            >
+              <ViewFaultProbe scope="inspector" />
+              <InspectorPanel
+                document={document!}
+                pageId={pageId!}
+                selection={selection}
+                onCommand={onCommand}
+                onPreview={onPreview}
+                onSelectionChange={setSelection}
+                projectedNodes={projectedNodes}
+              />
+            </ViewErrorBoundary>
           ) : (
             <p>{activePanel === "inspector" ? inspectorText : panel.description}</p>
           )}
         </Drawer>
       )}
+      {canEdit && document && pageId ? (
+        <>
+          <BatchRenameDialog
+            open={renameOpen}
+            document={document}
+            pageId={pageId}
+            selection={selection}
+            onCommand={onCommand!}
+            onPreview={onPreview}
+            onClose={() => setRenameOpen(false)}
+            onStatus={(message) => {
+              setEditNotice(message);
+              editor?.notify?.(message);
+            }}
+          />
+          <FindReplaceDialog
+            open={findOpen}
+            document={document}
+            pageId={pageId}
+            selection={selection}
+            onCommand={onCommand!}
+            onPreview={onPreview}
+            onClose={() => setFindOpen(false)}
+            onStatus={(message) => {
+              setEditNotice(message);
+              editor?.notify?.(message);
+            }}
+          />
+        </>
+      ) : null}
+      {editNotice ? <p className="lh-editor-note" role="status">{editNotice}</p> : null}
+      {clipboard.dialog}
       <ImportWizard
         isOpen={importOpen}
         onClose={() => setImportOpen(false)}

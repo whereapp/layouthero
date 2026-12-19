@@ -19,6 +19,8 @@ import {
   updateComponentCommand,
   type ComponentCommandResult,
 } from "./componentCommand.ts";
+import { buildLongLabelOverride } from "./componentMatrix.ts";
+import { ComponentMatrixSection } from "./ComponentMatrixSection.tsx";
 
 export interface ComponentLibrarySectionProps {
   document: Document;
@@ -167,6 +169,31 @@ export const ComponentLibrarySection: React.FC<ComponentLibrarySectionProps> = (
       onSelectionChange?.([built.instanceId]);
     }
   };
+
+  const handleInsertMatrixExample = React.useCallback(
+    (comp: Component, combination: Record<string, string>, longLabel: boolean): boolean => {
+      const overrides = longLabel ? buildLongLabelOverride(comp) : null;
+      const built = createInstanceCommand({
+        document,
+        pageId,
+        componentId: comp.id.value,
+        variant: combination,
+        ...(longLabel ? { name: `${comp.name} — długa etykieta` } : {}),
+        ...(overrides ? { overrides } : {}),
+      });
+      const ok = runCompCommand(
+        built,
+        longLabel
+          ? `Wstawiono długą etykietę dla '${comp.name}'.`
+          : `Wstawiono przykład '${comp.name}'.`,
+      );
+      if (ok && built.ok && built.instanceId) {
+        onSelectionChange?.([built.instanceId]);
+      }
+      return ok;
+    },
+    [document, pageId, onSelectionChange, runCompCommand],
+  );
 
   const handleAddAxis = (e: React.FormEvent) => {
     e.preventDefault();
@@ -560,9 +587,10 @@ export const ComponentLibrarySection: React.FC<ComponentLibrarySectionProps> = (
                         id={`${idPrefix}-combo-${ax.name}`}
                         className="lh-inspector-input"
                         value={comboDraft[ax.name] ?? ax.values[0] ?? ""}
-                        onChange={(e) =>
-                          setComboDraft((cur) => ({ ...cur, [ax.name]: e.currentTarget.value }))
-                        }
+                        onChange={(e) => {
+                          const value = e.currentTarget.value;
+                          setComboDraft((cur) => ({ ...cur, [ax.name]: value }));
+                        }}
                       >
                         {ax.values.map((val) => (
                           <option key={val} value={val}>
@@ -599,6 +627,12 @@ export const ComponentLibrarySection: React.FC<ComponentLibrarySectionProps> = (
               </form>
             )}
           </div>
+
+          <ComponentMatrixSection
+            document={document}
+            component={selectedComp}
+            onInsertExample={handleInsertMatrixExample}
+          />
         </div>
       )}
     </div>

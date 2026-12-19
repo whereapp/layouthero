@@ -1,0 +1,174 @@
+{
+  "gate": "C7-02",
+  "requirement": "M8-01/M8-02 — tablet review approval, touch/pen precision, phone simple edits, IME/AT, offline recovery",
+  "generatedAt": "2026-12-19T16:13:12.814Z",
+  "host": {
+    "node": "v22.23.5",
+    "platform": "linux",
+    "arch": "x64"
+  },
+  "status": "AUTOMATED MODEL EVIDENCE ONLY — NATIVE IPAD/IPHONE BUILD AND REAL-DEVICE TESTS PENDING",
+  "dependencyGate": {
+    "C7_01": "automated contract only; native macOS/Windows/Linux builds pending hardware",
+    "C6_08": "NO-GO TODAY — PENDING MAINTAINER"
+  },
+  "deliverable": "device test report (simulated host logic on Linux; physical devices pending)",
+  "nativeDeviceBuild": {
+    "built": false,
+    "ipadAppBuilt": false,
+    "iphoneAppBuilt": false,
+    "androidBuilt": false,
+    "reason": "native iPad/iPhone build requires macOS/Xcode and device hardware; not available in this Linux environment"
+  },
+  "deviceTests": {
+    "status": "PENDING HARDWARE",
+    "devices": [
+      {
+        "device": "iPad (iPadOS)",
+        "reviewApproval": "NOT RUN",
+        "penTouchPrecision": "NOT RUN",
+        "ime": "NOT RUN",
+        "at": "NOT RUN"
+      },
+      {
+        "device": "iPhone (iOS)",
+        "simpleEdit": "NOT RUN",
+        "offlineRecovery": "NOT RUN",
+        "ime": "NOT RUN",
+        "at": "NOT RUN"
+      },
+      {
+        "device": "Android tablet",
+        "status": "OUT OF ALPHA SCOPE / NOT RUN"
+      }
+    ],
+    "humanApproval": "PENDING HUMAN"
+  },
+  "review": {
+    "viewerApproveRejected": true,
+    "viewerCode": "FORBIDDEN",
+    "confirmationRequired": true,
+    "idleTimeoutDidNotApprove": true,
+    "ownerApproved": true,
+    "recordRevision": 3,
+    "recordBriefRevision": "brief-r2",
+    "secondDecisionBlocked": true,
+    "editorRejected": true
+  },
+  "gestures": [
+    {
+      "id": "tap",
+      "kind": "tap",
+      "detail": ""
+    },
+    {
+      "id": "long-press",
+      "kind": "long-press",
+      "detail": ""
+    },
+    {
+      "id": "swipe-left",
+      "kind": "swipe",
+      "detail": ""
+    },
+    {
+      "id": "swipe-down",
+      "kind": "swipe",
+      "detail": ""
+    },
+    {
+      "id": "pen-tap",
+      "kind": "pen-tap",
+      "detail": ""
+    },
+    {
+      "id": "pen-drag",
+      "kind": "pen-drag",
+      "detail": ""
+    },
+    {
+      "id": "pinch",
+      "kind": "pinch",
+      "detail": "scale=1.80"
+    },
+    {
+      "id": "two-finger-pan",
+      "kind": "two-finger-pan",
+      "detail": ""
+    },
+    {
+      "id": "gestures-disabled",
+      "kind": "none",
+      "detail": "gestures-disabled"
+    }
+  ],
+  "pen": {
+    "snapToPixelApplied": true,
+    "snapToNodeApplied": true,
+    "numericMatchesGesture": true,
+    "handleAdjusted": true,
+    "pointConvertedSmooth": true,
+    "openCloseWorked": true,
+    "invalidActionRejected": true
+  },
+  "mobile": {
+    "simpleActions": [
+      "edit-text",
+      "change-fill",
+      "change-stroke",
+      "move",
+      "resize",
+      "undo",
+      "redo"
+    ],
+    "desktopOnlyActions": [
+      "boolean-operation",
+      "complex-vector-edit",
+      "instance-override",
+      "auto-layout-constraint-edit"
+    ],
+    "availabilityChecksPassed": true,
+    "supportedApplySteps": [
+      "edit-text",
+      "change-fill",
+      "move",
+      "resize"
+    ],
+    "unsupportedDidNotMutate": true,
+    "undoRedoWorked": true
+  },
+  "ime": {
+    "partialNotCommitted": true,
+    "cancelledLeavesText": true,
+    "committedOnce": true,
+    "committedText": "日本"
+  },
+  "accessibility": {
+    "controlCount": 10,
+    "focusOrderValid": true,
+    "allKeyboardReachable": true,
+    "announcements": [
+      "open-drawer",
+      "close-drawer",
+      "navigate-frame",
+      "approve",
+      "reject"
+    ],
+    "contrastNormalText": 4.5,
+    "zoomPercent": 200
+  },
+  "offlineRecovery": {
+    "conflictDetected": true,
+    "conflictDidNotOverwrite": true,
+    "acceptRemoteResolution": true,
+    "rebaseApplied": true,
+    "snapshotHistoryRestored": true,
+    "invalidBatchLeftDocumentUnchanged": true
+  },
+  "pendingGates": [
+    "native iPad app build and review approval on a physical device",
+    "real touch/pen/IME/AT tests on iPad and phone devices",
+    "manual accessibility and keyboard/AT audit",
+    "maintainer C6-08/C7-01 gates and release approval"
+  ]
+}

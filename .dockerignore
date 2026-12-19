@@ -1,0 +1,13 @@
+# Keep the self-host build context small (docker/Dockerfile only needs
+# manifests, apps/web, packages and docker/).
+node_modules
+**/node_modules
+target
+**/dist
+.git
+docs
+benchmarks
+design
+tools
+LICENSES
+.qwen

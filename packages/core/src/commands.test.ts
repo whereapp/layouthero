@@ -880,7 +880,7 @@ describe("DocumentStore commands (M1-03)", () => {
         }
       }
     }
-  });
+  }, 30_000); // CPU-bound fuzz: ~1 s alone, >5 s under parallel workspace runs
 
   it("fuzzes invalid randomized batches and verifies zero partial mutation rollback", () => {
     function makeRng(seed: number) {

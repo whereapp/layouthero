@@ -1,6 +1,7 @@
 import { describe, it, expect, beforeEach, afterEach, vi } from "vitest";
 import { render, screen, fireEvent } from "@testing-library/react";
 import { HelpDrawer } from "./HelpDrawer";
+import { ONBOARDING_CHANGED_EVENT, ONBOARDING_STORAGE_KEY } from "./OnboardingHints";
 
 describe("HelpDrawer (M5-01)", () => {
   beforeEach(() => {
@@ -60,12 +61,43 @@ describe("HelpDrawer (M5-01)", () => {
     expect(screen.getByText(/LayoutHero/i)).toBeInTheDocument();
   });
 
+  it("shows a visible source link in the about section (SE02)", () => {
+    render(
+      <HelpDrawer isOpen={true} onClose={vi.fn()} />,
+      { wrapper: ({ children }) => <div style={{ position: "relative" }}>{children}</div> },
+    );
+    const link = screen.getByRole("link", { name: /Kod źródłowy \(AGPL-3.0-only\)/i });
+    expect(link).toHaveAttribute("href", expect.stringContaining("https://"));
+    link.focus();
+    expect(document.activeElement).toBe(link);
+  });
+
   it("does not render when closed", () => {
     const { container } = render(
       <HelpDrawer isOpen={false} onClose={vi.fn()} />,
       { wrapper: ({ children }) => <div style={{ position: "relative" }}>{children}</div> },
     );
     expect(container.querySelector('[role="dialog"]')).toBeNull();
+  });
+
+  it("restores dismissed onboarding hints when restore button is clicked", () => {
+    const onClose = vi.fn();
+    const onReset = vi.fn();
+    localStorage.setItem(ONBOARDING_STORAGE_KEY, "1");
+    window.addEventListener(ONBOARDING_CHANGED_EVENT, onReset);
+    try {
+      render(
+        <HelpDrawer isOpen={true} onClose={onClose} />,
+        { wrapper: ({ children }) => <div style={{ position: "relative" }}>{children}</div> },
+      );
+      fireEvent.click(screen.getByRole("button", { name: /Pokaż podpowiedzi startowe ponownie/i }));
+      expect(localStorage.getItem(ONBOARDING_STORAGE_KEY)).toBeNull();
+      expect(onReset).toHaveBeenCalledTimes(1);
+      expect(onClose).toHaveBeenCalledTimes(1);
+    } finally {
+      window.removeEventListener(ONBOARDING_CHANGED_EVENT, onReset);
+      localStorage.removeItem(ONBOARDING_STORAGE_KEY);
+    }
   });
 
   it("resumes a paused tutorial from Help at its saved step", () => {

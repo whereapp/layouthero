@@ -1,0 +1,538 @@
+{
+  "schema": "layouthero-c6-07-paired-report-v1",
+  "generatedAt": "2026-12-19T16:12:51.442Z",
+  "status": "INCONCLUSIVE — NOT EVALUABLE for competitive claims; human ratings, competitor trials, full artifacts and partner interviews pending",
+  "verdict": {
+    "competitiveBetaReady": false,
+    "superiorityClaim": "NONE",
+    "speedClaim": "NONE",
+    "qualityClaim": "NONE",
+    "reason": "Only the candidate objective preflight (brief graph, coverage, prototype graph) was run. No full artifacts, no blinded human ratings, no competitor lanes and no partner interviews exist. Missing values are null, not zero."
+  },
+  "predeclaredProtocol": {
+    "path": "docs/competitive/evidence/C6-07/protocol.md",
+    "source": "docs/competitive/BENCHMARKS.md",
+    "corpus": "docs/competitive/benchmark-corpus.json",
+    "primaryOutcomeSplit": "holdout",
+    "holdoutTasks": 18,
+    "runsPerTask": 3,
+    "holdoutTrialsPlannedPerProduct": 54,
+    "pilotTrials": 18,
+    "totalTrialsPlannedPerProduct": 72,
+    "raterCount": 3,
+    "bootstrap": {
+      "unit": "brief (cluster over 3 repeated seeds)",
+      "resamples": 10000,
+      "seed": 20261219,
+      "outcomeIfIntervalCrossesNoEffect": "inconclusive"
+    }
+  },
+  "candidateObjectiveResults": {
+    "scopeNote": "Brief-level requirement/state graph and prototype graph only; does not measure a rendered or built UI artifact.",
+    "tasks": 24,
+    "trials": 72,
+    "trialsBySplit": {
+      "pilot": 18,
+      "holdout": 54
+    },
+    "briefValidTasks": 24,
+    "prototypeValidTasks": 24,
+    "deterministicAcrossSeeds": true,
+    "criticalCoveragePct": 100,
+    "totalCoveragePct": 100,
+    "criticalPairsTotal": 169,
+    "preflightPassRate": {
+      "method": "wilson-95",
+      "successes": 72,
+      "total": 72,
+      "rate": 1,
+      "lower": 0.9493,
+      "upper": 1
+    },
+    "perTask": [
+      {
+        "id": "F01-1",
+        "domain": "saas",
+        "split": "pilot",
+        "runs": 3,
+        "briefValidAll": true,
+        "prototypeValidAll": true,
+        "deterministicAcrossSeeds": true,
+        "briefHash": "4b0693527e6ff4455b01037e568177930df4db1d9762d3cc1fddbb19357c3d00",
+        "criticalCoveragePct": 100,
+        "totalCoveragePct": 100,
+        "pilotFixtureMatchesC601": true
+      },
+      {
+        "id": "F01-2",
+        "domain": "saas",
+        "split": "holdout",
+        "runs": 3,
+        "briefValidAll": true,
+        "prototypeValidAll": true,
+        "deterministicAcrossSeeds": true,
+        "briefHash": "8dae4421f9627131cbb2862ce75c28036f425ab6d952a145ca8a4e86348ab4eb",
+        "criticalCoveragePct": 100,
+        "totalCoveragePct": 100,
+        "pilotFixtureMatchesC601": null
+      },
+      {
+        "id": "F01-3",
+        "domain": "saas",
+        "split": "holdout",
+        "runs": 3,
+        "briefValidAll": true,
+        "prototypeValidAll": true,
+        "deterministicAcrossSeeds": true,
+        "briefHash": "adc4e6e53d47a437c62332f7ddab5a3addbfec68ab3b2374e62d8107d6135067",
+        "criticalCoveragePct": 100,
+        "totalCoveragePct": 100,
+        "pilotFixtureMatchesC601": null
+      },
+      {
+        "id": "F01-4",
+        "domain": "saas",
+        "split": "holdout",
+        "runs": 3,
+        "briefValidAll": true,
+        "prototypeValidAll": true,
+        "deterministicAcrossSeeds": true,
+        "briefHash": "68c4c04b06e478289232a1ccac63a1e977efc1282074ffe3c1625cd2dc066388",
+        "criticalCoveragePct": 100,
+        "totalCoveragePct": 100,
+        "pilotFixtureMatchesC601": null
+      },
+      {
+        "id": "F02-1",
+        "domain": "commerce",
+        "split": "pilot",
+        "runs": 3,
+        "briefValidAll": true,
+        "prototypeValidAll": true,
+        "deterministicAcrossSeeds": true,
+        "briefHash": "56279dc02b0f07f9677e55d9ba335e79f2fd28d4eefc555f1e3daf62dc7dc8ba",
+        "criticalCoveragePct": 100,
+        "totalCoveragePct": 100,
+        "pilotFixtureMatchesC601": true
+      },
+      {
+        "id": "F02-2",
+        "domain": "commerce",
+        "split": "holdout",
+        "runs": 3,
+        "briefValidAll": true,
+        "prototypeValidAll": true,
+        "deterministicAcrossSeeds": true,
+        "briefHash": "bb9c011841ad0de78dfe46b95bf6e602e1af6e2a6510dc437d0e00e8a7659867",
+        "criticalCoveragePct": 100,
+        "totalCoveragePct": 100,
+        "pilotFixtureMatchesC601": null
+      },
+      {
+        "id": "F02-3",
+        "domain": "commerce",
+        "split": "holdout",
+        "runs": 3,
+        "briefValidAll": true,
+        "prototypeValidAll": true,
+        "deterministicAcrossSeeds": true,
+        "briefHash": "3a6967fff56f23d8e4014bb49b135e545dcded94ee8065b90c2d59afff49afff",
+        "criticalCoveragePct": 100,
+        "totalCoveragePct": 100,
+        "pilotFixtureMatchesC601": null
+      },
+      {
+        "id": "F02-4",
+        "domain": "commerce",
+        "split": "holdout",
+        "runs": 3,
+        "briefValidAll": true,
+        "prototypeValidAll": true,
+        "deterministicAcrossSeeds": true,
+        "briefHash": "2f64c113e6f6babd33604a268c1dd36d2f35e486bb0d543440f066250d37c42f",
+        "criticalCoveragePct": 100,
+        "totalCoveragePct": 100,
+        "pilotFixtureMatchesC601": null
+      },
+      {
+        "id": "F03-1",
+        "domain": "mobile",
+        "split": "pilot",
+        "runs": 3,
+        "briefValidAll": true,
+        "prototypeValidAll": true,
+        "deterministicAcrossSeeds": true,
+        "briefHash": "39148389e2c16d52f7f162e85ab2e848b0548f05f91b3148fc6eae37d632b7e1",
+        "criticalCoveragePct": 100,
+        "totalCoveragePct": 100,
+        "pilotFixtureMatchesC601": true
+      },
+      {
+        "id": "F03-2",
+        "domain": "mobile",
+        "split": "holdout",
+        "runs": 3,
+        "briefValidAll": true,
+        "prototypeValidAll": true,
+        "deterministicAcrossSeeds": true,
+        "briefHash": "ba613c3107dc71ae5b8a5ec5e2f612d648ab657e5d5795753a89ab344764594c",
+        "criticalCoveragePct": 100,
+        "totalCoveragePct": 100,
+        "pilotFixtureMatchesC601": null
+      },
+      {
+        "id": "F03-3",
+        "domain": "mobile",
+        "split": "holdout",
+        "runs": 3,
+        "briefValidAll": true,
+        "prototypeValidAll": true,
+        "deterministicAcrossSeeds": true,
+        "briefHash": "9f2d43b4313c51f13084f19a27b4dd10722b87142e85918edbb58a1f86cfec80",
+        "criticalCoveragePct": 100,
+        "totalCoveragePct": 100,
+        "pilotFixtureMatchesC601": null
+      },
+      {
+        "id": "F03-4",
+        "domain": "mobile",
+        "split": "holdout",
+        "runs": 3,
+        "briefValidAll": true,
+        "prototypeValidAll": true,
+        "deterministicAcrossSeeds": true,
+        "briefHash": "7b2db621951a4a3bf553d70582025dd3d28b84fb7c2aaa17f6ff7ca0c1f8f5bd",
+        "criticalCoveragePct": 100,
+        "totalCoveragePct": 100,
+        "pilotFixtureMatchesC601": null
+      },
+      {
+        "id": "F04-1",
+        "domain": "dashboard",
+        "split": "pilot",
+        "runs": 3,
+        "briefValidAll": true,
+        "prototypeValidAll": true,
+        "deterministicAcrossSeeds": true,
+        "briefHash": "e5bf0efd8ec521c8afc59eb35cf6f717a7db964b17c3207eb0a9eb1ac6d18e4f",
+        "criticalCoveragePct": 100,
+        "totalCoveragePct": 100,
+        "pilotFixtureMatchesC601": true
+      },
+      {
+        "id": "F04-2",
+        "domain": "dashboard",
+        "split": "holdout",
+        "runs": 3,
+        "briefValidAll": true,
+        "prototypeValidAll": true,
+        "deterministicAcrossSeeds": true,
+        "briefHash": "aa61f8377c9d14db866c62eb84d2af21835e6905eee4de56e1b36cb1a92efbc5",
+        "criticalCoveragePct": 100,
+        "totalCoveragePct": 100,
+        "pilotFixtureMatchesC601": null
+      },
+      {
+        "id": "F04-3",
+        "domain": "dashboard",
+        "split": "holdout",
+        "runs": 3,
+        "briefValidAll": true,
+        "prototypeValidAll": true,
+        "deterministicAcrossSeeds": true,
+        "briefHash": "6ce257c96b1752508de2afb28f70569a17be77130f0a211a76b28e48c1e1200e",
+        "criticalCoveragePct": 100,
+        "totalCoveragePct": 100,
+        "pilotFixtureMatchesC601": null
+      },
+      {
+        "id": "F04-4",
+        "domain": "dashboard",
+        "split": "holdout",
+        "runs": 3,
+        "briefValidAll": true,
+        "prototypeValidAll": true,
+        "deterministicAcrossSeeds": true,
+        "briefHash": "2650af11a786797239fcfeab2b546996b236c1517d78c00526cb8811bebe87ed",
+        "criticalCoveragePct": 100,
+        "totalCoveragePct": 100,
+        "pilotFixtureMatchesC601": null
+      },
+      {
+        "id": "F05-1",
+        "domain": "education",
+        "split": "pilot",
+        "runs": 3,
+        "briefValidAll": true,
+        "prototypeValidAll": true,
+        "deterministicAcrossSeeds": true,
+        "briefHash": "331b373059dfc63c69d1df7ea324fda29a8f33545db741855d707f023d12a979",
+        "criticalCoveragePct": 100,
+        "totalCoveragePct": 100,
+        "pilotFixtureMatchesC601": true
+      },
+      {
+        "id": "F05-2",
+        "domain": "education",
+        "split": "holdout",
+        "runs": 3,
+        "briefValidAll": true,
+        "prototypeValidAll": true,
+        "deterministicAcrossSeeds": true,
+        "briefHash": "fcd3fe0f2ff5045579029e749be7c72de3eebec75482c8877b06bb4b7cf7f332",
+        "criticalCoveragePct": 100,
+        "totalCoveragePct": 100,
+        "pilotFixtureMatchesC601": null
+      },
+      {
+        "id": "F05-3",
+        "domain": "education",
+        "split": "holdout",
+        "runs": 3,
+        "briefValidAll": true,
+        "prototypeValidAll": true,
+        "deterministicAcrossSeeds": true,
+        "briefHash": "cf670a20865c220d986baf58b3f9b4962b5cf45c6046a329498b93904b280554",
+        "criticalCoveragePct": 100,
+        "totalCoveragePct": 100,
+        "pilotFixtureMatchesC601": null
+      },
+      {
+        "id": "F05-4",
+        "domain": "education",
+        "split": "holdout",
+        "runs": 3,
+        "briefValidAll": true,
+        "prototypeValidAll": true,
+        "deterministicAcrossSeeds": true,
+        "briefHash": "0cb9dedbe7221563fa83bb9218d1016f5c135c58eacb03b1b189a05ab69e612c",
+        "criticalCoveragePct": 100,
+        "totalCoveragePct": 100,
+        "pilotFixtureMatchesC601": null
+      },
+      {
+        "id": "F06-1",
+        "domain": "website",
+        "split": "pilot",
+        "runs": 3,
+        "briefValidAll": true,
+        "prototypeValidAll": true,
+        "deterministicAcrossSeeds": true,
+        "briefHash": "497cde17022ea593107a828c77e1541ed4dce71e797a37e883334e331770064e",
+        "criticalCoveragePct": 100,
+        "totalCoveragePct": 100,
+        "pilotFixtureMatchesC601": true
+      },
+      {
+        "id": "F06-2",
+        "domain": "website",
+        "split": "holdout",
+        "runs": 3,
+        "briefValidAll": true,
+        "prototypeValidAll": true,
+        "deterministicAcrossSeeds": true,
+        "briefHash": "dff1b8891e2d82a29b67c8d2849215a56ae11c80a4c7bce5798115570c2e6424",
+        "criticalCoveragePct": 100,
+        "totalCoveragePct": 100,
+        "pilotFixtureMatchesC601": null
+      },
+      {
+        "id": "F06-3",
+        "domain": "website",
+        "split": "holdout",
+        "runs": 3,
+        "briefValidAll": true,
+        "prototypeValidAll": true,
+        "deterministicAcrossSeeds": true,
+        "briefHash": "ecb6ab973f3f2c8ac9bb5100ece8bf60fb8b90ebd41d42df734a941bfeffdc4d",
+        "criticalCoveragePct": 100,
+        "totalCoveragePct": 100,
+        "pilotFixtureMatchesC601": null
+      },
+      {
+        "id": "F06-4",
+        "domain": "website",
+        "split": "holdout",
+        "runs": 3,
+        "briefValidAll": true,
+        "prototypeValidAll": true,
+        "deterministicAcrossSeeds": true,
+        "briefHash": "2ad634e0ba91993ef144be66ed6ef4f4a182949ff2c07bbc359aae4dd92f2493",
+        "criticalCoveragePct": 100,
+        "totalCoveragePct": 100,
+        "pilotFixtureMatchesC601": null
+      }
+    ]
+  },
+  "comparativeMetrics": {
+    "timeToAcceptedOutput": {
+      "candidateMedianMinutes": null,
+      "comparatorMediansMinutes": null,
+      "pairedDifference": null,
+      "confidenceInterval": null,
+      "status": "not measured — no full trials or competitor runs"
+    },
+    "blindQualityScore": {
+      "candidateMean": null,
+      "comparatorMeans": null,
+      "pairedDifference": null,
+      "confidenceInterval": null,
+      "interRaterAgreement": null,
+      "status": "not measured — ratings.json has 0 of 3 raters"
+    },
+    "repairBurden": {
+      "candidateMedianMinutes": null,
+      "closestComparatorMedianMinutes": null,
+      "status": "not measured — requires human repair sessions"
+    },
+    "observableCost": {
+      "candidateMedianUsd": null,
+      "status": "not measured — no model provider calls or budget authorization"
+    },
+    "acceptanceRate": {
+      "candidateAccepted": null,
+      "comparatorAccepted": null,
+      "status": "not measured — no full trials"
+    },
+    "sampleSufficiency": {
+      "humanRaters": 0,
+      "requiredRaters": 3,
+      "partnerInterviews": 0,
+      "requiredPartners": 5,
+      "competitorProducts": 0,
+      "requiredCompetitorsForClaim": 2
+    }
+  },
+  "kMetricsStatus": [
+    {
+      "id": "K01",
+      "status": "PARTIAL",
+      "detail": "100% critical pairs and 100% total coverage on brief/prototype graph for 24 tasks x3; rendered artifact coverage not measured."
+    },
+    {
+      "id": "K02",
+      "status": "NOT EVALUATED",
+      "detail": "0 full end-to-end trials; only objective preflight."
+    },
+    {
+      "id": "K03",
+      "status": "NOT EVALUATED",
+      "detail": "No wall-time measurement or competitor runs."
+    },
+    {
+      "id": "K04",
+      "status": "NOT EVALUATED",
+      "detail": "No blinded human ratings; 0/3 raters."
+    },
+    {
+      "id": "K05",
+      "status": "NOT EVALUATED",
+      "detail": "No repair sessions."
+    },
+    {
+      "id": "K06",
+      "status": "NOT EVALUATED",
+      "detail": "No provider spend or observable cost measurements."
+    },
+    {
+      "id": "K07",
+      "status": "SEPARATE EVIDENCE (C5-03)",
+      "detail": "Measured by the C5-03 alpha performance gate; not re-measured here."
+    },
+    {
+      "id": "K08",
+      "status": "SEPARATE EVIDENCE (C3-04, C6-05)",
+      "detail": "Rollback/replay/threat tests exist in their own evidence; not part of this benchmark."
+    },
+    {
+      "id": "K09",
+      "status": "NOT EVALUATED",
+      "detail": "No code export/build/test or screenshot fidelity in C6-07 runs; C6-04 mapping tested separately."
+    },
+    {
+      "id": "K10",
+      "status": "PENDING HUMAN",
+      "detail": "Manual keyboard/AT acceptance remains open from C5-01; not measured here."
+    },
+    {
+      "id": "K11",
+      "status": "PENDING HUMAN",
+      "detail": "12-user local onboarding trial remains open from C5-01/C5-04."
+    },
+    {
+      "id": "K12",
+      "status": "SEPARATE EVIDENCE (C5-03)",
+      "detail": "Raw native/web performance measured separately; not re-measured here."
+    },
+    {
+      "id": "K13",
+      "status": "SEPARATE EVIDENCE (C3-04, C6-05)",
+      "detail": "Adversarial/threat suites exist in their own evidence; not part of this benchmark."
+    },
+    {
+      "id": "K14",
+      "status": "PENDING HUMAN",
+      "detail": "0/5 consenting design partners; no interviews or paid-use-case evidence."
+    }
+  ],
+  "dependencyEvidence": [
+    {
+      "path": "docs/competitive/evidence/C6-02/diff-report.json",
+      "present": true,
+      "sha256": "49cfd1079241e834da9036cb70b1874d425153ec560d2d0f131140e01bd72a6b"
+    },
+    {
+      "path": "docs/competitive/evidence/C6-03/coverage-report.json",
+      "present": true,
+      "sha256": "e74e9da643c86c383e69d00d40051d198a3da21caa0c444d4f01f8b7d880fa8e"
+    },
+    {
+      "path": "docs/competitive/evidence/C6-03/interaction-report.json",
+      "present": true,
+      "sha256": "7d2a961a3d5f6cab56415ac19993445446b2cb5ffe6e31f3fa1680102cc7ebf9"
+    },
+    {
+      "path": "docs/competitive/evidence/C6-04/mapping-manifest.json",
+      "present": true,
+      "sha256": "a49aa125b823c4b769d8622e34c9ceac11af302d8e40ba6dc80729d24ab0286d"
+    },
+    {
+      "path": "docs/competitive/evidence/C6-04/patch-and-ci-proof.json",
+      "present": true,
+      "sha256": "ab52dddb602c2a5e5c26b3644d941b2f6ab7d5eea3bf92c2e93b3bf84e11a062"
+    },
+    {
+      "path": "docs/competitive/evidence/C6-05/concurrency-traces.json",
+      "present": true,
+      "sha256": "a95b65b96f2d34645b5af6e6ea89b48620b164bf2987e003cf2f170246f22541"
+    },
+    {
+      "path": "docs/competitive/evidence/C6-05/threat-tests.json",
+      "present": true,
+      "sha256": "b266a9c7b98bfdf39c10e9f495d7ca8a443bf650e27a653a70d046fd0dd70e89"
+    },
+    {
+      "path": "docs/competitive/evidence/C6-05/ADR-collaboration.md",
+      "present": true,
+      "sha256": "dc27b41c44ed7e3c3e776f68fed27116cceeba3d8791975d89a6ab6132f48d6a"
+    },
+    {
+      "path": "docs/competitive/evidence/C6-06/geometry-report.json",
+      "present": true,
+      "sha256": "67826076113c99c579c8963d252a30a07f2b05a44542335f7e5971ec4d60c58d"
+    },
+    {
+      "path": "docs/competitive/evidence/C6-06/interaction-report.json",
+      "present": true,
+      "sha256": "21691fcad10d1f636e2613078a69abf2fc21ea5319fefcc6168f08416bf325f2"
+    }
+  ],
+  "openHumanGates": [
+    "Recruit and record consent for 3 blinded human raters (training + counterbalanced assignments).",
+    "Produce full candidate artifacts (design + export/build) for 24 briefs x3 and record acceptance, builds, accessibility and timing.",
+    "Obtain permission/budget for comparator lanes (at least 2 relevant matched products) and run them under the same protocol.",
+    "Confirm visual fixture assets and freeze their hashes before any rated run.",
+    "Recruit 5 consenting design partners; run 4 weekly trials; record return and concrete paid-use-case outcomes for K14.",
+    "Maintainer approval to publish any comparative results or change release labels."
+  ]
+}

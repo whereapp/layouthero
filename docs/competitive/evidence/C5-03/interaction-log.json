@@ -1,0 +1,152 @@
+{
+  "skipped": false,
+  "dist": "apps/web/dist",
+  "distIndexMtime": "2026-12-19T12:37:32.638Z",
+  "viewportMeasured": "1440x900 only",
+  "results": [
+    {
+      "browser": "chromium",
+      "status": "measured",
+      "reason": null,
+      "executablePresent": true,
+      "viewport": {
+        "width": 1440,
+        "height": 900
+      },
+      "fixture": "blank new project, not the 500/5k/50k lh-bench fixture",
+      "events": [
+        {
+          "name": "console-error",
+          "text": "Failed to load resource: the server responded with a status of 404 (Not Found)"
+        },
+        {
+          "name": "projects-visible",
+          "atMs": 48745.836,
+          "wallMs": 160.88
+        },
+        {
+          "name": "plan-visible",
+          "atMs": 48877.061,
+          "wallMs": 131.208
+        },
+        {
+          "name": "design-canvas-visible",
+          "atMs": 48983.867,
+          "wallMs": 106.792
+        },
+        {
+          "name": "wheel-pan",
+          "atMs": 49123.341,
+          "wallMs": 53.892,
+          "before": "-158.6,-24.8,0.967",
+          "after": "-109.0,8.3,0.967"
+        },
+        {
+          "name": "hand-drag-pan",
+          "atMs": 49326.018,
+          "wallMs": 149.193,
+          "before": "-109.0,8.3,0.967",
+          "after": "-202.1,-33.1,0.967"
+        },
+        {
+          "name": "text-caret-visible",
+          "atMs": 49548.809,
+          "wallMs": 174.042
+        }
+      ],
+      "navigation": {
+        "domContentLoadedEventEnd": 99.29999995231628,
+        "loadEventEnd": 99.39999997615814,
+        "type": "navigate"
+      },
+      "jsHeap": {
+        "usedJSHeapSize": 20999138,
+        "totalJSHeapSize": 26604126
+      },
+      "idleRaf": {
+        "n": 30,
+        "min": 12.632,
+        "p50": 16.7,
+        "p95": 16.7,
+        "max": 16.8,
+        "note": "30 idle requestAnimationFrame deltas on the blank canvas after the interaction. Not a 500/5k/50k frame budget."
+      }
+    },
+    {
+      "browser": "firefox",
+      "status": "measured",
+      "reason": null,
+      "executablePresent": true,
+      "viewport": {
+        "width": 1440,
+        "height": 900
+      },
+      "fixture": "blank new project, not the 500/5k/50k lh-bench fixture",
+      "events": [
+        {
+          "name": "projects-visible",
+          "atMs": 52925.11,
+          "wallMs": 385.057
+        },
+        {
+          "name": "plan-visible",
+          "atMs": 53378.847,
+          "wallMs": 453.726
+        },
+        {
+          "name": "design-canvas-visible",
+          "atMs": 53491.561,
+          "wallMs": 112.704
+        },
+        {
+          "name": "wheel-pan",
+          "atMs": 53622.646,
+          "wallMs": 40.662,
+          "before": "-158.6,-24.8,0.967",
+          "after": "-109.0,8.3,0.967"
+        },
+        {
+          "name": "hand-drag-pan",
+          "atMs": 53874.905,
+          "wallMs": 159.913,
+          "before": "-109.0,8.3,0.967",
+          "after": "-202.1,-33.1,0.967"
+        },
+        {
+          "name": "text-caret-visible",
+          "atMs": 54168.414,
+          "wallMs": 227.163
+        }
+      ],
+      "navigation": {
+        "domContentLoadedEventEnd": 257,
+        "loadEventEnd": 290,
+        "type": "navigate"
+      },
+      "jsHeap": null,
+      "idleRaf": {
+        "n": 30,
+        "min": 9.28,
+        "p50": 16.36,
+        "p95": 17.34,
+        "max": 17.38,
+        "note": "30 idle requestAnimationFrame deltas on the blank canvas after the interaction. Not a 500/5k/50k frame budget."
+      }
+    },
+    {
+      "browser": "webkit",
+      "status": "inconclusive",
+      "reason": "browserContext.newPage: Protocol error (Emulation.setAuthCredentials): Some arguments of method 'Emulation.setAuthCredentials' can't be processed",
+      "executablePresent": true,
+      "viewport": {
+        "width": 1440,
+        "height": 900
+      },
+      "fixture": "blank new project, not the 500/5k/50k lh-bench fixture",
+      "events": [],
+      "navigation": null,
+      "jsHeap": null,
+      "idleRaf": null
+    }
+  ]
+}

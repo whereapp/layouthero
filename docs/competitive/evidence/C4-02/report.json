@@ -1,0 +1,87 @@
+{
+  "schema": "layouthero-c4-02-export-v1",
+  "kits": [
+    {
+      "kit": "kit-saas",
+      "documentId": "c357fbe4-0756-42a4-8cd9-c6d5b53379ec",
+      "supported": true,
+      "diagnostics": [
+        {
+          "ruleId": "ASSET_NOT_EMBEDDED",
+          "severity": "warning"
+        }
+      ],
+      "provenance": [
+        {
+          "assetRef": "1ec0647eef89c8d27c72390f32c2966fd504c06ede55de04af68247f42ea05be",
+          "nodeIds": [
+            "cd3d242e-e851-4784-8992-5fe0c2a3b246"
+          ],
+          "source": "document.asset_ref"
+        }
+      ],
+      "responsiveCss": true,
+      "reactSyntaxCheck": "node --check (ESM) passed",
+      "files": [
+        "document-c357fbe4-0756-42a4-8cd9-c6d5b53379ec.html",
+        "document-c357fbe4-0756-42a4-8cd9-c6d5b53379ec.css",
+        "Document-c357fbe4-0756-42a4-8cd9-c6d5b53379ec.tsx"
+      ]
+    },
+    {
+      "kit": "kit-commerce",
+      "documentId": "7fceb505-df2d-458f-8022-e11b2344f588",
+      "supported": true,
+      "diagnostics": [
+        {
+          "ruleId": "ASSET_NOT_EMBEDDED",
+          "severity": "warning"
+        }
+      ],
+      "provenance": [
+        {
+          "assetRef": "917aafeae5b57bf16994732f68a4ff3afe77b1261412b27c6ae6b76c0e4d5ed0",
+          "nodeIds": [
+            "7deeaf46-6f13-4c19-8025-1190650fdf2e"
+          ],
+          "source": "document.asset_ref"
+        }
+      ],
+      "responsiveCss": true,
+      "reactSyntaxCheck": "node --check (ESM) passed",
+      "files": [
+        "document-7fceb505-df2d-458f-8022-e11b2344f588.html",
+        "document-7fceb505-df2d-458f-8022-e11b2344f588.css",
+        "Document-7fceb505-df2d-458f-8022-e11b2344f588.tsx"
+      ]
+    },
+    {
+      "kit": "kit-mobile",
+      "documentId": "205969a3-1735-4676-8dc9-9f6f8fd3944d",
+      "supported": true,
+      "diagnostics": [
+        {
+          "ruleId": "ASSET_NOT_EMBEDDED",
+          "severity": "warning"
+        }
+      ],
+      "provenance": [
+        {
+          "assetRef": "c3e56b57c195e50341b7843b0d62f1bb1090de9ac5280ef2fa8289dae74a118d",
+          "nodeIds": [
+            "2ffcd7bd-3dc1-4542-80b2-5a9395e4497f"
+          ],
+          "source": "document.asset_ref"
+        }
+      ],
+      "responsiveCss": true,
+      "reactSyntaxCheck": "node --check (ESM) passed",
+      "files": [
+        "document-205969a3-1735-4676-8dc9-9f6f8fd3944d.html",
+        "document-205969a3-1735-4676-8dc9-9f6f8fd3944d.css",
+        "Document-205969a3-1735-4676-8dc9-9f6f8fd3944d.tsx"
+      ]
+    }
+  ],
+  "noBlanketPixelParity": "Export is semantic HTML/CSS + React code; pixel parity is not claimed. Visual comparison is tracked in C4-05."
+}

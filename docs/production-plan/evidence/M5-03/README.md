@@ -21,7 +21,12 @@ Key mitigations:
 - T-03 SSRF: provider adapter accepts arbitrary endpoint URL; no private/metadata IP blocklist (local-first default; fix before hosted deployment)
 - T-12 endpoint `block()` has no effect on `check()` (check() never consults block map; fix: consult map by hostname)
 
-These are documented known gaps, not shipped defects. Local-first default does not expose hosted SSRF surface.
+**Update (SE11, 2026-12-19):** both gaps are now fixed in
+`packages/secrets/src/endpoint.ts` — `check()` consults the block map by
+hostname, metadata hosts are always blocked, and private/local addresses
+require an explicit local profile (`allowPrivateNetwork`). See
+`docs/production-plan/evidence/SE11/README.md`. DNS-rebinding protection at
+the transport layer remains open.
 
 ## Threat model tests (18 tests, all PASS)
 - `packages/core/src/__tests__/threat-model.test.ts`: image size cap (>10 MB rejected), SVG validation, SVG sanitization (XSS)

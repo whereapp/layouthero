@@ -1,8 +1,15 @@
-// MCP server — M3-07.
-// JSON-RPC 2.0 over stdio and remote (HTTP/SSE). Discovers read/propose/apply/render tools.
-import type { DocumentStore, Operation } from "@layouthero/core";
+// MCP server — M3-07 / C3-05.
+// JSON-RPC 2.0 over stdio and remote (HTTP/SSE). Discovers versioned
+// read/propose/apply/reject/undo/render tools; tool scopes are enforced.
+import { canonicalJson, type DocumentStore, type Operation } from "@layouthero/core";
 import type { Provider } from "@layouthero/provider";
 import { ProposalEngine } from "@layouthero/proposal";
+import {
+  createPermissionManager,
+  ROLE_SCOPES,
+  type PermissionManager,
+  type Role,
+} from "@layouthero/permissions";
 import type {
   McpServer,
   McpServerOptions,
@@ -10,7 +17,9 @@ import type {
   McpSession,
   McpJsonRpcRequest,
   McpJsonRpcResult,
+  McpStdioIo,
   McpTransport,
+  BuildDefaultToolsOptions,
 } from "./types";
 
 function createId(): string {
@@ -36,6 +45,12 @@ const PARSE_ERROR = -32700;
 const INVALID_REQUEST = -32600;
 const METHOD_NOT_FOUND = -32601;
 const INTERNAL_ERROR = -32603;
+const FORBIDDEN = -32001;
+
+function roleFromActorKind(actorKind: string | undefined): Role {
+  if (actorKind && actorKind in ROLE_SCOPES) return actorKind as Role;
+  return "mcp_tool";
+}
 
 export class McpServerImpl implements McpServer {
   private tools = new Map<string, McpTool>();
@@ -43,6 +58,7 @@ export class McpServerImpl implements McpServer {
   private transport: McpTransport;
   private actorId: string;
   private actorKind: string;
+  private permissions: PermissionManager;
   private listening = false;
   private server?: AbortController;
 
@@ -50,13 +66,16 @@ export class McpServerImpl implements McpServer {
     this.transport = options.transport;
     this.actorId = options.actorId ?? "mcp-client";
     this.actorKind = options.actorKind ?? "mcp_tool";
+    this.permissions =
+      options.permissions ??
+      createPermissionManager({
+        actor_id: this.actorId,
+        actor_kind: roleFromActorKind(options.actorKind),
+      });
   }
 
   start(): Promise<void> {
     this.listening = true;
-    if (this.transport === "stdio") {
-      this.stdioLoop();
-    }
     return Promise.resolve();
   }
 
@@ -120,7 +139,12 @@ export class McpServerImpl implements McpServer {
       return null;
     }
     if (method === "tools/list") {
-      return okResult(req.id, { tools: this.listTools().map(({ handler, ...t }) => t) });
+      return okResult(req.id, {
+        tools: this.listTools().map(({ handler: _handler, ...t }) => ({
+          ...t,
+          version: t.version ?? "1.0.0",
+        })),
+      });
     }
     if (method === "tools/call") {
       const name = (params as { name?: string }).name;
@@ -128,6 +152,10 @@ export class McpServerImpl implements McpServer {
       const tool = this.tools.get(name!);
       if (!tool) {
         return errResult(req.id, METHOD_NOT_FOUND, `Unknown tool: ${name}`);
+      }
+      const decision = this.permissions.can(tool.requiredScope);
+      if (!decision.ok) {
+        return errResult(req.id, FORBIDDEN, `Permission denied for tool '${name}': ${decision.reason}`);
       }
       try {
         const result = await tool.handler(args, session);
@@ -138,34 +166,63 @@ export class McpServerImpl implements McpServer {
     }
     return errResult(req.id, METHOD_NOT_FOUND, `Unknown method: ${method}`);
   }
-
-  private stdioLoop(): void {
-    // stdio loop is driven by the host runner; handleRequest is the entry point.
-  }
 }
 
 export function createMcpServer(options: McpServerOptions): McpServer {
   return new McpServerImpl(options);
 }
 
+/**
+ * Line-framed stdio MCP loop: one JSON-RPC message per input line,
+ * one JSON response line per request (notifications produce no output).
+ */
+export async function serveStdio(server: McpServer, io: McpStdioIo): Promise<void> {
+  await server.start();
+  try {
+    for await (const rawLine of io.lines) {
+      const line = rawLine.trim();
+      if (!line) continue;
+      const response = await server.handleRequest(line);
+      if (response !== null) io.writeLine(response);
+    }
+  } finally {
+    await server.stop();
+  }
+}
+
 export function buildDefaultTools(
   store: DocumentStore,
   provider: Provider,
-  engine: ProposalEngine
+  engine: ProposalEngine,
+  options: BuildDefaultToolsOptions = {},
 ): McpTool[] {
+  const approvalGate = options.approval;
+  const approvalRequired = Boolean(approvalGate && approvalGate.require_approval !== false);
   return [
     {
       name: "read",
+      version: "1.0.0",
       description: "Read document state at current revision",
-      inputSchema: { type: "object", properties: {}, required: [] },
+      inputSchema: {
+        type: "object",
+        properties: {},
+        required: [],
+        additionalProperties: false,
+      },
       requiredScope: "preview",
       handler: async () => {
         const doc = store.getDocument();
-        return { revision: store.getRevision(), document_id: doc.manifest.document_id.value };
+        return {
+          revision: store.getRevision(),
+          document_id: doc.manifest.document_id.value,
+          project_id: doc.manifest.project_id.value,
+          title: doc.manifest.title,
+        };
       },
     },
     {
       name: "propose",
+      version: "1.0.0",
       description: "Create an isolated proposal diff without mutating the document",
       inputSchema: {
         type: "object",
@@ -174,6 +231,7 @@ export function buildDefaultTools(
           brief: { type: "string" },
         },
         required: ["operations"],
+        additionalProperties: false,
       },
       requiredScope: "preview",
       handler: async (args) => {
@@ -193,21 +251,28 @@ export function buildDefaultTools(
         return {
           proposal_id: result.value.id,
           base_revision: result.value.base_revision,
-          diff: result.value.diff,
           status: result.value.status,
+          diff: result.value.diff,
+          operations_digest: canonicalJson(result.value.operations),
+          requires_approval: approvalRequired,
+          ...(approvalGate?.ttl_ms !== undefined ? { approval_ttl_ms: approvalGate.ttl_ms } : {}),
+          ...(approvalGate?.issued_by ? { approval_issued_by: approvalGate.issued_by } : {}),
         };
       },
     },
     {
       name: "apply",
-      description: "Apply an approved proposal through the DocumentStore",
+      version: "1.0.0",
+      description: "Apply an approved proposal once through the DocumentStore",
       inputSchema: {
         type: "object",
         properties: {
           proposal_id: { type: "string" },
           actor_id: { type: "string" },
+          approval_id: { type: "string" },
         },
         required: ["proposal_id", "actor_id"],
+        additionalProperties: false,
       },
       requiredScope: "write",
       handler: async (args, session) => {
@@ -215,18 +280,101 @@ export function buildDefaultTools(
         const actorId = (args.actor_id as string) ?? session.actorId;
         const proposal = engine.getProposal(proposalId);
         if (!proposal) throw new Error(`Proposal ${proposalId} not found`);
-        const result = store.applyBatch({
-          expected_revision: proposal.base_revision,
-          operations: [...proposal.operations],
-          actor: { id: actorId, kind: "owner", scopes: ["preview", "write", "undo_redo"] },
-        });
-        if (!result.ok) throw new Error(result.error.message);
-        proposal.status = "applied";
-        return { revision: result.value.revision, changed_ids: result.value.changed_ids };
+        if (proposal.status === "applied") {
+          throw new Error(`PROPOSAL_ALREADY_APPLIED: Proposal "${proposalId}" already applied.`);
+        }
+        if (proposal.status !== "draft" && proposal.status !== "review") {
+          throw new Error(`PROPOSAL_NOT_DRAFT: Proposal "${proposalId}" is ${proposal.status}.`);
+        }
+        const currentRevision = store.getRevision();
+        if (proposal.base_revision !== currentRevision) {
+          throw new Error(
+            `STALE_CONFLICT: Proposal "${proposalId}" was built on revision ${proposal.base_revision}, but document is at ${currentRevision}.`,
+          );
+        }
+        if (approvalRequired && approvalGate) {
+          const approvalId = args.approval_id;
+          if (typeof approvalId !== "string" || approvalId.length === 0) {
+            throw new Error(
+              "APPROVAL_REQUIRED: explicit approval is required to apply this proposal",
+            );
+          }
+          const digest = canonicalJson(proposal.operations);
+          const now = approvalGate.now ? approvalGate.now() : new Date().toISOString();
+          const consumed = approvalGate.permissions.consumeApproval(
+            approvalId,
+            session.actorId,
+            proposal.base_revision,
+            digest,
+            now,
+          );
+          if (!consumed) {
+            const audit = approvalGate.permissions.getAuditLog();
+            const last = audit[audit.length - 1];
+            const reason =
+              last && last.action === `consume_approval:${approvalId}` && last.reason
+                ? last.reason
+                : "approval rejected";
+            throw new Error(`APPROVAL_DENIED: ${reason}`);
+          }
+        }
+        const result = engine.applyProposal(store, proposalId, actorId);
+        if (!result.ok) throw new Error(`${result.error.code}: ${result.error.message}`);
+        return {
+          proposal_id: proposalId,
+          status: "applied",
+          revision: result.value.revision,
+          changed_ids: result.value.changed_ids,
+        };
+      },
+    },
+    {
+      name: "reject",
+      version: "1.0.0",
+      description: "Reject a draft/review proposal without mutating the document",
+      inputSchema: {
+        type: "object",
+        properties: {
+          proposal_id: { type: "string" },
+        },
+        required: ["proposal_id"],
+        additionalProperties: false,
+      },
+      requiredScope: "write",
+      handler: async (args) => {
+        const proposalId = args.proposal_id as string;
+        const result = engine.rejectProposal(proposalId);
+        if (!result.ok) throw new Error(`${result.error.code}: ${result.error.message}`);
+        return { proposal_id: proposalId, status: result.value.status };
+      },
+    },
+    {
+      name: "undo",
+      version: "1.0.0",
+      description: "Undo an applied proposal as a new monotonic revision",
+      inputSchema: {
+        type: "object",
+        properties: {
+          proposal_id: { type: "string" },
+        },
+        required: ["proposal_id"],
+        additionalProperties: false,
+      },
+      requiredScope: "undo_redo",
+      handler: async (args) => {
+        const proposalId = args.proposal_id as string;
+        const result = engine.undoProposal(store, proposalId);
+        if (!result.ok) throw new Error(`${result.error.code}: ${result.error.message}`);
+        return {
+          proposal_id: proposalId,
+          status: "superseded",
+          revision: result.value.revision,
+        };
       },
     },
     {
       name: "render",
+      version: "1.0.0",
       description: "Render document through provider render capability",
       inputSchema: {
         type: "object",
@@ -234,6 +382,7 @@ export function buildDefaultTools(
           format: { type: "string" },
         },
         required: ["format"],
+        additionalProperties: false,
       },
       requiredScope: "preview",
       handler: async (args) => {

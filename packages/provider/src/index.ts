@@ -13,6 +13,7 @@ export type {
   ProviderContext,
   ProviderReadInput,
   ProviderReadOutput,
+  ProviderImageInput,
   ProviderProposeInput,
   ProviderProposeOutput,
   ProviderApplyInput,
@@ -64,3 +65,101 @@ export type {
   BrokerCallResult,
 } from "./broker";
 export { ProviderBroker, createBrokerCallResult, createBrokerError } from "./broker";
+
+export { redactSecrets, redactSecretString, isSecretKey } from "./redact";
+
+export type {
+  CostToolName,
+  JobCostInput,
+  JobCostRecord,
+  CostTotals,
+  JobCostSnapshot,
+} from "./cost";
+export { JobCostMeter, estimatePayloadBytes, MAX_JOB_RECORDS } from "./cost";
+
+export type {
+  CrashConsentState,
+  CrashInput,
+  CrashReport,
+  CrashCaptureContext,
+  CrashReportBuilderOptions,
+  CrashTransport,
+  CrashSendResult,
+  CrashReportBuilder,
+} from "./crashReport";
+export { CRASH_REPORT_SCOPE, redactCrashText, createCrashReportBuilder } from "./crashReport";
+
+export type {
+  IncidentRiskClass,
+  IncidentDecision,
+  IncidentRevoker,
+  IncidentDrillOptions,
+  IncidentDrillInput,
+  IncidentDrillResult,
+} from "./incident";
+export { redactPublicDescription, runIncidentDrill } from "./incident";
+
+export type {
+  ConnectionAction,
+  ConnectionOutcome,
+  ConnectionLogEntry,
+  ConnectionLogSnapshot,
+} from "./connection-log";
+export { ProviderConnectionLog } from "./connection-log";
+
+export type {
+  LocalModelDeclaredCapabilities,
+  LocalModelProfile,
+  LocalModelCapabilities,
+  LocalEndpointValidation,
+  DetectLocalCapabilitiesOptions,
+  LocalModelProviderOptions,
+  LocalModelConnection,
+  ConnectLocalModelOptions,
+  LocalCloudFallback,
+  CloudFallbackState,
+  CloudFallbackConsent,
+  CloudFallbackStatus,
+  LocalTaskOutcome,
+  LocalModelGatewayOptions,
+} from "./local";
+export {
+  validateLocalEndpoint,
+  capabilitiesSupportImages,
+  assertInputCapability,
+  detectLocalModelCapabilities,
+  LocalModelProvider,
+  connectLocalModel,
+  createDeclaredLocalModelProvider,
+  LocalModelGateway,
+  createLocalModelGateway,
+} from "./local";
+
+export type {
+  PriceRate,
+  ModelPriceEntry,
+  PriceTable,
+  CreatePriceTableInput,
+  TaskUsageCounts,
+  TaskUsageResponse,
+  CostLineKind,
+  TaskCostLine,
+  TaskCostResponseReport,
+  UnknownRateEntry,
+  TaskCostReport,
+} from "./pricing";
+export { createPriceTable, computeTaskCost } from "./pricing";
+
+export type {
+  ModelAttemptStatus,
+  ComparisonModelSpec,
+  FreezeComparisonPlanInput,
+  FrozenComparisonPlan,
+  ModelAttemptRecord,
+  ModelComparisonMetrics,
+  ModelComparisonRow,
+  ModelComparisonReport,
+  FreezePlanOutcome,
+  ModelComparisonOutcome,
+} from "./modelComparison";
+export { freezeComparisonPlan, compareModels } from "./modelComparison";
