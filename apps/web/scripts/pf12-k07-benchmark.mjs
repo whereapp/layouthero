@@ -24,6 +24,8 @@ const reportPath = path.join(evidenceDir, "k07-chromium-report.json");
 fs.mkdirSync(evidenceDir, { recursive: true });
 
 function findPlaywright() {
+  const local = path.join(repoDir, "node_modules/playwright/index.js");
+  if (fs.existsSync(local)) return local;
   if (process.env.PLAYWRIGHT_PATH && fs.existsSync(process.env.PLAYWRIGHT_PATH)) {
     return process.env.PLAYWRIGHT_PATH;
   }
@@ -138,12 +140,14 @@ function createGridDocumentJson(nodeCount = 500) {
           id: "page-pf12",
           name: "Benchmark",
           nodes: [rootNode, ...nodes],
+          ordered_root_ids: ["canvas"],
         },
       ],
+      active_branch: null,
+      revision: 1,
     },
     tokens: [],
     components: [],
-    revision: 1,
   });
 }
 
@@ -307,11 +311,15 @@ createRoot(document.getElementById("root")!).render(<Boot />);
 
   await build({
     root: workDir,
+    configFile: false,
     mode: "production",
     logLevel: "silent",
     plugins: [reactMod.default()],
     resolve: {
       alias: {
+        react: path.join(webDir, "node_modules/react"),
+        "react-dom/client": path.join(webDir, "node_modules/react-dom/client"),
+        "react-dom": path.join(webDir, "node_modules/react-dom"),
         "@layouthero/core": path.join(repoDir, "packages/core/src/index.ts"),
         "@layouthero/renderer": path.join(repoDir, "packages/renderer/src/index.ts"),
       },
@@ -456,7 +464,7 @@ async function run() {
     );
     const panBuckets = await page.evaluate(() => ({
       drawMs: [...window.__pf12Metrics.drawMs],
-      commandMs: window.__pf12Metrics.commandMs.length ? [...window.__pf12Metrics.commandMs] : [0],
+      commandMs: [...window.__pf12Metrics.commandMs],
     }));
 
     // 2. ZOOM (warmup 5 + 32 measured ctrl+wheel zoom gestures)
@@ -470,31 +478,47 @@ async function run() {
     );
     const zoomBuckets = await page.evaluate(() => ({
       drawMs: [...window.__pf12Metrics.drawMs],
-      commandMs: window.__pf12Metrics.commandMs.length ? [...window.__pf12Metrics.commandMs] : [0],
+      commandMs: [...window.__pf12Metrics.commandMs],
     }));
 
-    // 3. DRAG (click a real node rect-0 and drag 32 pointer steps + release commit)
-    const targetPt = await page.evaluate(() => {
-      const view = document.querySelector('[aria-label="Design canvas"]');
-      if (!view) throw new Error("missing canvas");
-      const r = view.getBoundingClientRect();
-      const [x, y, zoom] = (view.dataset.camera ?? "0,0,1").split(",").map(Number);
-      return {
-        x: r.left + (44 - x) * zoom,
-        y: r.top + (36 - y) * zoom,
-      };
-    });
-
-    await page.mouse.click(targetPt.x, targetPt.y);
-    await nextPaintFrame(page);
+    // 3. DRAG: select Item 1 from the layer tree, then drag its on-canvas bounds.
+    await page.getByRole("treeitem", { name: /Item 1\b/ }).first().click();
+    await page.locator(".lh-canvas-selection").waitFor({ timeout: 10000 });
+    const viewBox = await page.locator('[aria-label="Design canvas"]').boundingBox();
+    if (!viewBox) throw new Error("canvas has no box");
+    const readLocal = () =>
+      page.evaluate(() => {
+        const view = document.querySelector('[aria-label="Design canvas"]');
+        const box = document.querySelector(".lh-canvas-selection");
+        if (!view || !box) throw new Error("missing canvas selection");
+        const [wx, wy, ww, wh] = (box.getAttribute("data-selection-bounds") ?? "").split(",").map(Number);
+        const [cx, cy, zoom] = (view.getAttribute("data-camera") ?? "0,0,1").split(",").map(Number);
+        return {
+          x: (wx + ww / 2 - cx) * zoom,
+          y: (wy + wh / 2 - cy) * zoom,
+          camera: view.getAttribute("data-camera"),
+          bounds: box.getAttribute("data-selection-bounds"),
+        };
+      });
+    let local = await readLocal();
+    for (let step = 0; step < 50; step += 1) {
+      const dx = local.x < 48 ? -80 : local.x > viewBox.width - 48 ? 80 : 0;
+      const dy = local.y < 48 ? -80 : local.y > viewBox.height - 48 ? 80 : 0;
+      if (dx === 0 && dy === 0) break;
+      await page.mouse.move(viewBox.x + viewBox.width / 2, viewBox.y + viewBox.height / 2);
+      await page.mouse.wheel(dx, dy);
+      await nextPaintFrame(page);
+      local = await readLocal();
+    }
+    const originX = viewBox.x + local.x;
+    const originY = viewBox.y + local.y;
     await page.evaluate(() => window.__pf12Metrics.reset());
-
-    await page.mouse.move(targetPt.x, targetPt.y);
+    await page.mouse.move(originX, originY);
     await page.mouse.down();
     const dragFrames = [];
     for (let i = 1; i <= 32; i += 1) {
       const t0 = performance.now();
-      await page.mouse.move(targetPt.x + i * 2, targetPt.y + (i % 2) * 2);
+      await page.mouse.move(originX + i * 4, originY);
       await page.evaluate(
         () => new Promise((resolve) => requestAnimationFrame(() => setTimeout(resolve, 0))),
       );
