@@ -113,3 +113,21 @@ export {
   buildDistributionManifest,
   evaluateProvenance,
 } from "./provenance";
+export type {
+  PinIssue,
+  ArtifactChecksum,
+  ChecksumVerification,
+  InventoryItem,
+  DriftEntry,
+  SupplyChainEvidence,
+  SupplyChainGateCode,
+} from "./supplyChain";
+export {
+  RELEASE_TOOL_PINS,
+  verifyLockfilePins,
+  verifyArtifactChecksums,
+  diffInventory,
+  annotateDrift,
+  verifyReleaseToolPins,
+  evaluateSupplyChainGate,
+} from "./supplyChain";

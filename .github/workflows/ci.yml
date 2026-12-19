@@ -32,6 +32,7 @@ jobs:
       - run: pnpm test
       - run: pnpm run build
       - run: node scripts/se12/scan-release.mjs
+      - run: node scripts/se13/verify-supply-chain.mjs
 
   fmt:
     name: rustfmt check

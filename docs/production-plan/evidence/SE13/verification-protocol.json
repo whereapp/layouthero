@@ -1,0 +1,36 @@
+{
+  "schema": "layouthero-se13-verification-protocol/1",
+  "generatedAt": "2026-12-19T16:18:22.240Z",
+  "pins": {
+    "ok": true,
+    "issues": [],
+    "npmPackages": 202,
+    "crates": 268
+  },
+  "tools": {
+    "ok": true,
+    "issues": [],
+    "actual": {
+      "pnpm": "9.15.0",
+      "node": "22",
+      "cargoAudit": "0.23.0"
+    }
+  },
+  "checksums": {
+    "ok": true,
+    "baselineCreated": false,
+    "artifacts": 3,
+    "mismatches": [],
+    "missing": [],
+    "unexpected": []
+  },
+  "drift": {
+    "baselineCreated": false,
+    "entries": []
+  },
+  "inventoryReproduced": true,
+  "gate": {
+    "gate": "OPEN",
+    "problems": []
+  }
+}
