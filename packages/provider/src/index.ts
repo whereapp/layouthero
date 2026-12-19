@@ -13,6 +13,7 @@ export type {
   ProviderContext,
   ProviderReadInput,
   ProviderReadOutput,
+  ProviderImageInput,
   ProviderProposeInput,
   ProviderProposeOutput,
   ProviderApplyInput,
@@ -75,3 +76,39 @@ export type {
   JobCostSnapshot,
 } from "./cost";
 export { JobCostMeter, estimatePayloadBytes, MAX_JOB_RECORDS } from "./cost";
+
+export type {
+  ConnectionAction,
+  ConnectionOutcome,
+  ConnectionLogEntry,
+  ConnectionLogSnapshot,
+} from "./connection-log";
+export { ProviderConnectionLog } from "./connection-log";
+
+export type {
+  LocalModelDeclaredCapabilities,
+  LocalModelProfile,
+  LocalModelCapabilities,
+  LocalEndpointValidation,
+  DetectLocalCapabilitiesOptions,
+  LocalModelProviderOptions,
+  LocalModelConnection,
+  ConnectLocalModelOptions,
+  LocalCloudFallback,
+  CloudFallbackState,
+  CloudFallbackConsent,
+  CloudFallbackStatus,
+  LocalTaskOutcome,
+  LocalModelGatewayOptions,
+} from "./local";
+export {
+  validateLocalEndpoint,
+  capabilitiesSupportImages,
+  assertInputCapability,
+  detectLocalModelCapabilities,
+  LocalModelProvider,
+  connectLocalModel,
+  createDeclaredLocalModelProvider,
+  LocalModelGateway,
+  createLocalModelGateway,
+} from "./local";

@@ -93,10 +93,23 @@ export interface ProviderContext {
   revision?: number;
 }
 
+export interface ProviderImageInput {
+  id: string;
+  media_type: string;
+  /** Base64 image payload, when the image is sent inline. */
+  data_base64?: string;
+  /** Reference to an asset/thumbnail already known to the document. */
+  asset_ref?: string;
+  width?: number;
+  height?: number;
+}
+
 export interface ProviderReadInput {
   query: string;
   context: ProviderContext;
   limit?: number;
+  /** Image attachments. Providers without image support must reject them. */
+  images?: ProviderImageInput[];
 }
 
 export interface ProviderReadOutput {
@@ -108,6 +121,8 @@ export interface ProviderProposeInput {
   prompt: string;
   context: ProviderContext;
   operations_preview?: boolean;
+  /** Image attachments. Providers without image support must reject them. */
+  images?: ProviderImageInput[];
 }
 
 export interface ProviderProposeOutput {

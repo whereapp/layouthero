@@ -14,6 +14,9 @@ export const ProviderErrorCode = {
   STREAM_ERROR: "STREAM_ERROR",
   CANCEL_ERROR: "CANCEL_ERROR",
   SCHEMA_VALIDATION_ERROR: "SCHEMA_VALIDATION_ERROR",
+  UNSUPPORTED_CAPABILITY: "UNSUPPORTED_CAPABILITY",
+  LOCAL_ENDPOINT_NOT_ALLOWED: "LOCAL_ENDPOINT_NOT_ALLOWED",
+  LOCAL_ENDPOINT_NOT_LOOPBACK: "LOCAL_ENDPOINT_NOT_LOOPBACK",
   INTERNAL_ERROR: "INTERNAL_ERROR",
   UNKNOWN_ERROR: "UNKNOWN_ERROR",
 } as const;
@@ -41,6 +44,9 @@ export const PROVIDER_ERROR_CODES: Record<ProviderErrorCode, { retryable: boolea
   STREAM_ERROR: { retryable: true, defaultMessage: "Provider stream encountered an error." },
   CANCEL_ERROR: { retryable: false, defaultMessage: "Provider cancellation failed." },
   SCHEMA_VALIDATION_ERROR: { retryable: false, defaultMessage: "Provider response failed schema validation." },
+  UNSUPPORTED_CAPABILITY: { retryable: false, defaultMessage: "Provider does not support the requested capability." },
+  LOCAL_ENDPOINT_NOT_ALLOWED: { retryable: false, defaultMessage: "Local endpoint is not in the explicit address allowlist." },
+  LOCAL_ENDPOINT_NOT_LOOPBACK: { retryable: false, defaultMessage: "Local endpoint must be a loopback address." },
   INTERNAL_ERROR: { retryable: true, defaultMessage: "Internal provider error." },
   UNKNOWN_ERROR: { retryable: true, defaultMessage: "An unknown provider error occurred." },
 };
