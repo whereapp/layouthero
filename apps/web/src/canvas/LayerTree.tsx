@@ -4,6 +4,14 @@ import { Button } from "../components/Button.tsx";
 import "./canvas.css";
 import { moveNodeOrderCommand } from "./nodeCommand.ts";
 import {
+  MAX_PAGE_NAME_LENGTH,
+  createSectionCommand,
+  deleteSectionCommand,
+  renameSectionCommand,
+  setSectionFramesCommand,
+  validateSectionName,
+} from "./pageCommand.ts";
+import {
   describeSelectionBlock,
   selectionBlock,
   type SelectBlockReason,
@@ -56,12 +64,23 @@ export const LayerTree: React.FC<LayerTreeProps> = ({
   const [query, setQuery] = React.useState("");
   const [activeId, setActiveId] = React.useState<string | null>(null);
   const [status, setStatus] = React.useState("");
+  const [renamingSectionId, setRenamingSectionId] = React.useState<string | null>(null);
+  const [sectionDraftName, setSectionDraftName] = React.useState("");
+  const sectionRenameInputRef = React.useRef<HTMLInputElement>(null);
 
   React.useEffect(() => {
     setQuery("");
     setStatus("");
     setActiveId(null);
+    setRenamingSectionId(null);
+    setSectionDraftName("");
   }, [pageId]);
+
+  React.useEffect(() => {
+    if (!renamingSectionId) return;
+    sectionRenameInputRef.current?.focus();
+    sectionRenameInputRef.current?.select();
+  }, [renamingSectionId]);
 
   React.useEffect(() => {
     if (!page) return;
@@ -219,8 +238,271 @@ export const LayerTree: React.FC<LayerTreeProps> = ({
   if (!page) {
     return <p role="alert">Page {pageId} is not in this document.</p>;
   }
+
+  const sections = page.sections ?? [];
+  const selectedFrameIds = selection.filter((id) => {
+    const node = page.nodes.find((item) => item.id.value === id);
+    return node?.kind === "frame";
+  });
+  const sectionByFrameId = new Map<string, string>();
+  for (const sec of sections) {
+    for (const fid of sec.frame_ids) {
+      sectionByFrameId.set(fid.value, sec.name);
+    }
+  }
+
+  const runSectionBatch = (
+    built: { ok: true; sectionId: string; batch: CanvasBatch } | { ok: false; message: string },
+    successMessage: string,
+  ): boolean => {
+    if (!built.ok) {
+      report(built.message);
+      return false;
+    }
+    if (!onCommand) {
+      report("Section editing is not connected.");
+      return false;
+    }
+    if (onPreview) {
+      const preview = onPreview(built.batch);
+      if (!preview.ok) {
+        report(preview.error.message);
+        return false;
+      }
+    }
+    const applied = onCommand(built.batch);
+    if (!applied.ok) {
+      report(applied.error.message);
+      return false;
+    }
+    report(successMessage);
+    return true;
+  };
+
+  const handleCreateSection = () => {
+    const built = createSectionCommand({
+      document,
+      pageId,
+      frameIds: selectedFrameIds,
+    });
+    runSectionBatch(
+      built,
+      selectedFrameIds.length > 0
+        ? `Utworzono sekcję dla ${selectedFrameIds.length} ramek.`
+        : "Utworzono nową sekcję.",
+    );
+  };
+
+  const handleSubmitSectionRename = (event: React.FormEvent, sectionId: string) => {
+    event.preventDefault();
+    const validated = validateSectionName(sectionDraftName);
+    if (!validated.ok) {
+      report(validated.message);
+      return;
+    }
+    const built = renameSectionCommand({
+      document,
+      pageId,
+      sectionId,
+      name: validated.name,
+    });
+    if (runSectionBatch(built, `Zmieniono nazwę sekcji na ${validated.name}.`)) {
+      setRenamingSectionId(null);
+    }
+  };
+
+  const renderSections = () =>
+    onCommand || sections.length > 0 ? (
+      <section className="lh-page-sections" aria-label="Sekcje strony">
+        <div className="lh-page-sections-head">
+          <span className="lh-page-sections-title">Sekcje ({sections.length})</span>
+          {onCommand ? (
+            <Button
+              type="button"
+              variant="ghost"
+              size="compact"
+              onClick={handleCreateSection}
+              aria-label="Nowa sekcja"
+            >
+              Nowa sekcja
+            </Button>
+          ) : null}
+        </div>
+        {sections.length === 0 ? (
+          <p className="lh-layer-hint">Brak sekcji. Zaznacz ramki i utwórz sekcję.</p>
+        ) : (
+          <ul className="lh-page-sections-list">
+            {sections.map((section) => {
+              const frames = section.frame_ids
+                .map((fid) => page.nodes.find((n) => n.id.value === fid.value))
+                .filter((n): n is NonNullable<typeof n> => Boolean(n));
+              const isRenaming = renamingSectionId === section.id.value;
+              return (
+                <li
+                  key={section.id.value}
+                  className="lh-page-section-card"
+                  data-section-id={section.id.value}
+                >
+                  {isRenaming ? (
+                    <form
+                      className="lh-page-section-rename"
+                      onSubmit={(event) => handleSubmitSectionRename(event, section.id.value)}
+                      onKeyDown={(event) => {
+                        if (event.key === "Escape") {
+                          event.preventDefault();
+                          setRenamingSectionId(null);
+                        }
+                      }}
+                    >
+                      <label className="lh-sr-only" htmlFor={`${baseId}-sec-${section.id.value}`}>
+                        Nazwa sekcji
+                      </label>
+                      <input
+                        ref={sectionRenameInputRef}
+                        id={`${baseId}-sec-${section.id.value}`}
+                        className="lh-layer-filter-input"
+                        value={sectionDraftName}
+                        maxLength={MAX_PAGE_NAME_LENGTH}
+                        onChange={(event) => setSectionDraftName(event.currentTarget.value)}
+                      />
+                      <Button type="submit" variant="primary" size="compact">
+                        Zapisz sekcję
+                      </Button>
+                      <Button
+                        type="button"
+                        variant="ghost"
+                        size="compact"
+                        onClick={() => setRenamingSectionId(null)}
+                      >
+                        Anuluj
+                      </Button>
+                    </form>
+                  ) : (
+                    <div className="lh-page-section-row">
+                      <button
+                        type="button"
+                        className="lh-button lh-button--ghost lh-button--compact"
+                        aria-label={`Wybierz ramki sekcji ${section.name}`}
+                        disabled={frames.length === 0}
+                        onClick={() => onSelectionChange(frames.map((frame) => frame.id.value))}
+                      >
+                        {section.name} ({frames.length})
+                      </button>
+                      {onCommand ? (
+                        <div className="lh-page-section-actions">
+                          <Button
+                            type="button"
+                            variant="ghost"
+                            size="compact"
+                            aria-label={`Zmień nazwę sekcji ${section.name}`}
+                            onClick={() => {
+                              setRenamingSectionId(section.id.value);
+                              setSectionDraftName(section.name);
+                            }}
+                          >
+                            Zmień nazwę
+                          </Button>
+                          <Button
+                            type="button"
+                            variant="ghost"
+                            size="compact"
+                            disabled={selectedFrameIds.length === 0}
+                            aria-label={`Dodaj zaznaczone ramki do sekcji ${section.name}`}
+                            onClick={() => {
+                              const merged = [
+                                ...new Set([
+                                  ...section.frame_ids.map((id) => id.value),
+                                  ...selectedFrameIds,
+                                ]),
+                              ];
+                              runSectionBatch(
+                                setSectionFramesCommand({
+                                  document,
+                                  pageId,
+                                  sectionId: section.id.value,
+                                  frameIds: merged,
+                                }),
+                                `Przypisano ramki do sekcji ${section.name}.`,
+                              );
+                            }}
+                          >
+                            + Ramki
+                          </Button>
+                          <Button
+                            type="button"
+                            variant="ghost"
+                            size="compact"
+                            aria-label={`Usuń sekcję ${section.name}`}
+                            onClick={() =>
+                              runSectionBatch(
+                                deleteSectionCommand({
+                                  document,
+                                  pageId,
+                                  sectionId: section.id.value,
+                                }),
+                                `Usunięto sekcję ${section.name}.`,
+                              )
+                            }
+                          >
+                            Usuń
+                          </Button>
+                        </div>
+                      ) : null}
+                    </div>
+                  )}
+                  {frames.length > 0 ? (
+                    <div className="lh-page-section-frames">
+                      {frames.map((frame) => (
+                        <span key={frame.id.value} className="lh-page-section-chip">
+                          <button
+                            type="button"
+                            className="lh-button lh-button--ghost lh-button--compact"
+                            onClick={() => onSelectionChange([frame.id.value])}
+                          >
+                            {frame.name}
+                          </button>
+                          {onCommand ? (
+                            <button
+                              type="button"
+                              className="lh-button lh-button--ghost lh-button--compact"
+                              aria-label={`Odepnij ${frame.name} z sekcji ${section.name}`}
+                              onClick={() =>
+                                runSectionBatch(
+                                  setSectionFramesCommand({
+                                    document,
+                                    pageId,
+                                    sectionId: section.id.value,
+                                    frameIds: section.frame_ids
+                                      .map((id) => id.value)
+                                      .filter((id) => id !== frame.id.value),
+                                  }),
+                                  `Odpięto ramkę ${frame.name} od sekcji ${section.name}.`,
+                                )
+                              }
+                            >
+                              ×
+                            </button>
+                          ) : null}
+                        </span>
+                      ))}
+                    </div>
+                  ) : null}
+                </li>
+              );
+            })}
+          </ul>
+        )}
+      </section>
+    ) : null;
+
   if (page.nodes.length === 0) {
-    return <p>No layers on this page.</p>;
+    return (
+      <div className="lh-layer-tree-wrap">
+        <p>No layers on this page.</p>
+        {renderSections()}
+        {status ? <p className="lh-layer-status" role="status">{status}</p> : null}
+      </div>
+    );
   }
 
   const active = rows.length > 0 ? rows[activeIndex]! : null;
@@ -353,6 +635,9 @@ export const LayerTree: React.FC<LayerTreeProps> = ({
                 }}
               >
                 <span>{row.name}</span>
+                {sectionByFrameId.has(row.id) ? (
+                  <span className="lh-component-group-badge">{sectionByFrameId.get(row.id)}</span>
+                ) : null}
                 {flags ? <span className="lh-layer-flag">{flags}</span> : null}
               </div>
             );
@@ -362,6 +647,7 @@ export const LayerTree: React.FC<LayerTreeProps> = ({
       <p id={`${baseId}-hint`} className="lh-layer-hint">
         Alt+↑/Alt+↓ zmienia kolejność wśród rodzeństwa.
       </p>
+      {renderSections()}
       <p className="lh-layer-status" role="status">{status}</p>
     </div>
   );

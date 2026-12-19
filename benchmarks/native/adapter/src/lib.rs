@@ -811,14 +811,22 @@ mod pf06_patch_tests {
             "geometry".to_string(),
             json!({"x":x,"y":y,"width":40.0,"height":30.0,"rotation":0.0}),
         );
-        NodeChange { id: id.to_string(), fields }
+        NodeChange {
+            id: id.to_string(),
+            fields,
+        }
     }
 
     #[test]
     fn pf06_patch_matches_full_snapshot_and_bumps_revision() {
-        let mut session =
-            ProjectionSession::open_frame(&doc_json(), 200.0, 200.0, ProjectionProfile::Rectangles, true)
-                .unwrap();
+        let mut session = ProjectionSession::open_frame(
+            &doc_json(),
+            200.0,
+            200.0,
+            ProjectionProfile::Rectangles,
+            true,
+        )
+        .unwrap();
         let changes = vec![geometry_change("card", 90.0, 70.0)];
         session
             .patch(1, 2, 200.0, 200.0, ProjectionProfile::Rectangles, &changes)
@@ -833,33 +841,54 @@ mod pf06_patch_tests {
         moved["manifest"]["revision"] = json!(2);
         moved["manifest"]["pages"][0]["nodes"][1]["geometry"]["x"] = json!(90.0);
         moved["manifest"]["pages"][0]["nodes"][1]["geometry"]["y"] = json!(70.0);
-        let full =
-            ProjectionSession::open_frame(&moved.to_string(), 200.0, 200.0, ProjectionProfile::Rectangles, true)
-                .unwrap();
+        let full = ProjectionSession::open_frame(
+            &moved.to_string(),
+            200.0,
+            200.0,
+            ProjectionProfile::Rectangles,
+            true,
+        )
+        .unwrap();
         assert_eq!(patched_rgba, full.rgba().unwrap());
         assert_eq!(patched_hash, full.scene().unwrap().layout_content_hash);
     }
 
     #[test]
     fn pf06_patch_uses_dirty_rects_not_full_redraw() {
-        let mut session =
-            ProjectionSession::open_frame(&doc_json(), 200.0, 200.0, ProjectionProfile::Rectangles, true)
-                .unwrap();
+        let mut session = ProjectionSession::open_frame(
+            &doc_json(),
+            200.0,
+            200.0,
+            ProjectionProfile::Rectangles,
+            true,
+        )
+        .unwrap();
         let changes = vec![geometry_change("card", 90.0, 70.0)];
         session
             .patch(1, 2, 200.0, 200.0, ProjectionProfile::Rectangles, &changes)
             .unwrap();
         let stats = session.stats();
-        assert!(!stats.full_redraw, "a bounded move must not force a full redraw");
+        assert!(
+            !stats.full_redraw,
+            "a bounded move must not force a full redraw"
+        );
         assert!(!stats.dirty_rects.is_empty());
-        assert!(stats.pixels_redrawn < 200 * 200, "redraw only the dirty region");
+        assert!(
+            stats.pixels_redrawn < 200 * 200,
+            "redraw only the dirty region"
+        );
     }
 
     #[test]
     fn pf06_revision_mismatch_rejected_and_session_unchanged() {
-        let mut session =
-            ProjectionSession::open_frame(&doc_json(), 200.0, 200.0, ProjectionProfile::Rectangles, true)
-                .unwrap();
+        let mut session = ProjectionSession::open_frame(
+            &doc_json(),
+            200.0,
+            200.0,
+            ProjectionProfile::Rectangles,
+            true,
+        )
+        .unwrap();
         let before_rgba = session.rgba().unwrap().to_vec();
         let changes = vec![geometry_change("card", 90.0, 70.0)];
         // Wrong base revision (session is at 1, patch claims base 5).
@@ -873,12 +902,20 @@ mod pf06_patch_tests {
 
     #[test]
     fn pf06_unsupported_patch_field_rejected() {
-        let mut session =
-            ProjectionSession::open_frame(&doc_json(), 200.0, 200.0, ProjectionProfile::Rectangles, true)
-                .unwrap();
+        let mut session = ProjectionSession::open_frame(
+            &doc_json(),
+            200.0,
+            200.0,
+            ProjectionProfile::Rectangles,
+            true,
+        )
+        .unwrap();
         let mut fields = Map::new();
         fields.insert("asset_ref".to_string(), json!("sha256:abc"));
-        let changes = vec![NodeChange { id: "card".to_string(), fields }];
+        let changes = vec![NodeChange {
+            id: "card".to_string(),
+            fields,
+        }];
         let err = session
             .patch(1, 2, 200.0, 200.0, ProjectionProfile::Rectangles, &changes)
             .unwrap_err();
@@ -892,14 +929,22 @@ mod pf06_patch_tests {
         // unbounded effect extent: the patch must refresh the whole surface.
         let mut doc: Value = serde_json::from_str(&doc_json()).unwrap();
         doc["manifest"]["pages"][0]["nodes"][1]["shadow"] = json!({"blur": 8.0});
-        let mut session =
-            ProjectionSession::open_frame(&doc.to_string(), 200.0, 200.0, ProjectionProfile::Rectangles, true)
-                .unwrap();
+        let mut session = ProjectionSession::open_frame(
+            &doc.to_string(),
+            200.0,
+            200.0,
+            ProjectionProfile::Rectangles,
+            true,
+        )
+        .unwrap();
         let changes = vec![geometry_change("card", 90.0, 70.0)];
         session
             .patch(1, 2, 200.0, 200.0, ProjectionProfile::Rectangles, &changes)
             .unwrap();
-        assert!(session.stats().full_redraw, "unknown extent must force a full redraw");
+        assert!(
+            session.stats().full_redraw,
+            "unknown extent must force a full redraw"
+        );
         assert!(session.stats().dirty_rects.is_empty());
     }
 }
