@@ -80,3 +80,9 @@ Protocol details: `verification-protocol.json` (this directory).
 - CI reproducibility of vite output hashes across machines is assumed for the
   same source+lockfile; a differing CI build would surface as a checksum
   mismatch requiring explanation (intended gate behavior).
+
+## Integration correction (2026-12-19, coordinator)
+
+The committed `docs/security/artifact-checksums.json` held checksums of `apps/web/dist` with no link to the sources, so any later code change failed the gate. The baseline now stores `sourceFingerprint` (SHA-256 over paths and contents of tracked `apps/web`, `packages`, `package.json`, `pnpm-lock.yaml`). Same fingerprint: checksums must match or the gate is `BLOCKED`. Changed fingerprint: the baseline is re-recorded and the protocol shows `baselineCreated: true`.
+
+Check run: delete baseline → `node scripts/se13/verify-supply-chain.mjs` (records) → `pnpm --filter web run build` → script again: exit 0, `baselineCreated: false`, checksums ok. Shows the web build is reproducible on this host. A release still needs a baseline recorded from the release commit; that stays OPEN.

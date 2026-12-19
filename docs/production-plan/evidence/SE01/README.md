@@ -103,3 +103,7 @@ dev-only / target-gated components are recorded but not in the distribution mani
   of distribution policy remains **OPEN — pending maintainer/legal approval**.
 - No release publication was performed; this card only gates it.
 - `cargo audit` advisory review is a separate existing CI job (unchanged).
+
+## Integration correction (2026-12-19, coordinator)
+
+On the integration branch the gate failed in a developer checkout: the asset scan walked the file system and picked up 3 git-ignored local files under `benchmarks/m0/openpencil/artifacts/`. The scan now uses `git ls-files`, so only tracked files count and the result matches a clean CI checkout. Rerun after the fix: `node scripts/se01/build-provenance.mts` exit 0, `entries=495 shipping=151 approvedShipping=151 excluded=103 assets=255`.

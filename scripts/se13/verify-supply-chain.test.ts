@@ -47,6 +47,22 @@ function collectDistChecksums(): Array<{ path: string; sha256: string }> {
   return out;
 }
 
+// SHA-256 over the paths and on-disk contents of tracked build inputs.
+function buildInputFingerprint(): string {
+  const listed = spawnSync("git", ["ls-files", "-z", "--", "apps/web", "packages", "package.json", "pnpm-lock.yaml"], {
+    cwd: ROOT,
+    encoding: "utf8",
+  });
+  if (listed.status !== 0) throw new Error(`git ls-files failed: ${listed.stderr}`);
+  const hash = createHash("sha256");
+  for (const path of listed.stdout.split("\0").filter(Boolean).sort()) {
+    const full = join(ROOT, path);
+    if (!existsSync(full)) continue;
+    hash.update(path).update("\0").update(readFileSync(full)).update("\0");
+  }
+  return hash.digest("hex");
+}
+
 function currentInventory() {
   const pnpmLock = parsePnpmLock(readFileSync(join(ROOT, "pnpm-lock.yaml"), "utf8"));
   const cargoLock = parseCargoLock(readFileSync(join(ROOT, "Cargo.lock"), "utf8"));
@@ -71,16 +87,24 @@ describe("SE13 supply-chain verification protocol", () => {
     const auditPin = /cargo install cargo-audit --version ([0-9.]+)/.exec(ciYml)?.[1];
     const tools = verifyReleaseToolPins({ pnpm: pnpmPin, node: nodePin, cargoAudit: auditPin });
 
-    // Artifact checksums vs the recorded manifest (created on first run).
+    // Artifact checksums vs the recorded manifest. The manifest is bound to a
+    // fingerprint of the tracked build inputs: same inputs must give the same
+    // artifacts (a mismatch blocks the gate); changed inputs re-record the
+    // baseline and say so in the protocol instead of failing every commit.
     if (!existsSync(DIST)) throw new Error("apps/web/dist missing — run pnpm run build first");
     const actual = collectDistChecksums();
+    const sourceFingerprint = buildInputFingerprint();
     const checksumFile = join(SECURITY_DIR, "artifact-checksums.json");
     let checksumBaselineCreated = false;
     let expected = actual;
-    if (existsSync(checksumFile)) {
-      expected = JSON.parse(readFileSync(checksumFile, "utf8")).artifacts;
+    const recorded = existsSync(checksumFile) ? JSON.parse(readFileSync(checksumFile, "utf8")) : null;
+    if (recorded && recorded.sourceFingerprint === sourceFingerprint) {
+      expected = recorded.artifacts;
     } else {
-      writeFileSync(checksumFile, JSON.stringify({ schema: "layouthero-artifact-checksums/1", artifacts: actual }, null, 2) + "\n");
+      writeFileSync(
+        checksumFile,
+        JSON.stringify({ schema: "layouthero-artifact-checksums/2", sourceFingerprint, artifacts: actual }, null, 2) + "\n",
+      );
       checksumBaselineCreated = true;
     }
     const checksums = verifyArtifactChecksums(expected, actual);
@@ -141,7 +165,7 @@ describe("SE13 supply-chain verification protocol", () => {
       generatedAt: new Date().toISOString(),
       pins: { ok: pins.ok, issues: pins.issues, npmPackages: pnpmLock.packages.length, crates: cargoLock.length },
       tools: { ok: tools.ok, issues: tools.issues, actual: { pnpm: pnpmPin, node: nodePin, cargoAudit: auditPin } },
-      checksums: { ok: checksums.ok, baselineCreated: checksumBaselineCreated, artifacts: actual.length, mismatches: checksums.mismatches, missing: checksums.missing, unexpected: checksums.unexpected },
+      checksums: { ok: checksums.ok, baselineCreated: checksumBaselineCreated, sourceFingerprint, artifacts: actual.length, mismatches: checksums.mismatches, missing: checksums.missing, unexpected: checksums.unexpected },
       drift: { baselineCreated: driftBaselineCreated, entries: drift },
       inventoryReproduced,
       gate,

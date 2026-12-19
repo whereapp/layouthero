@@ -251,22 +251,16 @@ const materials: MaterialRecord[] = [
 
 // --- repo asset scan ---------------------------------------------------------
 const ASSET_EXTENSIONS = new Set([".woff", ".woff2", ".ttf", ".otf", ".png", ".jpg", ".jpeg", ".gif", ".webp", ".ico", ".svg"]);
-const SKIP_DIRS = new Set(["node_modules", ".git", "target", "dist", ".t3"]);
-const assetFiles: string[] = [];
-function scan(dir: string): void {
-  for (const entry of readdirSync(dir, { withFileTypes: true })) {
-    if (entry.isDirectory()) {
-      if (!SKIP_DIRS.has(entry.name)) scan(join(dir, entry.name));
-      continue;
-    }
-    const dot = entry.name.lastIndexOf(".");
-    if (dot === -1) continue;
-    if (ASSET_EXTENSIONS.has(entry.name.slice(dot).toLowerCase())) {
-      assetFiles.push(relative(ROOT, join(dir, entry.name)));
-    }
-  }
-}
-scan(ROOT);
+// Scan tracked files only, so ignored local artifacts (e.g. benchmark output)
+// cannot make the gate differ between a developer checkout and CI.
+const tracked = spawnSync("git", ["ls-files", "-z"], { cwd: ROOT, encoding: "utf8" });
+if (tracked.status !== 0) fail(`git ls-files failed: ${tracked.stderr?.slice(0, 500)}`);
+const assetFiles: string[] = tracked.stdout
+  .split("\0")
+  .filter((path) => {
+    const dot = path.lastIndexOf(".");
+    return dot !== -1 && ASSET_EXTENSIONS.has(path.slice(dot).toLowerCase());
+  });
 
 // --- build register + gate ---------------------------------------------------
 const pnpmLock = parsePnpmLock(readFileSync(join(ROOT, "pnpm-lock.yaml"), "utf8"));

@@ -1,7 +1,7 @@
 {
   "schema": "layouthero-provenance-register/1",
-  "generatedAt": "2026-12-19T15:51:09.798Z",
-  "baseCommit": "65236f3262e3427aebf6ba5a92fe1d8652596b69",
+  "generatedAt": "2026-12-19T16:22:54.677Z",
+  "baseCommit": "380b5e178f14ae82843c417e9fda409c976b920f",
   "method": "pnpm-lock.yaml + Cargo.lock pins; licenses from installed package.json manifests and cached crate Cargo.toml; shipping crate graph from cargo tree -e normal (wasm32 lh-adapter + host lh-cli); materials from repo asset scan",
   "counts": {
     "entries": 495,

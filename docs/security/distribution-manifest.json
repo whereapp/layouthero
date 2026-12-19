@@ -1,7 +1,7 @@
 {
   "schema": "layouthero-distribution-manifest/1",
-  "generatedAt": "2026-12-19T15:51:09.798Z",
-  "baseCommit": "65236f3262e3427aebf6ba5a92fe1d8652596b69",
+  "generatedAt": "2026-12-19T16:24:27.855Z",
+  "baseCommit": "380b5e178f14ae82843c417e9fda409c976b920f",
   "components": [
     {
       "id": "material:apps/web/src/kits",
