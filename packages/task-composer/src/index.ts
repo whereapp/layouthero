@@ -78,3 +78,18 @@ export {
   ContextConsentRegistry,
   createContextConsentRegistry,
 } from "./provenance";
+
+export type {
+  ContextBudgetRequirement,
+  ContextBudgetOptions,
+  FragmentState,
+  ContextBudgetFragment,
+  ContextBudgetBalance,
+  ContextBudgetOmission,
+  ContextBudgetSummaryEntry,
+  ContextBudgetSuccess,
+  ContextBudgetFailure,
+  ContextBudgetResult,
+  BudgetedSendResult,
+} from "./context-budget";
+export { fitContextToBudget, sendWithinBudget } from "./context-budget";
