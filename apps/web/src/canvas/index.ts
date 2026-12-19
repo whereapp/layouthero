@@ -126,6 +126,19 @@ export {
 } from "./camera.ts";
 export { surfaceForPage, MAX_RENDER_SURFACE, type SurfaceSize } from "./surface.ts";
 export {
+  MAX_PIXEL_GRID_LINES_PER_AXIS,
+  PIXEL_GRID_MIN_ZOOM,
+  buildPixelPreviewDocument,
+  computePixelGridLines,
+  extractRgbaSlice,
+  isPixelPreviewSceneValid,
+  normalizeSceneBoxesFromRaster,
+  targetRasterSize,
+  type PixelGridLine,
+  type PixelPreviewScale,
+  type PixelPreviewSceneKey,
+} from "./pixelPreview.ts";
+export {
   assertWasmBytes,
   loadCanvasRenderer,
   openCanvasRenderer,

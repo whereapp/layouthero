@@ -48,6 +48,15 @@ import {
   type SnapHandle,
 } from "./snap.ts";
 import { surfaceForPage } from "./surface.ts";
+import {
+  PIXEL_GRID_MIN_ZOOM,
+  buildPixelPreviewDocument,
+  computePixelGridLines,
+  isPixelPreviewSceneValid,
+  normalizeSceneBoxesFromRaster,
+  targetRasterSize,
+  type PixelPreviewScale,
+} from "./pixelPreview.ts";
 import { PointerFrameQueue } from "./frameQueue.ts";
 import { collectImageLayers, drawImageLayers } from "./assetLayers.ts";
 import type { Camera, CanvasBatch, CanvasTool, Rect, SceneBox } from "./types.ts";
@@ -106,6 +115,9 @@ interface SceneState {
   scene: RendererScene;
   wire: string;
   pageId: string;
+  pixelPreviewScale: PixelPreviewScale;
+  worldWidth: number;
+  worldHeight: number;
 }
 
 export interface CanvasActions {
@@ -278,6 +290,7 @@ export const CanvasViewport: React.FC<CanvasViewportProps> = ({
   const [sceneError, setSceneError] = React.useState<string | null>(null);
   const [renderer, setRenderer] = React.useState<RustRenderer | null>(null);
   const [sceneState, setSceneState] = React.useState<SceneState | null>(null);
+  const [pixelPreviewScale, setPixelPreviewScale] = React.useState<PixelPreviewScale>("off");
   const [inlineEditNodeId, setInlineEditNodeId] = React.useState<string | null>(null);
   const inlineEditNodeIdRef = React.useRef<string | null>(null);
   const statusId = React.useId();
@@ -302,9 +315,12 @@ export const CanvasViewport: React.FC<CanvasViewportProps> = ({
       manifest: { ...document.manifest, pages: [cleanPage] },
     };
   }, [document, page]);
-  // Guard against stale bounds: only expose scene when it matches the current document wire and page.
+  // Guard against stale bounds/rasters: invalidate immediately when wire, page, or pixel preview scale changes.
   const activeScene =
-    sceneState && sceneState.wire === wire && sceneState.pageId === pageId ? sceneState.scene : null;
+    sceneState &&
+    isPixelPreviewSceneValid(sceneState, { wire, pageId, pixelPreviewScale })
+      ? sceneState.scene
+      : null;
   const imageLayers = React.useMemo(
     () => (page && activeScene ? collectImageLayers(page, activeScene.nodes) : []),
     [activeScene, page],
@@ -570,7 +586,21 @@ export const CanvasViewport: React.FC<CanvasViewportProps> = ({
       const renderSize = isResponsivePreviewWidth(effectivePreviewWidth)
         ? toPreviewSize(effectivePreviewWidth)
         : { width: surface.width, height: surface.height };
-      const projected = renderer.projectShapes(renderDocument, renderSize.width, renderSize.height);
+      const rasterTarget = targetRasterSize(renderSize, pixelPreviewScale);
+      if (!rasterTarget.ok) {
+        setSceneState(null);
+        setSceneError(rasterTarget.error);
+        return;
+      }
+      const previewDoc = buildPixelPreviewDocument(renderDocument, rasterTarget.rasterScale);
+      const rawProjected = renderer.projectShapes(previewDoc, rasterTarget.width, rasterTarget.height);
+      const projected: RendererScene =
+        rasterTarget.rasterScale === 1
+          ? rawProjected
+          : {
+              ...rawProjected,
+              nodes: normalizeSceneBoxesFromRaster(rawProjected.nodes, rasterTarget.rasterScale),
+            };
       if (toJson(document) !== wire) {
         setSceneState(null);
         setSceneError("The document changed while the renderer was reading it.");
@@ -580,24 +610,50 @@ export const CanvasViewport: React.FC<CanvasViewportProps> = ({
         current &&
         current.wire === wire &&
         current.pageId === pageId &&
+        current.pixelPreviewScale === pixelPreviewScale &&
+        current.worldWidth === renderSize.width &&
+        current.worldHeight === renderSize.height &&
         current.scene.layoutContentHash === projected.layoutContentHash &&
         current.scene.revision === projected.revision &&
         current.scene.width === projected.width &&
         current.scene.height === projected.height
           ? current
-          : { scene: projected, wire, pageId },
+          : {
+              scene: projected,
+              wire,
+              pageId,
+              pixelPreviewScale,
+              worldWidth: renderSize.width,
+              worldHeight: renderSize.height,
+            },
       );
       setSceneError(null);
     } catch (error) {
       setSceneState(null);
       setSceneError(error instanceof Error ? error.message : String(error));
     }
-  }, [renderer, document, page, pageId, surface, wire, effectivePreviewWidth, renderDocument]);
+  }, [
+    renderer,
+    document,
+    page,
+    pageId,
+    surface,
+    wire,
+    effectivePreviewWidth,
+    renderDocument,
+    pixelPreviewScale,
+  ]);
 
   React.useLayoutEffect(() => {
     const canvas = bitmapRef.current;
-    if (!canvas || !activeScene) return;
+    if (!canvas) return;
     const context = canvas.getContext("2d");
+    if (!activeScene) {
+      if (context) {
+        context.clearRect(0, 0, Math.max(1, canvas.width), Math.max(1, canvas.height));
+      }
+      return;
+    }
     if (!context) {
       setSceneError("2D canvas is unavailable in this browser.");
       return;
@@ -1494,6 +1550,29 @@ export const CanvasViewport: React.FC<CanvasViewportProps> = ({
     return () => bindCommands(null);
   }, [bindCommands]);
 
+  const pixelGridLines = React.useMemo(
+    () =>
+      computePixelGridLines({
+        camera,
+        viewSize,
+        scale: pixelPreviewScale,
+        worldBounds:
+          activeScene && sceneState
+            ? { width: sceneState.worldWidth, height: sceneState.worldHeight }
+            : null,
+      }),
+    [activeScene, camera, pixelPreviewScale, sceneState, viewSize],
+  );
+
+  const selectPixelPreviewScale = (next: PixelPreviewScale) => {
+    setPixelPreviewScale(next);
+    report(
+      next === "off"
+        ? "Podgląd pikselowy wyłączony."
+        : `Podgląd pikselowy ${next}× (siatka pikseli od ${PIXEL_GRID_MIN_ZOOM * 100}%).`,
+    );
+  };
+
   return (
     <div className="lh-canvas-root">
       <div
@@ -1507,6 +1586,8 @@ export const CanvasViewport: React.FC<CanvasViewportProps> = ({
         data-camera={`${camera.x.toFixed(1)},${camera.y.toFixed(1)},${camera.zoom.toFixed(3)}`}
         data-view-size={`${Math.round(viewSize.width)}x${Math.round(viewSize.height)}`}
         data-scene-revision={activeScene ? String(activeScene.revision) : "none"}
+        data-pixel-preview-scale={pixelPreviewScale === "off" ? "off" : String(pixelPreviewScale)}
+        data-pixel-preview-state={activeScene ? "ready" : "invalidated"}
         data-artwork-theme={effectiveArtworkTheme(document)}
         onPointerDown={onPointerDown}
         onPointerMove={onPointerMove}
@@ -1524,16 +1605,27 @@ export const CanvasViewport: React.FC<CanvasViewportProps> = ({
           <div
             className="lh-canvas-world"
             style={{
-              width: activeScene?.width ?? surface.width,
-              height: activeScene?.height ?? surface.height,
+              width: activeScene && sceneState ? sceneState.worldWidth : surface.width,
+              height: activeScene && sceneState ? sceneState.worldHeight : surface.height,
               transform: `translate(${-camera.x * camera.zoom}px, ${-camera.y * camera.zoom}px) scale(${camera.zoom})`,
             }}
           >
             <canvas
               ref={bitmapRef}
-              className="lh-canvas-bitmap"
-              width={activeScene?.width ?? surface.width}
-              height={activeScene?.height ?? surface.height}
+              className={
+                pixelPreviewScale !== "off"
+                  ? "lh-canvas-bitmap lh-canvas-bitmap--pixel"
+                  : "lh-canvas-bitmap"
+              }
+              width={activeScene?.width ?? (pixelPreviewScale === "off" ? surface.width : 0)}
+              height={activeScene?.height ?? (pixelPreviewScale === "off" ? surface.height : 0)}
+              style={
+                pixelPreviewScale !== "off" && activeScene && sceneState
+                  ? { width: sceneState.worldWidth, height: sceneState.worldHeight }
+                  : undefined
+              }
+              data-pixel-preview-scale={pixelPreviewScale === "off" ? "off" : String(pixelPreviewScale)}
+              data-pixel-preview-state={activeScene ? "ready" : "invalidated"}
               data-image-layers={imageLayers
                 .map(
                   (layer) =>
@@ -1608,6 +1700,35 @@ export const CanvasViewport: React.FC<CanvasViewportProps> = ({
           }}
         />
         <div className="lh-canvas-overlay">
+          {pixelPreviewScale !== "off" && pixelGridLines.length > 0 ? (
+            <svg
+              className="lh-canvas-pixel-grid"
+              data-pixel-grid-scale={String(pixelPreviewScale)}
+              aria-hidden="true"
+              width={Math.max(1, Math.round(viewSize.width))}
+              height={Math.max(1, Math.round(viewSize.height))}
+            >
+              {pixelGridLines.map((line, index) =>
+                line.axis === "x" ? (
+                  <line
+                    key={`px-x-${index}`}
+                    x1={line.screenPos}
+                    y1={0}
+                    x2={line.screenPos}
+                    y2={Math.max(1, viewSize.height)}
+                  />
+                ) : (
+                  <line
+                    key={`px-y-${index}`}
+                    x1={0}
+                    y1={line.screenPos}
+                    x2={Math.max(1, viewSize.width)}
+                    y2={line.screenPos}
+                  />
+                ),
+              )}
+            </svg>
+          ) : null}
           {snapGuides.map((guide, index) => {
             if (guide.axis === "x") {
               const topLeft = worldToScreen(camera, guide.value, guide.from);
@@ -1822,6 +1943,35 @@ export const CanvasViewport: React.FC<CanvasViewportProps> = ({
         >
           {pixelSnapEnabled ? "Pixel snap: On" : "Pixel snap: Off"}
         </button>
+        <div className="lh-canvas-pixel-group" role="group" aria-label="Podgląd pikselowy">
+          <button
+            type="button"
+            className="lh-button lh-button--ghost lh-button--compact"
+            aria-pressed={pixelPreviewScale === "off"}
+            aria-label="Podgląd pikselowy: Wyłączony"
+            onClick={() => selectPixelPreviewScale("off")}
+          >
+            Piksele: Wył
+          </button>
+          <button
+            type="button"
+            className="lh-button lh-button--ghost lh-button--compact"
+            aria-pressed={pixelPreviewScale === 1}
+            aria-label="Podgląd pikselowy: 1×"
+            onClick={() => selectPixelPreviewScale(1)}
+          >
+            1×
+          </button>
+          <button
+            type="button"
+            className="lh-button lh-button--ghost lh-button--compact"
+            aria-pressed={pixelPreviewScale === 2}
+            aria-label="Podgląd pikselowy: 2×"
+            onClick={() => selectPixelPreviewScale(2)}
+          >
+            2×
+          </button>
+        </div>
         <span>Revision {document.manifest.revision}</span>
       </div>
       <p id={statusId} className="lh-canvas-status" role="status">{status}</p>
