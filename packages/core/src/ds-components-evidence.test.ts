@@ -5,6 +5,7 @@ import {
   DocumentStore,
   parseId,
   diagnoseDocumentComponents,
+  planInstanceSwap,
   resolveInstance,
   resolveInstanceSlots,
   resolveNestedInstances,
@@ -16,6 +17,7 @@ import {
   buttonTemplate,
   cardTemplate,
   cardWithButtonsTemplate,
+  linkTemplate,
   makeNode,
 } from "./ds-components.fixture";
 
@@ -295,5 +297,102 @@ describe("DS component evidence artifacts (generated only when DS_EVIDENCE_DIR i
     expect(cards[0]!.buttons.map((b) => b.label)).toEqual(["Continue", "Continue"]);
     expect(cards[1]!.buttons.map((b) => b.label)).toEqual(["Continue", "Pay invoice"]);
     expect(orphanedDiagnostics[0]?.key).toBe("card-btn-2/label");
+  });
+
+  it("DS08 swap preview diff for compatible and incompatible state", () => {
+    const compatibleDoc = baseDoc([buttonTemplate(), linkTemplate()], [
+      makeNode("inst-btn-swap", "instance", null, {
+        name: "CTA",
+        paint: { kind: "none" },
+        component_ref: parseId("comp-btn"),
+        variant: { tone: "secondary", state: "default" },
+        overrides: { label: "Open docs" },
+      }),
+    ]);
+    const compatiblePlan = planInstanceSwap(
+      compatibleDoc,
+      compatibleDoc.manifest.pages[0]!.nodes[0]!,
+      parseId("comp-link")
+    );
+    const incompatibleDoc = baseDoc([buttonTemplate(), linkTemplate()], [
+      makeNode("inst-btn-swap", "instance", null, {
+        name: "CTA",
+        paint: { kind: "none" },
+        component_ref: parseId("comp-btn"),
+        variant: { tone: "secondary", state: "default" },
+        overrides: { label: "Open docs", showIcon: false },
+      }),
+    ]);
+    const store = new DocumentStore({ document: incompatibleDoc });
+    const incompatiblePlan = planInstanceSwap(
+      store.getDocument(),
+      store.getDocument().manifest.pages[0]!.nodes[0]!,
+      parseId("comp-link")
+    );
+    const rejected = store.applyBatch({
+      expected_revision: store.getRevision(),
+      operations: [
+        {
+          kind: "SwapInstance",
+          instance_id: parseId("inst-btn-swap"),
+          target_component_id: parseId("comp-link"),
+        },
+      ],
+    });
+    const preview = store.previewBatch({
+      expected_revision: store.getRevision(),
+      operations: [
+        {
+          kind: "SwapInstance",
+          instance_id: parseId("inst-btn-swap"),
+          target_component_id: parseId("comp-link"),
+          confirm: true,
+        },
+      ],
+    });
+    const confirmed = store.applyBatch({
+      expected_revision: store.getRevision(),
+      operations: [
+        {
+          kind: "SwapInstance",
+          instance_id: parseId("inst-btn-swap"),
+          target_component_id: parseId("comp-link"),
+          confirm: true,
+        },
+      ],
+    });
+    const after = store.getDocument().manifest.pages[0]!.nodes[0]!;
+    const artifact = {
+      card: "DS08",
+      fixture: "Button instance (label 'Open docs', variant tone=secondary/state=default) swapped to Link",
+      compatible_plan: compatiblePlan.ok ? compatiblePlan.value : compatiblePlan,
+      incompatible_plan: incompatiblePlan.ok ? incompatiblePlan.value : incompatiblePlan,
+      incompatible_without_confirmation: rejected.ok
+        ? { ok: true }
+        : {
+            ok: false,
+            code: rejected.error.code,
+            message: rejected.error.message,
+            details: rejected.error.details,
+          },
+      preview_with_confirmation: preview.ok
+        ? { ok: true, valid: preview.value.valid, diff: preview.value.diff }
+        : { ok: false, error: preview.error.message },
+      confirmed_swap: confirmed.ok
+        ? {
+            ok: true,
+            component_ref: after.component_ref?.value ?? null,
+            variant: after.variant ?? null,
+            overrides: after.overrides,
+          }
+        : { ok: false, error: confirmed.error.message },
+    };
+    writeEvidence("DS08", "swap-preview.json", `${JSON.stringify(artifact, null, 2)}\n`);
+    expect(compatiblePlan.ok && compatiblePlan.value.requires_confirmation).toBe(false);
+    expect(incompatiblePlan.ok && incompatiblePlan.value.requires_confirmation).toBe(true);
+    expect(rejected.ok).toBe(false);
+    expect(confirmed.ok).toBe(true);
+    expect(after.component_ref?.value).toBe("comp-link");
+    expect(after.overrides).toEqual({ label: "Open docs" });
   });
 });

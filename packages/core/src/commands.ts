@@ -20,6 +20,7 @@ import {
   affectedInstanceIds,
   buildDetachedSubtree,
   componentUsage,
+  planInstanceSwap,
   validateOverrideEntry,
   validateSlotInsertion,
   validateVariantSelection,
@@ -263,6 +264,14 @@ export interface OperationDetachInstance {
   instance_id: Id;
 }
 
+export interface OperationSwapInstance {
+  kind: "SwapInstance";
+  instance_id: Id;
+  target_component_id: Id;
+  /** Required when the swap drops incompatible variant values or overrides (DS08). */
+  confirm?: boolean;
+}
+
 export interface OperationCreatePage {
   kind: "CreatePage";
   id: Id;
@@ -332,7 +341,8 @@ export type Operation =
   | OperationSetOverride
   | OperationResetOverride
   | OperationSetInstanceVariant
-  | OperationDetachInstance;
+  | OperationDetachInstance
+  | OperationSwapInstance;
 
 export interface Batch {
   expected_revision: Revision;
@@ -376,6 +386,7 @@ export class CommandError extends Error {
     | "MISSING_SOURCE"
     | "INVALID_VARIANT"
     | "INVALID_OVERRIDE"
+    | "INVALID_SWAP"
     | "SLOT_VIOLATION"
     | "IDEMPOTENCY_MISMATCH"
     | "NOTHING_TO_UNDO"
@@ -785,6 +796,7 @@ function collectTargetIds(operations: Operation[]): Id[] {
       case "ResetOverride":
       case "SetInstanceVariant":
       case "DetachInstance":
+      case "SwapInstance":
         return op.instance_id;
       default:
         return op.id;
@@ -2247,6 +2259,71 @@ export class DocumentStore {
       case "DetachInstance": {
         return detachInstanceInDoc(doc, op.instance_id, changedIds, batchDeleted);
       }
+      case "SwapInstance": {
+        const loc = findNodeContainer(doc, op.instance_id);
+        if (!loc) {
+          return commandError("NODE_NOT_FOUND", `Node ${op.instance_id.value} not found`, {
+            id: op.instance_id.value,
+          });
+        }
+        const lockErr = ensureUnlocked(doc, loc, op.instance_id);
+        if (lockErr) return lockErr;
+        const node = findNodeInContainer(doc, loc, op.instance_id)!;
+        if (node.kind !== "instance") {
+          return commandError(
+            "VALIDATION",
+            `Node ${op.instance_id.value} is not a component instance`,
+            { id: op.instance_id.value }
+          );
+        }
+        const target = doc.components.find((c) => c.id.value === op.target_component_id.value);
+        if (!target) {
+          return commandError(
+            "COMPONENT_NOT_FOUND",
+            `Component ${op.target_component_id.value} not found`,
+            { id: op.target_component_id.value }
+          );
+        }
+        if (node.children.length > 0 && (target.slots ?? []).length === 0) {
+          return commandError(
+            "SLOT_VIOLATION",
+            `Cannot swap instance ${op.instance_id.value} with slot content to component ${target.id.value}, which declares no slots`,
+            { instanceId: op.instance_id.value, componentId: target.id.value }
+          );
+        }
+        const planned = planInstanceSwap(doc, node, op.target_component_id);
+        if (!planned.ok) {
+          return commandError("INVALID_SWAP", planned.error, {
+            instanceId: op.instance_id.value,
+            targetComponentId: op.target_component_id.value,
+          });
+        }
+        const plan = planned.value;
+        if (plan.requires_confirmation && op.confirm !== true) {
+          return commandError(
+            "INVALID_SWAP",
+            `Swapping instance ${op.instance_id.value} to component ${target.id.value} drops incompatible state without confirmation: ${plan.mismatches
+              .map((m) => `${m.field}: ${m.reason}`)
+              .join("; ")}`,
+            {
+              instanceId: op.instance_id.value,
+              targetComponentId: op.target_component_id.value,
+              mismatches: plan.mismatches,
+              dropped: plan.dropped,
+              diff: plan.diff,
+            }
+          );
+        }
+        node.component_ref = { value: target.id.value };
+        node.overrides = deepClone(plan.result_overrides);
+        if (Object.keys(plan.result_variant).length > 0) {
+          node.variant = deepClone(plan.result_variant);
+        } else {
+          delete node.variant;
+        }
+        changedIds.push(deepClone(op.instance_id));
+        return null;
+      }
     }
   }
 }
@@ -2366,6 +2443,7 @@ export interface CommandErrorCodes {
   FORBIDDEN: "FORBIDDEN";
   LOCKED: "LOCKED";
   SLOT_VIOLATION: "SLOT_VIOLATION";
+  INVALID_SWAP: "INVALID_SWAP";
 }
 
 export const ERROR_CODES: CommandErrorCodes = {
@@ -2383,6 +2461,7 @@ export const ERROR_CODES: CommandErrorCodes = {
   FORBIDDEN: "FORBIDDEN",
   LOCKED: "LOCKED",
   SLOT_VIOLATION: "SLOT_VIOLATION",
+  INVALID_SWAP: "INVALID_SWAP",
 };
 
 /** Build an atomic SetLayout batch for a node at the document's current revision. */

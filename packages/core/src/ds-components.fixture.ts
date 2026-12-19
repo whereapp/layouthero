@@ -188,3 +188,47 @@ export function cardWithButtonsTemplate(): Component {
     overrides_whitelist: [],
   };
 }
+
+/** Link component sharing label/tone contract with Button for DS08 instance swap. */
+export function linkTemplate(): Component {
+  const root = makeNode("link-root", "frame", null, {
+    name: "Link",
+    children: [parseId("link-label")],
+    paint: { kind: "solid", r: 88, g: 73, b: 213, a: 0 },
+  });
+  const label = makeNode("link-label", "text", "link-root", {
+    name: "Label",
+    paint: { kind: "solid", r: 88, g: 73, b: 213, a: 255 },
+    text: { characters: "Learn more", font_size: 14, font_id: PINNED_FONT_ID },
+  });
+  const properties: ComponentProperty[] = [
+    { name: "label", type: "text", default: "Learn more", target: "link-label.text.characters" },
+    {
+      name: "tone",
+      type: "select",
+      default: "primary",
+      options: ["primary", "secondary"],
+      target: "paint",
+    },
+  ];
+  return {
+    id: parseId("comp-link"),
+    name: "Link",
+    group: "Actions",
+    root_node_id: parseId("link-root"),
+    nodes: [root, label],
+    overrides_whitelist: ["paint"],
+    properties,
+    variant_axes: [
+      { name: "tone", values: ["primary", "secondary"], default_value: "primary" },
+      { name: "state", values: ["default", "disabled"], default_value: "default" },
+    ],
+    variants: [
+      { combination: { tone: "primary", state: "default" }, properties: {} },
+      {
+        combination: { tone: "secondary", state: "default" },
+        properties: { paint: { solid: { r: 226, g: 232, b: 240, a: 255 } } },
+      },
+    ],
+  };
+}

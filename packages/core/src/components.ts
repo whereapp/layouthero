@@ -1574,6 +1574,185 @@ export function affectedInstanceIds(prev: Document, next: Document): Id[] {
   return affected;
 }
 
+export interface InstanceSwapMismatch {
+  field: string;
+  from_value: unknown;
+  reason: string;
+}
+
+export interface InstanceSwapDropped {
+  field: string;
+  from_value: unknown;
+  reason: string;
+}
+
+export interface InstanceSwapPlan {
+  instance_id: Id;
+  from_component_id: Id;
+  to_component_id: Id;
+  result_variant: Record<string, string>;
+  result_overrides: Record<string, unknown>;
+  preserved: { variant: Record<string, string>; overrides: Record<string, unknown> };
+  dropped: InstanceSwapDropped[];
+  mismatches: InstanceSwapMismatch[];
+  requires_confirmation: boolean;
+  diff: {
+    component: { from: Id; to: Id };
+    variant: { from: Record<string, string>; to: Record<string, string> };
+    overrides: { from: Record<string, unknown>; to: Record<string, unknown> };
+  };
+}
+
+/**
+ * Plan an instance swap to another component (DS08): maps compatible variant values and
+ * overrides, lists mismatches, and returns the diff before anything is committed.
+ */
+export function planInstanceSwap(
+  document: Document,
+  instanceNode: Node,
+  targetComponentId: Id
+): { ok: true; value: InstanceSwapPlan } | { ok: false; error: string } {
+  if (instanceNode.kind !== "instance" || !instanceNode.component_ref) {
+    return { ok: false, error: `node ${instanceNode.id.value} is not a component instance with a source` };
+  }
+  const fromComponent = document.components.find(
+    (c) => c.id.value === instanceNode.component_ref!.value
+  );
+  if (!fromComponent) {
+    return {
+      ok: false,
+      error: `source component ${instanceNode.component_ref.value} not found`,
+    };
+  }
+  const targetComponent = document.components.find((c) => c.id.value === targetComponentId.value);
+  if (!targetComponent) {
+    return { ok: false, error: `target component ${targetComponentId.value} not found` };
+  }
+
+  const mismatches: InstanceSwapMismatch[] = [];
+  const dropped: InstanceSwapDropped[] = [];
+
+  // Variant mapping: keep values for axes that exist with the same value in the target.
+  const rawVariant = instanceNode.variant ?? {};
+  const sourceVariant = validateVariantSelection(fromComponent, rawVariant);
+  const effectiveSourceVariant = sourceVariant.ok ? sourceVariant.value : rawVariant;
+  const candidateVariant: Record<string, string> = {};
+  for (const [axisName, value] of Object.entries(effectiveSourceVariant)) {
+    const targetAxis = (targetComponent.variant_axes ?? []).find((a) => a.name === axisName);
+    if (!targetAxis) {
+      const reason = `variant axis '${axisName}' is not defined on component ${targetComponent.id.value}`;
+      mismatches.push({ field: `variant.${axisName}`, from_value: value, reason });
+      dropped.push({ field: `variant.${axisName}`, from_value: value, reason });
+      continue;
+    }
+    if (!targetAxis.values.includes(value)) {
+      const reason = `variant value '${value}' for axis '${axisName}' is not available on component ${targetComponent.id.value}`;
+      mismatches.push({ field: `variant.${axisName}`, from_value: value, reason });
+      dropped.push({ field: `variant.${axisName}`, from_value: value, reason });
+      continue;
+    }
+    candidateVariant[axisName] = value;
+  }
+  const targetVariantCheck = validateVariantSelection(targetComponent, candidateVariant);
+  let resultVariant: Record<string, string>;
+  if (targetVariantCheck.ok) {
+    resultVariant = targetVariantCheck.value;
+  } else {
+    mismatches.push({
+      field: "variant",
+      from_value: effectiveSourceVariant,
+      reason: targetVariantCheck.error,
+    });
+    dropped.push({
+      field: "variant",
+      from_value: effectiveSourceVariant,
+      reason: targetVariantCheck.error,
+    });
+    resultVariant = defaultVariantMap(targetComponent);
+  }
+
+  // Override mapping: typed properties by name, whitelisted paths, and nested ID paths.
+  const resultOverrides: Record<string, unknown> = {};
+  for (const [key, value] of Object.entries(instanceNode.overrides)) {
+    const dropWith = (reason: string): void => {
+      mismatches.push({ field: `override.${key}`, from_value: value, reason });
+      dropped.push({ field: `override.${key}`, from_value: value, reason });
+    };
+    if (key.includes("/")) {
+      const valid = validateOverrideEntry(
+        targetComponent,
+        key,
+        value,
+        document.tokens,
+        document.components
+      );
+      if (valid.ok) {
+        resultOverrides[key] = deepClone(value);
+      } else {
+        dropWith(valid.error);
+      }
+      continue;
+    }
+    const targetProp = findComponentProperty(targetComponent, key);
+    if (targetProp) {
+      const valid = validateComponentPropertyValue(targetProp, value);
+      if (valid.ok) {
+        resultOverrides[key] = deepClone(value);
+      } else {
+        dropWith(valid.error);
+      }
+      continue;
+    }
+    if (targetComponent.overrides_whitelist.includes(key)) {
+      const parsed = parsePropertyPath(targetComponent, key);
+      if (parsed.ok) {
+        const valid = validatePropertyValue(parsed.propName, value, document.tokens, true);
+        if (valid.ok) {
+          resultOverrides[key] = deepClone(value);
+        } else {
+          dropWith(valid.error);
+        }
+      } else {
+        dropWith(parsed.error);
+      }
+      continue;
+    }
+    dropWith(
+      `override key '${key}' is not supported by component ${targetComponent.name} (${targetComponent.id.value}) properties or overrides_whitelist`
+    );
+  }
+
+  const plan: InstanceSwapPlan = {
+    instance_id: { value: instanceNode.id.value },
+    from_component_id: { value: fromComponent.id.value },
+    to_component_id: { value: targetComponent.id.value },
+    result_variant: resultVariant,
+    result_overrides: resultOverrides,
+    preserved: {
+      variant: { ...resultVariant },
+      overrides: deepClone(resultOverrides),
+    },
+    dropped,
+    mismatches,
+    requires_confirmation: mismatches.length > 0,
+    diff: {
+      component: {
+        from: { value: fromComponent.id.value },
+        to: { value: targetComponent.id.value },
+      },
+      variant: {
+        from: deepClone(rawVariant),
+        to: deepClone(resultVariant),
+      },
+      overrides: {
+        from: deepClone(instanceNode.overrides),
+        to: deepClone(resultOverrides),
+      },
+    },
+  };
+  return { ok: true, value: plan };
+}
+
 export interface ResolvedNestedInstance {
   path: Id[];
   template_node_id: Id;

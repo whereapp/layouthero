@@ -5,6 +5,7 @@ import {
   resolveInstance,
   toJson,
   parseDocumentJson,
+  planInstanceSwap,
   validateComponents,
   validateOverrideEntry,
   diagnoseDocumentComponents,
@@ -14,7 +15,14 @@ import {
   type ComponentProperty,
   type Node,
 } from "./index";
-import { baseDoc, buttonTemplate, cardTemplate, cardWithButtonsTemplate, makeNode } from "./ds-components.fixture";
+import {
+  baseDoc,
+  buttonTemplate,
+  cardTemplate,
+  cardWithButtonsTemplate,
+  linkTemplate,
+  makeNode,
+} from "./ds-components.fixture";
 
 function makeButtonInstance(id: string): Node {
   return makeNode(id, "instance", null, {
@@ -669,5 +677,189 @@ describe("DS07 — Zagnieżdżone instancje", () => {
       (n) => n.id.value === "inst-card-2"
     )!;
     expect(currentNode.overrides["card-btn-2/label"]).toBe("Valid");
+  });
+});
+
+
+describe("DS08 — Instance swap", () => {
+  function swapDoc() {
+    const inst = makeNode("inst-btn-swap", "instance", null, {
+      name: "CTA",
+      paint: { kind: "none" },
+      component_ref: parseId("comp-btn"),
+      variant: { tone: "secondary", state: "default" },
+      overrides: { label: "Open docs" },
+    });
+    return baseDoc([buttonTemplate(), linkTemplate()], [inst]);
+  }
+
+  it("Odbiór: switches Button to Link, keeps label and compatible variant, returns diff before confirmation", () => {
+    const doc = swapDoc();
+    expect(validateStrict(doc).ok).toBe(true);
+    const store = new DocumentStore({ document: doc });
+    const before = store.getDocument();
+
+    const plan = planInstanceSwap(
+      before,
+      before.manifest.pages[0]!.nodes[0]!,
+      parseId("comp-link")
+    );
+    expect(plan.ok).toBe(true);
+    if (!plan.ok) return;
+    expect(plan.value.requires_confirmation).toBe(false);
+    expect(plan.value.mismatches).toEqual([]);
+    expect(plan.value.result_overrides).toEqual({ label: "Open docs" });
+    expect(plan.value.result_variant).toEqual({ tone: "secondary", state: "default" });
+    expect(plan.value.diff.component).toEqual({
+      from: parseId("comp-btn"),
+      to: parseId("comp-link"),
+    });
+    expect(plan.value.diff.overrides).toEqual({
+      from: { label: "Open docs" },
+      to: { label: "Open docs" },
+    });
+    // Planning is pure: document unchanged before confirmation.
+    expect(JSON.stringify(store.getDocument())).toBe(JSON.stringify(before));
+
+    const swapped = store.applyBatch({
+      expected_revision: store.getRevision(),
+      operations: [
+        {
+          kind: "SwapInstance",
+          instance_id: parseId("inst-btn-swap"),
+          target_component_id: parseId("comp-link"),
+        },
+      ],
+    });
+    expect(swapped.ok).toBe(true);
+    const after = store.getDocument();
+    const inst = after.manifest.pages[0]!.nodes.find((n) => n.id.value === "inst-btn-swap")!;
+    expect(inst.kind).toBe("instance");
+    expect(inst.component_ref?.value).toBe("comp-link");
+    expect(inst.overrides).toEqual({ label: "Open docs" });
+    expect(inst.variant).toEqual({ tone: "secondary", state: "default" });
+
+    const resolved = resolveInstance(after, inst, "light");
+    expect(resolved.diagnostics).toEqual([]);
+    expect(resolved.component_id?.value).toBe("comp-link");
+    expect(resolved.property_values.label).toBe("Open docs");
+    const labelNode = resolved.resolved_nodes.find((n) => n.template_node_id.value === "link-label")!;
+    expect(labelNode.node.text?.characters).toBe("Open docs");
+
+    // Undo restores the Button instance and its original state.
+    expect(store.undo().ok).toBe(true);
+    const undone = store.getDocument().manifest.pages[0]!.nodes[0]!;
+    expect(undone.component_ref?.value).toBe("comp-btn");
+    expect(undone.overrides).toEqual({ label: "Open docs" });
+    expect(store.redo().ok).toBe(true);
+    expect(store.getDocument().manifest.pages[0]!.nodes[0]!.component_ref?.value).toBe("comp-link");
+  });
+
+  it("Próba negatywna: incompatible state is not transferred without confirmation", () => {
+    const inst = makeNode("inst-btn-swap", "instance", null, {
+      name: "CTA",
+      paint: { kind: "none" },
+      component_ref: parseId("comp-btn"),
+      variant: { tone: "secondary", state: "default" },
+      overrides: { label: "Open docs", showIcon: false },
+    });
+    const doc = baseDoc([buttonTemplate(), linkTemplate()], [inst]);
+    const store = new DocumentStore({ document: doc });
+    const revisionBefore = store.getRevision();
+    const snapshot = JSON.stringify(store.getDocument());
+
+    const plan = planInstanceSwap(store.getDocument(), inst, parseId("comp-link"));
+    expect(plan.ok).toBe(true);
+    if (!plan.ok) return;
+    expect(plan.value.requires_confirmation).toBe(true);
+    expect(plan.value.mismatches.map((m) => m.field)).toEqual(["override.showIcon"]);
+    expect(plan.value.mismatches[0]!.reason).toContain("not supported by component Link");
+    expect(plan.value.result_overrides).toEqual({ label: "Open docs" });
+
+    // Without confirmation, the swap is rejected and nothing is written.
+    const rejected = store.applyBatch({
+      expected_revision: store.getRevision(),
+      operations: [
+        {
+          kind: "SwapInstance",
+          instance_id: parseId("inst-btn-swap"),
+          target_component_id: parseId("comp-link"),
+        },
+      ],
+    });
+    expect(rejected.ok).toBe(false);
+    if (!rejected.ok) {
+      expect(rejected.error.code).toBe("INVALID_SWAP");
+      expect(rejected.error.message).toContain("without confirmation");
+      expect(rejected.error.message).toContain("override.showIcon");
+      const details = rejected.error.details as {
+        mismatches?: Array<{ field: string }>;
+        diff?: { overrides?: { from: Record<string, unknown>; to: Record<string, unknown> } };
+      };
+      expect(details.mismatches?.map((m) => m.field)).toEqual(["override.showIcon"]);
+      expect(details.diff?.overrides?.from).toEqual({
+        label: "Open docs",
+        showIcon: false,
+      });
+      expect(details.diff?.overrides?.to).toEqual({ label: "Open docs" });
+    }
+    expect(store.getRevision()).toBe(revisionBefore);
+    expect(JSON.stringify(store.getDocument())).toBe(snapshot);
+
+    // Preview with confirmation shows valid result without committing.
+    const preview = store.previewBatch({
+      expected_revision: store.getRevision(),
+      operations: [
+        {
+          kind: "SwapInstance",
+          instance_id: parseId("inst-btn-swap"),
+          target_component_id: parseId("comp-link"),
+          confirm: true,
+        },
+      ],
+    });
+    expect(preview.ok).toBe(true);
+    expect(store.getRevision()).toBe(revisionBefore);
+
+    // Confirmed swap drops the incompatible state and keeps the compatible label.
+    const confirmed = store.applyBatch({
+      expected_revision: store.getRevision(),
+      operations: [
+        {
+          kind: "SwapInstance",
+          instance_id: parseId("inst-btn-swap"),
+          target_component_id: parseId("comp-link"),
+          confirm: true,
+        },
+      ],
+    });
+    expect(confirmed.ok).toBe(true);
+    const swappedInst = store.getDocument().manifest.pages[0]!.nodes[0]!;
+    expect(swappedInst.component_ref?.value).toBe("comp-link");
+    expect(swappedInst.overrides).toEqual({ label: "Open docs" });
+    expect(swappedInst.overrides.showIcon).toBeUndefined();
+
+    // Also incompatible variant value: Button instance with a state value Link lacks.
+    const linkNoState = linkTemplate();
+    linkNoState.variant_axes = [{ name: "tone", values: ["primary", "secondary"], default_value: "primary" }];
+    linkNoState.variants = [
+      { combination: { tone: "primary" }, properties: {} },
+      { combination: { tone: "secondary" }, properties: {} },
+    ];
+    const doc3 = baseDoc([buttonTemplate(), linkNoState], [
+      makeNode("inst-btn-v", "instance", null, {
+        paint: { kind: "none" },
+        component_ref: parseId("comp-btn"),
+        variant: { tone: "secondary", state: "default" },
+        overrides: {},
+      }),
+    ]);
+    const plan3 = planInstanceSwap(doc3, doc3.manifest.pages[0]!.nodes[0]!, parseId("comp-link"));
+    expect(plan3.ok).toBe(true);
+    if (plan3.ok) {
+      expect(plan3.value.requires_confirmation).toBe(true);
+      expect(plan3.value.mismatches.some((m) => m.field === "variant.state")).toBe(true);
+      expect(plan3.value.result_variant).toEqual({ tone: "secondary" });
+    }
   });
 });
