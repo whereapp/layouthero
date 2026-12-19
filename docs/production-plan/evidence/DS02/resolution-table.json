@@ -1,0 +1,233 @@
+{
+  "card": "DS02",
+  "fixture": "surface.card modes, local node paint override, fallback-only token, light-only alias chain",
+  "rows": [
+    {
+      "case": "local_override_dark",
+      "precedence": "local > mode",
+      "node_id": "local",
+      "result": {
+        "kind": "solid",
+        "r": 200,
+        "g": 30,
+        "b": 30,
+        "a": 255
+      }
+    },
+    {
+      "case": "mode_value_dark",
+      "precedence": "mode",
+      "report": {
+        "ok": true,
+        "theme": "dark",
+        "trail": [
+          {
+            "value": "tok-surface"
+          }
+        ],
+        "used_fallback": false,
+        "missing_theme_value": false,
+        "value": {
+          "kind": "color",
+          "value": {
+            "r": 32,
+            "g": 36,
+            "b": 49,
+            "a": 255
+          }
+        },
+        "rows": [
+          {
+            "id": {
+              "value": "tok-surface"
+            },
+            "name": "surface.card",
+            "source": "mode",
+            "action": "value",
+            "value": {
+              "kind": "color",
+              "value": {
+                "r": 32,
+                "g": 36,
+                "b": 49,
+                "a": 255
+              }
+            }
+          }
+        ]
+      }
+    },
+    {
+      "case": "mode_value_light",
+      "precedence": "mode",
+      "report": {
+        "ok": true,
+        "theme": "light",
+        "trail": [
+          {
+            "value": "tok-surface"
+          }
+        ],
+        "used_fallback": false,
+        "missing_theme_value": false,
+        "value": {
+          "kind": "color",
+          "value": {
+            "r": 255,
+            "g": 255,
+            "b": 255,
+            "a": 255
+          }
+        },
+        "rows": [
+          {
+            "id": {
+              "value": "tok-surface"
+            },
+            "name": "surface.card",
+            "source": "mode",
+            "action": "value",
+            "value": {
+              "kind": "color",
+              "value": {
+                "r": 255,
+                "g": 255,
+                "b": 255,
+                "a": 255
+              }
+            }
+          }
+        ]
+      }
+    },
+    {
+      "case": "explicit_fallback_dark",
+      "precedence": "explicit fallback",
+      "report": {
+        "ok": true,
+        "theme": "dark",
+        "trail": [
+          {
+            "value": "tok-fallback"
+          }
+        ],
+        "used_fallback": true,
+        "missing_theme_value": true,
+        "value": {
+          "kind": "color",
+          "value": {
+            "r": 240,
+            "g": 240,
+            "b": 240,
+            "a": 255
+          }
+        },
+        "rows": [
+          {
+            "id": {
+              "value": "tok-fallback"
+            },
+            "name": "surface.fallback",
+            "source": "explicit_fallback",
+            "action": "value",
+            "value": {
+              "kind": "color",
+              "value": {
+                "r": 240,
+                "g": 240,
+                "b": 240,
+                "a": 255
+              }
+            }
+          }
+        ]
+      }
+    },
+    {
+      "case": "missing_chain_dark",
+      "precedence": "missing -> error (no default black)",
+      "report": {
+        "ok": false,
+        "theme": "dark",
+        "trail": [
+          {
+            "value": "tok-alias-light"
+          },
+          {
+            "value": "tok-light-only"
+          }
+        ],
+        "used_fallback": false,
+        "missing_theme_value": false,
+        "error": {
+          "code": "MISSING_TOKEN_VALUE",
+          "message": "Token 'surface.light_only' (tok-light-only) has no value for artwork theme 'dark' and no explicit fallback; chain: tok-alias-light -> tok-light-only"
+        },
+        "rows": [
+          {
+            "id": {
+              "value": "tok-alias-light"
+            },
+            "name": "semantic.light_surface",
+            "source": "explicit_fallback",
+            "action": "alias",
+            "target": {
+              "value": "tok-light-only"
+            }
+          },
+          {
+            "id": {
+              "value": "tok-light-only"
+            },
+            "name": "surface.light_only",
+            "source": "missing",
+            "action": "missing"
+          }
+        ]
+      }
+    }
+  ],
+  "negative_probe": {
+    "input": "semantic.light_surface in dark theme (chain tok-alias-light -> tok-light-only)",
+    "expected": "MISSING_TOKEN_VALUE with full chain, not #000000",
+    "actual": {
+      "ok": false,
+      "theme": "dark",
+      "trail": [
+        {
+          "value": "tok-alias-light"
+        },
+        {
+          "value": "tok-light-only"
+        }
+      ],
+      "used_fallback": false,
+      "missing_theme_value": false,
+      "error": {
+        "code": "MISSING_TOKEN_VALUE",
+        "message": "Token 'surface.light_only' (tok-light-only) has no value for artwork theme 'dark' and no explicit fallback; chain: tok-alias-light -> tok-light-only"
+      },
+      "rows": [
+        {
+          "id": {
+            "value": "tok-alias-light"
+          },
+          "name": "semantic.light_surface",
+          "source": "explicit_fallback",
+          "action": "alias",
+          "target": {
+            "value": "tok-light-only"
+          }
+        },
+        {
+          "id": {
+            "value": "tok-light-only"
+          },
+          "name": "surface.light_only",
+          "source": "missing",
+          "action": "missing"
+        }
+      ]
+    }
+  }
+}

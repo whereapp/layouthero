@@ -1,0 +1,146 @@
+{
+  "profile": "layouthero.tokens.exchange",
+  "version": 1,
+  "source": {
+    "project_id": "proj-b",
+    "document_id": "doc-b",
+    "title": "DS Token Evidence Fixture"
+  },
+  "theme": "light",
+  "profile_definition": {
+    "id": "layouthero.tokens.exchange",
+    "version": 1,
+    "format": "dtcg",
+    "groups": "nested-dot-paths",
+    "aliases": "dtcg-brace-reference",
+    "units": {
+      "px": 1,
+      "rem": 16
+    },
+    "unknown_extensions": [
+      "preserve",
+      "abort"
+    ]
+  },
+  "dtcg": {
+    "palette": {
+      "indigo": {
+        "$type": "color",
+        "$value": "#5849d5",
+        "$extensions": {
+          "com.layouthero": {
+            "id": "tok-indigo",
+            "kind": "color",
+            "tier": "base"
+          }
+        }
+      }
+    },
+    "semantic": {
+      "accent": {
+        "$type": "color",
+        "$value": "#5849d5",
+        "$extensions": {
+          "com.layouthero": {
+            "id": "tok-accent",
+            "kind": "color",
+            "modes": {
+              "light": {
+                "r": 88,
+                "g": 73,
+                "b": 213,
+                "a": 255
+              },
+              "dark": {
+                "r": 178,
+                "g": 169,
+                "b": 255,
+                "a": 255
+              }
+            },
+            "tier": "semantic",
+            "alias": "tok-indigo"
+          }
+        }
+      },
+      "gap": {
+        "$type": "dimension",
+        "$value": "{space.base}",
+        "$extensions": {
+          "com.layouthero": {
+            "id": "tok-gap-semantic",
+            "kind": "spacing",
+            "tier": "semantic",
+            "alias": "tok-space-base"
+          }
+        }
+      }
+    },
+    "space": {
+      "base": {
+        "$type": "dimension",
+        "$value": "16px",
+        "$extensions": {
+          "com.layouthero": {
+            "id": "tok-space-base",
+            "kind": "spacing",
+            "tier": "base"
+          }
+        }
+      }
+    },
+    "component": {
+      "card": {
+        "gap": {
+          "$type": "dimension",
+          "$value": "{semantic.gap}",
+          "$extensions": {
+            "com.layouthero": {
+              "id": "tok-card-gap",
+              "kind": "spacing",
+              "tier": "component",
+              "alias": "tok-gap-semantic"
+            }
+          }
+        }
+      }
+    },
+    "radius": {
+      "card": {
+        "$type": "dimension",
+        "$value": "8px",
+        "$extensions": {
+          "com.layouthero": {
+            "id": "tok-radius",
+            "kind": "radius",
+            "tier": "base"
+          }
+        }
+      }
+    }
+  },
+  "stats": {
+    "token_count": 6,
+    "alias_count": 3,
+    "groups": [
+      "component",
+      "palette",
+      "radius",
+      "semantic",
+      "space"
+    ],
+    "tiers": {
+      "base": 3,
+      "semantic": 2,
+      "component": 1
+    }
+  },
+  "warnings": [
+    {
+      "code": "THEME_MODES_SUBSET",
+      "token_id": "tok-accent",
+      "path": "semantic.accent",
+      "message": "token 'semantic.accent' defines multiple artwork theme modes; standard DTCG $value exported light mode only"
+    }
+  ]
+}

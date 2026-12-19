@@ -7,10 +7,12 @@ import {
   type VariantAxis,
 } from "./components";
 import {
+  isTokenTier,
   validateTokensAndBindings,
   type ArtworkTheme,
   type TokenBindings,
   type TokenModes,
+  type TokenTier,
 } from "./tokens";
 
 export type FormatVersion = 1;
@@ -184,6 +186,10 @@ export interface Token {
   value: unknown;
   alias: Id | null;
   modes?: TokenModes | null;
+  /** Optional token tier separating base, semantic and component values (DS01). */
+  tier?: TokenTier | null;
+  /** Unknown vendor extensions preserved through token exchange (DS03). */
+  extensions?: Record<string, unknown> | null;
 }
 
 export interface Component {
@@ -241,6 +247,8 @@ export class ValidationError extends Error {
     | "ALIAS_CYCLE"
     | "UNKNOWN_ALIAS"
     | "ALIAS_TYPE_MISMATCH"
+    | "TIER_VIOLATION"
+    | "MISSING_TOKEN_VALUE"
     | "OVERSIZED"
     | "DUPLICATE_ID";
   readonly details?: unknown;
@@ -643,6 +651,12 @@ function validateDocumentStructure(raw: unknown): ValidationError | null {
           return fail("INVALID_TYPE", `tokens[${ti}].modes has invalid key '${k}'`);
         }
       }
+    }
+    if (t.tier !== undefined && t.tier !== null && !isTokenTier(t.tier)) {
+      return fail("INVALID_TYPE", `tokens[${ti}].tier must be base, semantic, or component`);
+    }
+    if (t.extensions !== undefined && t.extensions !== null && !isPlainObject(t.extensions)) {
+      return fail("INVALID_TYPE", `tokens[${ti}].extensions must be an object`);
     }
   }
 
@@ -1282,6 +1296,12 @@ function documentToRustWire(document: Document): Record<string, unknown> {
           tw.modes = mw;
         }
       }
+      if (token.tier != null) {
+        tw.tier = token.tier;
+      }
+      if (token.extensions != null && Object.keys(token.extensions).length > 0) {
+        tw.extensions = token.extensions;
+      }
       return tw;
     }),
     components: document.components.map((component) => {
@@ -1590,6 +1610,12 @@ function readRustToken(raw: unknown, index: number): ValidationResult<Token> {
       modes.dark = raw.modes.dark;
     }
   }
+  if (raw.tier !== undefined && raw.tier !== null && !isTokenTier(raw.tier)) {
+    return err(fail("INVALID_FORMAT", `Invalid token tier at ${context}.tier`, { context }));
+  }
+  if (raw.extensions !== undefined && raw.extensions !== null && !isPlainObject(raw.extensions)) {
+    return err(fail("INVALID_TYPE", `Expected object at ${context}.extensions`, { context }));
+  }
   return ok({
     id: id.value,
     name: raw.name as string,
@@ -1597,6 +1623,10 @@ function readRustToken(raw: unknown, index: number): ValidationResult<Token> {
     value: raw.value,
     alias: alias.value,
     ...(modes !== undefined ? { modes } : {}),
+    ...(raw.tier !== undefined && raw.tier !== null ? { tier: raw.tier as TokenTier } : {}),
+    ...(raw.extensions !== undefined && raw.extensions !== null
+      ? { extensions: raw.extensions as Record<string, unknown> }
+      : {}),
   });
 }
 
@@ -2478,6 +2508,7 @@ export * from "./commands";
 export * from "./components";
 export * from "./tokens";
 export * from "./dtcg";
+export * from "./tokenMerge";
 export * from "./layout";
 
 // M2-02: Assets and safe import/export archive.

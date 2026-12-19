@@ -379,6 +379,10 @@ pub struct Token {
     pub alias: Option<Id>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub modes: Option<TokenModes>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub tier: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub extensions: Option<serde_json::Value>,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
@@ -1996,7 +2000,9 @@ mod tests {
                 value: serde_json::json!({"r": 0, "g": 0, "b": 0, "a": 255}),
                 alias: Some(b.clone()),
                 modes: None,
-            },
+                            tier: None,
+                extensions: None,
+},
             Token {
                 id: b.clone(),
                 name: "B".to_string(),
@@ -2004,7 +2010,9 @@ mod tests {
                 value: serde_json::json!({"r": 0, "g": 0, "b": 0, "a": 255}),
                 alias: Some(a.clone()),
                 modes: None,
-            },
+                            tier: None,
+                extensions: None,
+},
         ];
         assert!(matches!(
             validate(&doc),
@@ -2022,7 +2030,9 @@ mod tests {
             value: serde_json::json!({}),
             alias: Some(Id::parse("missing-token").unwrap()),
             modes: None,
-        });
+                    tier: None,
+            extensions: None,
+});
         assert!(matches!(
             validate(&doc),
             Err(ValidationError::UnknownAlias(_))
@@ -2410,7 +2420,9 @@ mod tests {
                 value: serde_json::json!(8.0),
                 alias: None,
                 modes: None,
-            },
+                            tier: None,
+                extensions: None,
+},
             Token {
                 id: bad_id.clone(),
                 name: "Color".to_string(),
@@ -2418,7 +2430,9 @@ mod tests {
                 value: serde_json::json!({"r": 0, "g": 0, "b": 0, "a": 255}),
                 alias: Some(base_id),
                 modes: None,
-            },
+                            tier: None,
+                extensions: None,
+},
         ];
         assert_eq!(
             validate(&doc),
@@ -3015,7 +3029,9 @@ mod tests {
                     light: Some(serde_json::json!({"r": 88, "g": 73, "b": 213, "a": 255})),
                     dark: Some(serde_json::json!({"r": 178, "g": 169, "b": 255, "a": 255})),
                 }),
-            },
+                            tier: None,
+                extensions: None,
+},
             Token {
                 id: tok_mid.clone(),
                 name: "alias.mid".to_string(),
@@ -3023,7 +3039,9 @@ mod tests {
                 value: serde_json::json!({}),
                 alias: Some(tok_base.clone()),
                 modes: None,
-            },
+                            tier: None,
+                extensions: None,
+},
             Token {
                 id: tok_top.clone(),
                 name: "semantic.accent".to_string(),
@@ -3031,7 +3049,9 @@ mod tests {
                 value: serde_json::json!({}),
                 alias: Some(tok_mid.clone()),
                 modes: None,
-            },
+                            tier: None,
+                extensions: None,
+},
             Token {
                 id: tok_type.clone(),
                 name: "type.body".to_string(),
@@ -3044,7 +3064,9 @@ mod tests {
                 }),
                 alias: None,
                 modes: None,
-            },
+                            tier: None,
+                extensions: None,
+},
             Token {
                 id: tok_space.clone(),
                 name: "space.md".to_string(),
@@ -3052,7 +3074,9 @@ mod tests {
                 value: serde_json::json!(16),
                 alias: None,
                 modes: None,
-            },
+                            tier: None,
+                extensions: None,
+},
             Token {
                 id: tok_rad.clone(),
                 name: "radius.card".to_string(),
@@ -3060,7 +3084,9 @@ mod tests {
                 value: serde_json::json!(12),
                 alias: None,
                 modes: None,
-            },
+                            tier: None,
+                extensions: None,
+},
         ];
         doc.manifest.pages[0].nodes[0].token_bindings = Some(TokenBindings {
             fill: Some(tok_top.clone()),
@@ -3154,5 +3180,120 @@ mod tests {
                 .any(|w| w.code == "UNSUPPORTED_DTCG_TYPE")
         );
         assert!(bad_import.errors.iter().any(|e| e.code == "ALIAS_CYCLE"));
+    }
+
+    #[test]
+    fn ds01_ds02_token_units_tiers_and_missing_mode_values() {
+        let mut doc = basic_document();
+        let tok_base = Id::parse("tok-base-space").unwrap();
+        let tok_semantic = Id::parse("tok-semantic-gap").unwrap();
+        let tok_component = Id::parse("tok-component-gap").unwrap();
+        doc.tokens = vec![
+            Token {
+                id: tok_base.clone(),
+                name: "space.base".to_string(),
+                kind: TokenKind::Spacing,
+                value: serde_json::json!("1rem"),
+                alias: None,
+                modes: None,
+                tier: Some("base".to_string()),
+                extensions: None,
+            },
+            Token {
+                id: tok_semantic.clone(),
+                name: "semantic.gap".to_string(),
+                kind: TokenKind::Spacing,
+                value: serde_json::json!(null),
+                alias: Some(tok_base.clone()),
+                modes: None,
+                tier: Some("semantic".to_string()),
+                extensions: None,
+            },
+            Token {
+                id: tok_component.clone(),
+                name: "component.card.gap".to_string(),
+                kind: TokenKind::Spacing,
+                value: serde_json::json!(null),
+                alias: Some(tok_semantic.clone()),
+                modes: None,
+                tier: Some("component".to_string()),
+                extensions: None,
+            },
+        ];
+        doc.manifest.pages[0].nodes[0].token_bindings = Some(TokenBindings {
+            gap: Some(tok_component.clone()),
+            ..TokenBindings::default()
+        });
+        assert!(validate_strict(&doc).is_ok());
+        let resolved = resolve_token(&doc.tokens, &tok_component, ArtworkTheme::Light).unwrap();
+        assert_eq!(resolved.value, TypedTokenValue::Spacing(16.0));
+
+        // Time unit rejected with full token path.
+        let mut bad = doc.clone();
+        bad.tokens[0].value = serde_json::json!("150ms");
+        bad.tokens[1].alias = None;
+        bad.tokens[2].alias = None;
+        bad.manifest.pages[0].nodes[0].token_bindings = None;
+        let err = validate_strict(&bad).unwrap_err().to_string();
+        assert!(err.contains("tokens[0].value"), "{err}");
+        assert!(err.contains("time unit 'ms'"), "{err}");
+        assert!(err.contains("space.base"), "{err}");
+
+        // Base tier cannot alias.
+        let mut base_alias = doc.clone();
+        base_alias.tokens[0].alias = Some(tok_semantic.clone());
+        base_alias.manifest.pages[0].nodes[0].token_bindings = None;
+        let tier_err = validate_strict(&base_alias).unwrap_err().to_string();
+        assert!(tier_err.contains("base token cannot alias"), "{tier_err}");
+
+        // Mode-only token: light resolves, dark reports missing value instead of black.
+        let tok_mode = Id::parse("tok-light-only").unwrap();
+        let mode_tokens = vec![Token {
+            id: tok_mode.clone(),
+            name: "surface.light_only".to_string(),
+            kind: TokenKind::Color,
+            value: serde_json::json!(null),
+            alias: None,
+            modes: Some(TokenModes {
+                light: Some(serde_json::json!({"r": 250, "g": 250, "b": 250, "a": 255})),
+                dark: None,
+            }),
+            tier: None,
+            extensions: None,
+        }];
+        assert!(crate::tokens::validate_tokens(&mode_tokens, &[], &[]).is_ok());
+        assert_eq!(
+            resolve_token(&mode_tokens, &tok_mode, ArtworkTheme::Light)
+                .unwrap()
+                .value,
+            TypedTokenValue::Color(ColorValue {
+                r: 250,
+                g: 250,
+                b: 250,
+                a: 255
+            })
+        );
+        let dark_err = resolve_token(&mode_tokens, &tok_mode, ArtworkTheme::Dark)
+            .unwrap_err()
+            .to_string();
+        assert!(dark_err.contains("no value for artwork theme"), "{dark_err}");
+        assert!(dark_err.contains("surface.light_only"), "{dark_err}");
+
+        // DTCG rem unit maps to px; time dimension is rejected.
+        let rem_import = import_tokens_from_dtcg(&serde_json::json!({
+            "space": { "sm": { "$type": "dimension", "$value": "0.5rem" } }
+        }));
+        assert!(rem_import.errors.is_empty());
+        assert_eq!(rem_import.tokens[0].value, serde_json::json!(8));
+        let ms_import = import_tokens_from_dtcg(&serde_json::json!({
+            "space": { "slow": { "$type": "dimension", "$value": "150ms" } }
+        }));
+        assert!(ms_import.tokens.is_empty());
+        assert!(
+            ms_import
+                .warnings
+                .iter()
+                .any(|w| w.message.contains("time unit 'ms'"))
+        );
     }
 }
