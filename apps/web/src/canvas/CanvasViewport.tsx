@@ -76,6 +76,8 @@ type PointerGesture =
       initialRect: Rect;
       moved: boolean;
       blockedReason: string | null;
+      lastWorld?: { x: number; y: number };
+      lastAltKey?: boolean;
     }
   | {
       kind: "resize";
@@ -87,6 +89,9 @@ type PointerGesture =
       startWorld: { x: number; y: number };
       initialRect: Rect;
       moved: boolean;
+      lastWorld?: { x: number; y: number };
+      lastShiftKey?: boolean;
+      lastAltKey?: boolean;
     }
   | {
       kind: "marquee";
@@ -257,6 +262,9 @@ export const CanvasViewport: React.FC<CanvasViewportProps> = ({
   const [viewSize, setViewSize] = React.useState({ width: 0, height: 0 });
   const [spaceDown, setSpaceDown] = React.useState(false);
   const [snapEnabled, setSnapEnabled] = React.useState(true);
+  const snapEnabledRef = React.useRef(true);
+  const [pixelSnapEnabled, setPixelSnapEnabled] = React.useState(false);
+  const pixelSnapEnabledRef = React.useRef(false);
   const [draft, setDraftState] = React.useState<Draft | null>(null);
   const [marquee, setMarquee] = React.useState<Draft | null>(null);
   const [marqueeMode, setMarqueeMode] = React.useState<MarqueeMode>("intersect");
@@ -871,9 +879,10 @@ export const CanvasViewport: React.FC<CanvasViewportProps> = ({
     }
     const world = pointFromEvent(event);
     if (tool === "frame" || tool === "rect" || tool === "ellipse" || tool === "text") {
-      const targets = collectSnapTargets(page, activeScene?.nodes ?? null);
+      const targets = snapEnabledRef.current ? collectSnapTargets(page, activeScene?.nodes ?? null) : [];
       const snapped = snapPoint(world, targets, camera.zoom, {
-        disabled: !snapEnabled || event.altKey,
+        disabled: event.altKey,
+        pixelSnap: pixelSnapEnabledRef.current,
       });
       setDraft({ x0: snapped.x, y0: snapped.y, x1: snapped.x, y1: snapped.y });
       return;
@@ -971,6 +980,80 @@ export const CanvasViewport: React.FC<CanvasViewportProps> = ({
     }
   };
 
+  const computeGestureSnap = (
+    gesture: PointerGesture,
+    world: { x: number; y: number },
+    opts: { shiftKey: boolean; altKey: boolean; magneticSnap: boolean; pixelSnap: boolean },
+  ) => {
+    if (gesture.kind === "move") {
+      const dx = world.x - gesture.startWorld.x;
+      const dy = world.y - gesture.startWorld.y;
+      const candidate: Rect = {
+        x: roundCoord(gesture.initialRect.x + dx),
+        y: roundCoord(gesture.initialRect.y + dy),
+        width: gesture.initialRect.width,
+        height: gesture.initialRect.height,
+      };
+      const targets = opts.magneticSnap
+        ? collectSnapTargets(page, activeScene?.nodes ?? null, [gesture.nodeId])
+        : [];
+      return snapMoveRect(candidate, targets, camera.zoom, {
+        disabled: opts.altKey,
+        pixelSnap: opts.pixelSnap,
+      });
+    }
+    if (gesture.kind === "resize") {
+      const dx = world.x - gesture.startWorld.x;
+      const dy = world.y - gesture.startWorld.y;
+      const candidate = computeResizedRect(
+        gesture.initialRect,
+        gesture.handle,
+        dx,
+        dy,
+        opts.shiftKey,
+      );
+      const targets = opts.magneticSnap
+        ? collectSnapTargets(page, activeScene?.nodes ?? null, [gesture.nodeId])
+        : [];
+      return snapResizeRect(candidate, gesture.handle, targets, camera.zoom, {
+        disabled: opts.altKey,
+        pixelSnap: opts.pixelSnap,
+      });
+    }
+    return null;
+  };
+
+  const refreshActiveGesturePreview = (magneticSnap: boolean, pixelSnap: boolean) => {
+    const gesture = gestureRef.current;
+    if (!gesture || !gesture.moved || gesture.kind === "marquee") return;
+    if (gesture.kind === "move" && gesture.blockedReason) return;
+    const world = gesture.lastWorld ?? gesture.startWorld;
+    const snapped = computeGestureSnap(gesture, world, {
+      shiftKey: gesture.kind === "resize" ? Boolean(gesture.lastShiftKey) : false,
+      altKey: Boolean(gesture.lastAltKey),
+      magneticSnap,
+      pixelSnap,
+    });
+    if (!snapped) return;
+    setDragPreview({ nodeId: gesture.nodeId, rect: snapped.rect });
+    setSnapGuides(snapped.guides);
+  };
+
+  const toggleMagneticSnap = () => {
+    const next = !snapEnabledRef.current;
+    snapEnabledRef.current = next;
+    setSnapEnabled(next);
+    refreshActiveGesturePreview(next, pixelSnapEnabledRef.current);
+  };
+
+  const togglePixelSnap = () => {
+    const next = !pixelSnapEnabledRef.current;
+    pixelSnapEnabledRef.current = next;
+    setPixelSnapEnabled(next);
+    refreshActiveGesturePreview(snapEnabledRef.current, next);
+    report(next ? "Pixel snap enabled." : "Pixel snap disabled.");
+  };
+
   const onPointerMove = (event: React.PointerEvent<HTMLDivElement>) => {
     const pan = panRef.current;
     if (pan && pan.pointerId === event.pointerId) {
@@ -984,9 +1067,10 @@ export const CanvasViewport: React.FC<CanvasViewportProps> = ({
     const world = pointFromEvent(event);
 
     if (draftRef.current) {
-      const targets = collectSnapTargets(page, activeScene?.nodes ?? null);
+      const targets = snapEnabledRef.current ? collectSnapTargets(page, activeScene?.nodes ?? null) : [];
       const snapped = snapPoint(world, targets, camera.zoom, {
-        disabled: !snapEnabled || event.altKey,
+        disabled: event.altKey,
+        pixelSnap: pixelSnapEnabledRef.current,
       });
       setSnapGuides(snapped.guides);
       setDraft({ ...draftRef.current, x1: snapped.x, y1: snapped.y });
@@ -1006,18 +1090,14 @@ export const CanvasViewport: React.FC<CanvasViewportProps> = ({
         return;
       }
       gesture.moved = true;
-      const dx = world.x - gesture.startWorld.x;
-      const dy = world.y - gesture.startWorld.y;
-      const candidate: Rect = {
-        x: roundCoord(gesture.initialRect.x + dx),
-        y: roundCoord(gesture.initialRect.y + dy),
-        width: gesture.initialRect.width,
-        height: gesture.initialRect.height,
-      };
-      const targets = collectSnapTargets(page, activeScene?.nodes ?? null, [gesture.nodeId]);
-      const snapped = snapMoveRect(candidate, targets, camera.zoom, {
-        disabled: !snapEnabled || event.altKey,
-      });
+      gesture.lastWorld = world;
+      gesture.lastAltKey = event.altKey;
+      const snapped = computeGestureSnap(gesture, world, {
+        shiftKey: false,
+        altKey: event.altKey,
+        magneticSnap: snapEnabledRef.current,
+        pixelSnap: pixelSnapEnabledRef.current,
+      })!;
       const nodeId = gesture.nodeId;
       const previewRect = snapped.rect;
       const guides = snapped.guides;
@@ -1030,19 +1110,15 @@ export const CanvasViewport: React.FC<CanvasViewportProps> = ({
 
     if (gesture.kind === "resize") {
       gesture.moved = true;
-      const dx = world.x - gesture.startWorld.x;
-      const dy = world.y - gesture.startWorld.y;
-      const candidate = computeResizedRect(
-        gesture.initialRect,
-        gesture.handle,
-        dx,
-        dy,
-        event.shiftKey,
-      );
-      const targets = collectSnapTargets(page, activeScene?.nodes ?? null, [gesture.nodeId]);
-      const snapped = snapResizeRect(candidate, gesture.handle, targets, camera.zoom, {
-        disabled: !snapEnabled || event.altKey,
-      });
+      gesture.lastWorld = world;
+      gesture.lastShiftKey = event.shiftKey;
+      gesture.lastAltKey = event.altKey;
+      const snapped = computeGestureSnap(gesture, world, {
+        shiftKey: event.shiftKey,
+        altKey: event.altKey,
+        magneticSnap: snapEnabledRef.current,
+        pixelSnap: pixelSnapEnabledRef.current,
+      })!;
       const nodeId = gesture.nodeId;
       const previewRect = snapped.rect;
       const guides = snapped.guides;
@@ -1080,9 +1156,10 @@ export const CanvasViewport: React.FC<CanvasViewportProps> = ({
     if (currentDraft) {
       setDraft(null);
       setSnapGuides([]);
-      const targets = collectSnapTargets(page, activeScene?.nodes ?? null);
+      const targets = snapEnabledRef.current ? collectSnapTargets(page, activeScene?.nodes ?? null) : [];
       const snapped = snapPoint(world, targets, camera.zoom, {
-        disabled: !snapEnabled || event.altKey,
+        disabled: event.altKey,
+        pixelSnap: pixelSnapEnabledRef.current,
       });
       const rect = normalizeRect(currentDraft.x0, currentDraft.y0, snapped.x, snapped.y);
       if (!rect) {
@@ -1106,6 +1183,7 @@ export const CanvasViewport: React.FC<CanvasViewportProps> = ({
 
     const gesture = gestureRef.current;
     if (!gesture || gesture.pointerId !== event.pointerId) return;
+    frameQueue.cancel();
     gestureRef.current = null;
     setDragPreview(null);
     setSnapGuides([]);
@@ -1115,36 +1193,23 @@ export const CanvasViewport: React.FC<CanvasViewportProps> = ({
 
     if (gesture.kind === "move") {
       if (gesture.blockedReason) return;
-      const dx = world.x - gesture.startWorld.x;
-      const dy = world.y - gesture.startWorld.y;
-      const candidate: Rect = {
-        x: roundCoord(gesture.initialRect.x + dx),
-        y: roundCoord(gesture.initialRect.y + dy),
-        width: gesture.initialRect.width,
-        height: gesture.initialRect.height,
-      };
-      const targets = collectSnapTargets(page, activeScene?.nodes ?? null, [gesture.nodeId]);
-      const snapped = snapMoveRect(candidate, targets, camera.zoom, {
-        disabled: !snapEnabled || event.altKey,
-      });
+      const snapped = computeGestureSnap(gesture, world, {
+        shiftKey: false,
+        altKey: event.altKey,
+        magneticSnap: snapEnabledRef.current,
+        pixelSnap: pixelSnapEnabledRef.current,
+      })!;
       commitGeometryUpdate(gesture.nodeId, snapped.rect, "Moved");
       return;
     }
 
     if (gesture.kind === "resize") {
-      const dx = world.x - gesture.startWorld.x;
-      const dy = world.y - gesture.startWorld.y;
-      const candidate = computeResizedRect(
-        gesture.initialRect,
-        gesture.handle,
-        dx,
-        dy,
-        event.shiftKey,
-      );
-      const targets = collectSnapTargets(page, activeScene?.nodes ?? null, [gesture.nodeId]);
-      const snapped = snapResizeRect(candidate, gesture.handle, targets, camera.zoom, {
-        disabled: !snapEnabled || event.altKey,
-      });
+      const snapped = computeGestureSnap(gesture, world, {
+        shiftKey: event.shiftKey,
+        altKey: event.altKey,
+        magneticSnap: snapEnabledRef.current,
+        pixelSnap: pixelSnapEnabledRef.current,
+      })!;
       commitGeometryUpdate(gesture.nodeId, snapped.rect, "Resized");
       return;
     }
@@ -1273,6 +1338,10 @@ export const CanvasViewport: React.FC<CanvasViewportProps> = ({
     } else if (key === "h") {
       event.stopPropagation();
       onToolChange("hand");
+    } else if (key === "p") {
+      event.preventDefault();
+      event.stopPropagation();
+      togglePixelSnap();
     } else if (event.key === "+" || event.key === "=") {
       event.preventDefault();
       event.stopPropagation();
@@ -1739,9 +1808,19 @@ export const CanvasViewport: React.FC<CanvasViewportProps> = ({
           className="lh-button lh-button--ghost lh-button--compact"
           aria-pressed={snapEnabled}
           title="Toggle magnetic snapping (hold Alt while dragging to bypass)"
-          onClick={() => setSnapEnabled((prev) => !prev)}
+          onClick={toggleMagneticSnap}
         >
           {snapEnabled ? "Snap: On" : "Snap: Off"}
+        </button>
+        <button
+          type="button"
+          className="lh-button lh-button--ghost lh-button--compact"
+          aria-pressed={pixelSnapEnabled}
+          aria-keyshortcuts="p"
+          title="Przyciąganie krawędzi do siatki pikseli (P; Alt omija)"
+          onClick={togglePixelSnap}
+        >
+          {pixelSnapEnabled ? "Pixel snap: On" : "Pixel snap: Off"}
         </button>
         <span>Revision {document.manifest.revision}</span>
       </div>
