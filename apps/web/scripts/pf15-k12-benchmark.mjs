@@ -24,6 +24,8 @@ const reportPath = path.join(evidenceDir, "k12-report.json");
 fs.mkdirSync(evidenceDir, { recursive: true });
 
 function findPlaywright() {
+  const local = path.join(repoDir, "node_modules/playwright/index.js");
+  if (fs.existsSync(local)) return local;
   if (process.env.PLAYWRIGHT_PATH && fs.existsSync(process.env.PLAYWRIGHT_PATH)) {
     return process.env.PLAYWRIGHT_PATH;
   }
@@ -115,11 +117,19 @@ function createSceneJson(nodeCount = 500) {
       title: `PF15 identical scene (${nodeCount} nodes)`,
       created_at: "2026-12-19T00:00:00Z",
       updated_at: "2026-12-19T00:00:00Z",
-      pages: [{ id: "page-pf15", name: "Scene", nodes: [rootNode, ...nodes] }],
+      pages: [
+        {
+          id: "page-pf15",
+          name: "Scene",
+          nodes: [rootNode, ...nodes],
+          ordered_root_ids: ["canvas"],
+        },
+      ],
+      active_branch: null,
+      revision: 1,
     },
     tokens: [],
     components: [],
-    revision: 1,
   });
 }
 
@@ -210,11 +220,15 @@ createRoot(document.getElementById("root")!).render(<Boot />);
 
   await build({
     root: workDir,
+    configFile: false,
     mode: "production",
     logLevel: "silent",
     plugins: [reactMod.default()],
     resolve: {
       alias: {
+        react: path.join(webDir, "node_modules/react"),
+        "react-dom/client": path.join(webDir, "node_modules/react-dom/client"),
+        "react-dom": path.join(webDir, "node_modules/react-dom"),
         "@layouthero/core": path.join(repoDir, "packages/core/src/index.ts"),
         "@layouthero/renderer": path.join(repoDir, "packages/renderer/src/index.ts"),
       },
@@ -242,6 +256,7 @@ function evaluateBudget(budget, hardwareClass, measurements) {
       hasMissing = true;
       metrics[name] = { limit: null, measured, rating: "unassessed", reason: "missing_limit" };
     } else if (typeof measured !== "number") {
+      hasMissing = true;
       metrics[name] = { limit, measured: null, rating: "unassessed", reason: "missing_measurement" };
     } else if (measured <= limit) {
       metrics[name] = { limit, measured, rating: "pass" };
@@ -255,8 +270,13 @@ function evaluateBudget(budget, hardwareClass, measurements) {
 }
 
 async function run() {
-  if (!fs.existsSync(budgetPath)) throw new Error(`missing budget profile ${budgetPath}`);
-  const budget = JSON.parse(fs.readFileSync(budgetPath, "utf8"));
+  if (!fs.existsSync(wasmPath)) throw new Error(`missing wasm ${wasmPath}`);
+  if (!fs.existsSync(cliPath)) throw new Error(`missing cli ${cliPath}`);
+  const pilotOnly = process.env.PF15_PILOT === "1";
+  if (!pilotOnly && !fs.existsSync(budgetPath)) throw new Error(`missing budget profile ${budgetPath}`);
+  const budget = pilotOnly
+    ? { budgetVersion: "pilot", profiles: {} }
+    : JSON.parse(fs.readFileSync(budgetPath, "utf8"));
 
   const workDir = fs.mkdtempSync(path.join(os.tmpdir(), "layouthero-pf15-"));
   const outDir = path.join(workDir, "dist");
@@ -287,10 +307,10 @@ async function run() {
   let server;
   let browser;
   try {
-    await buildUiHarness(uiDir);
-    fs.copyFileSync(wasmPath, path.join(uiDir, "lh_adapter.wasm"));
-    fs.writeFileSync(path.join(uiDir, "pf15-scene.json"), sceneJson);
-    server = await startStaticServer(uiDir);
+    await buildUiHarness(outDir);
+    fs.copyFileSync(wasmPath, path.join(outDir, "lh_adapter.wasm"));
+    fs.writeFileSync(path.join(outDir, "pf15-scene.json"), sceneJson);
+    server = await startStaticServer(outDir);
     const playwrightMod = await import(pathToFileURL(findPlaywright()).href);
     const { chromium } = playwrightMod.default ?? playwrightMod;
     browser = await chromium.launch({
@@ -364,7 +384,8 @@ async function run() {
       negativeMissingClass,
     };
 
-    fs.writeFileSync(reportPath, `${JSON.stringify(report, null, 2)}\n`);
+    const outPath = pilotOnly ? path.join(evidenceDir, "pilot-measurements.json") : reportPath;
+    fs.writeFileSync(outPath, `${JSON.stringify(report, null, 2)}\n`);
     console.log(JSON.stringify(report, null, 2));
   } finally {
     if (browser) await browser.close();

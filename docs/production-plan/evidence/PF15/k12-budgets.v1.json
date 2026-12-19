@@ -1,0 +1,26 @@
+{
+  "schemaVersion": "1.0.0",
+  "budgetVersion": "k12-v1",
+  "derivation": {
+    "pilotFile": "pilot-measurements.json",
+    "pilotMeasuredAt": "2026-12-19T18:38:11.531Z",
+    "formula": "ceil(pilot measurement * 1.5), frozen before the acceptance run on the same scene",
+    "hardwareClass": "desktop-i5-7400-4c-24g-linux-x64"
+  },
+  "profiles": {
+    "desktop-i5-7400-4c-24g-linux-x64": {
+      "hardwareClass": "desktop-i5-7400-4c-24g-linux-x64",
+      "cpu": "Intel(R) Core(TM) i5-7400 CPU @ 3.00GHz",
+      "ramMb": 23403,
+      "nodeVersion": "v22.23.5",
+      "limits": {
+        "coldStartMs": 1750,
+        "warmStartMs": 686,
+        "steadyRssBytes": 12619776,
+        "peakRssBytes": 34603008,
+        "steadyHeapBytes": 15133962,
+        "exportPngMs": 96
+      }
+    }
+  }
+}

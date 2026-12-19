@@ -98,6 +98,7 @@ export function evaluateK12Budget(
   let hasFail = false;
   let hasPass = false;
   let hasMissingLimit = false;
+  let hasUnassessed = false;
 
   for (const metric of K12_METRIC_NAMES) {
     const rawLimit = profile.limits[metric];
@@ -113,6 +114,7 @@ export function evaluateK12Budget(
 
     if (limit === null) {
       hasMissingLimit = true;
+      hasUnassessed = true;
       metrics[metric] = {
         metric,
         limit: null,
@@ -121,6 +123,7 @@ export function evaluateK12Budget(
         reason: "missing_limit",
       };
     } else if (measured === null) {
+      hasUnassessed = true;
       metrics[metric] = {
         metric,
         limit,
@@ -157,7 +160,7 @@ export function evaluateK12Budget(
     };
   }
 
-  if (!hasPass || hasMissingLimit) {
+  if (!hasPass || hasMissingLimit || hasUnassessed) {
     return {
       budgetVersion: budget.budgetVersion,
       hardwareClass: classKey,

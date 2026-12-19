@@ -75,5 +75,16 @@ describe("PF15 K12 versioned limits", () => {
     expect(missingLimit.overall).toBe("unassessed");
     expect(missingLimit.reason).toBe("missing_limit");
     expect(missingLimit.metrics.warmStartMs.rating).toBe("unassessed");
+
+    const missingMeasurement = evaluateK12Budget(
+      SAMPLE_BUDGET,
+      "desktop-i5-7400-4c-24g-linux-x64",
+      { coldStartMs: 400 },
+    );
+    expect(missingMeasurement.rated).toBe(false);
+    expect(missingMeasurement.overall).toBe("unassessed");
+    expect(missingMeasurement.reason).toBe("missing_measurement");
+    expect(missingMeasurement.metrics.warmStartMs.rating).toBe("unassessed");
+    expect(missingMeasurement.metrics.coldStartMs.rating).toBe("pass");
   });
 });
