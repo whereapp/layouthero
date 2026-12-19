@@ -95,6 +95,20 @@ export type {
 export { fitContextToBudget, sendWithinBudget } from "./context-budget";
 
 export type {
+  DecisionScope,
+  ApprovedDecisionInput,
+  IndexedDecision,
+  DecisionMemoryErrorCode,
+  RegisterDecisionResult,
+  DecisionSuggestionInput,
+  DecisionCitation,
+  DecisionSuggestion,
+  DecisionMemorySnapshot,
+  DeleteDecisionResult,
+} from "./decision-memory";
+export { DecisionMemory, createDecisionMemory } from "./decision-memory";
+
+export type {
   RunStage,
   RunEventType,
   RunJournalEvent,
