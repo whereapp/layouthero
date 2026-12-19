@@ -1,5 +1,5 @@
 import { describe, expect, it, vi, beforeEach, afterEach } from "vitest";
-import { render, screen, fireEvent, waitFor } from "@testing-library/react";
+import { render, screen, fireEvent, waitFor, act } from "@testing-library/react";
 import {
   classifyIndexedDbError,
   probeStorageCapabilities,
@@ -7,12 +7,14 @@ import {
   STORAGE_DURABILITY_WARNING,
   STORAGE_RESTRICTED_WARNING,
   STORAGE_TEMP_MODE_NOTICE,
+  type StorageCapabilityReport,
 } from "./compatibility.ts";
 import {
   StorageCapabilityStore,
+  editingGate,
   type StorageCapabilityState,
 } from "./storageCapabilityStore.ts";
-import { StorageCompatibilityBanner } from "../components/StorageCompatibilityBanner.tsx";
+import { StorageCompatibilityBanner, StorageEditingGate } from "../components/StorageCompatibilityBanner.tsx";
 import {
   isTemporaryModeEnabled,
   setTemporaryModeEnabled,
@@ -145,13 +147,15 @@ describe("RS17 storage compatibility banner", () => {
     expect(reload).toHaveBeenCalledTimes(1);
   });
 
-  it("explains temporary mode in the UI after the user enables it", () => {
+  it("explains temporary mode in the UI after the user enables it", async () => {
     const store = new StorageCapabilityStore({
       probe: async () => probeStorageCapabilities({ indexedDB: null }),
       isTemporaryMode: () => true,
       setTemporaryMode: vi.fn(),
     });
-    void store.start();
+    await act(async () => {
+      await store.start();
+    });
     store.refreshTemporaryMode();
     const reload = vi.fn();
     render(<StorageCompatibilityBanner store={store} reload={reload} />);
@@ -292,6 +296,96 @@ describe("RS17 conscious temporary mode repository", () => {
     const imported = await repo.importRecovery({ bundleOrJson: "{}" });
     expect(imported.ok).toBe(false);
     if (!imported.ok) expect(imported.error.code).toBe("INDEXEDDB_UNAVAILABLE");
+  });
+
+  it("refuses a rename that does not match the in-memory revision", async () => {
+    setTemporaryModeEnabled(true);
+    const repo = createCheckpointRepository();
+    const created = await repo.createProject({ title: "RS17 Rename" });
+    expect(created.ok).toBe(true);
+    if (!created.ok) return;
+    const stale = await repo.renameProject({
+      projectId: created.value.projectId,
+      expectedRevision: 99,
+      title: "Inna nazwa",
+    });
+    expect(stale.ok).toBe(false);
+    if (!stale.ok) expect(stale.error.code).toBe("REVISION_CONFLICT");
+    const renamed = await repo.renameProject({
+      projectId: created.value.projectId,
+      expectedRevision: created.value.revision,
+      title: "Nazwa po zmianie",
+    });
+    expect(renamed.ok).toBe(true);
+    if (renamed.ok) {
+      expect(renamed.value.title).toBe("Nazwa po zmianie");
+      expect(renamed.value.revision).toBe(created.value.revision + 1);
+    }
+  });
+});
+
+describe("RS17 editing waits for the storage warning", () => {
+  it("keeps the editor hidden until a non-durable browser has shown the warning", async () => {
+    let resolveProbe: (report: StorageCapabilityReport) => void = () => undefined;
+    const store = new StorageCapabilityStore({
+      probe: () => new Promise((resolve) => {
+        resolveProbe = resolve;
+      }),
+      isTemporaryMode: () => false,
+      setTemporaryMode: () => undefined,
+    });
+    const pending = store.start();
+    render(
+      <>
+        <StorageCompatibilityBanner store={store} reload={() => undefined} />
+        <StorageEditingGate store={store}>
+          <button type="button">Edytuj</button>
+        </StorageEditingGate>
+      </>,
+    );
+    expect(editingGate(store.getState())).toBe("pending");
+    expect(screen.getByTestId("storage-probe-pending")).toBeInTheDocument();
+    expect(screen.getByTestId("storage-edit-pending")).toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: "Edytuj" })).not.toBeInTheDocument();
+
+    const report = await probeStorageCapabilities({
+      indexedDB: fakeIdbFactory(),
+      persisted: async () => false,
+      now: () => "2026-12-19T00:00:00.000Z",
+    });
+    await act(async () => {
+      resolveProbe(report);
+      await pending;
+    });
+    expect(screen.getByTestId("storage-warning")).toHaveTextContent(STORAGE_DURABILITY_WARNING);
+    expect(screen.queryByTestId("storage-edit-pending")).not.toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "Edytuj" })).toBeInTheDocument();
+  });
+
+  it("does not open the editor after an IndexedDB refusal until temporary mode is chosen", async () => {
+    const store = new StorageCapabilityStore({
+      probe: async () => probeStorageCapabilities({ indexedDB: null, persisted: async () => false }),
+      isTemporaryMode: () => false,
+      setTemporaryMode: () => undefined,
+    });
+    await store.start();
+    const reload = vi.fn();
+    render(
+      <>
+        <StorageCompatibilityBanner store={store} reload={reload} />
+        <StorageEditingGate store={store}>
+          <button type="button">Edytuj</button>
+        </StorageEditingGate>
+      </>,
+    );
+    expect(screen.getByTestId("storage-edit-blocked")).toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: "Edytuj" })).not.toBeInTheDocument();
+    expect(screen.queryByTestId("temporary-mode-notice")).not.toBeInTheDocument();
+    fireEvent.click(screen.getByRole("button", { name: "Włącz tryb tymczasowy" }));
+    expect(reload).toHaveBeenCalledTimes(1);
+    expect(screen.getByTestId("temporary-mode-notice")).toHaveTextContent(STORAGE_TEMP_MODE_NOTICE);
+    expect(screen.getByRole("button", { name: "Edytuj" })).toBeInTheDocument();
+    expect(screen.queryByTestId("storage-edit-blocked")).not.toBeInTheDocument();
   });
 });
 

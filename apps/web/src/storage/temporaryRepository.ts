@@ -1,6 +1,7 @@
 import { createId, parseId, type Document, type DocumentHistorySnapshot } from "@layouthero/core";
 import { prepareProjectAsset } from "./assets.ts";
 import {
+  assertNoSecretLeakage,
   buildRecoveryBundle,
   createBlankDocument,
   storageErr,
@@ -20,7 +21,9 @@ import type {
   ProjectAssetList,
   ProjectSummary,
   PutProjectAssetInput,
+  RenameProjectInput,
   StorageResult,
+  UpdateProjectSettingsInput,
 } from "./types.ts";
 
 interface TemporaryRecord {
@@ -154,13 +157,15 @@ export class TemporaryCheckpointRepository {
     return this.open(projectId);
   }
 
-  async readRevision(projectId: string): Promise<StorageResult<{ projectId: string; revision: number; documentRevision: number; updatedAt: string } | null>> {
+  async readRevision(projectId: string): Promise<StorageResult<{ projectId: string; documentId: string; revision: number; documentRevision: number; writerTabId: string; updatedAt: string } | null>> {
     const record = temporaryProjects.get(projectId);
     if (!record) return storageOk(null);
     return storageOk({
       projectId,
+      documentId: record.documentId,
       revision: record.revision,
       documentRevision: record.documentRevision,
+      writerTabId: record.writerTabId,
       updatedAt: record.updatedAt,
     });
   }
@@ -312,35 +317,77 @@ export class TemporaryCheckpointRepository {
     });
   }
 
-  async renameProject(input: { projectId: string; title: string }): Promise<StorageResult<LoadedProject>> {
+  async renameProject(input: RenameProjectInput): Promise<StorageResult<LoadedProject>> {
     const record = temporaryProjects.get(input.projectId);
     if (!record) return storageErr("NOT_FOUND", `Project "${input.projectId}" not found in temporary mode`);
+    if (record.revision !== input.expectedRevision) {
+      return storageErr(
+        "REVISION_CONFLICT",
+        `Temporary project expected revision ${input.expectedRevision}, found ${record.revision}`,
+      );
+    }
     const title = input.title.trim();
     if (!title) return storageErr("VALIDATION", "Project title cannot be empty");
-    record.title = title;
-    record.document.manifest.title = title;
-    record.updatedAt = this.now().toISOString();
-    return storageOk(toLoadedProject(record));
+    const secretErr = assertNoSecretLeakage(title, "project.title");
+    if (secretErr) return { ok: false, error: secretErr };
+    const next = structuredClone(record.document);
+    next.manifest.title = title;
+    next.manifest.revision = record.documentRevision + 1;
+    next.manifest.updated_at = this.now().toISOString();
+    const committed = await this.commit({
+      projectId: input.projectId,
+      expectedRevision: input.expectedRevision,
+      document: next,
+      history: record.history,
+      namedPoints: record.namedPoints,
+    });
+    if (!committed.ok) return committed;
+    return this.open(input.projectId);
   }
 
-  async updateProjectSettings(input: {
-    projectId: string;
-    title?: string;
-    artworkTheme?: "light" | "dark";
-  }): Promise<StorageResult<LoadedProject>> {
+  async updateProjectSettings(input: UpdateProjectSettingsInput): Promise<StorageResult<LoadedProject>> {
     const record = temporaryProjects.get(input.projectId);
     if (!record) return storageErr("NOT_FOUND", `Project "${input.projectId}" not found in temporary mode`);
+    if (!Number.isInteger(input.expectedRevision) || input.expectedRevision < 1) {
+      return storageErr(
+        "VALIDATION",
+        `expectedRevision must be a positive integer, got ${String(input.expectedRevision)}`,
+      );
+    }
+    if (record.revision !== input.expectedRevision) {
+      return storageErr(
+        "REVISION_CONFLICT",
+        `Temporary project expected revision ${input.expectedRevision}, found ${record.revision}`,
+      );
+    }
+    if (input.title === undefined && input.artworkTheme === undefined) {
+      return storageErr("VALIDATION", "No project settings to update");
+    }
+    const next = structuredClone(record.document);
     if (input.title !== undefined) {
       const title = input.title.trim();
       if (!title) return storageErr("VALIDATION", "Project title cannot be empty");
-      record.title = title;
-      record.document.manifest.title = title;
+      const secretErr = assertNoSecretLeakage(title, "project.title");
+      if (secretErr) return { ok: false, error: secretErr };
+      next.manifest.title = title;
     }
     if (input.artworkTheme !== undefined) {
-      record.document.manifest.artwork_theme = input.artworkTheme;
+      if (input.artworkTheme !== "light" && input.artworkTheme !== "dark") {
+        return storageErr("VALIDATION", `artworkTheme must be "light" or "dark", got ${String(input.artworkTheme)}`);
+      }
+      next.manifest.artwork_theme = input.artworkTheme;
     }
-    record.updatedAt = this.now().toISOString();
-    return storageOk(toLoadedProject(record));
+    next.manifest.revision = record.documentRevision + 1;
+    next.manifest.updated_at = this.now().toISOString();
+    const committed = await this.commit({
+      projectId: input.projectId,
+      expectedRevision: input.expectedRevision,
+      document: next,
+      history: record.history,
+      namedPoints: record.namedPoints,
+    });
+    if (!committed.ok) return committed;
+    return this.open(input.projectId);
   }
 
   async duplicateProject(): Promise<StorageResult<never>> {

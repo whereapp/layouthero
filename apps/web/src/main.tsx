@@ -5,6 +5,9 @@ import "./index.css";
 import { startOfflineRuntime } from "./offline/registerOffline.ts";
 import { startStorageCapabilityProbe } from "./storage/storageCapabilityStore.ts";
 
+// Probe before the first paint so edit routes stay closed until durability is known.
+void startStorageCapabilityProbe();
+
 ReactDOM.createRoot(document.getElementById("root")!).render(
   <React.StrictMode>
     <App />
@@ -23,4 +26,3 @@ if (typeof window.__lhBootTimer === "number") {
 }
 
 void startOfflineRuntime();
-void startStorageCapabilityProbe();

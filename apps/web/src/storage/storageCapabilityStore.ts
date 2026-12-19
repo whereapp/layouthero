@@ -13,6 +13,20 @@ export interface StorageCapabilityState {
   temporaryMode: boolean;
 }
 
+export type StorageEditingGateState = "pending" | "blocked" | "ready";
+
+/**
+ * Editing stays closed until the probe has reported.
+ * Denied or missing IndexedDB stays closed until the user turns temporary mode on.
+ * A durability or quota warning does not block editing; the banner shows it first.
+ */
+export function editingGate(state: StorageCapabilityState): StorageEditingGateState {
+  if (!state.started || state.temporaryMode) return "ready";
+  if (!state.report) return "pending";
+  if (state.report.indexedDb === "denied" || state.report.indexedDb === "unavailable") return "blocked";
+  return "ready";
+}
+
 type Listener = () => void;
 
 export interface StorageCapabilityStoreDeps {

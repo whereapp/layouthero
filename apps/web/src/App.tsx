@@ -15,7 +15,8 @@ import { createCheckpointRepository, createProjectSession, type ProjectStorageSe
 import { LocalProjectContext, type LocalProject } from "./components/LocalProjectContext";
 import { OfflineBanner } from "./components/OfflineBanner";
 import { ViewErrorBoundary, ViewFaultProbe } from "./components/ViewErrorBoundary";
-import { StorageCompatibilityBanner } from "./components/StorageCompatibilityBanner";
+import { StorageCompatibilityBanner, StorageEditingGate, useStorageCapabilityState } from "./components/StorageCompatibilityBanner";
+import { editingGate } from "./storage/storageCapabilityStore";
 import { modifierLabel } from "./editor/commands";
 import { resolveTheme, updatePreferences, usePreferences } from "./preferences";
 import {
@@ -43,6 +44,8 @@ function Workspace({ theme, onThemeToggle, onOpenHelp, tutorial }: {
   tutorial?: TutorialPanelProps | null;
 }) {
   const id = matchPath("/p/:projectId/*", useLocation().pathname)?.params.projectId;
+  const capability = useStorageCapabilityState();
+  const gate = editingGate(capability);
   const [load, setLoad] = React.useState<ProjectLoad | null>(null);
 
   React.useEffect(() => {
@@ -50,6 +53,7 @@ function Workspace({ theme, onThemeToggle, onOpenHelp, tutorial }: {
       setLoad(null);
       return;
     }
+    if (gate !== "ready") return;
     const repository = createCheckpointRepository();
     let active = true;
     let session: ProjectStorageSession | undefined;
@@ -103,7 +107,7 @@ function Workspace({ theme, onThemeToggle, onOpenHelp, tutorial }: {
         void repository.close();
       }
     };
-  }, [id]);
+  }, [id, gate]);
 
   const current = id && load?.id === id ? load : null;
   const opened = current && "value" in current ? current.value : null;
@@ -115,7 +119,9 @@ function Workspace({ theme, onThemeToggle, onOpenHelp, tutorial }: {
         {opened && tutorial ? (
           <OnboardingHints modifierLabel={modifierLabel()} onDismiss={() => {}} tutorial={tutorial} />
         ) : null}
-        {id && !opened ? (
+        {id && gate !== "ready" ? (
+          <StorageEditingGate />
+        ) : id && !opened ? (
           current && "error" in current ? (
             <div className="lh-route">
               <p role="alert">{current.error}</p>
@@ -126,13 +132,13 @@ function Workspace({ theme, onThemeToggle, onOpenHelp, tutorial }: {
           <Routes>
             <Route path="/" element={<Navigate to="/projects" replace />} />
             <Route path="/projects" element={<Projects />} />
-            <Route path="/projects/new" element={<NewProject />} />
+            <Route path="/projects/new" element={<StorageEditingGate><NewProject /></StorageEditingGate>} />
             <Route path="/p/:projectId" element={<Navigate to="plan" replace />} />
-            <Route path="/p/:projectId/plan" element={<Plan />} />
-            <Route path="/p/:projectId/explore" element={<Explore />} />
-            <Route path="/p/:projectId/design/:pageId" element={<ProjectDesign />} />
-            <Route path="/p/:projectId/review" element={<Review />} />
-            <Route path="/p/:projectId/deliver" element={<Deliver />} />
+            <Route path="/p/:projectId/plan" element={<StorageEditingGate><Plan /></StorageEditingGate>} />
+            <Route path="/p/:projectId/explore" element={<StorageEditingGate><Explore /></StorageEditingGate>} />
+            <Route path="/p/:projectId/design/:pageId" element={<StorageEditingGate><ProjectDesign /></StorageEditingGate>} />
+            <Route path="/p/:projectId/review" element={<StorageEditingGate><Review /></StorageEditingGate>} />
+            <Route path="/p/:projectId/deliver" element={<StorageEditingGate><Deliver /></StorageEditingGate>} />
             <Route path="/settings/connections" element={<SettingsConnections />} />
             <Route path="/settings/preferences" element={<SettingsPreferences />} />
             <Route path="*" element={<Navigate to="/projects" replace />} />

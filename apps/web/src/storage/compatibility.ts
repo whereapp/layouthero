@@ -104,7 +104,7 @@ function probeIndexedDb(factory: IDBFactory, timeoutMs: number): Promise<Indexed
       try {
         const tx = db.transaction("probe", "readwrite");
         tx.objectStore("probe").put({ key: "write-check", value: "ok" });
-        tx.oncomplete = () => {
+        const cleanupProbe = () => {
           try {
             db.close();
           } catch {
@@ -115,10 +115,19 @@ function probeIndexedDb(factory: IDBFactory, timeoutMs: number): Promise<Indexed
           } catch {
             // Probe cleanup is best-effort.
           }
+        };
+        tx.oncomplete = () => {
+          cleanupProbe();
           finish("available");
         };
-        tx.onerror = () => finish(classifyIndexedDbError(tx.error ?? new Error("IndexedDB write failed")));
-        tx.onabort = () => finish(classifyIndexedDbError(tx.error ?? new Error("IndexedDB write aborted")));
+        tx.onerror = () => {
+          cleanupProbe();
+          finish(classifyIndexedDbError(tx.error ?? new Error("IndexedDB write failed")));
+        };
+        tx.onabort = () => {
+          cleanupProbe();
+          finish(classifyIndexedDbError(tx.error ?? new Error("IndexedDB write aborted")));
+        };
       } catch (error) {
         try {
           db.close();

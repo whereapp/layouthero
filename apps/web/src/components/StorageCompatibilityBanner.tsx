@@ -1,5 +1,6 @@
 import * as React from "react";
 import {
+  editingGate,
   storageCapabilityStore,
   type StorageCapabilityState,
   type StorageCapabilityStore,
@@ -9,11 +10,19 @@ import {
   STORAGE_TEMP_MODE_NOTICE,
 } from "../storage/compatibility.ts";
 
-function useStoreState(store: StorageCapabilityStore): StorageCapabilityState {
+export function useStorageCapabilityState(
+  store: StorageCapabilityStore = storageCapabilityStore,
+): StorageCapabilityState {
   const subscribe = React.useCallback((listener: () => void) => store.subscribe(listener), [store]);
   const snapshot = React.useCallback(() => store.getState(), [store]);
   return React.useSyncExternalStore(subscribe, snapshot, snapshot);
 }
+
+const STORAGE_PROBE_PENDING =
+  "Sprawdzanie trwałości lokalnego magazynu przed edycją…";
+
+const STORAGE_EDIT_BLOCKED =
+  "Edycja jest wstrzymana, dopóki nie włączysz trybu tymczasowego. IndexedDB nie zapisze tego projektu.";
 
 export interface StorageCompatibilityBannerProps {
   store?: StorageCapabilityStore;
@@ -24,8 +33,15 @@ export const StorageCompatibilityBanner: React.FC<StorageCompatibilityBannerProp
   store = storageCapabilityStore,
   reload = () => window.location.reload(),
 }) => {
-  const state = useStoreState(store);
+  const state = useStorageCapabilityState(store);
   if (!state.started) return null;
+  if (!state.temporaryMode && !state.report) {
+    return (
+      <div className="lh-projects-banner lh-storage-banner" role="status" data-testid="storage-probe-pending">
+        <span>{STORAGE_PROBE_PENDING}</span>
+      </div>
+    );
+  }
   if (state.temporaryMode) {
     return (
       <div className="lh-projects-banner lh-storage-banner" role="status" data-testid="temporary-mode-notice">
@@ -79,4 +95,27 @@ export const StorageCompatibilityBanner: React.FC<StorageCompatibilityBannerProp
     );
   }
   return null;
+};
+
+export const StorageEditingGate: React.FC<{
+  store?: StorageCapabilityStore;
+  children?: React.ReactNode;
+}> = ({ store = storageCapabilityStore, children }) => {
+  const state = useStorageCapabilityState(store);
+  const gate = editingGate(state);
+  if (gate === "pending") {
+    return (
+      <p className="lh-route" role="status" data-testid="storage-edit-pending">
+        {STORAGE_PROBE_PENDING}
+      </p>
+    );
+  }
+  if (gate === "blocked") {
+    return (
+      <p className="lh-route" role="alert" data-testid="storage-edit-blocked">
+        {STORAGE_EDIT_BLOCKED}
+      </p>
+    );
+  }
+  return <>{children}</>;
 };
