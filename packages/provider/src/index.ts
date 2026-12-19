@@ -75,3 +75,15 @@ export type {
   JobCostSnapshot,
 } from "./cost";
 export { JobCostMeter, estimatePayloadBytes, MAX_JOB_RECORDS } from "./cost";
+
+export type {
+  CrashConsentState,
+  CrashInput,
+  CrashReport,
+  CrashCaptureContext,
+  CrashReportBuilderOptions,
+  CrashTransport,
+  CrashSendResult,
+  CrashReportBuilder,
+} from "./crashReport";
+export { CRASH_REPORT_SCOPE, redactCrashText, createCrashReportBuilder } from "./crashReport";
