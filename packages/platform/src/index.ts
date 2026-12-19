@@ -222,3 +222,18 @@ export type {
   ReleaseGateResult,
 } from "./releaseGate";
 export { evaluateReleaseSecretsGate, forkPrSecretPolicy } from "./releaseGate";
+
+export type {
+  FontAvailabilityReport,
+  AnimationStabilityReport,
+  ImplementationCapture,
+  ComponentRegionInput,
+  ImplementationVerificationInput,
+  UnreliabilityReason,
+  ChangedBounds,
+  ComponentDifference,
+  WidthVerificationResult,
+  ImplementationVerificationReport,
+  ImplementationVerificationResult,
+} from "./implementationVerification";
+export { verifyImplementation } from "./implementationVerification";
