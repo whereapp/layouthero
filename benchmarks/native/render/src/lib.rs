@@ -520,7 +520,10 @@ pub fn cull_items(
     let mut kept = Vec::new();
     let mut culled = 0usize;
     for (index, item) in items.iter().enumerate() {
-        let extent = extents.get(index).copied().unwrap_or(EffectExtent::Margin(0.0));
+        let extent = extents
+            .get(index)
+            .copied()
+            .unwrap_or(EffectExtent::Margin(0.0));
         let Some(bounds) = item_bounds(item) else {
             // Non-painting markers do not affect pixels; keep clip state intact.
             kept.push(item.clone());
@@ -1069,7 +1072,13 @@ mod pf07_pf08_tests {
     fn rect(id: &str, x: f32, y: f32, w: f32, h: f32, r: u8, g: u8, b: u8) -> DisplayItem {
         DisplayItem::Rect {
             id: Id::parse(id).unwrap(),
-            rect: Geometry { x, y, width: w, height: h, rotation: 0.0 },
+            rect: Geometry {
+                x,
+                y,
+                width: w,
+                height: h,
+                rotation: 0.0,
+            },
             paint: Paint::Solid { r, g, b, a: 255 },
             transform: Transform::identity(),
             clip: None,
@@ -1077,7 +1086,13 @@ mod pf07_pf08_tests {
     }
 
     fn surface(w: f32, h: f32) -> Geometry {
-        Geometry { x: 0.0, y: 0.0, width: w, height: h, rotation: 0.0 }
+        Geometry {
+            x: 0.0,
+            y: 0.0,
+            width: w,
+            height: h,
+            rotation: 0.0,
+        }
     }
 
     /// A patterned (checkerboard) background plus a movable card.
@@ -1113,15 +1128,33 @@ mod pf07_pf08_tests {
         let previous = rasterize(&before, w, h).into_image().into_raw();
         let mut raster = Rasterizer::from_raw(w, h, previous);
         let regions = vec![
-            Geometry { x: 20.0, y: 20.0, width: 40.0, height: 30.0, rotation: 0.0 },
-            Geometry { x: 90.0, y: 70.0, width: 40.0, height: 30.0, rotation: 0.0 },
+            Geometry {
+                x: 20.0,
+                y: 20.0,
+                width: 40.0,
+                height: 30.0,
+                rotation: 0.0,
+            },
+            Geometry {
+                x: 90.0,
+                y: 70.0,
+                width: 40.0,
+                height: 30.0,
+                rotation: 0.0,
+            },
         ];
         let pixels = raster.redraw_regions(&after, &regions);
         let dirty = raster.into_image().into_raw();
 
         let full = rasterize(&after, w, h).into_image().into_raw();
-        assert_eq!(dirty, full, "dirty-rect render must equal full render pixel-for-pixel");
-        assert!(pixels > 0 && pixels < (w as u64 * h as u64), "redraw only part of the surface");
+        assert_eq!(
+            dirty, full,
+            "dirty-rect render must equal full render pixel-for-pixel"
+        );
+        assert!(
+            pixels > 0 && pixels < (w as u64 * h as u64),
+            "redraw only part of the surface"
+        );
     }
 
     #[test]
@@ -1142,13 +1175,28 @@ mod pf07_pf08_tests {
         let mut raster = Rasterizer::from_raw(w, h, previous);
         // Old+new card bounds expanded by the 8px shadow margin.
         let regions = vec![
-            Geometry { x: 12.0, y: 12.0, width: 56.0, height: 46.0, rotation: 0.0 },
-            Geometry { x: 52.0, y: 42.0, width: 56.0, height: 46.0, rotation: 0.0 },
+            Geometry {
+                x: 12.0,
+                y: 12.0,
+                width: 56.0,
+                height: 46.0,
+                rotation: 0.0,
+            },
+            Geometry {
+                x: 52.0,
+                y: 42.0,
+                width: 56.0,
+                height: 46.0,
+                rotation: 0.0,
+            },
         ];
         raster.redraw_regions(&after, &regions);
         let dirty = raster.into_image().into_raw();
         let full = rasterize(&after, w, h).into_image().into_raw();
-        assert_eq!(dirty, full, "shadow margin must be covered by the dirty region");
+        assert_eq!(
+            dirty, full,
+            "shadow margin must be covered by the dirty region"
+        );
     }
 
     #[test]
@@ -1157,7 +1205,16 @@ mod pf07_pf08_tests {
         let mut items = vec![rect("visible", 10.0, 10.0, 30.0, 30.0, 200, 0, 0)];
         // 200 fully off-view nodes to the right and below.
         for i in 0..200 {
-            items.push(rect(&format!("off-{i}"), 500.0 + i as f32, 500.0, 10.0, 10.0, 0, 200, 0));
+            items.push(rect(
+                &format!("off-{i}"),
+                500.0 + i as f32,
+                500.0,
+                10.0,
+                10.0,
+                0,
+                200,
+                0,
+            ));
         }
         let extents = vec![EffectExtent::Margin(0.0); items.len()];
         let (kept, culled) = cull_items(&items, &extents, surface(w as f32, h as f32));
@@ -1165,7 +1222,10 @@ mod pf07_pf08_tests {
         assert_eq!(kept.len(), 1);
         let culled_render = rasterize(&kept, w, h).into_image().into_raw();
         let full_render = rasterize(&items, w, h).into_image().into_raw();
-        assert_eq!(culled_render, full_render, "culling must not change visible pixels");
+        assert_eq!(
+            culled_render, full_render,
+            "culling must not change visible pixels"
+        );
     }
 
     #[test]
@@ -1178,7 +1238,10 @@ mod pf07_pf08_tests {
         // Caster has a known 60px effect margin; shadow has its own bounds.
         let extents = vec![EffectExtent::Margin(60.0), EffectExtent::Margin(0.0)];
         let (kept, culled) = cull_items(&items, &extents, surface(w as f32, h as f32));
-        assert_eq!(culled, 0, "off-view caster with a visible shadow must remain");
+        assert_eq!(
+            culled, 0,
+            "off-view caster with a visible shadow must remain"
+        );
         assert_eq!(kept.len(), 2);
         let rendered = rasterize(&kept, w, h).into_image().into_raw();
         // Shadow pixel inside the view is painted.

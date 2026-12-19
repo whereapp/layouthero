@@ -457,7 +457,10 @@ fn dimension_error(path: Option<&str>, message: String) -> String {
 /// Returns a descriptive error string including `path` when provided.
 pub fn parse_dimension_value(raw: &Value, path: Option<&str>) -> Result<f32, String> {
     if let Some(num) = raw.as_f64() {
-        let v = parse_non_negative_scalar(&serde_json::json!(num), &dimension_error(path, "length".to_string()))?;
+        let v = parse_non_negative_scalar(
+            &serde_json::json!(num),
+            &dimension_error(path, "length".to_string()),
+        )?;
         return Ok(v);
     }
     if let Some(text) = raw.as_str() {
@@ -487,7 +490,10 @@ pub fn parse_dimension_value(raw: &Value, path: Option<&str>) -> Result<f32, Str
             .trim()
             .parse()
             .map_err(|_| dimension_error(path, format!("invalid length '{trimmed}'")))?;
-        let v = parse_non_negative_scalar(&serde_json::json!(num), &dimension_error(path, "length".to_string()))?;
+        let v = parse_non_negative_scalar(
+            &serde_json::json!(num),
+            &dimension_error(path, "length".to_string()),
+        )?;
         return Ok(if unit == "rem" { v * PX_PER_REM } else { v });
     }
     if let Some(obj) = raw.as_object() {
@@ -502,7 +508,12 @@ pub fn parse_dimension_value(raw: &Value, path: Option<&str>) -> Result<f32, Str
         let unit = obj
             .get("unit")
             .and_then(Value::as_str)
-            .ok_or_else(|| dimension_error(path, "dimension.unit must be a string ('px' or 'rem')".to_string()))?
+            .ok_or_else(|| {
+                dimension_error(
+                    path,
+                    "dimension.unit must be a string ('px' or 'rem')".to_string(),
+                )
+            })?
             .trim()
             .to_ascii_lowercase();
         if unit == "ms" || unit == "s" {
@@ -519,11 +530,13 @@ pub fn parse_dimension_value(raw: &Value, path: Option<&str>) -> Result<f32, Str
                 format!("unsupported length unit '{unit}' (supported: px, rem)"),
             ));
         }
-        let num = obj
-            .get("value")
-            .and_then(Value::as_f64)
-            .ok_or_else(|| dimension_error(path, "dimension.value must be a finite number".to_string()))?;
-        let v = parse_non_negative_scalar(&serde_json::json!(num), &dimension_error(path, "length".to_string()))?;
+        let num = obj.get("value").and_then(Value::as_f64).ok_or_else(|| {
+            dimension_error(path, "dimension.value must be a finite number".to_string())
+        })?;
+        let v = parse_non_negative_scalar(
+            &serde_json::json!(num),
+            &dimension_error(path, "length".to_string()),
+        )?;
         return Ok(if unit == "rem" { v * PX_PER_REM } else { v });
     }
     Err(dimension_error(
@@ -606,7 +619,9 @@ pub fn validate_tokens(
         let Some(source_tier) = valid_tier(&source.tier)? else {
             return Ok(());
         };
-        let target_tier = token_map.get(target_id.as_str()).and_then(|t| t.tier.as_deref());
+        let target_tier = token_map
+            .get(target_id.as_str())
+            .and_then(|t| t.tier.as_deref());
         if source_tier == "base" {
             return Err(ValidationError::InvalidFormat(format!(
                 "token '{}' ({path}): base token cannot alias token '{}'; base tier must hold concrete values",
@@ -642,12 +657,7 @@ pub fn validate_tokens(
             if !is_empty_json_object_or_null(&token.value) {
                 let value_path = format!("{token_path}.value");
                 parse_typed_token_value_at(token.kind, &token.value, Some(&value_path)).map_err(
-                    |msg| {
-                        ValidationError::InvalidFormat(format!(
-                            "token '{}' {msg}",
-                            token.name
-                        ))
-                    },
+                    |msg| ValidationError::InvalidFormat(format!("token '{}' {msg}", token.name)),
                 )?;
             }
         } else {
@@ -658,9 +668,7 @@ pub fn validate_tokens(
             if !(is_empty_json_object_or_null(&token.value) && has_mode_values) {
                 let value_path = format!("{token_path}.value");
                 parse_typed_token_value_at(token.kind, &token.value, Some(&value_path)).map_err(
-                    |msg| {
-                        ValidationError::InvalidFormat(format!("token '{}' {msg}", token.name))
-                    },
+                    |msg| ValidationError::InvalidFormat(format!("token '{}' {msg}", token.name)),
                 )?;
             }
         }
@@ -688,10 +696,7 @@ pub fn validate_tokens(
                 } else {
                     parse_typed_token_value_at(token.kind, entry, Some(&mode_path)).map_err(
                         |msg| {
-                            ValidationError::InvalidFormat(format!(
-                                "token '{}' {msg}",
-                                token.name
-                            ))
+                            ValidationError::InvalidFormat(format!("token '{}' {msg}", token.name))
                         },
                     )?;
                 }

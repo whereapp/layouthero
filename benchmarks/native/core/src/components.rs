@@ -1531,9 +1531,9 @@ mod tests {
                         light: Some(serde_json::json!({ "r": 88, "g": 73, "b": 213, "a": 255 })),
                         dark: Some(serde_json::json!({ "r": 178, "g": 169, "b": 255, "a": 255 })),
                     }),
-                                    tier: None,
+                    tier: None,
                     extensions: None,
-},
+                },
                 Token {
                     id: Id::parse("tok-secondary").unwrap(),
                     name: "brand.secondary".to_string(),
@@ -1541,9 +1541,9 @@ mod tests {
                     value: serde_json::json!({ "r": 226, "g": 232, "b": 240, "a": 255 }),
                     alias: None,
                     modes: None,
-                                    tier: None,
+                    tier: None,
                     extensions: None,
-},
+                },
             ],
             components: vec![comp],
         }
