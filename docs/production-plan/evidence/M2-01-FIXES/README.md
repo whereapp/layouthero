@@ -22,9 +22,11 @@ if (node.size_mode[0] === "fill" && parent.size_mode[0] === "hug" && node.min[0]
 
 **After:** Immediate check retained, plus transitive chain check via `hasHugAncestorWithFillChain`.
 
-### 2. Double Padding Subtraction — Verified Absent
+### 2. Double Padding Subtraction — Superseded by M2-01 PF01
 
 **Investigation:** Reviewed both TS (`packages/core/src/layout.ts`) and Rust (`benchmarks/native/layout/src/lib.rs`) overflow computations. Padding is subtracted exactly once from container dimensions (`nodeBox.width - padH`, `inner_w = box_.width - pl - pr`). No double subtraction found in either implementation.
+
+**Correction (M2-01 PF01):** That review covered overflow computations only, not `LayoutEngine::resolve()` sizing. PF01 reproduced double own-padding subtraction there: `fill_w`/`fill_h` subtracted own padding from `Exact`/`Stretch` constraints and `inner_w`/`inner_h` subtracted it again. Fixed in `benchmarks/native/layout/src/lib.rs` and documented with exact fixture/parity evidence in [`M2-01-PF01/README.md`](../M2-01-PF01/README.md).
 
 ### 3. Fill/Hug/Fixed Sizing Modes — Verified Correct
 

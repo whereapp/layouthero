@@ -277,8 +277,15 @@ mod tests {
             .nodes
             .get(&Id::parse("root").unwrap())
             .unwrap();
-        assert!((root.box_.width - 374.0).abs() < 0.01);
-        assert!((root.box_.height - 784.0).abs() < 0.01);
+        assert!((root.box_.width - 390.0).abs() < 0.01);
+        assert!((root.box_.height - 800.0).abs() < 0.01);
+        let header = result
+            .layout
+            .nodes
+            .get(&Id::parse("frame-1").unwrap())
+            .unwrap();
+        assert!((header.box_.width - 374.0).abs() < 0.01);
+        assert!((header.box_.x - 8.0).abs() < 0.01);
         assert_eq!(result.overflow_summary.total_overflow_count, 0);
     }
 
@@ -597,6 +604,52 @@ mod tests {
         assert!((oracle.widths[&390].nodes[&wrap_id].box_.height - 50.0).abs() < 0.01);
         assert!((oracle.widths[&768].nodes[&wrap_id].box_.height - 20.0).abs() < 0.01);
         assert!((oracle.widths[&1440].nodes[&wrap_id].box_.height - 20.0).abs() < 0.01);
+    }
+
+    #[test]
+    fn m2_01_pf01_fixture_matches_exact_geometry_and_native_hash() {
+        let fixture_raw = include_str!(
+            "../../../../docs/production-plan/evidence/M2-01-PF01/nested-fill-fixture.json"
+        );
+        let expected_raw = include_str!(
+            "../../../../docs/production-plan/evidence/M2-01-PF01/nested-fill.expected.json"
+        );
+        let doc: Document = lh_core::from_json(fixture_raw).unwrap();
+        lh_core::validate(&doc).unwrap();
+        let expected: serde_json::Value = serde_json::from_str(expected_raw).unwrap();
+        let tol = expected["toleranceCssPx"].as_f64().unwrap() as f32;
+        let viewport_height = expected["viewportHeight"].as_f64().unwrap() as f32;
+
+        for width in [320u32, 390, 768, 1440] {
+            let session = ProjectionSession::open(&doc, width as f32, viewport_height).unwrap();
+            let scene = session.scene().unwrap();
+            let width_key = width.to_string();
+            let exp_width = &expected["widths"][&width_key];
+            assert_eq!(
+                scene.layout_content_hash,
+                exp_width["layoutContentHash"].as_str().unwrap(),
+                "native hash mismatch at width {width}"
+            );
+            for (nid, exp_box) in exp_width["nodes"].as_object().unwrap() {
+                let got = scene
+                    .nodes
+                    .iter()
+                    .find(|node| node.id == *nid)
+                    .unwrap_or_else(|| panic!("missing node {nid} at width {width}"));
+                for (field, actual, expected_key) in [
+                    ("x", got.x, "x"),
+                    ("y", got.y, "y"),
+                    ("width", got.width, "width"),
+                    ("height", got.height, "height"),
+                ] {
+                    let expected_value = exp_box[expected_key].as_f64().unwrap() as f32;
+                    assert!(
+                        (actual - expected_value).abs() <= tol,
+                        "width {width} node {nid} {field}: got {actual}, expected {expected_value}"
+                    );
+                }
+            }
+        }
     }
 
     #[test]

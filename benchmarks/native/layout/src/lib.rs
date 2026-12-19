@@ -396,8 +396,11 @@ impl LayoutEngine {
         let max_h = node.max.1.max(min_h);
 
         let (pt, pr, pb, pl) = padding_of(&node.layout);
-        let fill_w = (constraint.width_value() - pl - pr).max(0.0);
-        let fill_h = (constraint.height_value() - pt - pb).max(0.0);
+        // Exact/Stretch carry the outer (border-box) allocation. Own padding is
+        // subtracted only when deriving inner_w/inner_h below, never when sizing
+        // a Fill box itself.
+        let allocated_w = constraint.width_value();
+        let allocated_h = constraint.height_value();
 
         let resolved_w = match constraint.width {
             AxisConstraint::Stretch(v) => clamp_f32(v, min_w, max_w),
@@ -407,7 +410,7 @@ impl LayoutEngine {
                     let m = self.measure_node(id);
                     clamp_f32(m.width, min_w, max_w)
                 }
-                SizeMode::Fill => clamp_f32(fill_w, min_w, max_w),
+                SizeMode::Fill => clamp_f32(allocated_w, min_w, max_w),
             },
         };
 
@@ -419,7 +422,7 @@ impl LayoutEngine {
                     let m = self.measure_with(id, Some(resolved_w));
                     clamp_f32(m.height, min_h, max_h)
                 }
-                SizeMode::Fill => clamp_f32(fill_h, min_h, max_h),
+                SizeMode::Fill => clamp_f32(allocated_h, min_h, max_h),
             },
         };
         if node.size_mode.1 == SizeMode::Hug {
@@ -1432,9 +1435,9 @@ mod tests {
 
             let result = run_layout(&mut engine, &[fid.clone()], None);
             let rf = result.nodes.get(&fid).unwrap();
-            assert!((rf.box_.width - (width - 32.0)).abs() < 0.01);
+            assert!((rf.box_.width - width).abs() < 0.01);
 
-            let expected_child_width = (width - 96.0) / 3.0;
+            let expected_child_width = (width - 64.0) / 3.0;
             for i in 1..=3 {
                 let cid = Id::parse(&format!("c{}", i)).unwrap();
                 let rc = result.nodes.get(&cid).unwrap();
@@ -1783,6 +1786,294 @@ mod tests {
         dirty.insert(wide_tall.id.clone());
         let g_both = run_layout(&mut g_engine, &[grid.id.clone()], Some(&dirty));
         assert_eq!(g_both.nodes[&grid.id].overflow, Overflow::Both);
+    }
+
+    #[test]
+    fn nested_fill_uses_each_parent_inner_width_once_and_survives_axis_undo() {
+        for (viewport_width, expected_middle, expected_inner) in
+            [(320.0, 288.0, 264.0), (390.0, 358.0, 334.0)]
+        {
+            let mut engine = LayoutEngine::new(viewport_width, 500.0);
+            let mut root = frame_col("pf01_root", 0.0, 0.0, viewport_width, 100.0, 0.0);
+            root.size_mode = (SizeMode::Fill, SizeMode::Hug);
+            root.layout = Layout::Column {
+                gap: 0.0,
+                padding: Padding {
+                    top: 0.0,
+                    right: 16.0,
+                    bottom: 0.0,
+                    left: 16.0,
+                },
+                align: Alignment::Start,
+            };
+
+            let mut middle = frame_col("pf01_middle", 0.0, 0.0, 100.0, 40.0, 0.0);
+            middle.layout = Layout::Column {
+                gap: 0.0,
+                padding: Padding {
+                    top: 0.0,
+                    right: 12.0,
+                    bottom: 0.0,
+                    left: 12.0,
+                },
+                align: Alignment::Start,
+            };
+            middle.size_mode = (SizeMode::Fill, SizeMode::Hug);
+
+            let mut leaf = rect("pf01_leaf", 0.0, 0.0, 10.0, 20.0);
+            leaf.size_mode = (SizeMode::Fill, SizeMode::Fixed);
+            root.children = vec![middle.id.clone()];
+            middle.children = vec![leaf.id.clone()];
+            engine.add_node(&root, None);
+            engine.add_node(&middle, Some(root.id.clone()));
+            engine.add_node(&leaf, Some(middle.id.clone()));
+
+            let first = run_layout(&mut engine, &[root.id.clone()], None);
+            assert!((first.nodes[&middle.id].box_.width - expected_middle).abs() < 0.01);
+            assert!((first.nodes[&leaf.id].box_.width - expected_inner).abs() < 0.01);
+
+            // Change the middle axis, recompute, then restore the original layout as an undo.
+            let mut changed_axis = middle.clone();
+            changed_axis.layout = Layout::Row {
+                gap: 0.0,
+                padding: match &middle.layout {
+                    Layout::Column { padding, .. } => *padding,
+                    _ => unreachable!(),
+                },
+                align: Alignment::Start,
+            };
+            engine.update_node(&changed_axis, Some(root.id.clone()));
+            let changed = run_layout(&mut engine, &[root.id.clone()], None);
+            assert!((changed.nodes[&middle.id].box_.width - expected_middle).abs() < 0.01);
+            assert!((changed.nodes[&leaf.id].box_.width - expected_inner).abs() < 0.01);
+
+            engine.update_node(&middle, Some(root.id.clone()));
+            let restored = run_layout(&mut engine, &[root.id.clone()], None);
+            assert!((restored.nodes[&middle.id].box_.width - expected_middle).abs() < 0.01);
+            assert!((restored.nodes[&leaf.id].box_.width - expected_inner).abs() < 0.01);
+            assert_eq!(restored.content_hash, first.content_hash);
+        }
+    }
+
+    fn pf01_layout_variant(kind: usize, padding: f32) -> Layout {
+        let pad = Padding {
+            top: padding,
+            right: padding,
+            bottom: padding,
+            left: padding,
+        };
+        match kind {
+            0 => Layout::Row {
+                gap: 0.0,
+                padding: pad,
+                align: Alignment::Start,
+            },
+            1 => Layout::Column {
+                gap: 0.0,
+                padding: pad,
+                align: Alignment::Start,
+            },
+            2 => Layout::Wrap {
+                gap: 0.0,
+                row_gap: 0.0,
+                padding: pad,
+                align: Alignment::Start,
+            },
+            _ => Layout::Grid {
+                columns: 1,
+                gap: 0.0,
+                row_gap: 0.0,
+                padding: pad,
+                align: Alignment::Start,
+            },
+        }
+    }
+
+    #[test]
+    fn pf01_nested_fill_padding_is_subtracted_once_across_row_column_wrap_grid() {
+        for (viewport_width, expected_child, expected_grandchild) in
+            [(320.0, 288.0, 264.0), (390.0, 358.0, 334.0)]
+        {
+            let mut baseline_hash = None;
+            for root_kind in 0..4 {
+                for child_kind in 0..4 {
+                    let mut root = rect("root", 0.0, 0.0, viewport_width, 0.0);
+                    root.kind = NodeKind::Frame;
+                    root.layout = pf01_layout_variant(root_kind, 16.0);
+                    root.size_mode = (SizeMode::Fill, SizeMode::Hug);
+
+                    let mut child = rect("fill-child", 0.0, 0.0, 0.0, 0.0);
+                    child.kind = NodeKind::Frame;
+                    child.layout = pf01_layout_variant(child_kind, 12.0);
+                    child.size_mode = (SizeMode::Fill, SizeMode::Hug);
+
+                    let mut grandchild = rect("grandchild", 0.0, 0.0, 0.0, 20.0);
+                    grandchild.size_mode = (SizeMode::Fill, SizeMode::Fixed);
+
+                    root.children = vec![child.id.clone()];
+                    child.children = vec![grandchild.id.clone()];
+
+                    let mut engine = LayoutEngine::new(viewport_width, 400.0);
+                    engine.add_node(&root, None);
+                    engine.add_node(&child, Some(root.id.clone()));
+                    engine.add_node(&grandchild, Some(child.id.clone()));
+                    let result = run_layout(&mut engine, &[root.id.clone()], None);
+
+                    let root_box = result.nodes[&root.id].box_;
+                    let child_box = result.nodes[&child.id].box_;
+                    let grandchild_box = result.nodes[&grandchild.id].box_;
+                    assert!((root_box.width - viewport_width).abs() < 0.01);
+                    assert!((root_box.height - 76.0).abs() < 0.01);
+                    assert!((child_box.x - 16.0).abs() < 0.01);
+                    assert!((child_box.y - 16.0).abs() < 0.01);
+                    assert!((child_box.width - expected_child).abs() < 0.01);
+                    assert!((child_box.height - 44.0).abs() < 0.01);
+                    assert!((grandchild_box.x - 28.0).abs() < 0.01);
+                    assert!((grandchild_box.y - 28.0).abs() < 0.01);
+                    assert!((grandchild_box.width - expected_grandchild).abs() < 0.01);
+                    assert!((grandchild_box.height - 20.0).abs() < 0.01);
+                    assert_eq!(result.nodes[&root.id].overflow, Overflow::None);
+                    assert_eq!(result.nodes[&child.id].overflow, Overflow::None);
+                    assert_eq!(result.nodes[&grandchild.id].overflow, Overflow::None);
+                    match baseline_hash {
+                        Some(hash) => assert_eq!(result.content_hash, hash),
+                        None => baseline_hash = Some(result.content_hash),
+                    }
+                }
+            }
+        }
+    }
+
+    #[test]
+    fn pf01_nested_fill_height_subtracts_padding_once_on_row_and_column() {
+        for (viewport_height, expected_child_h, expected_grandchild_h) in
+            [(400.0, 368.0, 344.0), (600.0, 568.0, 544.0)]
+        {
+            for root_is_row in [true, false] {
+                let mut root = rect("root", 0.0, 0.0, 320.0, viewport_height);
+                root.kind = NodeKind::Frame;
+                root.layout = if root_is_row {
+                    pf01_layout_variant(0, 16.0)
+                } else {
+                    pf01_layout_variant(1, 16.0)
+                };
+                root.size_mode = (SizeMode::Fill, SizeMode::Fill);
+
+                let mut child = rect("fill-child", 0.0, 0.0, 0.0, 0.0);
+                child.kind = NodeKind::Frame;
+                child.layout = if root_is_row {
+                    pf01_layout_variant(1, 12.0)
+                } else {
+                    pf01_layout_variant(0, 12.0)
+                };
+                child.size_mode = (SizeMode::Fill, SizeMode::Fill);
+
+                let mut grandchild = rect("grandchild", 0.0, 0.0, 0.0, 0.0);
+                grandchild.size_mode = (SizeMode::Fill, SizeMode::Fill);
+                root.children = vec![child.id.clone()];
+                child.children = vec![grandchild.id.clone()];
+
+                let mut engine = LayoutEngine::new(320.0, viewport_height);
+                engine.add_node(&root, None);
+                engine.add_node(&child, Some(root.id.clone()));
+                engine.add_node(&grandchild, Some(child.id.clone()));
+                let result = run_layout(&mut engine, &[root.id.clone()], None);
+
+                assert!((result.nodes[&child.id].box_.width - 288.0).abs() < 0.01);
+                assert!((result.nodes[&child.id].box_.height - expected_child_h).abs() < 0.01);
+                assert!((result.nodes[&grandchild.id].box_.width - 264.0).abs() < 0.01);
+                assert!(
+                    (result.nodes[&grandchild.id].box_.height - expected_grandchild_h).abs() < 0.01
+                );
+            }
+        }
+    }
+
+    #[test]
+    fn pf01_preserves_min_max_fixed_hug_and_justify() {
+        for (label, min_w, max_w, expected_child, expected_grandchild) in [
+            ("min", 300.0, 10_000.0, 300.0, 276.0),
+            ("max", 0.0, 200.0, 200.0, 176.0),
+        ] {
+            let mut root = rect("root", 0.0, 0.0, 320.0, 0.0);
+            root.kind = NodeKind::Frame;
+            root.layout = pf01_layout_variant(0, 16.0);
+            root.size_mode = (SizeMode::Fill, SizeMode::Hug);
+
+            let mut child = rect("child", 0.0, 0.0, 0.0, 0.0);
+            child.kind = NodeKind::Frame;
+            child.layout = pf01_layout_variant(0, 12.0);
+            child.size_mode = (SizeMode::Fill, SizeMode::Hug);
+            child.min = (min_w, 0.0);
+            child.max = (max_w, 10_000.0);
+
+            let mut grandchild = rect("grandchild", 0.0, 0.0, 0.0, 20.0);
+            grandchild.size_mode = (SizeMode::Fill, SizeMode::Fixed);
+
+            root.children = vec![child.id.clone()];
+            child.children = vec![grandchild.id.clone()];
+            let mut engine = LayoutEngine::new(320.0, 400.0);
+            engine.add_node(&root, None);
+            engine.add_node(&child, Some(root.id.clone()));
+            engine.add_node(&grandchild, Some(child.id.clone()));
+            let result = run_layout(&mut engine, &[root.id.clone()], None);
+            assert!(
+                (result.nodes[&child.id].box_.width - expected_child).abs() < 0.01,
+                "{label} child: got {}",
+                result.nodes[&child.id].box_.width
+            );
+            assert!(
+                (result.nodes[&grandchild.id].box_.width - expected_grandchild).abs() < 0.01,
+                "{label} grandchild: got {}",
+                result.nodes[&grandchild.id].box_.width
+            );
+        }
+
+        let mut root = rect("root", 0.0, 0.0, 320.0, 0.0);
+        root.kind = NodeKind::Frame;
+        root.layout = pf01_layout_variant(0, 16.0);
+        root.size_mode = (SizeMode::Fill, SizeMode::Hug);
+        let fixed = rect("fixed", 0.0, 0.0, 100.0, 20.0);
+        let mut hug = rect("hug", 0.0, 0.0, 0.0, 0.0);
+        hug.kind = NodeKind::Frame;
+        hug.layout = pf01_layout_variant(0, 12.0);
+        hug.size_mode = (SizeMode::Hug, SizeMode::Hug);
+        let fixed_inner = rect("hug-inner", 0.0, 0.0, 120.0, 20.0);
+        hug.children = vec![fixed_inner.id.clone()];
+        root.children = vec![fixed.id.clone(), hug.id.clone()];
+        let mut engine = LayoutEngine::new(320.0, 400.0);
+        engine.add_node(&root, None);
+        engine.add_node(&fixed, Some(root.id.clone()));
+        engine.add_node(&hug, Some(root.id.clone()));
+        engine.add_node(&fixed_inner, Some(hug.id.clone()));
+        let result = run_layout(&mut engine, &[root.id.clone()], None);
+        assert!((result.nodes[&fixed.id].box_.width - 100.0).abs() < 0.01);
+        assert!((result.nodes[&hug.id].box_.width - 144.0).abs() < 0.01);
+
+        let mut justify_root = rect("justify-root", 0.0, 0.0, 320.0, 0.0);
+        justify_root.kind = NodeKind::Frame;
+        justify_root.layout = Layout::Row {
+            gap: 0.0,
+            padding: Padding {
+                top: 16.0,
+                right: 16.0,
+                bottom: 16.0,
+                left: 16.0,
+            },
+            align: Alignment::Justify,
+        };
+        justify_root.size_mode = (SizeMode::Fill, SizeMode::Hug);
+        let left = rect("left", 0.0, 0.0, 40.0, 20.0);
+        let right = rect("right", 0.0, 0.0, 60.0, 20.0);
+        justify_root.children = vec![left.id.clone(), right.id.clone()];
+        let mut engine = LayoutEngine::new(320.0, 400.0);
+        engine.add_node(&justify_root, None);
+        engine.add_node(&left, Some(justify_root.id.clone()));
+        engine.add_node(&right, Some(justify_root.id.clone()));
+        let justified = run_layout(&mut engine, &[justify_root.id.clone()], None);
+        assert!((justified.nodes[&left.id].box_.x - 16.0).abs() < 0.01);
+        assert!((justified.nodes[&right.id].box_.x - 244.0).abs() < 0.01);
+        assert!((justified.nodes[&right.id].box_.width - 60.0).abs() < 0.01);
     }
 
     #[test]

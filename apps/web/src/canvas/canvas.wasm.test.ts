@@ -408,4 +408,178 @@ withWasm("real lh_adapter.wasm hit testing", () => {
       renderer.dispose();
     }
   }, 60_000);
+
+  it("matches PF01 nested Fill boxes in WASM across widths and restores them after axis change undo", async () => {
+    const fixture = path.join(repoDir, "docs/production-plan/evidence/M2-01-PF01/nested-fill-fixture.json");
+    const document = fromJson(fs.readFileSync(fixture, "utf8"));
+    const expectedByWidth = {
+      320: { root: 320, child: 288, grandchild: 264 },
+      390: { root: 390, child: 358, grandchild: 334 },
+      768: { root: 768, child: 736, grandchild: 712 },
+      1440: { root: 1440, child: 1408, grandchild: 1384 },
+    } as const;
+    const viewportHeight = 400;
+    const store = new DocumentStore({ document });
+    const pageId = store.getDocument().manifest.pages[0]!.id.value;
+    const renderer = await openCanvasRenderer(new Uint8Array(fs.readFileSync(wasmPath)));
+
+    try {
+      const baselineHashes = new Map<number, string>();
+      for (const width of [320, 390, 768, 1440] as const) {
+        const scene = renderer.projectShapes(store.getDocument(), width, viewportHeight);
+        baselineHashes.set(width, scene.layoutContentHash);
+        const expected = expectedByWidth[width];
+        const boxes = new Map(scene.nodes.map((node) => [node.id, node]));
+        expect(boxes.get("root")?.width).toBe(expected.root);
+        expect(boxes.get("fill-child")?.width).toBe(expected.child);
+        expect(boxes.get("grandchild")?.width).toBe(expected.grandchild);
+      }
+
+      const changed = applyCanvasCommand(
+        store,
+        setLayoutBatch(store.getDocument(), { value: "fill-child" }, {
+          kind: "column",
+          gap: 0,
+          padding: { top: 12, right: 12, bottom: 12, left: 12 },
+          align: "start",
+        }),
+      );
+      expect(changed.ok).toBe(true);
+      for (const width of [320, 390, 768, 1440] as const) {
+        renderer.projectShapes(store.getDocument(), width, viewportHeight);
+      }
+      expect(store.undo().ok).toBe(true);
+      for (const width of [320, 390, 768, 1440] as const) {
+        const restored = renderer.projectShapes(store.getDocument(), width, viewportHeight);
+        expect(restored.layoutContentHash).toBe(baselineHashes.get(width));
+      }
+    } finally {
+      renderer.dispose();
+    }
+  }, 60_000);
+
+  it("keeps nested Fill padding subtracted once across Row/Column/Wrap/Grid and undo/redo, matching native hash", async () => {
+    const pfFixturePath = path.join(
+      repoDir,
+      "docs/production-plan/evidence/M2-01-PF01/nested-fill-fixture.json",
+    );
+    const pfExpectedPath = path.join(
+      repoDir,
+      "docs/production-plan/evidence/M2-01-PF01/nested-fill.expected.json",
+    );
+    const doc = fromJson(fs.readFileSync(pfFixturePath, "utf8"));
+    const expected = JSON.parse(fs.readFileSync(pfExpectedPath, "utf8")) as {
+      toleranceCssPx: number;
+      widths: Record<
+        string,
+        {
+          layoutContentHash: string;
+          nodes: Record<string, { x: number; y: number; width: number; height: number }>;
+        }
+      >;
+    };
+    const store = new DocumentStore({ document: doc });
+    const renderer = await openCanvasRenderer(new Uint8Array(fs.readFileSync(wasmPath)));
+    const layoutFor = (kind: "row" | "column" | "wrap" | "grid", padding: number) => {
+      const p = { top: padding, right: padding, bottom: padding, left: padding };
+      if (kind === "row") {
+        return { kind: "row" as const, gap: 0, padding: p, align: "start" as const };
+      }
+      if (kind === "column") {
+        return { kind: "column" as const, gap: 0, padding: p, align: "start" as const };
+      }
+      if (kind === "wrap") {
+        return {
+          kind: "wrap" as const,
+          gap: 0,
+          row_gap: 0,
+          padding: p,
+          align: "start" as const,
+        };
+      }
+      return {
+        kind: "grid" as const,
+        columns: 1,
+        gap: 0,
+        row_gap: 0,
+        padding: p,
+        align: "start" as const,
+      };
+    };
+    const assertPf01 = (label: string) => {
+      for (const width of [320, 390] as const) {
+        const scene = renderer.projectShapes(store.getDocument(), width, 400);
+        const expWidth = expected.widths[String(width)]!;
+        expect(scene.layoutContentHash, `${label} hash at ${width}`).toBe(
+          expWidth.layoutContentHash,
+        );
+        const byId = new Map(scene.nodes.map((node) => [node.id, node]));
+        for (const [nodeId, expBox] of Object.entries(expWidth.nodes)) {
+          const got = byId.get(nodeId);
+          expect(got, `${label}: missing ${nodeId} at ${width}`).toBeDefined();
+          expect(Math.abs(got!.x - expBox.x), `${label} ${nodeId}.x`).toBeLessThanOrEqual(
+            expected.toleranceCssPx,
+          );
+          expect(Math.abs(got!.y - expBox.y), `${label} ${nodeId}.y`).toBeLessThanOrEqual(
+            expected.toleranceCssPx,
+          );
+          expect(
+            Math.abs(got!.width - expBox.width),
+            `${label} ${nodeId}.width`,
+          ).toBeLessThanOrEqual(expected.toleranceCssPx);
+          expect(
+            Math.abs(got!.height - expBox.height),
+            `${label} ${nodeId}.height`,
+          ).toBeLessThanOrEqual(expected.toleranceCssPx);
+        }
+      }
+    };
+
+    try {
+      assertPf01("baseline");
+      const changes: Array<{
+        id: string;
+        kind: "row" | "column" | "wrap" | "grid";
+        padding: number;
+      }> = [
+        { id: "root", kind: "row", padding: 16 },
+        { id: "root", kind: "wrap", padding: 16 },
+        { id: "root", kind: "grid", padding: 16 },
+        { id: "fill-child", kind: "column", padding: 12 },
+        { id: "fill-child", kind: "wrap", padding: 12 },
+        { id: "fill-child", kind: "grid", padding: 12 },
+      ];
+      for (const change of changes) {
+        const res = applyCanvasCommand(
+          store,
+          setLayoutBatch(
+            store.getDocument(),
+            { value: change.id },
+            layoutFor(change.kind, change.padding),
+          ),
+        );
+        expect(res.ok, `${change.id} -> ${change.kind}`).toBe(true);
+        assertPf01(`${change.id} ${change.kind}`);
+      }
+
+      for (let i = 0; i < changes.length; i += 1) {
+        expect(store.undo().ok).toBe(true);
+        assertPf01(`undo ${i + 1}`);
+      }
+      const restoredNodes = store.getDocument().manifest.pages[0]!.nodes;
+      expect(restoredNodes.find((node) => node.id.value === "root")!.layout.kind).toBe("column");
+      expect(restoredNodes.find((node) => node.id.value === "fill-child")!.layout.kind).toBe(
+        "row",
+      );
+
+      expect(store.redo().ok).toBe(true);
+      assertPf01("redo");
+      expect(
+        store.getDocument().manifest.pages[0]!.nodes.find((node) => node.id.value === "root")!
+          .layout.kind,
+      ).toBe("row");
+    } finally {
+      renderer.dispose();
+    }
+  }, 60_000);
 });
