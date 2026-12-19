@@ -157,10 +157,104 @@ export function topmostSelectable(
   return { id: null, blockedId, reason };
 }
 
+export type MarqueeMode = "intersect" | "contain";
+
+interface Point {
+  x: number;
+  y: number;
+}
+
+function rotatedCorners(box: Rect, rotationDegrees: number): Point[] {
+  const cx = box.x + box.width / 2;
+  const cy = box.y + box.height / 2;
+  const radians = ((Number.isFinite(rotationDegrees) ? rotationDegrees : 0) * Math.PI) / 180;
+  const cos = Math.cos(radians);
+  const sin = Math.sin(radians);
+  const hw = box.width / 2;
+  const hh = box.height / 2;
+  const local: Point[] = [
+    { x: -hw, y: -hh },
+    { x: hw, y: -hh },
+    { x: hw, y: hh },
+    { x: -hw, y: hh },
+  ];
+  return local.map((point) => ({
+    x: cx + point.x * cos - point.y * sin,
+    y: cy + point.x * sin + point.y * cos,
+  }));
+}
+
+function pointInsideRect(point: Point, rect: Rect): boolean {
+  return (
+    point.x >= rect.x &&
+    point.x <= rect.x + rect.width &&
+    point.y >= rect.y &&
+    point.y <= rect.y + rect.height
+  );
+}
+
+function projectCorners(corners: readonly Point[], axis: Point): { min: number; max: number } {
+  let min = Infinity;
+  let max = -Infinity;
+  for (const corner of corners) {
+    const value = corner.x * axis.x + corner.y * axis.y;
+    min = Math.min(min, value);
+    max = Math.max(max, value);
+  }
+  return { min, max };
+}
+
+function orientedBoxIntersectsRect(corners: readonly Point[], rect: Rect): boolean {
+  const rectCorners: Point[] = [
+    { x: rect.x, y: rect.y },
+    { x: rect.x + rect.width, y: rect.y },
+    { x: rect.x + rect.width, y: rect.y + rect.height },
+    { x: rect.x, y: rect.y + rect.height },
+  ];
+  const edges = [
+    { x: corners[1]!.x - corners[0]!.x, y: corners[1]!.y - corners[0]!.y },
+    { x: corners[3]!.x - corners[0]!.x, y: corners[3]!.y - corners[0]!.y },
+  ];
+  const axes: Point[] = [
+    { x: 1, y: 0 },
+    { x: 0, y: 1 },
+    { x: -edges[0]!.y, y: edges[0]!.x },
+    { x: -edges[1]!.y, y: edges[1]!.x },
+  ];
+  for (const axis of axes) {
+    const length = Math.hypot(axis.x, axis.y);
+    if (length === 0) continue;
+    const normalized = { x: axis.x / length, y: axis.y / length };
+    const a = projectCorners(corners, normalized);
+    const b = projectCorners(rectCorners, normalized);
+    if (a.max <= b.min || b.max <= a.min) return false;
+  }
+  return true;
+}
+
+function orientedBoxContainedInRect(corners: readonly Point[], rect: Rect): boolean {
+  return corners.every((corner) => pointInsideRect(corner, rect));
+}
+
+function rectContainedIn(inner: Rect, outer: Rect): boolean {
+  return (
+    inner.x >= outer.x &&
+    inner.y >= outer.y &&
+    inner.x + inner.width <= outer.x + outer.width &&
+    inner.y + inner.height <= outer.y + outer.height
+  );
+}
+
+/**
+ * Select painted, unlocked layers under a marquee. `contain` requires the whole
+ * layer inside the marquee; `intersect` accepts any crossing. Rotated layers
+ * use oriented corners.
+ */
 export function marqueeSelectable(
   page: Page,
   sceneNodes: readonly SceneBox[],
   marquee: Rect,
+  mode: MarqueeMode = "intersect",
 ): string[] {
   const byScene = new Map(sceneNodes.map((node) => [node.id, node]));
   const byId = new Map(page.nodes.map((node) => [node.id.value, node]));
@@ -193,7 +287,16 @@ export function marqueeSelectable(
     if (!selectionBlock(page, id).ok) continue;
     const effective = activeClip ? intersectRects(box, activeClip) : box;
     if (!effective) continue;
-    if (rectsIntersect(effective, marquee)) {
+    const rotation = node?.geometry.rotation ?? 0;
+    const rotated = Math.abs(rotation % 360) > 1e-6;
+    if (rotated) {
+      const corners = rotatedCorners(effective, rotation);
+      if (mode === "contain" ? orientedBoxContainedInRect(corners, marquee) : orientedBoxIntersectsRect(corners, marquee)) {
+        hits.push(id);
+      }
+      continue;
+    }
+    if (mode === "contain" ? rectContainedIn(effective, marquee) : rectsIntersect(effective, marquee)) {
       hits.push(id);
     }
   }
