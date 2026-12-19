@@ -36,3 +36,38 @@ export type {
   BaseSnapshot,
 } from "./exploration";
 export { ExplorationBoard } from "./exploration";
+
+export type {
+  SupportedSchemaVersion,
+  OperationKind,
+  OperationValidationLimits,
+  OperationValidationIssue,
+  OperationValidationOptions,
+  OperationValidationResult,
+} from "./operation-validation";
+export {
+  OPERATION_COMMAND_SCHEMA_VERSION,
+  OPERATION_COMMAND_LIST,
+  DEFAULT_OPERATION_VALIDATION_LIMITS,
+  validateOperationBatch,
+} from "./operation-validation";
+
+export type {
+  DependencyObjectKind,
+  ExistingIds,
+  NormalizedExistingIds,
+  DependencyRequirement,
+  ProposalGraphNode,
+  ProposalGraphEdge,
+  ProposalDependencyGraph,
+  MissingDependency,
+  DependencyGraphErrorCode,
+  BuildDependencyGraphResult,
+  UnavailableOperation,
+  SelectionEvaluation,
+} from "./dependency-graph";
+export {
+  collectExistingIds,
+  buildProposalDependencyGraph,
+  evaluateProposalSelection,
+} from "./dependency-graph";

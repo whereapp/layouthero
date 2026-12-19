@@ -10,6 +10,10 @@
     "test": "vitest run",
     "lint": "tsc --noEmit"
   },
+  "dependencies": {
+    "@layouthero/core": "workspace:*",
+    "@layouthero/provider": "workspace:*"
+  },
   "devDependencies": {
     "typescript": "~7.0.2",
     "vitest": "^5.1.2"
