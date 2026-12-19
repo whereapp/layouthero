@@ -26,6 +26,8 @@ import { CanvasViewport, type CanvasActions } from "../canvas/CanvasViewport.tsx
 import { LayerTree } from "../canvas/LayerTree.tsx";
 import { LibraryPanel } from "../canvas/LibraryPanel.tsx";
 import { InspectorPanel } from "../canvas/InspectorPanel.tsx";
+import { BatchRenameDialog } from "../canvas/BatchRenameDialog.tsx";
+import { FindReplaceDialog } from "../canvas/FindReplaceDialog.tsx";
 import { setArtworkThemeCommand } from "../canvas/tokenCommand.ts";
 import { updateNodeCommand } from "../canvas/nodeCommand.ts";
 import type { CanvasBatch, CanvasTool, SceneBox } from "../canvas/types.ts";
@@ -93,6 +95,9 @@ export const Design: React.FC<DesignProps> = ({
   const [selection, setSelection] = React.useState<string[]>([]);
   const [importOpen, setImportOpen] = React.useState(false);
   const [assetPanelOpen, setAssetPanelOpen] = React.useState(false);
+  const [renameOpen, setRenameOpen] = React.useState(false);
+  const [findOpen, setFindOpen] = React.useState(false);
+  const [editNotice, setEditNotice] = React.useState<string | null>(null);
   const [previewWidthState, setPreviewWidthState] = React.useState(previewWidth);
   const [assets, setAssets] = React.useState<Asset[]>([]);
   const [assetBytes, setAssetBytes] = React.useState<Record<string, Uint8Array>>({});
@@ -604,6 +609,24 @@ export const Design: React.FC<DesignProps> = ({
             <Button
               variant="ghost"
               size="compact"
+              onClick={() => setRenameOpen(true)}
+              aria-label="Batch rename"
+              title="Batch rename layers"
+            >
+              Rename…
+            </Button>
+            <Button
+              variant="ghost"
+              size="compact"
+              onClick={() => setFindOpen(true)}
+              aria-label="Find and replace"
+              title="Find and replace in names and text"
+            >
+              Find & replace…
+            </Button>
+            <Button
+              variant="ghost"
+              size="compact"
               aria-pressed={previewWidthState === 320}
               onClick={() => setPreviewWidthState(320)}
             >
@@ -814,6 +837,37 @@ export const Design: React.FC<DesignProps> = ({
           )}
         </Drawer>
       )}
+      {canEdit && document && pageId ? (
+        <>
+          <BatchRenameDialog
+            open={renameOpen}
+            document={document}
+            pageId={pageId}
+            selection={selection}
+            onCommand={onCommand!}
+            onPreview={onPreview}
+            onClose={() => setRenameOpen(false)}
+            onStatus={(message) => {
+              setEditNotice(message);
+              editor?.notify?.(message);
+            }}
+          />
+          <FindReplaceDialog
+            open={findOpen}
+            document={document}
+            pageId={pageId}
+            selection={selection}
+            onCommand={onCommand!}
+            onPreview={onPreview}
+            onClose={() => setFindOpen(false)}
+            onStatus={(message) => {
+              setEditNotice(message);
+              editor?.notify?.(message);
+            }}
+          />
+        </>
+      ) : null}
+      {editNotice ? <p className="lh-editor-note" role="status">{editNotice}</p> : null}
       <ImportWizard
         isOpen={importOpen}
         onClose={() => setImportOpen(false)}

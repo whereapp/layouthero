@@ -45,10 +45,57 @@ export {
   toggleSelection,
   topmostSelectable,
   worldToLocalRect,
+  type MarqueeMode,
   type SelectBlock,
   type SelectBlockReason,
   type SelectHit,
 } from "./selection.ts";
+export {
+  DEFAULT_DUPLICATE_OFFSET,
+  duplicateSelectionCommand,
+  inferDuplicateOffset,
+  rememberDuplicate,
+  type DuplicateCommandResult,
+  type DuplicateMemory,
+  type DuplicateOffset,
+} from "./duplicate.ts";
+export {
+  planRename,
+  renameLayersCommand,
+  renderRenamePattern,
+  validateRenameOptions,
+  type RenameCommandResult,
+  type RenameEntry,
+  type RenameOptions,
+  type RenamePlan,
+  type RenameScope,
+} from "./rename.ts";
+export {
+  countMatches,
+  findReplaceCommand,
+  planFindReplace,
+  replaceMatches,
+  type BlockedMatch,
+  type FindField,
+  type FindMatch,
+  type FindOptions,
+  type FindReplaceCommandResult,
+  type FindReplacePlan,
+  type FindScope,
+} from "./findReplace.ts";
+export {
+  deepHitStack,
+  deepestSelectableHit,
+  enterGroupHit,
+  exitSelectionToParent,
+  nextDeepHit,
+  selectionAncestry,
+  type DeepHit,
+} from "./deepSelect.ts";
+export { minimapModel, type MinimapModel } from "./minimap.ts";
+export { Minimap, type MinimapProps } from "./Minimap.tsx";
+export { BatchRenameDialog, type BatchRenameDialogProps } from "./BatchRenameDialog.tsx";
+export { FindReplaceDialog, type FindReplaceDialogProps } from "./FindReplaceDialog.tsx";
 export {
   collectSnapTargets,
   snapMoveRect,
@@ -62,15 +109,20 @@ export {
   type SnapResult,
 } from "./snap.ts";
 export {
+  clampCamera,
   clampZoom,
+  centerCameraOn,
   fitBounds,
+  isCameraClamped,
   normalizeRect,
   panBy,
+  panCameraByWorld,
   screenToWorld,
   worldToScreen,
   zoomAtPoint,
   MIN_ZOOM,
   MAX_ZOOM,
+  MAX_CAMERA_COORDINATE,
 } from "./camera.ts";
 export { surfaceForPage, MAX_RENDER_SURFACE, type SurfaceSize } from "./surface.ts";
 export {

@@ -19,6 +19,15 @@ import {
 import { InlineTextEditor } from "./InlineTextEditor.tsx";
 import { updateNodeCommand } from "./nodeCommand.ts";
 import {
+  deepHitStack,
+  enterGroupHit,
+  exitSelectionToParent,
+  nextDeepHit,
+  type DeepHit,
+} from "./deepSelect.ts";
+import { duplicateSelectionCommand, type DuplicateMemory } from "./duplicate.ts";
+import { Minimap } from "./Minimap.tsx";
+import {
   boundsForIds,
   boundsForPage,
   describeSelectionBlock,
@@ -28,6 +37,7 @@ import {
   topmostIds,
   topmostSelectable,
   worldToLocalRect,
+  type MarqueeMode,
 } from "./selection.ts";
 import {
   collectSnapTargets,
@@ -242,6 +252,10 @@ export const CanvasViewport: React.FC<CanvasViewportProps> = ({
   const [snapEnabled, setSnapEnabled] = React.useState(true);
   const [draft, setDraftState] = React.useState<Draft | null>(null);
   const [marquee, setMarquee] = React.useState<Draft | null>(null);
+  const [marqueeMode, setMarqueeMode] = React.useState<MarqueeMode>("intersect");
+  const [hitStack, setHitStack] = React.useState<DeepHit[]>([]);
+  const duplicateMemoryRef = React.useRef<DuplicateMemory | null>(null);
+  const previousSelectionRef = React.useRef<string[]>([]);
   const [dragPreview, setDragPreview] = React.useState<{ nodeId: string; rect: Rect } | null>(null);
   const [snapGuides, setSnapGuides] = React.useState<SnapGuide[]>([]);
   const [status, setStatus] = React.useState("Commands go through the document command service. This canvas does not save.");
@@ -316,6 +330,7 @@ export const CanvasViewport: React.FC<CanvasViewportProps> = ({
     gestureRef.current = null;
     setDraft(null);
     setMarquee(null);
+    setHitStack([]);
     setDragPreview(null);
     setSnapGuides([]);
   }, [setDraft]);
@@ -726,6 +741,41 @@ export const CanvasViewport: React.FC<CanvasViewportProps> = ({
     [activeScene, document, onCommand, onPreview, page, pageId, report],
   );
 
+  const duplicateSelection = React.useCallback(() => {
+    if (!page || selection.length === 0) return;
+    const built = duplicateSelectionCommand({
+      document,
+      pageId,
+      selection,
+      memory: duplicateMemoryRef.current,
+    });
+    if (!built.ok) {
+      report(built.message);
+      return;
+    }
+    if (onPreview) {
+      const preview = onPreview(built.batch);
+      if (!preview.ok) {
+        report(preview.error.message);
+        return;
+      }
+    }
+    const applied = onCommand(built.batch);
+    if (!applied.ok) {
+      report(applied.error.message);
+      return;
+    }
+    duplicateMemoryRef.current = {
+      revision: applied.value.revision,
+      selectionIds: [...built.newIds],
+      offset: { ...built.offset },
+    };
+    onSelectionChange(built.newIds);
+    report(
+      `Duplicated ${built.newIds.length} layer(s) by ${built.offset.x},${built.offset.y} at revision ${applied.value.revision}.`,
+    );
+  }, [document, onCommand, onPreview, onSelectionChange, page, pageId, report, selection]);
+
   if (!page || !surface) {
     return <p role="alert">Page {pageId} is not in this document. Nothing was saved.</p>;
   }
@@ -821,6 +871,25 @@ export const CanvasViewport: React.FC<CanvasViewportProps> = ({
       return;
     }
 
+    const stack = deepHitStack(page, activeScene.nodes, world.x, world.y);
+    setHitStack(stack);
+    if (event.altKey || event.detail >= 2) {
+      const current = selection.length === 1 ? selection[0]! : null;
+      const groupHit = current
+        ? enterGroupHit(page, activeScene.nodes, world.x, world.y, current)
+        : null;
+      const deepHit = groupHit ?? nextDeepHit(stack, selection);
+      if (deepHit) {
+        onSelectionChange([deepHit.id]);
+        report(`Deep selected ${deepHit.name} (${deepHit.kind}).`);
+        return;
+      }
+      const blocked = stack.find((hit) => !hit.selectable);
+      if (blocked?.blockedReason) report(describeSelectionBlock(page, blocked.id, blocked.blockedReason));
+      else report("No deeper layer under cursor.");
+      return;
+    }
+
     const handleHit = findHandleHit(world, event.target);
     if (handleHit) {
       gestureRef.current = {
@@ -872,6 +941,7 @@ export const CanvasViewport: React.FC<CanvasViewportProps> = ({
     }
 
     if (!event.shiftKey) {
+      previousSelectionRef.current = [...selection];
       onSelectionChange([]);
       gestureRef.current = {
         kind: "marquee",
@@ -1052,9 +1122,13 @@ export const CanvasViewport: React.FC<CanvasViewportProps> = ({
     if (gesture.kind === "marquee" && activeScene) {
       const rect = normalizeRect(gesture.startWorld.x, gesture.startWorld.y, world.x, world.y);
       if (!rect) return;
-      const hits = marqueeSelectable(page, hitSceneNodes, rect);
+      const hits = marqueeSelectable(page, hitSceneNodes, rect, marqueeMode);
       onSelectionChange(hits);
-      report(hits.length > 0 ? `Selected ${hits.length} layers.` : "Selection cleared.");
+      report(
+        hits.length > 0
+          ? `Selected ${hits.length} layers (${marqueeMode} mode).`
+          : `Selection cleared (${marqueeMode} mode).`,
+      );
     }
   };
 
@@ -1107,12 +1181,24 @@ export const CanvasViewport: React.FC<CanvasViewportProps> = ({
       if (draftRef.current || gestureRef.current || panRef.current) {
         event.preventDefault();
         event.stopPropagation();
+        const wasMarquee = gestureRef.current?.kind === "marquee";
         cancelInteractions();
-        report("Preview cancelled.");
+        if (wasMarquee) {
+          onSelectionChange([...previousSelectionRef.current]);
+          report("Marquee cancelled. Selection restored.");
+        } else {
+          report("Preview cancelled.");
+        }
       } else if (selection.length > 0) {
         event.preventDefault();
         event.stopPropagation();
-        onSelectionChange([]);
+        const exited = exitSelectionToParent(page, selection);
+        if (exited.exited) {
+          onSelectionChange(exited.selection);
+          report("Selected parent layer.");
+        } else {
+          onSelectionChange([]);
+        }
       } else if (tool !== "select") {
         event.preventDefault();
         event.stopPropagation();
@@ -1124,6 +1210,17 @@ export const CanvasViewport: React.FC<CanvasViewportProps> = ({
       event.preventDefault();
       event.stopPropagation();
       deleteSelection();
+      return;
+    }
+    if (
+      (event.metaKey || event.ctrlKey) &&
+      !event.altKey &&
+      !event.shiftKey &&
+      event.key.toLowerCase() === "d"
+    ) {
+      event.preventDefault();
+      event.stopPropagation();
+      duplicateSelection();
       return;
     }
     if (event.metaKey || event.ctrlKey || event.altKey) return;
@@ -1488,14 +1585,19 @@ export const CanvasViewport: React.FC<CanvasViewportProps> = ({
           ) : null}
           {marqueeRect ? (
             <div
-              className="lh-canvas-marquee"
+              className={`lh-canvas-marquee lh-canvas-marquee--${marqueeMode}`}
+              data-marquee-mode={marqueeMode}
               style={{
                 left: worldToScreen(camera, marqueeRect.x, marqueeRect.y).x,
                 top: worldToScreen(camera, marqueeRect.x, marqueeRect.y).y,
                 width: marqueeRect.width * camera.zoom,
                 height: marqueeRect.height * camera.zoom,
               }}
-            />
+            >
+              <span className="lh-canvas-marquee-label">
+                {marqueeMode === "intersect" ? "Intersect" : "Contain"}
+              </span>
+            </div>
           ) : null}
           {inlineNode && inlineRect ? (
             <InlineTextEditor
@@ -1512,7 +1614,45 @@ export const CanvasViewport: React.FC<CanvasViewportProps> = ({
             />
           ) : null}
         </div>
+        <Minimap
+          page={page}
+          sceneNodes={activeScene?.nodes ?? null}
+          camera={camera}
+          viewSize={viewSize}
+          onCameraChange={(next) => {
+            userMovedRef.current = true;
+            setCamera(next);
+          }}
+        />
       </div>
+      {hitStack.length > 0 ? (
+        <div className="lh-canvas-hit-list" role="group" aria-label="Objects under cursor">
+          <h3 className="lh-canvas-hit-title">Objects under cursor</h3>
+          <ul>
+            {hitStack.map((hit) => (
+              <li key={hit.id}>
+                <button
+                  type="button"
+                  className="lh-button lh-button--ghost lh-button--compact"
+                  disabled={!hit.selectable}
+                  aria-label={`${hit.name}, ${hit.kind}${hit.blockedReason ? `, ${hit.blockedReason}` : ""}`}
+                  onClick={() => {
+                    if (!hit.selectable) {
+                      if (hit.blockedReason) report(describeSelectionBlock(page, hit.id, hit.blockedReason));
+                      return;
+                    }
+                    onSelectionChange([hit.id]);
+                    report(`Selected ${hit.name}.`);
+                  }}
+                >
+                  {hit.name}
+                  {hit.blockedReason ? ` (${hit.blockedReason})` : ""}
+                </button>
+              </li>
+            ))}
+          </ul>
+        </div>
+      ) : null}
       <div className="lh-canvas-toolbar">
         <button type="button" className="lh-button lh-button--ghost lh-button--compact" onClick={() => zoomBy(1 / 1.25)}>
           Zoom out
@@ -1539,6 +1679,31 @@ export const CanvasViewport: React.FC<CanvasViewportProps> = ({
             {fitSelectionDisabledReason}
           </span>
         ) : null}
+        <button
+          type="button"
+          className="lh-button lh-button--ghost lh-button--compact"
+          onClick={duplicateSelection}
+          disabled={selection.length === 0}
+          aria-keyshortcuts="Control+D Meta+D"
+          title="Duplicate selection (Ctrl/Cmd+D)"
+        >
+          Duplicate
+        </button>
+        <button
+          type="button"
+          className="lh-button lh-button--ghost lh-button--compact"
+          aria-pressed={marqueeMode === "contain"}
+          title="Marquee selection mode: intersect selects touching layers, contain selects fully enclosed layers"
+          onClick={() => {
+            setMarqueeMode((current) => {
+              const next: MarqueeMode = current === "intersect" ? "contain" : "intersect";
+              report(`Marquee mode: ${next}.`);
+              return next;
+            });
+          }}
+        >
+          Marquee: {marqueeMode === "intersect" ? "Intersect" : "Contain"}
+        </button>
         <button
           type="button"
           className="lh-button lh-button--ghost lh-button--compact"
