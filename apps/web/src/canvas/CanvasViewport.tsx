@@ -49,7 +49,7 @@ import {
 } from "./snap.ts";
 import { surfaceForPage } from "./surface.ts";
 import { PointerFrameQueue } from "./frameQueue.ts";
-import { collectImageLayers, drawImageLayers } from "./assetLayers.ts";
+import { collectImageLayers, drawImageLayers, releaseAssetImages } from "./assetLayers.ts";
 import type { Camera, CanvasBatch, CanvasTool, Rect, SceneBox } from "./types.ts";
 import { loadCanvasRenderer } from "./wasmArtifact.ts";
 
@@ -581,6 +581,14 @@ export const CanvasViewport: React.FC<CanvasViewportProps> = ({
       setSceneError(error instanceof Error ? error.message : String(error));
     }
   }, [renderer, document, page, pageId, surface, wire, effectivePreviewWidth, renderDocument]);
+
+  const assetUrlsRef = React.useRef(assetUrls);
+  assetUrlsRef.current = assetUrls;
+  React.useEffect(() => {
+    return () => {
+      releaseAssetImages(Object.values(assetUrlsRef.current));
+    };
+  }, []);
 
   React.useLayoutEffect(() => {
     const canvas = bitmapRef.current;

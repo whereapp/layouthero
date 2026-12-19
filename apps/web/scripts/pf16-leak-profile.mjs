@@ -5,12 +5,14 @@
  * Cycles `<Design>` open -> load project with PNG data-URL asset -> close/unmount 30 times,
  * recording JS heap (`Runtime.getHeapUsage`) and `assetLayers.imageCache` / WASM handles.
  */
+import crypto from "node:crypto";
 import fs from "node:fs";
 import http from "node:http";
 import os from "node:os";
 import path from "node:path";
 import { createRequire } from "node:module";
 import { fileURLToPath, pathToFileURL } from "node:url";
+import { analyzeResourceTrend } from "../../../packages/renderer/src/memoryLeaks.ts";
 
 const webDir = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
 const repoDir = path.resolve(webDir, "../..");
@@ -20,7 +22,14 @@ const evidenceDir = path.join(repoDir, "docs/production-plan/evidence/PF16");
 const reportPath = path.join(evidenceDir, "leak-chromium-report.json");
 fs.mkdirSync(evidenceDir, { recursive: true });
 
+const pngB64 =
+  "iVBORw0KGgoAAAANSUhEUgAAAAIAAAACCAYAAABytg0kAAAAEklEQVR42mP8z8BQz0AEwMhIAAxAAgUBr5cUAAAAAElFTkSuQmCC";
+const pngBytes = Buffer.from(pngB64, "base64");
+const pngSha = crypto.createHash("sha256").update(pngBytes).digest("hex");
+
 function findPlaywright() {
+  const local = path.join(repoDir, "node_modules/playwright/index.js");
+  if (fs.existsSync(local)) return local;
   if (process.env.PLAYWRIGHT_PATH && fs.existsSync(process.env.PLAYWRIGHT_PATH)) {
     return process.env.PLAYWRIGHT_PATH;
   }
@@ -106,21 +115,25 @@ import { applyCanvasCommand, previewCanvasCommand } from ${JSON.stringify(path.j
 import { getAssetImageCacheStats } from ${JSON.stringify(path.join(webDir, "src/canvas/assetLayers.ts"))};
 import { Design } from ${JSON.stringify(path.join(webDir, "src/routes/Design.tsx"))};
 
-const PIXEL_PNG = "data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAIAAAACCAYAAABytg0kAAAAEklEQVR42mP8z8BQz0AEwMhIAAxAAgUBr5cUAAAAAElFTkSuQmCC";
+const PNG_SHA = ${JSON.stringify(pngSha)};
+const PNG_BYTES = Uint8Array.from(atob(${JSON.stringify(pngB64)}), (ch) => ch.charCodeAt(0));
 
 function makeDocJson(cycle: number) {
   return JSON.stringify({
     manifest: {
       format_version: 1,
       document_id: "doc-pf16-" + cycle,
-      project_id: "proj-pf16-" + cycle,
+      project_id: "proj-pf16",
       title: "Cycle " + cycle,
       created_at: "2026-12-19T00:00:00Z",
       updated_at: "2026-12-19T00:00:00Z",
+      active_branch: null,
+      revision: 1,
       pages: [
         {
           id: "page-1",
           name: "Main",
+          ordered_root_ids: ["canvas"],
           nodes: [
             {
               id: "canvas",
@@ -154,8 +167,8 @@ function makeDocJson(cycle: number) {
               size_mode: ["fixed", "fixed"],
               min: [0, 0],
               max: [10000, 10000],
-              paint: { solid: { r: 220, g: 220, b: 220, a: 255 } },
-              asset_ref: "sha-" + cycle,
+              paint: "none",
+              asset_ref: PNG_SHA,
               component_ref: null,
               overrides: {},
               semantic_role: null,
@@ -166,9 +179,34 @@ function makeDocJson(cycle: number) {
     },
     tokens: [],
     components: [],
-    revision: 1,
   });
 }
+
+const assetPersistence = {
+  load: async () => ({
+    ok: true,
+    value: {
+      assets: [
+        {
+          projectId: "proj-pf16",
+          sha256: PNG_SHA,
+          mimeType: "image/png",
+          byteSize: PNG_BYTES.length,
+          width: 2,
+          height: 2,
+          license: null,
+          source: null,
+          bytes: PNG_BYTES,
+          createdAt: "2026-12-19T00:00:00Z",
+          updatedAt: "2026-12-19T00:00:00Z",
+        },
+      ],
+      rejected: [],
+    },
+  }),
+  save: async () => ({ ok: false, error: { kind: "failed", message: "pf16 harness is read-only" } }),
+  remove: async () => ({ ok: false, error: { kind: "failed", message: "pf16 harness is read-only" } }),
+};
 
 let activeRoot: Root | null = null;
 const container = document.getElementById("root")!;
@@ -188,13 +226,12 @@ window.__pf16 = {
     const store = new DocumentStore({ document: fromJson(makeDocJson(cycle)) });
     const doc = store.getDocument();
     const pageId = doc.manifest.pages[0]!.id.value;
-    const assetUrls = { ["sha-" + cycle]: PIXEL_PNG };
     activeRoot = createRoot(container);
     activeRoot.render(
       <Design
         document={doc}
         pageId={pageId}
-        assetUrls={assetUrls}
+        assetPersistence={assetPersistence}
         onPreview={(batch) => previewCanvasCommand(store, batch)}
         onCommand={(batch) => applyCanvasCommand(store, batch)}
       />,
@@ -211,11 +248,15 @@ window.__pf16 = {
 
   await build({
     root: workDir,
+    configFile: false,
     mode: "production",
     logLevel: "silent",
     plugins: [reactMod.default()],
     resolve: {
       alias: {
+        react: path.join(webDir, "node_modules/react"),
+        "react-dom/client": path.join(webDir, "node_modules/react-dom/client"),
+        "react-dom": path.join(webDir, "node_modules/react-dom"),
         "@layouthero/core": path.join(repoDir, "packages/core/src/index.ts"),
         "@layouthero/renderer": path.join(repoDir, "packages/renderer/src/index.ts"),
       },
@@ -245,16 +286,21 @@ async function run() {
     const cdp = await context.newCDPSession(page);
     await page.goto(server.url, { waitUntil: "domcontentloaded" });
 
+    const browserPid = findPlaywrightBrowserPid();
     const snapshots = [];
     for (let cycle = 1; cycle <= 30; cycle += 1) {
       await page.evaluate((c) => window.__pf16.openCycle(c), cycle);
       await page.getByText("Renderer ready.").waitFor({ timeout: 20_000 });
+      await page.waitForFunction(() => window.__pf16.cacheStats().entries > 0, null, {
+        timeout: 10_000,
+      });
       await page.evaluate(() => window.__pf16.closeCycle());
       await cdp.send("HeapProfiler.collectGarbage");
       const heap = await cdp.send("Runtime.getHeapUsage");
       const cacheStats = await page.evaluate(() => window.__pf16.cacheStats());
       snapshots.push({
         cycle,
+        rssBytes: browserPid ? processTreeRss(browserPid) : 0,
         heapUsedBytes: heap.usedSize,
         heapTotalBytes: heap.totalSize,
         handles: {
@@ -264,11 +310,36 @@ async function run() {
       });
     }
 
+    const analysis = analyzeResourceTrend(snapshots);
+    const rising = snapshots.map((snap, index) => ({
+      ...snap,
+      cycle: index + 1,
+      heapUsedBytes: snap.heapUsedBytes + index * 1024,
+      handles: {
+        ...snap.handles,
+        "assetLayers.imageCache.entries": index + 1,
+      },
+    }));
+    const negative = analyzeResourceTrend(rising);
+
     const report = {
       schemaVersion: "1.0.0",
       card: "PF16",
       cycles: 30,
+      pngSha256: pngSha,
       chromiumVersion: browser.version(),
+      environment: {
+        platform: `${os.platform()} ${os.release()} ${os.arch()}`,
+        cpu: os.cpus()[0]?.model ?? "unknown",
+        cores: os.cpus().length,
+        totalRamMb: Math.round(os.totalmem() / (1024 * 1024)),
+        nodeVersion: process.version,
+      },
+      analysis,
+      negativeAttribution: {
+        leaked: negative.leaked,
+        leakingOwners: negative.leakingOwners,
+      },
       snapshots,
     };
     fs.writeFileSync(reportPath, `${JSON.stringify(report, null, 2)}\n`);
@@ -278,6 +349,62 @@ async function run() {
     if (server) await server.close();
     fs.rmSync(workDir, { recursive: true, force: true });
   }
+}
+
+function findPlaywrightBrowserPid() {
+  let best = null;
+  for (const entry of fs.readdirSync("/proc")) {
+    if (!/^\d+$/.test(entry)) continue;
+    let cmd = "";
+    try {
+      cmd = fs.readFileSync(`/proc/${entry}/cmdline`, "utf8");
+    } catch {
+      continue;
+    }
+    if (!cmd.includes("ms-playwright/chromium") || cmd.includes("--type=")) continue;
+    if (!cmd.includes("remote-debugging-pipe")) continue;
+    const mtime = fs.statSync(`/proc/${entry}`).mtimeMs;
+    if (!best || mtime > best.mtime) best = { pid: Number(entry), mtime };
+  }
+  return best?.pid ?? null;
+}
+
+function readVmRss(pid) {
+  try {
+    const text = fs.readFileSync(`/proc/${pid}/status`, "utf8");
+    const match = text.match(/^VmRSS:\s+(\d+)\s+kB/m);
+    return match ? Number(match[1]) * 1024 : 0;
+  } catch {
+    return 0;
+  }
+}
+
+function processTreeRss(rootPid) {
+  const parentOf = new Map();
+  for (const entry of fs.readdirSync("/proc")) {
+    if (!/^\d+$/.test(entry)) continue;
+    try {
+      const stat = fs.readFileSync(`/proc/${entry}/stat`, "utf8");
+      const match = stat.match(/^(\d+)\s+\(.*\)\s+\S+\s+(\d+)/);
+      if (match) parentOf.set(Number(match[1]), Number(match[2]));
+    } catch {
+      // Process exited while scanning.
+    }
+  }
+  const want = new Set([rootPid]);
+  let grew = true;
+  while (grew) {
+    grew = false;
+    for (const [pid, parent] of parentOf) {
+      if (want.has(parent) && !want.has(pid)) {
+        want.add(pid);
+        grew = true;
+      }
+    }
+  }
+  let total = 0;
+  for (const pid of want) total += readVmRss(pid);
+  return total;
 }
 
 function uiDirOr(p) {
