@@ -565,3 +565,128 @@ describe("ED12 directional marquee selection UI", () => {
   });
 });
 
+describe("ED13 pixel snapping UI", () => {
+  function PixelSnapHarness({
+    store,
+    initialCamera,
+  }: {
+    store: DocumentStore;
+    initialCamera: Camera;
+  }) {
+    const [doc, setDoc] = React.useState(() => store.getDocument());
+    const [selection, setSelection] = React.useState<string[]>(["frac"]);
+    const loadTestRenderer = React.useCallback(async () => fakeRenderer(), []);
+    return (
+      <>
+        <button
+          type="button"
+          onClick={() => {
+            if (store.undo().ok) setDoc(store.getDocument());
+          }}
+        >
+          Cofnij test
+        </button>
+        <CanvasViewport
+          document={doc}
+          pageId="page-1"
+          tool="select"
+          onToolChange={() => {}}
+          selection={selection}
+          onSelectionChange={setSelection}
+          initialCamera={initialCamera}
+          loadRenderer={loadTestRenderer}
+          onCommand={(batch: CanvasBatch) => {
+            const result = applyCanvasCommand(store, batch);
+            if (result.ok) setDoc(store.getDocument());
+            return result;
+          }}
+        />
+      </>
+    );
+  }
+
+  it("snaps X=10.4 to nearest pixel across two zoom scales, removes correction when disabled mid-move, and undo restores 10.4", async () => {
+    const makeFractionalStore = () =>
+      new DocumentStore({
+        document: makeDocument([
+          makePage(
+            "page-1",
+            "Page",
+            [
+              makeNode("frac", null, [], {
+                name: "FractionalBox",
+                geometry: { x: 10.4, y: 20, width: 40, height: 30, rotation: 0 },
+              }),
+            ],
+            ["frac"],
+          ),
+        ]),
+      });
+
+    // Scale 1: zoom = 1
+    const store1 = makeFractionalStore();
+    const view1 = render(
+      <PixelSnapHarness store={store1} initialCamera={{ x: 0, y: 0, zoom: 1 }} />,
+    );
+    await waitFor(() => expect(screen.getByText("Renderer ready.")).toBeInTheDocument());
+    const canvas1 = screen.getByRole("application", { name: "Design canvas" });
+    mockRect(canvas1, 800, 500);
+
+    canvas1.focus();
+    fireEvent.keyDown(canvas1, { key: "p" });
+    expect(screen.getByRole("button", { name: "Pixel snap: On" })).toHaveAttribute("aria-pressed", "true");
+
+    // Drag +5 world px -> 15.4 snaps to whole pixel 15.
+    fireEvent.pointerDown(canvas1, { button: 0, clientX: 25, clientY: 30, pointerId: 21 });
+    fireEvent.pointerMove(canvas1, { clientX: 30, clientY: 30, pointerId: 21 });
+    expect(canvas1.querySelector('[data-selection-id="frac"]')?.getAttribute("data-selection-bounds")).toBe(
+      "15,20,40,30",
+    );
+
+    // Negative: disable pixel snap mid-move -> correction drops immediately to 15.4.
+    fireEvent.keyDown(canvas1, { key: "p" });
+    expect(screen.getByRole("button", { name: "Pixel snap: Off" })).toHaveAttribute("aria-pressed", "false");
+    expect(canvas1.querySelector('[data-selection-id="frac"]')?.getAttribute("data-selection-bounds")).toBe(
+      "15.4,20,40,30",
+    );
+    fireEvent.pointerUp(canvas1, { clientX: 30, clientY: 30, pointerId: 21 });
+    expect(store1.getDocument().manifest.pages[0]!.nodes[0]!.geometry.x).toBe(15.4);
+
+    // Undo restores exact 10.4.
+    fireEvent.click(screen.getByRole("button", { name: "Cofnij test" }));
+    expect(store1.getDocument().manifest.pages[0]!.nodes[0]!.geometry.x).toBe(10.4);
+    expect(canvas1.querySelector('[data-selection-id="frac"]')?.getAttribute("data-selection-bounds")).toBe(
+      "10.4,20,40,30",
+    );
+
+    // Re-enable pixel snap and commit snapped move at zoom=1 (+5 world -> 15), undo back to 10.4.
+    fireEvent.click(screen.getByRole("button", { name: "Pixel snap: Off" }));
+    fireEvent.pointerDown(canvas1, { button: 0, clientX: 25, clientY: 30, pointerId: 22 });
+    fireEvent.pointerMove(canvas1, { clientX: 30, clientY: 30, pointerId: 22 });
+    fireEvent.pointerUp(canvas1, { clientX: 30, clientY: 30, pointerId: 22 });
+    expect(screen.getByRole("status").textContent).toMatch(/Moved/);
+    expect(store1.getDocument().manifest.pages[0]!.nodes[0]!.geometry.x).toBe(15);
+    fireEvent.click(screen.getByRole("button", { name: "Cofnij test" }));
+    expect(store1.getDocument().manifest.pages[0]!.nodes[0]!.geometry.x).toBe(10.4);
+    view1.unmount();
+
+    // Scale 2: zoom = 2
+    const store2 = makeFractionalStore();
+    render(<PixelSnapHarness store={store2} initialCamera={{ x: 0, y: 0, zoom: 2 }} />);
+    await waitFor(() => expect(screen.getByText("Renderer ready.")).toBeInTheDocument());
+    const canvas2 = screen.getByRole("application", { name: "Design canvas" });
+    mockRect(canvas2, 800, 500);
+    fireEvent.click(screen.getByRole("button", { name: "Pixel snap: Off" }));
+    // At zoom=2, box (10.4,20,40,30) covers client (20.8..100.8, 40..100); dragging +6 screen px = +3 world px -> 13.4 -> snaps to 13!
+    fireEvent.pointerDown(canvas2, { button: 0, clientX: 40, clientY: 60, pointerId: 23 });
+    fireEvent.pointerMove(canvas2, { clientX: 46, clientY: 60, pointerId: 23 });
+    expect(canvas2.querySelector('[data-selection-id="frac"]')?.getAttribute("data-selection-bounds")).toBe(
+      "13,20,40,30",
+    );
+    fireEvent.pointerUp(canvas2, { clientX: 46, clientY: 60, pointerId: 23 });
+    expect(store2.getDocument().manifest.pages[0]!.nodes[0]!.geometry.x).toBe(13);
+    fireEvent.click(screen.getByRole("button", { name: "Cofnij test" }));
+    expect(store2.getDocument().manifest.pages[0]!.nodes[0]!.geometry.x).toBe(10.4);
+  });
+});
+

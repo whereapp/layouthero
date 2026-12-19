@@ -5,7 +5,9 @@ import type { CanvasBatch } from "../canvas/types.ts";
 import {
   MAX_PAGE_NAME_LENGTH,
   createPageCommand,
+  deletePageCommand,
   renamePageCommand,
+  reorderPageCommand,
   validatePageName,
 } from "../canvas/pageCommand.ts";
 
@@ -27,10 +29,12 @@ export const PageBar: React.FC<PageBarProps> = ({
   onNotify,
 }) => {
   const pages = document.manifest.pages;
-  const activePage = pages.find((page) => page.id.value === activePageId) ?? null;
+  const activeIndex = pages.findIndex((page) => page.id.value === activePageId);
+  const activePage = activeIndex >= 0 ? pages[activeIndex]! : null;
   const [renaming, setRenaming] = React.useState(false);
   const [draftName, setDraftName] = React.useState(activePage?.name ?? "");
   const [error, setError] = React.useState<string | null>(null);
+  const [notice, setNotice] = React.useState<string | null>(null);
   const inputRef = React.useRef<HTMLInputElement>(null);
   const inputId = React.useId();
   const errorId = React.useId();
@@ -55,6 +59,7 @@ export const PageBar: React.FC<PageBarProps> = ({
   const handleCreate = () => {
     if (!canEdit) return;
     setError(null);
+    setNotice(null);
     const built = createPageCommand({ document });
     if (!built.ok) {
       reportError(built.message);
@@ -66,6 +71,55 @@ export const PageBar: React.FC<PageBarProps> = ({
       return;
     }
     onSelectPage(built.pageId);
+  };
+
+  const handleReorder = (delta: -1 | 1) => {
+    if (!canEdit || !activePage || activeIndex < 0) return;
+    const nextIndex = activeIndex + delta;
+    if (nextIndex < 0 || nextIndex >= pages.length) return;
+    setError(null);
+    setNotice(null);
+    const built = reorderPageCommand({
+      document,
+      pageId: activePage.id.value,
+      newIndex: nextIndex,
+    });
+    if (!built.ok) {
+      reportError(built.message);
+      return;
+    }
+    if (built.batch.operations.length === 0) return;
+    const result = onApply(built.batch);
+    if (!result.ok) {
+      reportError(result.error.message);
+      return;
+    }
+    onSelectPage(activePage.id.value);
+    const msg = `Przeniesiono stronę ${activePage.name} na pozycję ${nextIndex + 1}.`;
+    setNotice(msg);
+    onNotify?.(msg);
+  };
+
+  const handleDelete = () => {
+    if (!canEdit || !activePage) return;
+    setError(null);
+    setNotice(null);
+    const built = deletePageCommand({ document, pageId: activePage.id.value });
+    if (!built.ok) {
+      reportError(built.message);
+      return;
+    }
+    const result = onApply(built.batch);
+    if (!result.ok) {
+      reportError(result.error.message);
+      return;
+    }
+    onSelectPage(built.nextActivePageId);
+    const msg = built.replacedWithSafeEmptyPage
+      ? "Usunięto ostatnią stronę i utworzono bezpieczną pustą stronę (Page 1)."
+      : `Usunięto stronę ${activePage.name}.`;
+    setNotice(msg);
+    onNotify?.(msg);
   };
 
   const startRename = () => {
@@ -114,7 +168,17 @@ export const PageBar: React.FC<PageBarProps> = ({
   return (
     <section className="lh-page-bar" aria-label="Strony projektu">
       <span className="lh-page-bar-label">Strony</span>
-      <div className="lh-page-tabs" role="group" aria-label="Przełączanie stron">
+      <div
+        className="lh-page-tabs"
+        role="group"
+        aria-label="Przełączanie stron"
+        onKeyDown={(event) => {
+          if (event.altKey && (event.key === "ArrowLeft" || event.key === "ArrowRight")) {
+            event.preventDefault();
+            handleReorder(event.key === "ArrowLeft" ? -1 : 1);
+          }
+        }}
+      >
         {pages.map((page) => {
           const active = page.id.value === activePageId;
           return (
@@ -181,6 +245,45 @@ export const PageBar: React.FC<PageBarProps> = ({
       )}
       <Button
         type="button"
+        variant="ghost"
+        size="compact"
+        disabled={!canEdit || !activePage || activeIndex <= 0}
+        aria-label="Przesuń stronę w lewo"
+        aria-keyshortcuts="Alt+ArrowLeft"
+        title="Przesuń stronę w lewo (Alt+Strzałka w lewo)"
+        onClick={() => handleReorder(-1)}
+      >
+        ← Strona
+      </Button>
+      <Button
+        type="button"
+        variant="ghost"
+        size="compact"
+        disabled={!canEdit || !activePage || activeIndex < 0 || activeIndex >= pages.length - 1}
+        aria-label="Przesuń stronę w prawo"
+        aria-keyshortcuts="Alt+ArrowRight"
+        title="Przesuń stronę w prawo (Alt+Strzałka w prawo)"
+        onClick={() => handleReorder(1)}
+      >
+        Strona →
+      </Button>
+      <Button
+        type="button"
+        variant="ghost"
+        size="compact"
+        disabled={!canEdit || !activePage}
+        aria-label="Usuń stronę"
+        title={
+          pages.length <= 1
+            ? "Usuń ostatnią stronę (utworzy bezpieczną pustą stronę)"
+            : "Usuń aktywną stronę"
+        }
+        onClick={handleDelete}
+      >
+        Usuń stronę
+      </Button>
+      <Button
+        type="button"
         variant="primary"
         size="compact"
         disabled={!canEdit}
@@ -191,6 +294,10 @@ export const PageBar: React.FC<PageBarProps> = ({
       {error ? (
         <p id={errorId} className="lh-page-error" role="alert">
           {error}
+        </p>
+      ) : notice ? (
+        <p className="lh-page-notice" role="status">
+          {notice}
         </p>
       ) : null}
     </section>

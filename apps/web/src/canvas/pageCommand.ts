@@ -36,7 +36,10 @@ function idInUse(document: Document, id: Id): boolean {
   }
   if (
     document.manifest.pages.some(
-      (page) => page.id.value === id.value || page.nodes.some((node) => node.id.value === id.value),
+      (page) =>
+        page.id.value === id.value ||
+        page.nodes.some((node) => node.id.value === id.value) ||
+        (page.sections?.some((section) => section.id.value === id.value) ?? false),
     )
   ) {
     return true;
@@ -82,6 +85,259 @@ export function renamePageCommand(input: {
       expected_revision: input.document.manifest.revision,
       idempotency_key: `rename-page:${page.id.value}:${input.document.manifest.revision}`,
       operations: [{ kind: "RenamePage", id: page.id, name: validated.name }],
+    },
+  };
+}
+
+export function reorderPageCommand(input: {
+  document: Document;
+  pageId: string;
+  newIndex: number;
+}): PageCommand {
+  const pages = input.document.manifest.pages;
+  const currentIndex = pages.findIndex((item) => item.id.value === input.pageId);
+  if (currentIndex < 0) {
+    return { ok: false, message: `Page ${input.pageId} is not in this document.` };
+  }
+  if (!Number.isInteger(input.newIndex) || input.newIndex < 0 || input.newIndex >= pages.length) {
+    return { ok: false, message: "Nieprawidłowa pozycja strony." };
+  }
+  const page = pages[currentIndex]!;
+  if (currentIndex === input.newIndex) {
+    return {
+      ok: true,
+      pageId: page.id.value,
+      batch: { expected_revision: input.document.manifest.revision, operations: [] },
+    };
+  }
+  return {
+    ok: true,
+    pageId: page.id.value,
+    batch: {
+      expected_revision: input.document.manifest.revision,
+      idempotency_key: `reorder-page:${page.id.value}:${input.newIndex}:${input.document.manifest.revision}`,
+      operations: [{ kind: "ReorderPage", id: page.id, index: input.newIndex }],
+    },
+  };
+}
+
+export type DeletePageCommand =
+  | {
+      ok: true;
+      nextActivePageId: string;
+      replacedWithSafeEmptyPage: boolean;
+      batch: CanvasBatch;
+    }
+  | { ok: false; message: string };
+
+export function deletePageCommand(input: {
+  document: Document;
+  pageId: string;
+  replacementName?: string;
+}): DeletePageCommand {
+  const pages = input.document.manifest.pages;
+  const index = pages.findIndex((item) => item.id.value === input.pageId);
+  if (index < 0) {
+    return { ok: false, message: `Page ${input.pageId} is not in this document.` };
+  }
+  const target = pages[index]!;
+  if (pages.length <= 1) {
+    const validated = validatePageName(input.replacementName ?? "Page 1");
+    if (!validated.ok) return validated;
+    let replacementId = createId();
+    while (idInUse(input.document, replacementId)) replacementId = createId();
+    return {
+      ok: true,
+      nextActivePageId: replacementId.value,
+      replacedWithSafeEmptyPage: true,
+      batch: {
+        expected_revision: input.document.manifest.revision,
+        idempotency_key: `delete-last-page:${target.id.value}:${replacementId.value}`,
+        operations: [
+          {
+            kind: "DeletePage",
+            id: target.id,
+            replacement_page: { id: replacementId, name: validated.name },
+          },
+        ],
+      },
+    };
+  }
+  const nextActive = pages[index + 1] ?? pages[index - 1]!;
+  return {
+    ok: true,
+    nextActivePageId: nextActive.id.value,
+    replacedWithSafeEmptyPage: false,
+    batch: {
+      expected_revision: input.document.manifest.revision,
+      idempotency_key: `delete-page:${target.id.value}:${input.document.manifest.revision}`,
+      operations: [{ kind: "DeletePage", id: target.id }],
+    },
+  };
+}
+
+export type SectionCommand =
+  | { ok: true; sectionId: string; batch: CanvasBatch }
+  | { ok: false; message: string };
+
+export function validateSectionName(
+  raw: string,
+): { ok: true; name: string } | { ok: false; message: string } {
+  const name = raw.trim();
+  if (name.length === 0) {
+    return { ok: false, message: "Nazwa sekcji nie może być pusta." };
+  }
+  if (name.length > MAX_PAGE_NAME_LENGTH) {
+    return {
+      ok: false,
+      message: `Nazwa sekcji może mieć najwyżej ${MAX_PAGE_NAME_LENGTH} znaków.`,
+    };
+  }
+  return { ok: true, name };
+}
+
+export function nextSectionName(document: Document, pageId: string): string {
+  const page = document.manifest.pages.find((item) => item.id.value === pageId);
+  const used = new Set((page?.sections ?? []).map((sec) => sec.name));
+  let index = 1;
+  while (used.has(`Sekcja ${index}`)) index += 1;
+  return `Sekcja ${index}`;
+}
+
+export function createSectionCommand(input: {
+  document: Document;
+  pageId: string;
+  name?: string;
+  frameIds?: readonly string[];
+}): SectionCommand {
+  const page = input.document.manifest.pages.find((item) => item.id.value === input.pageId);
+  if (!page) {
+    return { ok: false, message: `Page ${input.pageId} is not in this document.` };
+  }
+  const validated = validateSectionName(input.name ?? nextSectionName(input.document, input.pageId));
+  if (!validated.ok) return validated;
+
+  const uniqueFrames = [...new Set(input.frameIds ?? [])];
+  for (const frameId of uniqueFrames) {
+    const node = page.nodes.find((n) => n.id.value === frameId);
+    if (!node) {
+      return { ok: false, message: `Ramka ${frameId} nie należy do tej strony.` };
+    }
+    if (node.kind !== "frame") {
+      return { ok: false, message: `Sekcja może grupować wyłącznie ramki (${node.name}: ${node.kind}).` };
+    }
+  }
+
+  let id = createId();
+  while (idInUse(input.document, id)) id = createId();
+  return {
+    ok: true,
+    sectionId: id.value,
+    batch: {
+      expected_revision: input.document.manifest.revision,
+      idempotency_key: `create-section:${id.value}`,
+      operations: [
+        {
+          kind: "CreateSection",
+          page_id: page.id,
+          id,
+          name: validated.name,
+          frame_ids: uniqueFrames.map((value) => ({ value })),
+        },
+      ],
+    },
+  };
+}
+
+export function renameSectionCommand(input: {
+  document: Document;
+  pageId: string;
+  sectionId: string;
+  name: string;
+}): SectionCommand {
+  const page = input.document.manifest.pages.find((item) => item.id.value === input.pageId);
+  if (!page) {
+    return { ok: false, message: `Page ${input.pageId} is not in this document.` };
+  }
+  const section = page.sections?.find((item) => item.id.value === input.sectionId);
+  if (!section) {
+    return { ok: false, message: `Section ${input.sectionId} is not on this page.` };
+  }
+  const validated = validateSectionName(input.name);
+  if (!validated.ok) return validated;
+  return {
+    ok: true,
+    sectionId: section.id.value,
+    batch: {
+      expected_revision: input.document.manifest.revision,
+      idempotency_key: `rename-section:${section.id.value}:${input.document.manifest.revision}`,
+      operations: [{ kind: "RenameSection", page_id: page.id, id: section.id, name: validated.name }],
+    },
+  };
+}
+
+export function deleteSectionCommand(input: {
+  document: Document;
+  pageId: string;
+  sectionId: string;
+}): SectionCommand {
+  const page = input.document.manifest.pages.find((item) => item.id.value === input.pageId);
+  if (!page) {
+    return { ok: false, message: `Page ${input.pageId} is not in this document.` };
+  }
+  const section = page.sections?.find((item) => item.id.value === input.sectionId);
+  if (!section) {
+    return { ok: false, message: `Section ${input.sectionId} is not on this page.` };
+  }
+  return {
+    ok: true,
+    sectionId: section.id.value,
+    batch: {
+      expected_revision: input.document.manifest.revision,
+      idempotency_key: `delete-section:${section.id.value}:${input.document.manifest.revision}`,
+      operations: [{ kind: "DeleteSection", page_id: page.id, id: section.id }],
+    },
+  };
+}
+
+export function setSectionFramesCommand(input: {
+  document: Document;
+  pageId: string;
+  sectionId: string;
+  frameIds: readonly string[];
+}): SectionCommand {
+  const page = input.document.manifest.pages.find((item) => item.id.value === input.pageId);
+  if (!page) {
+    return { ok: false, message: `Page ${input.pageId} is not in this document.` };
+  }
+  const section = page.sections?.find((item) => item.id.value === input.sectionId);
+  if (!section) {
+    return { ok: false, message: `Section ${input.sectionId} is not on this page.` };
+  }
+  const uniqueFrames = [...new Set(input.frameIds)];
+  for (const frameId of uniqueFrames) {
+    const node = page.nodes.find((n) => n.id.value === frameId);
+    if (!node) {
+      return { ok: false, message: `Ramka ${frameId} nie należy do tej strony.` };
+    }
+    if (node.kind !== "frame") {
+      return { ok: false, message: `Sekcja może grupować wyłącznie ramki (${node.name}: ${node.kind}).` };
+    }
+  }
+  return {
+    ok: true,
+    sectionId: section.id.value,
+    batch: {
+      expected_revision: input.document.manifest.revision,
+      idempotency_key: `set-section-frames:${section.id.value}:${input.document.manifest.revision}`,
+      operations: [
+        {
+          kind: "SetSectionFrames",
+          page_id: page.id,
+          id: section.id,
+          frame_ids: uniqueFrames.map((value) => ({ value })),
+        },
+      ],
     },
   };
 }

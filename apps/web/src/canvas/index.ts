@@ -23,6 +23,24 @@ export {
   type NodeCommand,
 } from "./frameCommand.ts";
 export {
+  collectVisibleLayoutGrids,
+  computeFrameColumnTracks,
+  nextLayoutGridId,
+  validateLayoutGridForFrame,
+  type ColumnTrack,
+  type FrameColumnGridOverlay,
+} from "./layoutGrid.ts";
+export {
+  collectVisibleBaselineGrids,
+  computeFrameBaselinePositions,
+  evaluateBaselineFontStatus,
+  isRegisteredRendererFont,
+  validateBaselineGridForFrame,
+  type BaselineFontStatus,
+  type FrameBaselineGridOverlay,
+  type FrameBaselineLine,
+} from "./baselineGrid.ts";
+export {
   updateNodeCommand,
   updateNodesGeometryCommand,
   geometryFieldBlockReason,
@@ -84,8 +102,14 @@ export {
   type FindScope,
 } from "./findReplace.ts";
 export {
+  buildOutlineSceneNodes,
+  collectOutlineShapes,
+  isPointNearOutlineStroke,
+  pickOutlineStrokeHit,
+  type OutlineShape,
+} from "./outline.ts";
+export {
   deepHitStack,
-  deepestSelectableHit,
   enterGroupHit,
   exitSelectionToParent,
   nextDeepHit,
@@ -125,6 +149,19 @@ export {
   MAX_CAMERA_COORDINATE,
 } from "./camera.ts";
 export { surfaceForPage, MAX_RENDER_SURFACE, type SurfaceSize } from "./surface.ts";
+export {
+  MAX_PIXEL_GRID_LINES_PER_AXIS,
+  PIXEL_GRID_MIN_ZOOM,
+  buildPixelPreviewDocument,
+  computePixelGridLines,
+  extractRgbaSlice,
+  isPixelPreviewSceneValid,
+  normalizeSceneBoxesFromRaster,
+  targetRasterSize,
+  type PixelGridLine,
+  type PixelPreviewScale,
+  type PixelPreviewSceneKey,
+} from "./pixelPreview.ts";
 export {
   assertWasmBytes,
   loadCanvasRenderer,

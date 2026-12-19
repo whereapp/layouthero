@@ -5,10 +5,18 @@ import { applyCanvasCommand } from "./connectCanvas.ts";
 import {
   MAX_PAGE_NAME_LENGTH,
   createPageCommand,
+  createSectionCommand,
+  deletePageCommand,
+  deleteSectionCommand,
   nextPageName,
+  nextSectionName,
   renamePageCommand,
+  renameSectionCommand,
+  reorderPageCommand,
+  setSectionFramesCommand,
   validatePageName,
 } from "./pageCommand.ts";
+import { createFrameCommand } from "./frameCommand.ts";
 
 function blankDocument(): Document {
   const created = createBlankDocument({ title: "Pages" });
@@ -77,5 +85,100 @@ describe("page commands", () => {
     expect(applyCanvasCommand(store, renamed.batch).ok).toBe(true);
     expect(store.getDocument().manifest.pages[0]!.name).toBe("Start");
     expect(store.getDocument().manifest.pages[0]!.id.value).toBe(pageId);
+  });
+
+  it("reorders pages and creates a safe empty page when deleting the last page", () => {
+    const store = new DocumentStore({ document: blankDocument() });
+    const firstId = store.getDocument().manifest.pages[0]!.id.value;
+    const p2 = createPageCommand({ document: store.getDocument(), name: "Second" });
+    expect(p2.ok).toBe(true);
+    if (!p2.ok) return;
+    expect(applyCanvasCommand(store, p2.batch).ok).toBe(true);
+
+    const reordered = reorderPageCommand({
+      document: store.getDocument(),
+      pageId: firstId,
+      newIndex: 1,
+    });
+    expect(reordered.ok).toBe(true);
+    if (!reordered.ok) return;
+    expect(applyCanvasCommand(store, reordered.batch).ok).toBe(true);
+    expect(store.getDocument().manifest.pages.map((p) => p.id.value)).toEqual([p2.pageId, firstId]);
+
+    const delSecond = deletePageCommand({ document: store.getDocument(), pageId: p2.pageId });
+    expect(delSecond.ok).toBe(true);
+    if (!delSecond.ok) return;
+    expect(delSecond.replacedWithSafeEmptyPage).toBe(false);
+    expect(delSecond.nextActivePageId).toBe(firstId);
+    expect(applyCanvasCommand(store, delSecond.batch).ok).toBe(true);
+    expect(store.getDocument().manifest.pages).toHaveLength(1);
+
+    const delLast = deletePageCommand({ document: store.getDocument(), pageId: firstId });
+    expect(delLast.ok).toBe(true);
+    if (!delLast.ok) return;
+    expect(delLast.replacedWithSafeEmptyPage).toBe(true);
+    expect(delLast.nextActivePageId).not.toBe(firstId);
+    expect(applyCanvasCommand(store, delLast.batch).ok).toBe(true);
+    expect(store.getDocument().manifest.pages).toHaveLength(1);
+    expect(store.getDocument().manifest.pages[0]!.id.value).toBe(delLast.nextActivePageId);
+    expect(store.getDocument().manifest.pages[0]!.nodes).toEqual([]);
+  });
+
+  it("creates, renames, assigns frames to, and deletes sections", () => {
+    const store = new DocumentStore({ document: blankDocument() });
+    const pageId = store.getDocument().manifest.pages[0]!.id.value;
+    const frame = createFrameCommand({
+      document: store.getDocument(),
+      pageId,
+      name: "Hero Frame",
+      geometry: { x: 0, y: 0, width: 320, height: 240 },
+    });
+    expect(frame.ok).toBe(true);
+    if (!frame.ok) return;
+    expect(applyCanvasCommand(store, frame.batch).ok).toBe(true);
+
+    expect(nextSectionName(store.getDocument(), pageId)).toBe("Sekcja 1");
+    const created = createSectionCommand({
+      document: store.getDocument(),
+      pageId,
+      frameIds: [frame.nodeId],
+    });
+    expect(created.ok).toBe(true);
+    if (!created.ok) return;
+    expect(applyCanvasCommand(store, created.batch).ok).toBe(true);
+    expect(store.getDocument().manifest.pages[0]!.sections).toHaveLength(1);
+
+    const renamed = renameSectionCommand({
+      document: store.getDocument(),
+      pageId,
+      sectionId: created.sectionId,
+      name: "Landing",
+    });
+    expect(renamed.ok).toBe(true);
+    if (!renamed.ok) return;
+    expect(applyCanvasCommand(store, renamed.batch).ok).toBe(true);
+    expect(store.getDocument().manifest.pages[0]!.sections![0]!.name).toBe("Landing");
+
+    const cleared = setSectionFramesCommand({
+      document: store.getDocument(),
+      pageId,
+      sectionId: created.sectionId,
+      frameIds: [],
+    });
+    expect(cleared.ok).toBe(true);
+    if (!cleared.ok) return;
+    expect(applyCanvasCommand(store, cleared.batch).ok).toBe(true);
+    expect(store.getDocument().manifest.pages[0]!.sections![0]!.frame_ids).toEqual([]);
+
+    const deleted = deleteSectionCommand({
+      document: store.getDocument(),
+      pageId,
+      sectionId: created.sectionId,
+    });
+    expect(deleted.ok).toBe(true);
+    if (!deleted.ok) return;
+    expect(applyCanvasCommand(store, deleted.batch).ok).toBe(true);
+    expect(store.getDocument().manifest.pages[0]!.sections).toBeUndefined();
+    expect(store.getDocument().manifest.pages[0]!.nodes).toHaveLength(1);
   });
 });
