@@ -24,3 +24,15 @@ export {
 } from "./endpoint";
 
 export { RevocationManager, createRevocationManager } from "./revocation";
+
+export type {
+  DataFlowCategory,
+  DataFlowRecord,
+  FlowShareDecision,
+  DataFlowGate,
+} from "./dataFlows";
+export {
+  validateFlowRecord,
+  defaultDataFlowRegister,
+  createDataFlowGate,
+} from "./dataFlows";
