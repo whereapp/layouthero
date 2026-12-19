@@ -13,6 +13,7 @@ import { SettingsConnections, SettingsPreferences } from "./routes/Review";
 import { DocumentStore } from "@layouthero/core";
 import { createCheckpointRepository, createProjectSession, type ProjectStorageSession } from "./storage/index";
 import { LocalProjectContext, type LocalProject } from "./components/LocalProjectContext";
+import { OfflineBanner } from "./components/OfflineBanner";
 import { modifierLabel } from "./editor/commands";
 import { resolveTheme, updatePreferences, usePreferences } from "./preferences";
 import {
@@ -201,6 +202,7 @@ function AppContent() {
 
   return (
     <>
+      <OfflineBanner />
       <Workspace
         theme={theme}
         onThemeToggle={handleThemeToggle}

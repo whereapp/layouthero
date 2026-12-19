@@ -1,4 +1,5 @@
 import { openRustRenderer, type RustRenderer } from "@layouthero/renderer";
+import { readAppVersion, versionedAssetUrl } from "../offline/version.ts";
 
 export const WASM_ASSET_PATH = "/lh_adapter.wasm";
 
@@ -30,7 +31,7 @@ export async function openCanvasRenderer(bytes: Uint8Array): Promise<RustRendere
 export async function loadCanvasRenderer(signal?: AbortSignal): Promise<RustRenderer> {
   let response: Response;
   try {
-    response = await fetch(WASM_ASSET_PATH, { signal });
+    response = await fetch(versionedAssetUrl(WASM_ASSET_PATH, readAppVersion()), { signal });
   } catch (error) {
     if (signal?.aborted) throw error;
     const detail = error instanceof Error ? error.message : String(error);

@@ -13,6 +13,7 @@ import {
   type StorageEstimateSnapshot,
 } from "../storage/storageEstimate.ts";
 import { Design, type DesignAssetPersistence } from "./Design";
+import { offlineRuntime } from "../offline/registerOffline.ts";
 
 export function ProjectDesign() {
   const project = React.useContext(LocalProjectContext);
@@ -70,6 +71,12 @@ function ProjectCanvas({ project }: { project: LocalProject }) {
     if (!missingPage) return;
     navigate(`/p/${project.opened.projectId}/design/overview`, { replace: true });
   }, [missingPage, navigate, project.opened.projectId]);
+
+  const dirtyForOffline = storageState?.dirty === true;
+  React.useEffect(() => {
+    offlineRuntime.setDirty(dirtyForOffline);
+    return () => offlineRuntime.setDirty(false);
+  }, [dirtyForOffline]);
 
   if (!page) return <p role="alert">Nie znaleziono strony projektu.</p>;
 
