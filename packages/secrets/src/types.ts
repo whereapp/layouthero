@@ -132,6 +132,9 @@ export interface EndpointConfig {
   blocked: boolean;
   /** Block reason, if blocked. */
   blockReason?: string;
+  /** SE11: explicit local-profile opt-in for private/local network addresses.
+   * Cloud metadata addresses are always blocked regardless of this flag. */
+  allowPrivateNetwork?: boolean;
 }
 
 export interface EndpointCheckResult {

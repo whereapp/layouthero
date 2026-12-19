@@ -4,6 +4,7 @@ import { Button } from "./Button";
 import { formatShortcut } from "../editor/commands";
 import type { TutorialStatus } from "../tutorial";
 import { resetOnboardingHints } from "./OnboardingHints";
+import { SourceLink } from "./SourceLink";
 
 const SHORTCUTS = [
   { label: "Wybierz narzędzie", shortcut: "V", group: "Narzędzia" },
@@ -131,6 +132,9 @@ export const HelpDrawer: React.FC<HelpDrawerProps> = ({ isOpen, onClose, tutoria
         </p>
         <p className="lh-help-hint">
           Źródła: AGPL-3.0-only. Brak wymaganego konta ani dostawcy AI w trybie lokalnym.
+        </p>
+        <p className="lh-help-hint">
+          <SourceLink />
         </p>
       </section>
     </Drawer>

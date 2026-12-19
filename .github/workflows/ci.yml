@@ -6,6 +6,12 @@ on:
   pull_request:
     branches: [main]
 
+# SE12: least privilege — fork PRs and main CI run tests without secrets.
+# Publication happens only in the protected "release" environment
+# (.github/workflows/release.yml), gated by signature + scans.
+permissions:
+  contents: read
+
 env:
   CARGO_TERM_COLOR: always
   NODE_VERSION: "22"
@@ -25,6 +31,8 @@ jobs:
       - run: pnpm run typecheck
       - run: pnpm test
       - run: pnpm run build
+      - run: node scripts/se12/scan-release.mjs
+      - run: node scripts/se13/verify-supply-chain.mjs
 
   fmt:
     name: rustfmt check
@@ -67,3 +75,18 @@ jobs:
       - run: rustup show
       - run: cargo install cargo-audit --version 0.23.0 --locked
       - run: cargo audit
+
+  provenance:
+    name: SE01 provenance register
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: pnpm/action-setup@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: ${{ env.NODE_VERSION }}
+          cache: pnpm
+      - run: pnpm install --frozen-lockfile
+      - run: rustup show
+      - run: cargo fetch --locked
+      - run: node scripts/se01/build-provenance.mts

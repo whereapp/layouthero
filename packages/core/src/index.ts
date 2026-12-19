@@ -2500,16 +2500,31 @@ export {
   MAX_ARCHIVE_BYTES,
   MAX_ARCHIVE_DEPTH,
   MAX_ARCHIVE_ENTRIES,
+  MAX_ARCHIVE_NAME_BYTES,
+  MAX_SVG_BYTES,
+  MAX_SVG_DEPTH,
+  MAX_SVG_ELEMENTS,
   isUnsafeUri,
   isEventHandlerAttribute,
 } from "./types";
 
 export { sanitizeSvg } from "./svg";
+export type { SvgSanitizeOptions } from "./svg";
+
+export type { ArchiveLimits, SvgLimits, ParserBudget } from "./parserLimits";
+export {
+  ARCHIVE_LIMITS,
+  SVG_LIMITS,
+  ARCHIVE_PARSE_BUDGET_MS,
+  SVG_PARSE_BUDGET_MS,
+  budgetExceeded,
+  normalizeEntryName,
+} from "./parserLimits";
 
 export type { ImageInfo, ImageValidationResult } from "./image";
 export { validateImage, validateSvgXml, MAX_IMAGE_BYTES } from "./image";
 
-export type { ArchiveDecodeResult, ArchiveEntry, ArchiveResult } from "./archive";
+export type { ArchiveDecodeResult, ArchiveEntry, ArchiveResult, ArchiveParseOptions } from "./archive";
 export {
   decodeArchiveBytes,
   encodeArchiveBytes,

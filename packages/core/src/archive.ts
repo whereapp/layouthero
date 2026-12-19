@@ -13,6 +13,23 @@ import type {
 } from "./types";
 import { LHPROJ_ARCHIVE_VERSION } from "./types";
 import { sha256Hex } from "./hash";
+import {
+  ARCHIVE_LIMITS,
+  ARCHIVE_PARSE_BUDGET_MS,
+  budgetExceeded,
+  normalizeEntryName,
+  type ArchiveLimits,
+  type ParserBudget,
+} from "./parserLimits";
+
+export interface ArchiveParseOptions {
+  limits?: Partial<ArchiveLimits>;
+  budget?: ParserBudget;
+}
+
+function resolveLimits(options?: ArchiveParseOptions): ArchiveLimits {
+  return { ...ARCHIVE_LIMITS, ...options?.limits };
+}
 
 const MANIFEST_ENTRY = "manifest.json";
 const DOCUMENT_ENTRY = "document.json";
@@ -227,20 +244,29 @@ export function encodeArchiveBytes(entries: ArchiveEntry[]): Uint8Array {
   return bytes;
 }
 
-/** Decode the length-prefixed .lhproj container. Truncated/trailing bytes fail. */
-export function decodeArchiveBytes(bytes: Uint8Array): ArchiveDecodeResult {
+/** Decode the length-prefixed .lhproj container. Truncated/trailing bytes fail.
+ * SE09: entry count, total size, name length and depth caps are enforced here,
+ * before entry data is copied out, and a parse-time budget stops runaway input. */
+export function decodeArchiveBytes(bytes: Uint8Array, options?: ArchiveParseOptions): ArchiveDecodeResult {
+  const limits = resolveLimits(options);
+  const startedAt = (options?.budget?.now ?? (() => performance.now()))();
   const entries: ArchiveEntry[] = [];
   const errors: string[] = [];
   const decoder = new TextDecoder();
   const view = new DataView(bytes.buffer, bytes.byteOffset, bytes.byteLength);
   const seen = new Set<string>();
   let offset = 0;
+  let totalBytes = 0;
 
   if (bytes.byteLength === 0) {
     return { ok: false, entries: [], errors: ["Archive is empty."] };
   }
 
   while (offset < bytes.byteLength) {
+    if (budgetExceeded(options?.budget, ARCHIVE_PARSE_BUDGET_MS, startedAt)) {
+      errors.push("Archive parse exceeded the time budget.");
+      return { ok: false, entries: [], errors };
+    }
     if (offset + 4 > bytes.byteLength) {
       errors.push("Truncated archive entry name length.");
       return { ok: false, entries: [], errors };
@@ -251,8 +277,17 @@ export function decodeArchiveBytes(bytes: Uint8Array): ArchiveDecodeResult {
       errors.push("Invalid or truncated archive entry name.");
       return { ok: false, entries: [], errors };
     }
+    if (nameLength > limits.maxNameBytes) {
+      errors.push(`Archive entry name exceeds maximum length (${nameLength} bytes).`);
+      return { ok: false, entries: [], errors };
+    }
     const name = decoder.decode(bytes.subarray(offset, offset + nameLength));
     offset += nameLength;
+    const nameDepth = name.split("/").length;
+    if (nameDepth > limits.maxDepth) {
+      errors.push(`Entry exceeds maximum depth (${nameDepth}): ${name}`);
+      return { ok: false, entries: [], errors };
+    }
     if (offset + 4 > bytes.byteLength) {
       errors.push(`Truncated archive data length for ${name}.`);
       return { ok: false, entries: [], errors };
@@ -263,11 +298,20 @@ export function decodeArchiveBytes(bytes: Uint8Array): ArchiveDecodeResult {
       errors.push(`Truncated archive data for ${name}.`);
       return { ok: false, entries: [], errors };
     }
+    if (entries.length + 1 > limits.maxEntries) {
+      errors.push(`Archive exceeds maximum entry count (${entries.length + 1}).`);
+      return { ok: false, entries: [], errors };
+    }
+    if (totalBytes + dataLength > limits.maxTotalBytes) {
+      errors.push(`Archive exceeds maximum size (${totalBytes + dataLength} bytes).`);
+      return { ok: false, entries: [], errors };
+    }
     if (seen.has(name)) {
       errors.push(`Duplicate archive entry: ${name}`);
       return { ok: false, entries: [], errors };
     }
     seen.add(name);
+    totalBytes += dataLength;
     entries.push({ name, data: bytes.slice(offset, offset + dataLength) });
     offset += dataLength;
   }
@@ -348,16 +392,16 @@ export async function packArchive(options: ExportArchiveOptions): Promise<Archiv
 
   let totalBytes = 0;
   for (const entry of entries) totalBytes += entry.data.length;
-  if (totalBytes > 100 * 1024 * 1024) {
+  if (totalBytes > ARCHIVE_LIMITS.maxTotalBytes) {
     errors.push(`Archive exceeds maximum size (${totalBytes} bytes).`);
     return { ok: false, errors };
   }
-  if (entries.length > 1000) {
+  if (entries.length > ARCHIVE_LIMITS.maxEntries) {
     errors.push(`Archive exceeds maximum entry count (${entries.length}).`);
     return { ok: false, errors };
   }
   const depth = Math.max(...entries.map((entry) => entry.name.split("/").length), 1);
-  if (depth > 16) {
+  if (depth > ARCHIVE_LIMITS.maxDepth) {
     errors.push(`Archive exceeds maximum entry depth (${depth}).`);
     return { ok: false, errors };
   }
@@ -376,7 +420,12 @@ export async function packArchive(options: ExportArchiveOptions): Promise<Archiv
   };
 }
 
-export async function unpackArchive(entries: ArchiveEntry[]): Promise<ArchiveResult> {
+export async function unpackArchive(
+  entries: ArchiveEntry[],
+  options?: ArchiveParseOptions,
+): Promise<ArchiveResult> {
+  const limits = resolveLimits(options);
+  const startedAt = (options?.budget?.now ?? (() => performance.now()))();
   const errors: string[] = [];
 
   let manifest: AssetManifest | null = null;
@@ -384,11 +433,29 @@ export async function unpackArchive(entries: ArchiveEntry[]): Promise<ArchiveRes
   let documentBytes: Uint8Array | null = null;
   const assets: Record<string, Uint8Array> = {};
   const seenEntries = new Set<string>();
+  const normalizedNames = new Map<string, string>();
 
   let totalBytes = 0;
   let entryCount = 0;
 
+  // SE09: distinct raw names that normalize to the same path conflict and
+  // invalidate the whole package. Checked up front, before any entry is
+  // processed or hashed (filesystem normalization collisions).
   for (const entry of entries) {
+    const normalized = normalizeEntryName(entry.name);
+    const prior = normalizedNames.get(normalized);
+    if (prior !== undefined && prior !== entry.name) {
+      errors.push(`Path conflict after normalization: "${prior}" and "${entry.name}".`);
+      return { ok: false, errors };
+    }
+    normalizedNames.set(normalized, entry.name);
+  }
+
+  for (const entry of entries) {
+    if (budgetExceeded(options?.budget, ARCHIVE_PARSE_BUDGET_MS, startedAt)) {
+      errors.push("Archive parse exceeded the time budget.");
+      return { ok: false, errors };
+    }
     if (isUnsafeEntryName(entry.name)) {
       errors.push(`Unsafe path traversal entry rejected: ${entry.name}`);
       return { ok: false, errors };
@@ -399,6 +466,12 @@ export async function unpackArchive(entries: ArchiveEntry[]): Promise<ArchiveRes
     }
     seenEntries.add(entry.name);
 
+    const nameBytes = new TextEncoder().encode(entry.name).byteLength;
+    if (nameBytes > limits.maxNameBytes) {
+      errors.push(`Archive entry name exceeds maximum length (${nameBytes} bytes).`);
+      return { ok: false, errors };
+    }
+
     const parts = entry.name.split("/");
     let depth = 0;
     for (let i = 0; i < parts.length; i++) {
@@ -408,13 +481,22 @@ export async function unpackArchive(entries: ArchiveEntry[]): Promise<ArchiveRes
       }
       depth += 1;
     }
-    if (depth > 16) {
+    if (depth > limits.maxDepth) {
       errors.push(`Entry exceeds maximum depth (${depth}): ${entry.name}`);
       return { ok: false, errors };
     }
 
-    totalBytes += entry.data.length;
+    // SE09: enforce count/size caps incrementally, before processing the entry.
     entryCount += 1;
+    if (entryCount > limits.maxEntries) {
+      errors.push(`Archive exceeds maximum entry count (${entryCount}).`);
+      return { ok: false, errors };
+    }
+    totalBytes += entry.data.length;
+    if (totalBytes > limits.maxTotalBytes) {
+      errors.push(`Archive exceeds maximum size (${totalBytes} bytes).`);
+      return { ok: false, errors };
+    }
 
     if (entry.name === MANIFEST_ENTRY) {
       try {
@@ -491,15 +573,6 @@ export async function unpackArchive(entries: ArchiveEntry[]): Promise<ArchiveRes
       errors.push(`Archive contains undeclared asset: ${sha256}`);
       return { ok: false, errors };
     }
-  }
-
-  if (totalBytes > 100 * 1024 * 1024) {
-    errors.push(`Archive exceeds maximum size (${totalBytes} bytes).`);
-    return { ok: false, errors };
-  }
-  if (entryCount > 1000) {
-    errors.push(`Archive exceeds maximum entry count (${entryCount}).`);
-    return { ok: false, errors };
   }
 
   const archiveVersion = manifest.archive_version;
@@ -596,12 +669,15 @@ export async function unpackArchive(entries: ArchiveEntry[]): Promise<ArchiveRes
 }
 
 /** Decode and validate the length-prefixed .lhproj byte container. */
-export async function unpackArchiveBytes(bytes: Uint8Array): Promise<ArchiveResult> {
-  const decoded = decodeArchiveBytes(bytes);
+export async function unpackArchiveBytes(
+  bytes: Uint8Array,
+  options?: ArchiveParseOptions,
+): Promise<ArchiveResult> {
+  const decoded = decodeArchiveBytes(bytes, options);
   if (!decoded.ok) {
     return { ok: false, errors: decoded.errors };
   }
-  return unpackArchive(decoded.entries);
+  return unpackArchive(decoded.entries, options);
 }
 
 export async function hashBytes(data: Uint8Array): Promise<string> {

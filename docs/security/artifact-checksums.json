@@ -1,0 +1,17 @@
+{
+  "schema": "layouthero-artifact-checksums/1",
+  "artifacts": [
+    {
+      "path": "apps/web/dist/assets/index-COMDdSoR.css",
+      "sha256": "f1a460db4514a48624a5f49f194e75c2e011a83e653275917c2559c49a445ce7"
+    },
+    {
+      "path": "apps/web/dist/assets/index-DmcYi3Mf.js",
+      "sha256": "f29f931bd9b0b6df36b0a3ecfe41dd4c41145b8eace9e77dc909f94b97769415"
+    },
+    {
+      "path": "apps/web/dist/index.html",
+      "sha256": "39fc79ef077cf6c9fdcae27e1e4d246eb944970e0bbe27f1b331998d967b2cba"
+    }
+  ]
+}

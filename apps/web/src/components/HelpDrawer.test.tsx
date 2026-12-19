@@ -61,6 +61,17 @@ describe("HelpDrawer (M5-01)", () => {
     expect(screen.getByText(/LayoutHero/i)).toBeInTheDocument();
   });
 
+  it("shows a visible source link in the about section (SE02)", () => {
+    render(
+      <HelpDrawer isOpen={true} onClose={vi.fn()} />,
+      { wrapper: ({ children }) => <div style={{ position: "relative" }}>{children}</div> },
+    );
+    const link = screen.getByRole("link", { name: /Kod źródłowy \(AGPL-3.0-only\)/i });
+    expect(link).toHaveAttribute("href", expect.stringContaining("https://"));
+    link.focus();
+    expect(document.activeElement).toBe(link);
+  });
+
   it("does not render when closed", () => {
     const { container } = render(
       <HelpDrawer isOpen={false} onClose={vi.fn()} />,

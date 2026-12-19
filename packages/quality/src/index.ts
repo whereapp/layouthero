@@ -88,3 +88,46 @@ export {
   approvePrototypeChange,
   applyPrototypeChange,
 } from "./prototype";
+export type {
+  LockDepRef,
+  PnpmLockImporter,
+  PnpmLockPackage,
+  PnpmLock,
+  CargoLockPackage,
+  LicenseEvaluation,
+  ComponentMeta,
+  MaterialRecord,
+  ProvenanceEntry,
+  ProvenanceInputs,
+  ProvenanceGate,
+} from "./provenance";
+export {
+  APPROVED_SPDX,
+  normalizeLicenseExpression,
+  evaluateLicense,
+  splitPackageKey,
+  parsePnpmLock,
+  parseCargoLock,
+  shippingNpmKeys,
+  buildProvenanceRegister,
+  buildDistributionManifest,
+  evaluateProvenance,
+} from "./provenance";
+export type {
+  PinIssue,
+  ArtifactChecksum,
+  ChecksumVerification,
+  InventoryItem,
+  DriftEntry,
+  SupplyChainEvidence,
+  SupplyChainGateCode,
+} from "./supplyChain";
+export {
+  RELEASE_TOOL_PINS,
+  verifyLockfilePins,
+  verifyArtifactChecksums,
+  diffInventory,
+  annotateDrift,
+  verifyReleaseToolPins,
+  evaluateSupplyChainGate,
+} from "./supplyChain";

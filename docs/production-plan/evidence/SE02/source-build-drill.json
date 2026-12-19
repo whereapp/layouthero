@@ -1,0 +1,73 @@
+{
+  "schema": "layouthero-se02-source-build-drill/1",
+  "generatedAt": "2026-12-19T16:02:07.572Z",
+  "sourceCommit": "0a0822fc0aa5bb81bbfcf8b107c80583cbf21188",
+  "archiveSha256": "0bd0a00d8011adafee00b712173aba3e595ef6976d46bf7c28f857c9b1ecf21a",
+  "publicArchiveUrl": "https://github.com/whereapp/layouthero/archive/0a0822fc0aa5bb81bbfcf8b107c80583cbf21188.tar.gz",
+  "note": "Public archive URL becomes live only after a maintainer publishes the revision; hosting/publication is OPEN.",
+  "requiredFilesMissing": [],
+  "ok": true,
+  "steps": [
+    {
+      "command": "git archive --format=tar.gz -o /tmp/lh-se02-GNxETY/layouthero-source-0a0822fc0aa5.tar.gz HEAD",
+      "cwd": "/home/daniel/.t3/worktrees/2026-12-16-utworz-layouthero-i-pobierz-repo-a91e4477/t3-3a6fc6c3-e92405c402637e87/layouthero",
+      "exitCode": 0,
+      "durationMs": 2209,
+      "stdoutTail": "",
+      "stderrTail": ""
+    },
+    {
+      "command": "tar -xzf /tmp/lh-se02-GNxETY/layouthero-source-0a0822fc0aa5.tar.gz -C /tmp/lh-se02-GNxETY/clean-build",
+      "cwd": "/home/daniel/.t3/worktrees/2026-12-16-utworz-layouthero-i-pobierz-repo-a91e4477/t3-3a6fc6c3-e92405c402637e87/layouthero",
+      "exitCode": 0,
+      "durationMs": 370,
+      "stdoutTail": "",
+      "stderrTail": ""
+    },
+    {
+      "command": "verify-required-files",
+      "missing": [],
+      "exitCode": 0
+    },
+    {
+      "command": "pnpm install --frozen-lockfile --offline",
+      "cwd": "/tmp/lh-se02-GNxETY/clean-build",
+      "exitCode": 1,
+      "durationMs": 1038,
+      "stdoutTail": "Scope: all 17 workspace projects\nLockfile is up to date, resolution step is skipped\nProgress: resolved 1, reused 0, downloaded 0, added 0\nPackages: +160\n++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++\n ERR_PNPM_NO_OFFLINE_TARBALL  A package is missing from the store but cannot download it in offline mode. The missing package may be downloaded from https://registry.npmjs.org/playwright-core/-/playwright-core-1.55.0.tgz.\n",
+      "stderrTail": ""
+    },
+    {
+      "command": "pnpm install --frozen-lockfile",
+      "cwd": "/tmp/lh-se02-GNxETY/clean-build",
+      "exitCode": 0,
+      "durationMs": 3229,
+      "stdoutTail": "Lockfile is up to date, resolution step is skipped\nProgress: resolved 1, reused 0, downloaded 0, added 0\nPackages: +160\n++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++\nProgress: resolved 160, reused 114, downloaded 0, added 0\nProgress: resolved 160, reused 153, downloaded 4, added 160, done\n\ndevDependencies:\n+ playwright 1.55.0\n\nDone in 3s\n",
+      "stderrTail": ""
+    },
+    {
+      "command": "cargo build --locked --offline --target wasm32-unknown-unknown -p lh-adapter --release",
+      "cwd": "/tmp/lh-se02-GNxETY/clean-build",
+      "exitCode": 0,
+      "durationMs": 171900,
+      "stdoutTail": "",
+      "stderrTail": "   Compiling gif v0.14.2\n   Compiling exr v1.74.3\n   Compiling qoi v0.4.1\n   Compiling image-webp v0.2.5\n   Compiling png v0.18.1\n   Compiling ravif v0.13.0\n   Compiling image v0.25.10\n   Compiling lh-layout v0.1.0 (/tmp/lh-se02-GNxETY/clean-build/benchmarks/native/layout)\n   Compiling lh-render v0.1.0 (/tmp/lh-se02-GNxETY/clean-build/benchmarks/native/render)\n   Compiling lh-adapter v0.1.0 (/tmp/lh-se02-GNxETY/clean-build/benchmarks/native/adapter)\n    Finished `release` profile [optimized] target(s) in 2m 51s\n"
+    },
+    {
+      "command": "pnpm run typecheck",
+      "cwd": "/tmp/lh-se02-GNxETY/clean-build",
+      "exitCode": 0,
+      "durationMs": 7007,
+      "stdoutTail": "packages/platform lint$ tsc --noEmit\npackages/mcp lint: Done\npackages/handoff lint: Done\npackages/platform lint: Done\napps/web lint: Done\npackages/cli lint$ tsc --noEmit\npackages/mcp-client lint$ tsc --noEmit\npackages/mcp-client lint: Done\npackages/cli lint: Done\npackages/mcp-slice lint$ tsc --noEmit\npackages/mcp-slice lint: Done\n",
+      "stderrTail": ""
+    },
+    {
+      "command": "pnpm test",
+      "cwd": "/tmp/lh-se02-GNxETY/clean-build",
+      "exitCode": 0,
+      "durationMs": 92814,
+      "stdoutTail": "packages/mcp-client test: Done\npackages/mcp-slice test$ vitest run\npackages/mcp-slice test: \u001b[1m\u001b[30m\u001b[46m RUN \u001b[49m\u001b[39m\u001b[22m \u001b[36mv5.1.2 \u001b[39m\u001b[90m/tmp/lh-se02-GNxETY/clean-build/packages/mcp-slice\u001b[39m\npackages/mcp-slice test:  \u001b[32m✓\u001b[39m src/mcp-slice.test.ts \u001b[2m(\u001b[22m\u001b[2m3 tests\u001b[22m\u001b[2m)\u001b[22m\u001b[32m 23\u001b[2mms\u001b[22m\u001b[39m\npackages/mcp-slice test:  \u001b[32m✓\u001b[39m src/c3-05.test.ts \u001b[2m(\u001b[22m\u001b[2m4 tests\u001b[22m\u001b[2m)\u001b[22m\u001b[32m 42\u001b[2mms\u001b[22m\u001b[39m\npackages/mcp-slice test:  \u001b[32m✓\u001b[39m src/c3-06.test.ts \u001b[2m(\u001b[22m\u001b[2m2 tests\u001b[22m\u001b[2m)\u001b[22m\u001b[32m 97\u001b[2mms\u001b[22m\u001b[39m\npackages/mcp-slice test: \u001b[2m Test Files \u001b[22m \u001b[1m\u001b[32m3 passed\u001b[39m\u001b[22m\u001b[90m (3)\u001b[39m\npackages/mcp-slice test: \u001b[2m      Tests \u001b[22m \u001b[1m\u001b[32m9 passed\u001b[39m\u001b[22m\u001b[90m (9)\u001b[39m\npackages/mcp-slice test: \u001b[2m   Start at \u001b[22m 17:02:06\npackages/mcp-slice test: \u001b[2m   Duration \u001b[22m 1.21s\u001b[2m (transform 83%, import 11%, tests 6%, worker 1%)\u001b[22m\npackages/mcp-slice test: Done\n",
+      "stderrTail": ""
+    }
+  ]
+}
