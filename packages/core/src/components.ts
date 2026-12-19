@@ -958,6 +958,120 @@ export function validateComponentDefinition(
   return { ok: true };
 }
 
+export interface ComponentDependencyEdge {
+  from: Id;
+  to: Id;
+  via: "template_instance" | "slot_allowed";
+  node_id?: Id;
+  slot_name?: string;
+}
+
+export interface ComponentCycle {
+  chain: Id[];
+  edges: ComponentDependencyEdge[];
+  message: string;
+}
+
+/** Direct component-level dependency edges: nested template instances and slot allow-lists. */
+export function componentDependencyEdges(
+  components: readonly Component[]
+): ComponentDependencyEdge[] {
+  const componentIds = new Set(components.map((c) => c.id.value));
+  const edges: ComponentDependencyEdge[] = [];
+  for (const component of components) {
+    for (const node of component.nodes) {
+      if (node.kind === "instance" && node.component_ref) {
+        if (componentIds.has(node.component_ref.value)) {
+          edges.push({
+            from: { value: component.id.value },
+            to: { value: node.component_ref.value },
+            via: "template_instance",
+            node_id: { value: node.id.value },
+          });
+        }
+      }
+    }
+    for (const slot of component.slots ?? []) {
+      for (const allowed of slot.allowed_components ?? []) {
+        if (componentIds.has(allowed.value)) {
+          edges.push({
+            from: { value: component.id.value },
+            to: { value: allowed.value },
+            via: "slot_allowed",
+            slot_name: slot.name,
+          });
+        }
+      }
+    }
+  }
+  return edges;
+}
+
+function describeEdge(edge: ComponentDependencyEdge): string {
+  if (edge.via === "slot_allowed") {
+    return `${edge.from.value} -[slot '${edge.slot_name ?? ""}' allowed_components]-> ${edge.to.value}`;
+  }
+  return `${edge.from.value} -[nested instance ${edge.node_id?.value ?? ""}]-> ${edge.to.value}`;
+}
+
+/** Find all dependency cycles between components (including cycles through slots). */
+export function detectComponentCycles(components: readonly Component[]): ComponentCycle[] {
+  const edges = componentDependencyEdges(components);
+  const adjacency = new Map<string, ComponentDependencyEdge[]>();
+  for (const edge of edges) {
+    const list = adjacency.get(edge.from.value) ?? [];
+    list.push(edge);
+    adjacency.set(edge.from.value, list);
+  }
+  const cycles: ComponentCycle[] = [];
+  const seenCycleKeys = new Set<string>();
+  const state = new Map<string, "visiting" | "done">();
+
+  const dfs = (
+    nodeId: string,
+    pathNodes: string[],
+    pathEdges: ComponentDependencyEdge[]
+  ): void => {
+    state.set(nodeId, "visiting");
+    pathNodes.push(nodeId);
+    for (const edge of adjacency.get(nodeId) ?? []) {
+      const next = edge.to.value;
+      const nextState = state.get(next);
+      if (nextState === "visiting") {
+        const startIdx = pathNodes.indexOf(next);
+        const cycleNodes = pathNodes.slice(startIdx);
+        const cycleEdges = [...pathEdges.slice(startIdx), edge];
+        const rotated = [...cycleNodes, next];
+        const key = [...new Set(cycleNodes)].sort().join("|") + `:${cycleEdges.map(describeEdge).join(";")}`;
+        if (!seenCycleKeys.has(key)) {
+          seenCycleKeys.add(key);
+          const message = `component cycle: ${rotated.join(" -> ")} (edges: ${cycleEdges
+            .map(describeEdge)
+            .join("; ")})`;
+          cycles.push({
+            chain: rotated.map((id) => ({ value: id })),
+            edges: cycleEdges,
+            message,
+          });
+        }
+      } else if (nextState === undefined) {
+        pathEdges.push(edge);
+        dfs(next, pathNodes, pathEdges);
+        pathEdges.pop();
+      }
+    }
+    pathNodes.pop();
+    state.set(nodeId, "done");
+  };
+
+  for (const component of components) {
+    if (state.get(component.id.value) === undefined) {
+      dfs(component.id.value, [], []);
+    }
+  }
+  return cycles;
+}
+
 export function validateComponents(
   components: readonly Component[],
   tokens: readonly Token[]
@@ -965,6 +1079,10 @@ export function validateComponents(
   for (const component of components) {
     const res = validateComponentDefinition(component, tokens);
     if (!res.ok) return res;
+  }
+  const cycles = detectComponentCycles(components);
+  if (cycles.length > 0) {
+    return { ok: false, message: cycles[0]!.message };
   }
   return { ok: true };
 }
@@ -1250,6 +1368,166 @@ export function documentDependencyGraph(document: Document): DocumentDependencyG
   }
 
   return { components, tokens_to_components, tokens_to_instances };
+}
+
+export interface ComponentImpactChain {
+  component_id: Id;
+  chain: Id[];
+  edges: ComponentDependencyEdge[];
+}
+
+export interface ComponentImpactInstance {
+  instance_id: Id;
+  component_id: Id | null;
+  owner: "page" | "component";
+  page_id?: Id;
+  owner_component_id?: Id;
+  path: Id[];
+}
+
+export interface ComponentImpactFrame {
+  frame_id: Id;
+  page_id: Id;
+  instance_id: Id;
+  chain: Id[];
+}
+
+export interface ComponentImpactReport {
+  component_id: Id;
+  direct_components: Id[];
+  transitive_components: Id[];
+  component_chains: ComponentImpactChain[];
+  dependent_instances: ComponentImpactInstance[];
+  using_frames: ComponentImpactFrame[];
+}
+
+/** Compute direct/transitive dependents, using instances and frames for a component (DS09). */
+export function componentImpactReport(
+  document: Document,
+  componentId: Id
+): ComponentImpactReport {
+  const edges = componentDependencyEdges(document.components);
+  const reverse = new Map<string, ComponentDependencyEdge[]>();
+  for (const edge of edges) {
+    const list = reverse.get(edge.to.value) ?? [];
+    list.push(edge);
+    reverse.set(edge.to.value, list);
+  }
+  const transitiveSet = new Set<string>();
+  const chains: ComponentImpactChain[] = [];
+  const queue: Array<{ id: string; chain: Id[]; edges: ComponentDependencyEdge[] }> = [
+    { id: componentId.value, chain: [{ value: componentId.value }], edges: [] },
+  ];
+  const visited = new Set<string>([componentId.value]);
+  while (queue.length > 0) {
+    const current = queue.shift()!;
+    for (const edge of reverse.get(current.id) ?? []) {
+      const fromId = edge.from.value;
+      if (fromId === current.id) continue;
+      if (!transitiveSet.has(fromId)) {
+        transitiveSet.add(fromId);
+        const chain = [...current.chain, { value: fromId }];
+        const chainEdges = [edge, ...current.edges].reverse();
+        chains.push({ component_id: { value: fromId }, chain, edges: chainEdges });
+        if (!visited.has(fromId)) {
+          visited.add(fromId);
+          queue.push({ id: fromId, chain, edges: chainEdges });
+        }
+      }
+    }
+  }
+  const directComponents = [...new Set((reverse.get(componentId.value) ?? []).map((e) => e.from.value))].map(
+    (value) => ({ value })
+  );
+  const transitiveComponents = [...transitiveSet].map((value) => ({ value }));
+
+  const affectedComponentIds = new Set<string>([
+    componentId.value,
+    ...transitiveComponents.map((c) => c.value),
+  ]);
+  const dependentInstances: ComponentImpactInstance[] = [];
+  const usingFrames: ComponentImpactFrame[] = [];
+  const seenFrameKeys = new Set<string>();
+  const nodeById = documentNodeIndex(document);
+  const ancestorPath = (node: Node, page: Document["manifest"]["pages"][number]): Id[] => {
+    const ids: Id[] = [];
+    let current: Node | undefined = node;
+    const seen = new Set<string>();
+    while (current && !seen.has(current.id.value)) {
+      seen.add(current.id.value);
+      ids.unshift({ value: current.id.value });
+      current = current.parent_id
+        ? page.nodes.find((n) => n.id.value === current!.parent_id!.value)
+        : undefined;
+    }
+    return ids;
+  };
+
+  for (const page of document.manifest.pages) {
+    for (const node of page.nodes) {
+      if (node.kind !== "instance" || !node.component_ref) continue;
+      if (!affectedComponentIds.has(node.component_ref.value)) continue;
+      const path = ancestorPath(node, page);
+      dependentInstances.push({
+        instance_id: { value: node.id.value },
+        component_id: { value: node.component_ref.value },
+        owner: "page",
+        page_id: { value: page.id.value },
+        path,
+      });
+      for (const ancestorId of path) {
+        const ancestor = nodeById.get(ancestorId.value);
+        if (ancestor && ancestor.kind === "frame") {
+          const chainStart = path.findIndex((p) => p.value === ancestorId.value);
+          const key = `${ancestorId.value}|${node.id.value}`;
+          if (!seenFrameKeys.has(key)) {
+            seenFrameKeys.add(key);
+            usingFrames.push({
+              frame_id: { value: ancestorId.value },
+              page_id: { value: page.id.value },
+              instance_id: { value: node.id.value },
+              chain: [...path.slice(chainStart), { value: node.id.value }],
+            });
+          }
+        }
+      }
+    }
+  }
+  for (const component of document.components) {
+    for (const node of component.nodes) {
+      if (node.kind !== "instance" || !node.component_ref) continue;
+      if (!affectedComponentIds.has(node.component_ref.value)) continue;
+      // Template containment path: component id -> template root ... -> nested instance node.
+      const path: Id[] = [{ value: component.id.value }];
+      const seen = new Set<string>();
+      let current: Node | undefined = node;
+      const chain: Id[] = [];
+      while (current && !seen.has(current.id.value)) {
+        seen.add(current.id.value);
+        chain.unshift({ value: current.id.value });
+        current = current.parent_id
+          ? component.nodes.find((n) => n.id.value === current!.parent_id!.value)
+          : undefined;
+      }
+      path.push(...chain);
+      dependentInstances.push({
+        instance_id: { value: node.id.value },
+        component_id: { value: node.component_ref.value },
+        owner: "component",
+        owner_component_id: { value: component.id.value },
+        path,
+      });
+    }
+  }
+
+  return {
+    component_id: { value: componentId.value },
+    direct_components: directComponents,
+    transitive_components: transitiveComponents,
+    component_chains: chains,
+    dependent_instances: dependentInstances,
+    using_frames: usingFrames,
+  };
 }
 
 export function resolveInstance(

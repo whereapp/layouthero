@@ -918,7 +918,101 @@ pub fn validate_components(components: &[Component], tokens: &[Token]) -> crate:
     for component in components {
         validate_component_definition(component, tokens)?;
     }
+    if let Some(cycle) = find_component_cycle(components) {
+        return Err(ValidationError::InvalidFormat(cycle));
+    }
     Ok(())
+}
+
+fn find_component_cycle(components: &[Component]) -> Option<String> {
+    let ids: HashSet<&str> = components.iter().map(|c| c.id.as_str()).collect();
+    let mut adjacency: BTreeMap<String, Vec<(String, String)>> = BTreeMap::new();
+    for component in components {
+        let from = component.id.as_str().to_string();
+        for node in &component.nodes {
+            if node.kind == NodeKind::Instance
+                && let Some(ref_id) = &node.component_ref
+                && ids.contains(ref_id.as_str())
+            {
+                adjacency.entry(from.clone()).or_default().push((
+                    ref_id.as_str().to_string(),
+                    format!(
+                        "{} -[nested instance {}]-> {}",
+                        component.id,
+                        node.id,
+                        ref_id.as_str()
+                    ),
+                ));
+            }
+        }
+        for slot in component.slots.iter().flatten() {
+            for allowed in slot.allowed_components.iter().flatten() {
+                if ids.contains(allowed.as_str()) {
+                    adjacency.entry(from.clone()).or_default().push((
+                        allowed.as_str().to_string(),
+                        format!(
+                            "{} -[slot '{}' allowed_components]-> {}",
+                            component.id,
+                            slot.name,
+                            allowed.as_str()
+                        ),
+                    ));
+                }
+            }
+        }
+    }
+    #[allow(clippy::too_many_arguments)]
+    fn dfs(
+        node: &str,
+        adjacency: &BTreeMap<String, Vec<(String, String)>>,
+        state: &mut HashMap<String, u8>,
+        path: &mut Vec<String>,
+        path_desc: &mut Vec<String>,
+    ) -> Option<String> {
+        state.insert(node.to_string(), 1);
+        path.push(node.to_string());
+        if let Some(neighbors) = adjacency.get(node) {
+            for (to, desc) in neighbors {
+                match state.get(to).copied().unwrap_or(0) {
+                    1 => {
+                        let start = path.iter().position(|p| p == to).unwrap_or(0);
+                        let mut chain = path[start..].to_vec();
+                        chain.push(to.clone());
+                        let mut edges = path_desc[start..].to_vec();
+                        edges.push(desc.clone());
+                        return Some(format!(
+                            "component cycle: {} (edges: {})",
+                            chain.join(" -> "),
+                            edges.join("; ")
+                        ));
+                    }
+                    0 => {
+                        path_desc.push(desc.clone());
+                        if let Some(found) = dfs(to, adjacency, state, path, path_desc) {
+                            return Some(found);
+                        }
+                        path_desc.pop();
+                    }
+                    _ => {}
+                }
+            }
+        }
+        path.pop();
+        state.insert(node.to_string(), 2);
+        None
+    }
+    let mut state: HashMap<String, u8> = HashMap::new();
+    let mut path: Vec<String> = Vec::new();
+    let mut path_desc: Vec<String> = Vec::new();
+    for component in components {
+        let id = component.id.as_str().to_string();
+        if state.get(&id).copied().unwrap_or(0) == 0
+            && let Some(found) = dfs(&id, &adjacency, &mut state, &mut path, &mut path_desc)
+        {
+            return Some(found);
+        }
+    }
+    None
 }
 
 /// Validate slot references and instance slot fills across a document (DS06).
@@ -2538,11 +2632,101 @@ mod tests {
             .iter()
             .find(|d| d.code == ComponentDiagnosticCode::OrphanedOverride)
             .expect("orphaned override diagnostic");
-        assert_eq!(orphan.key.as_deref(), Some("card-btn-2/label"));
-        assert!(
-            orphan
-                .message
-                .contains("not an instance with a component source")
-        );
+                assert_eq!(orphan.key.as_deref(), Some("card-btn-2/label"));
+        assert!(orphan.message.contains("not an instance with a component source"));
+    }
+
+    #[test]
+    fn ds09_blocks_component_cycles_through_slots_and_nested_instances_with_full_chain() {
+        // Two components whose slots allow each other.
+        let mut a_root = make_base_node("a-root", NodeKind::Frame, None);
+        a_root.children.clear();
+        let b_root = make_base_node("b-root", NodeKind::Frame, None);
+        let comp_a = Component {
+            id: Id::parse("comp-a").unwrap(),
+            name: "A".to_string(),
+            root_node_id: Id::parse("a-root").unwrap(),
+            nodes: vec![a_root],
+            overrides_whitelist: Vec::new(),
+            group: None,
+            variant_axes: None,
+            variants: None,
+            properties: None,
+            slots: Some(vec![ComponentSlot {
+                name: "content".to_string(),
+                node_id: Id::parse("a-root").unwrap(),
+                allowed_kinds: vec![NodeKind::Instance],
+                allowed_components: Some(vec![Id::parse("comp-b").unwrap()]),
+                min: Some(0),
+                max: Some(1),
+            }]),
+        };
+        let comp_b = Component {
+            id: Id::parse("comp-b").unwrap(),
+            name: "B".to_string(),
+            root_node_id: Id::parse("b-root").unwrap(),
+            nodes: vec![b_root],
+            overrides_whitelist: Vec::new(),
+            group: None,
+            variant_axes: None,
+            variants: None,
+            properties: None,
+            slots: Some(vec![ComponentSlot {
+                name: "content".to_string(),
+                node_id: Id::parse("b-root").unwrap(),
+                allowed_kinds: vec![NodeKind::Instance],
+                allowed_components: Some(vec![Id::parse("comp-a").unwrap()]),
+                min: Some(0),
+                max: Some(1),
+            }]),
+        };
+        let err = validate_components(&[comp_a, comp_b], &[]).unwrap_err();
+        let ValidationError::InvalidFormat(message) = err else {
+            panic!("expected invalid format");
+        };
+        assert!(message.contains("component cycle: comp-a -> comp-b -> comp-a"), "{message}");
+        assert!(message.contains("comp-a -[slot 'content' allowed_components]-> comp-b"));
+        assert!(message.contains("comp-b -[slot 'content' allowed_components]-> comp-a"));
+
+        // Cycle via nested template instances.
+        let mut e_root = make_base_node("e-root", NodeKind::Frame, None);
+        let mut f_root = make_base_node("f-root", NodeKind::Frame, None);
+        let mut e_inst = make_base_node("e-inst-f", NodeKind::Instance, Some("e-root"));
+        e_inst.paint = Paint::None;
+        e_inst.component_ref = Some(Id::parse("comp-f").unwrap());
+        e_root.children = vec![Id::parse("e-inst-f").unwrap()];
+        let mut f_inst = make_base_node("f-inst-e", NodeKind::Instance, Some("f-root"));
+        f_inst.paint = Paint::None;
+        f_inst.component_ref = Some(Id::parse("comp-e").unwrap());
+        f_root.children = vec![Id::parse("f-inst-e").unwrap()];
+        let comp_e = Component {
+            id: Id::parse("comp-e").unwrap(),
+            name: "E".to_string(),
+            root_node_id: Id::parse("e-root").unwrap(),
+            nodes: vec![e_root, e_inst],
+            overrides_whitelist: Vec::new(),
+            group: None,
+            variant_axes: None,
+            variants: None,
+            properties: None,
+            slots: None,
+        };
+        let comp_f = Component {
+            id: Id::parse("comp-f").unwrap(),
+            name: "F".to_string(),
+            root_node_id: Id::parse("f-root").unwrap(),
+            nodes: vec![f_root, f_inst],
+            overrides_whitelist: Vec::new(),
+            group: None,
+            variant_axes: None,
+            variants: None,
+            properties: None,
+            slots: None,
+        };
+        let err_nested = validate_components(&[comp_e, comp_f], &[]).unwrap_err();
+        let ValidationError::InvalidFormat(msg_nested) = err_nested else {
+            panic!("expected invalid format");
+        };
+        assert!(msg_nested.contains("component cycle: comp-e -> comp-f -> comp-e"), "{msg_nested}");
     }
 }
