@@ -11,6 +11,13 @@
 use image::RgbaImage;
 use lh_core::{Geometry, Id, NodeKind, Paint};
 
+pub mod cache;
+pub use cache::{
+    DEFAULT_GEOMETRY_CACHE_CAPACITY, GeometryCache, GeometryCacheKey, GeometryCacheStats,
+    LocalVectorShape, PathCommand, TessellatedGeometry, contours_hit_test, tessellate_local_shape,
+    transform_contours,
+};
+
 /// A 4x4 column-major transform matrix (simplified: only translate + scale used).
 #[derive(Debug, Clone, Copy, PartialEq)]
 pub struct Transform {
@@ -91,6 +98,15 @@ pub enum DisplayItem {
         rect: Geometry,
         runs: Vec<lh_text::GlyphRun>,
         font_size: f32,
+        transform: Transform,
+        clip: Option<Geometry>,
+    },
+    /// Vector path with local shape separated from transform so transforms reuse cached tessellation (PF10).
+    Path {
+        id: Id,
+        rect: Geometry,
+        shape: LocalVectorShape,
+        paint: Paint,
         transform: Transform,
         clip: Option<Geometry>,
     },
@@ -446,6 +462,18 @@ pub fn rasterize(items: &[DisplayItem], width: u32, height: u32) -> Rasterizer {
     r
 }
 
+/// Rasterize a display list using a persistent [`GeometryCache`] for `DisplayItem::Path` items (PF10).
+pub fn rasterize_cached(
+    items: &[DisplayItem],
+    width: u32,
+    height: u32,
+    cache: &mut GeometryCache,
+) -> Rasterizer {
+    let mut r = Rasterizer::new(width, height);
+    r.draw_items_cached(items, cache);
+    r
+}
+
 /// How far an item's ink may extend beyond its geometric bounds (PF07/PF08).
 ///
 /// Solid fills have margin 0. Effects such as a shadow blur expand the bounds
@@ -461,7 +489,7 @@ pub enum EffectExtent {
 /// Returns `None` for items that paint no ink (clip/transform markers).
 #[must_use]
 pub fn item_bounds(item: &DisplayItem) -> Option<Geometry> {
-    let (rect, transform) = match item {
+    let (local_rect, transform) = match item {
         DisplayItem::Rect {
             rect, transform, ..
         }
@@ -473,10 +501,28 @@ pub fn item_bounds(item: &DisplayItem) -> Option<Geometry> {
         }
         | DisplayItem::GlyphInk {
             rect, transform, ..
-        } => (rect, transform),
+        } => (*rect, transform),
+        DisplayItem::Path {
+            rect,
+            shape,
+            transform,
+            ..
+        } => {
+            let local = if rect.width > 0.0 && rect.height > 0.0 {
+                *rect
+            } else {
+                shape.local_bounds()
+            };
+            (local, transform)
+        }
         DisplayItem::Clip { .. } | DisplayItem::TransformItem { .. } => return None,
     };
-    let (x, y, w, h) = transform.rect_bbox(rect.x, rect.y, rect.width, rect.height);
+    let (x, y, w, h) = transform.rect_bbox(
+        local_rect.x,
+        local_rect.y,
+        local_rect.width,
+        local_rect.height,
+    );
     Some(Geometry {
         x,
         y,
@@ -543,68 +589,97 @@ pub fn cull_items(
 }
 
 impl Rasterizer {
+    fn draw_single_item(&mut self, item: &DisplayItem, cache: Option<&mut GeometryCache>) {
+        match item {
+            DisplayItem::Rect {
+                rect,
+                paint,
+                transform,
+                clip,
+                ..
+            } => {
+                if let Some(c) = clip {
+                    self.push_clip(*c);
+                }
+                let (tx, ty, tw, th) = transform.rect_bbox(rect.x, rect.y, rect.width, rect.height);
+                self.fill_rect(tx, ty, tw, th, paint);
+                if clip.is_some() {
+                    self.pop_clip();
+                }
+            }
+            DisplayItem::Ellipse {
+                rect,
+                paint,
+                transform,
+                clip,
+                ..
+            } => {
+                if let Some(c) = clip {
+                    self.push_clip(*c);
+                }
+                let (tx, ty, tw, th) = transform.rect_bbox(rect.x, rect.y, rect.width, rect.height);
+                self.fill_ellipse(tx, ty, tw, th, paint);
+                if clip.is_some() {
+                    self.pop_clip();
+                }
+            }
+            DisplayItem::GlyphInk {
+                paint,
+                contours,
+                clip,
+                ..
+            } => {
+                if let Some(c) = clip {
+                    self.push_clip(*c);
+                }
+                self.fill_contours(contours, paint);
+                if clip.is_some() {
+                    self.pop_clip();
+                }
+            }
+            DisplayItem::Path {
+                shape,
+                paint,
+                transform,
+                clip,
+                ..
+            } => {
+                let local_tess = match cache {
+                    Some(c) => c.get_or_tessellate(shape),
+                    None => std::sync::Arc::new(tessellate_local_shape(shape)),
+                };
+                let transformed = transform_contours(&local_tess.contours, transform);
+                if let Some(c) = clip {
+                    self.push_clip(*c);
+                }
+                self.fill_contours(&transformed, paint);
+                if clip.is_some() {
+                    self.pop_clip();
+                }
+            }
+            DisplayItem::Text { .. } => {
+                // No placeholder quads. Outlines arrive as GlyphInk.
+            }
+            DisplayItem::Clip { rect, .. } => {
+                self.push_clip(*rect);
+            }
+            DisplayItem::TransformItem { .. } => {
+                // applied inline per item above
+            }
+        }
+    }
+
     /// Draw a display list into this buffer using the current clip stack.
     pub fn draw_items(&mut self, items: &[DisplayItem]) {
         for item in items {
-            match item {
-                DisplayItem::Rect {
-                    rect,
-                    paint,
-                    transform,
-                    clip,
-                    ..
-                } => {
-                    if let Some(c) = clip {
-                        self.push_clip(*c);
-                    }
-                    let (tx, ty, tw, th) =
-                        transform.rect_bbox(rect.x, rect.y, rect.width, rect.height);
-                    self.fill_rect(tx, ty, tw, th, paint);
-                    if clip.is_some() {
-                        self.pop_clip();
-                    }
-                }
-                DisplayItem::Ellipse {
-                    rect,
-                    paint,
-                    transform,
-                    clip,
-                    ..
-                } => {
-                    if let Some(c) = clip {
-                        self.push_clip(*c);
-                    }
-                    let (tx, ty, tw, th) =
-                        transform.rect_bbox(rect.x, rect.y, rect.width, rect.height);
-                    self.fill_ellipse(tx, ty, tw, th, paint);
-                    if clip.is_some() {
-                        self.pop_clip();
-                    }
-                }
-                DisplayItem::GlyphInk {
-                    paint,
-                    contours,
-                    clip,
-                    ..
-                } => {
-                    if let Some(c) = clip {
-                        self.push_clip(*c);
-                    }
-                    self.fill_contours(contours, paint);
-                    if clip.is_some() {
-                        self.pop_clip();
-                    }
-                }
-                DisplayItem::Text { .. } => {
-                    // No placeholder quads. Outlines arrive as GlyphInk.
-                }
-                DisplayItem::Clip { rect, .. } => {
-                    self.push_clip(*rect);
-                }
-                DisplayItem::TransformItem { .. } => {
-                    // applied inline per item above
-                }
-            }
+            self.draw_single_item(item, None);
+        }
+    }
+
+    /// Draw a display list reusing tessellated path geometry from `cache` (PF10).
+    pub fn draw_items_cached(&mut self, items: &[DisplayItem], cache: &mut GeometryCache) {
+        for item in items {
+            self.draw_single_item(item, Some(cache));
         }
     }
 
@@ -630,6 +705,24 @@ impl Rasterizer {
     /// is pixel-identical to a full redraw inside the regions and untouched
     /// outside. Returns the number of pixels cleared/redrawn.
     pub fn redraw_regions(&mut self, items: &[DisplayItem], regions: &[Geometry]) -> u64 {
+        self.redraw_regions_inner(items, regions, None)
+    }
+
+    pub fn redraw_regions_with_cache(
+        &mut self,
+        items: &[DisplayItem],
+        regions: &[Geometry],
+        cache: &mut GeometryCache,
+    ) -> u64 {
+        self.redraw_regions_inner(items, regions, Some(cache))
+    }
+
+    fn redraw_regions_inner(
+        &mut self,
+        items: &[DisplayItem],
+        regions: &[Geometry],
+        mut cache: Option<&mut GeometryCache>,
+    ) -> u64 {
         let mut pixels = 0u64;
         for region in regions {
             let x0 = region.x.clamp(0.0, self.width as f32) as u32;
@@ -648,7 +741,10 @@ impl Rasterizer {
             };
             self.clear_region(clamped);
             self.push_clip(clamped);
-            self.draw_items(items);
+            match cache.as_deref_mut() {
+                Some(c) => self.draw_items_cached(items, c),
+                None => self.draw_items(items),
+            }
             self.pop_clip();
             pixels += (x1 - x0) as u64 * (y1 - y0) as u64;
         }
@@ -715,6 +811,22 @@ pub fn hit_test(items: &[DisplayItem], px: f32, py: f32) -> Option<Id> {
                 }
                 let (tx, ty, tw, th) = transform.rect_bbox(rect.x, rect.y, rect.width, rect.height);
                 if tw > 0.0 && th > 0.0 && px >= tx && px < tx + tw && py >= ty && py < ty + th {
+                    return Some(id.clone());
+                }
+            }
+            DisplayItem::Path {
+                shape,
+                transform,
+                id,
+                clip,
+                ..
+            } => {
+                if !clip_contains(*clip, px, py) {
+                    continue;
+                }
+                let tess = tessellate_local_shape(shape);
+                let transformed = transform_contours(&tess.contours, transform);
+                if contours_hit_test(&transformed, px, py) {
                     return Some(id.clone());
                 }
             }
@@ -1267,5 +1379,150 @@ mod pf07_pf08_tests {
         let (kept, culled) = cull_items(&[edge], &extents, surface(w as f32, h as f32));
         assert_eq!(culled, 0);
         assert_eq!(kept.len(), 1);
+    }
+
+    fn curved_badge_shape(ctrl_x: f32) -> LocalVectorShape {
+        LocalVectorShape::with_flatten_steps(
+            vec![
+                PathCommand::MoveTo { x: 4.0, y: 4.0 },
+                PathCommand::QuadTo {
+                    cx: ctrl_x,
+                    cy: 2.0,
+                    x: 36.0,
+                    y: 4.0,
+                },
+                PathCommand::CubicTo {
+                    c1x: 40.0,
+                    c1y: 12.0,
+                    c2x: 40.0,
+                    c2y: 28.0,
+                    x: 36.0,
+                    y: 36.0,
+                },
+                PathCommand::LineTo { x: 4.0, y: 36.0 },
+                PathCommand::Close,
+            ],
+            12,
+        )
+    }
+
+    #[test]
+    fn pf10_hundred_translations_reuse_tessellation_and_control_point_edit_rebuilds_once() {
+        let shape = curved_badge_shape(20.0);
+        let mut cache = GeometryCache::new(16);
+        let paint = Paint::Solid {
+            r: 40,
+            g: 120,
+            b: 220,
+            a: 255,
+        };
+
+        for step in 0..100 {
+            let item = DisplayItem::Path {
+                id: Id::parse("badge").unwrap(),
+                rect: shape.local_bounds(),
+                shape: shape.clone(),
+                paint: paint.clone(),
+                transform: Transform::translate(step as f32 * 0.5, step as f32 * 0.25),
+                clip: None,
+            };
+            let _raster = rasterize_cached(&[item], 128, 128, &mut cache);
+        }
+
+        let after_translations = cache.stats();
+        assert_eq!(
+            after_translations.tessellations, 1,
+            "100 translations must build local curve once"
+        );
+        assert_eq!(after_translations.misses, 1);
+        assert_eq!(after_translations.hits, 99);
+
+        // Changing a single curve control point must trigger exactly one rebuild.
+        let edited = curved_badge_shape(28.0);
+        let edited_item = DisplayItem::Path {
+            id: Id::parse("badge").unwrap(),
+            rect: edited.local_bounds(),
+            shape: edited,
+            paint: paint.clone(),
+            transform: Transform::translate(10.0, 10.0),
+            clip: None,
+        };
+        let cached_out = rasterize_cached(std::slice::from_ref(&edited_item), 128, 128, &mut cache);
+        let uncached_out = rasterize(&[edited_item], 128, 128);
+        assert_eq!(cached_out.as_raw(), uncached_out.as_raw());
+
+        let after_edit = cache.stats();
+        assert_eq!(after_edit.tessellations, 2);
+        assert_eq!(after_edit.misses, 2);
+        assert_eq!(after_edit.hits, 99);
+    }
+
+    #[test]
+    fn pf10_lru_eviction_negative_test_reproduces_byte_identical_raster() {
+        let shape_a = curved_badge_shape(18.0);
+        let shape_b = curved_badge_shape(24.0);
+        let shape_c = curved_badge_shape(30.0);
+        let paint = Paint::Solid {
+            r: 220,
+            g: 80,
+            b: 40,
+            a: 255,
+        };
+        let mut cache = GeometryCache::new(2);
+
+        let item_a = DisplayItem::Path {
+            id: Id::parse("a").unwrap(),
+            rect: shape_a.local_bounds(),
+            shape: shape_a.clone(),
+            paint: paint.clone(),
+            transform: Transform::translate(4.0, 6.0),
+            clip: None,
+        };
+        let item_b = DisplayItem::Path {
+            id: Id::parse("b").unwrap(),
+            rect: shape_b.local_bounds(),
+            shape: shape_b,
+            paint: paint.clone(),
+            transform: Transform::translate(20.0, 6.0),
+            clip: None,
+        };
+        let item_c = DisplayItem::Path {
+            id: Id::parse("c").unwrap(),
+            rect: shape_c.local_bounds(),
+            shape: shape_c,
+            paint: paint.clone(),
+            transform: Transform::translate(36.0, 6.0),
+            clip: None,
+        };
+
+        let _ = rasterize_cached(std::slice::from_ref(&item_a), 96, 64, &mut cache);
+        let _ = rasterize_cached(std::slice::from_ref(&item_b), 96, 64, &mut cache);
+        // Touch item_c so item_a (LRU) is evicted.
+        let _ = rasterize_cached(std::slice::from_ref(&item_c), 96, 64, &mut cache);
+        let mid_stats = cache.stats();
+        assert_eq!(mid_stats.evictions, 1);
+        assert_eq!(mid_stats.entries, 2);
+
+        // Re-drawing evicted shape A at a different translation must rebuild and match uncached byte-for-byte.
+        let item_a_moved = DisplayItem::Path {
+            id: Id::parse("a").unwrap(),
+            rect: shape_a.local_bounds(),
+            shape: shape_a,
+            paint,
+            transform: Transform::translate(14.0, 12.0),
+            clip: None,
+        };
+        let cached_after_eviction =
+            rasterize_cached(std::slice::from_ref(&item_a_moved), 96, 64, &mut cache);
+        let uncached_baseline = rasterize(&[item_a_moved], 96, 64);
+
+        assert_eq!(
+            cached_after_eviction.as_raw(),
+            uncached_baseline.as_raw(),
+            "post-eviction rasterized RGBA must be byte-identical to uncached"
+        );
+        let final_stats = cache.stats();
+        assert_eq!(final_stats.evictions, 2);
+        assert_eq!(final_stats.tessellations, 4);
     }
 }

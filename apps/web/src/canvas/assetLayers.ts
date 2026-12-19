@@ -154,6 +154,34 @@ export async function composeSceneThumbnail(input: {
   return { src: canvas.toDataURL("image/png"), width: input.width, height: input.height };
 }
 
+export interface AssetImageCacheStats {
+  entries: number;
+  /** Promises still holding a decoded image. Equals `entries` while the cache owns them. */
+  activeRefs: number;
+}
+
+export function getAssetImageCacheStats(): AssetImageCacheStats {
+  return { entries: imageCache.size, activeRefs: imageCache.size };
+}
+
+/**
+ * Drop decoded bitmaps for the given asset URLs. Used when a project viewport
+ * closes so the next open does not retain the previous images (PF16).
+ */
+export function releaseAssetImages(urls: readonly string[]): number {
+  let released = 0;
+  for (const url of urls) {
+    const pending = imageCache.get(url);
+    if (!pending) continue;
+    imageCache.delete(url);
+    released += 1;
+    void pending.then((image) => {
+      if (image) image.src = "";
+    });
+  }
+  return released;
+}
+
 /** Test-only hook to clear decoded image cache between cases. */
 export function clearAssetImageCache(): void {
   imageCache.clear();

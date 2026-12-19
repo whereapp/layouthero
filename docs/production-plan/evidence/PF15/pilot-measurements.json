@@ -1,0 +1,45 @@
+{
+  "schemaVersion": "1.0.0",
+  "card": "PF15",
+  "measuredAt": "2026-12-19T18:38:11.531Z",
+  "budgetVersion": "pilot",
+  "hardwareClass": "desktop-i5-7400-4c-24g-linux-x64",
+  "environment": {
+    "platform": "linux 7.0.0-48-generic x64",
+    "cpu": "Intel(R) Core(TM) i5-7400 CPU @ 3.00GHz",
+    "cores": 4,
+    "totalRamMb": 23403,
+    "nodeVersion": "v22.23.5",
+    "chromiumVersion": "160.0.8195.19",
+    "wasmBytes": 6806772
+  },
+  "scene": {
+    "nodes": 500,
+    "exportPngBytes": 33923
+  },
+  "measurements": {
+    "coldStartMs": 1166.418,
+    "warmStartMs": 457.177,
+    "steadyRssBytes": 8413184,
+    "peakRssBytes": 23068672,
+    "steadyHeapBytes": 10089308,
+    "exportPngMs": 63.38,
+    "cliColdInspectMs": 15.406,
+    "cliInspectRssBytes": 8413184,
+    "cliRenderRssBytes": 23068672,
+    "uiColdHeapBytes": 7350244,
+    "uiWarmHeapBytes": 10089308
+  },
+  "evaluation": {
+    "overall": "unassessed",
+    "rated": false,
+    "reason": "missing_hardware_class",
+    "metrics": {}
+  },
+  "negativeMissingClass": {
+    "overall": "unassessed",
+    "rated": false,
+    "reason": "missing_hardware_class",
+    "metrics": {}
+  }
+}

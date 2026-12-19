@@ -9,10 +9,10 @@ use lh_core::{
     resolve_node_paint, resolve_node_radius, resolve_node_typography, text_body_value_issues,
     validate_strict,
 };
-use lh_layout::{LayoutEngine, run_layout};
+use lh_layout::{LayoutEngine, run_layout_cached};
 use lh_render::{
-    DisplayItem, EffectExtent, Rasterizer, Transform, cull_items, hit_test, intersect_geometry,
-    rasterize, to_png,
+    DisplayItem, EffectExtent, GeometryCache, GeometryCacheStats, LocalVectorShape, Rasterizer,
+    Transform, cull_items, hit_test, intersect_geometry, rasterize_cached, to_png,
 };
 use serde::{Deserialize, Serialize};
 use serde_json::{Map, Value};
@@ -312,7 +312,11 @@ pub struct ProjectionSession {
     /// (unsupported node/document fields). Effects of unknown extent force a
     /// full redraw and disable culling (PF07/PF08 negative paths).
     unknown_effect: bool,
+    font_dirty: bool,
     stats: FrameStats,
+    font_catalog: lh_text::FontCatalog,
+    text_cache: lh_text::TextCache,
+    geom_cache: GeometryCache,
 }
 
 /// Cull off-surface items unless an unknown effect extent forbids it (PF08).
@@ -338,8 +342,11 @@ fn cull_for_frame(
 
 /// Rasterize a display list twice: owned RGBA buffer and PNG bytes (legacy path).
 fn rasterize_full(items: &[DisplayItem], width: u32, height: u32) -> (Vec<u8>, Vec<u8>) {
-    let rgba = rasterize(items, width, height).into_image().into_raw();
-    let png = to_png(rasterize(items, width, height));
+    let mut cache = GeometryCache::default();
+    let rgba = rasterize_cached(items, width, height, &mut cache)
+        .into_image()
+        .into_raw();
+    let png = to_png(rasterize_cached(items, width, height, &mut cache));
     (rgba, png)
 }
 
@@ -382,18 +389,22 @@ impl ProjectionSession {
         height: f32,
         profile: ProjectionProfile,
     ) -> Result<Self, AdapterError> {
-        let (document, scene, items, unknown_effect) =
-            Self::build_projection(document_json, width, height, profile)?;
-        let (rgba, png) = rasterize_full(&items, scene.width, scene.height);
-        Ok(Self::from_parts(
-            document,
+        let font_catalog = lh_text::FontCatalog::new();
+        let mut text_cache = lh_text::TextCache::default();
+        let (document, scene, items, unknown_effect) = Self::build_projection_with_cache(
+            document_json,
+            width,
+            height,
             profile,
-            scene,
-            items,
-            rgba,
-            png,
-            unknown_effect,
-        ))
+            &font_catalog,
+            &mut text_cache,
+        )?;
+        let (rgba, png) = rasterize_full(&items, scene.width, scene.height);
+        let mut session =
+            Self::from_parts(document, profile, scene, items, rgba, png, unknown_effect);
+        session.font_catalog = font_catalog;
+        session.text_cache = text_cache;
+        Ok(session)
     }
 
     /// Project for the interaction path: retain the canonical document and skip
@@ -411,8 +422,16 @@ impl ProjectionSession {
         profile: ProjectionProfile,
         raster: bool,
     ) -> Result<Self, AdapterError> {
-        let (document, scene, items, unknown_effect) =
-            Self::build_projection(document_json, width, height, profile)?;
+        let font_catalog = lh_text::FontCatalog::new();
+        let mut text_cache = lh_text::TextCache::default();
+        let (document, scene, items, unknown_effect) = Self::build_projection_with_cache(
+            document_json,
+            width,
+            height,
+            profile,
+            &font_catalog,
+            &mut text_cache,
+        )?;
         let mut session = Self::from_parts(
             document,
             profile,
@@ -422,6 +441,8 @@ impl ProjectionSession {
             Vec::new(),
             unknown_effect,
         );
+        session.font_catalog = font_catalog;
+        session.text_cache = text_cache;
         if raster {
             session.rasterize_pending();
         }
@@ -430,11 +451,13 @@ impl ProjectionSession {
 
     /// Build the canonical document, derived scene and display list without
     /// rasterizing. Shared by the legacy and interaction constructors.
-    fn build_projection(
+    fn build_projection_with_cache(
         document_json: &str,
         width: f32,
         height: f32,
         profile: ProjectionProfile,
+        font_catalog: &lh_text::FontCatalog,
+        text_cache: &mut lh_text::TextCache,
     ) -> Result<(Document, Scene, Vec<DisplayItem>, bool), AdapterError> {
         let (surface_w, surface_h) = check_viewport(width, height)?;
         let value: Value = serde_json::from_str(document_json)
@@ -484,7 +507,7 @@ impl ProjectionSession {
                 }
             }
         }
-        let layout = run_layout(&mut engine, &roots, None);
+        let layout = run_layout_cached(&mut engine, &roots, None, font_catalog, text_cache);
 
         let mut diagnostics = Vec::new();
         if !scan.document_extra.is_empty() {
@@ -554,6 +577,8 @@ impl ProjectionSession {
                                 node,
                                 expansion,
                                 &layout.nodes,
+                                font_catalog,
+                                text_cache,
                                 &mut diagnostics,
                                 &mut built_items,
                             );
@@ -632,6 +657,8 @@ impl ProjectionSession {
                             node,
                             resolved_typo.as_ref(),
                             (resolved.box_.x, resolved.box_.y, resolved.box_.width),
+                            font_catalog,
+                            text_cache,
                             &mut diagnostics,
                             &mut paint_node,
                             &mut ink,
@@ -718,7 +745,11 @@ impl ProjectionSession {
             profile,
             rasterized,
             unknown_effect,
+            font_dirty: false,
             stats,
+            font_catalog: lh_text::FontCatalog::new(),
+            text_cache: lh_text::TextCache::default(),
+            geom_cache: GeometryCache::default(),
         }
     }
 
@@ -785,14 +816,23 @@ impl ProjectionSession {
         next.manifest.revision = revision;
         let json =
             lh_core::to_json(&next).map_err(|err| AdapterError::Document(err.to_string()))?;
-        let (document, scene, items, unknown_effect) =
-            Self::build_projection(&json, width, height, profile)?;
+        let (document, scene, items, unknown_effect) = Self::build_projection_with_cache(
+            &json,
+            width,
+            height,
+            profile,
+            &self.font_catalog,
+            &mut self.text_cache,
+        )?;
         let (surface_w, surface_h) = (scene.width, scene.height);
         let (kept, culled) = cull_for_frame(&items, unknown_effect, surface_w, surface_h);
 
         // A surface-size change invalidates the retained buffer, so it forces a
         // full redraw just like an unknown effect extent.
-        let full_redraw = was_unknown || unknown_effect || old_surface != (surface_w, surface_h);
+        let full_redraw = was_unknown
+            || unknown_effect
+            || self.font_dirty
+            || old_surface != (surface_w, surface_h);
         let regions = if full_redraw {
             Vec::new()
         } else {
@@ -800,7 +840,7 @@ impl ProjectionSession {
         };
 
         let (rgba, pixels_redrawn) = if full_redraw || regions.is_empty() {
-            let raster = rasterize(&kept, surface_w, surface_h);
+            let raster = rasterize_cached(&kept, surface_w, surface_h, &mut self.geom_cache);
             (
                 raster.into_image().into_raw(),
                 (surface_w as u64) * (surface_h as u64),
@@ -808,7 +848,7 @@ impl ProjectionSession {
         } else {
             let previous = std::mem::take(&mut self.rgba);
             let mut raster = Rasterizer::from_raw(surface_w, surface_h, previous);
-            let pixels = raster.redraw_regions(&kept, &regions);
+            let pixels = raster.redraw_regions_with_cache(&kept, &regions, &mut self.geom_cache);
             (raster.into_image().into_raw(), pixels)
         };
 
@@ -828,6 +868,7 @@ impl ProjectionSession {
         self.png.clear();
         self.profile = profile;
         self.unknown_effect = unknown_effect;
+        self.font_dirty = false;
         self.rasterized = true;
         self.stats = FrameStats {
             mode: "patch".to_string(),
@@ -849,7 +890,7 @@ impl ProjectionSession {
         };
         let (width, height) = (scene.width, scene.height);
         let (kept, culled) = cull_for_frame(&self.items, self.unknown_effect, width, height);
-        let raster = rasterize(&kept, width, height);
+        let raster = rasterize_cached(&kept, width, height, &mut self.geom_cache);
         self.rgba = raster.into_image().into_raw();
         self.rasterized = true;
         self.stats.drawn = kept.len();
@@ -921,9 +962,32 @@ impl ProjectionSession {
         self.png.shrink_to_fit();
         self.rgba.clear();
         self.rgba.shrink_to_fit();
+        self.text_cache.clear();
+        self.geom_cache.clear();
         self.document = None;
         self.rasterized = false;
         self.disposed = true;
+    }
+
+    #[must_use]
+    pub fn text_cache_stats(&self) -> lh_text::TextCacheStats {
+        self.text_cache.stats()
+    }
+
+    #[must_use]
+    pub fn geometry_cache_stats(&self) -> GeometryCacheStats {
+        self.geom_cache.stats()
+    }
+
+    pub fn invalidate_geometry_shape(&mut self, shape: &LocalVectorShape) -> bool {
+        self.geom_cache.invalidate(shape)
+    }
+
+    /// Register or replace a font face in this session and invalidate stale cache entries.
+    pub fn load_font(&mut self, font_id: &str, face: lh_text::FontFace, bytes: Vec<u8>) {
+        self.font_catalog.load_font(font_id, face, bytes);
+        self.text_cache.invalidate_font(font_id);
+        self.font_dirty = true;
     }
 
     /// The retained canonical document (interaction path). `None` after dispose.
@@ -1386,6 +1450,21 @@ fn with_inherited_clip(item: &DisplayItem, inherited_clip: Option<Geometry>) -> 
             transform: *transform,
             clip: intersect_optional_clip(inherited_clip, *clip),
         },
+        DisplayItem::Path {
+            id,
+            rect,
+            shape,
+            paint,
+            transform,
+            clip,
+        } => DisplayItem::Path {
+            id: id.clone(),
+            rect: *rect,
+            shape: shape.clone(),
+            paint: paint.clone(),
+            transform: *transform,
+            clip: intersect_optional_clip(inherited_clip, *clip),
+        },
         other => other.clone(),
     }
 }
@@ -1394,6 +1473,8 @@ fn build_instance_display_items(
     inst_node: &Node,
     expansion: &InstanceExpansion,
     layout_nodes: &BTreeMap<Id, lh_layout::ResolvedNode>,
+    font_catalog: &lh_text::FontCatalog,
+    text_cache: &mut lh_text::TextCache,
     diagnostics: &mut Vec<Diagnostic>,
     out: &mut Vec<DisplayItem>,
 ) {
@@ -1412,6 +1493,8 @@ fn build_instance_display_items(
         layout_nodes: &BTreeMap<Id, lh_layout::ResolvedNode>,
         tpl_id: &str,
         inherited_clip: Option<Geometry>,
+        font_catalog: &lh_text::FontCatalog,
+        text_cache: &mut lh_text::TextCache,
         diagnostics: &mut Vec<Diagnostic>,
         out: &mut Vec<DisplayItem>,
     ) {
@@ -1465,6 +1548,8 @@ fn build_instance_display_items(
                         &item.node,
                         item.effective_typography.as_ref(),
                         (rect.x, rect.y, rect.width),
+                        font_catalog,
+                        text_cache,
                         diagnostics,
                         &mut paint_text,
                         &mut local_ink,
@@ -1505,6 +1590,8 @@ fn build_instance_display_items(
                 layout_nodes,
                 child.as_str(),
                 next_clip,
+                font_catalog,
+                text_cache,
                 diagnostics,
                 out,
             );
@@ -1518,6 +1605,8 @@ fn build_instance_display_items(
         layout_nodes,
         expansion.root_tpl_id.as_str(),
         None,
+        font_catalog,
+        text_cache,
         diagnostics,
         out,
     );
@@ -1534,10 +1623,13 @@ fn map_typography_font_id<'a>(font_family: &'a str, fallback_font_id: &'a str) -
     }
 }
 
+#[allow(clippy::too_many_arguments)]
 fn attach_text(
     node: &Node,
     resolved_typography: Option<&lh_core::TypographyValue>,
     origin: (f32, f32, f32),
+    font_catalog: &lh_text::FontCatalog,
+    text_cache: &mut lh_text::TextCache,
     diagnostics: &mut Vec<Diagnostic>,
     paint_node: &mut bool,
     ink: &mut BTreeMap<String, Vec<Vec<(f32, f32)>>>,
@@ -1557,7 +1649,7 @@ fn attach_text(
     let effective_font_id = resolved_typography.map_or(body.font_id.as_str(), |t| {
         map_typography_font_id(&t.font_family, &body.font_id)
     });
-    if lh_text::pinned_font_chain(effective_font_id).is_none() {
+    if font_catalog.resolve(effective_font_id).is_none() {
         *paint_node = false;
         diagnostics.push(Diagnostic {
             code: "UNSUPPORTED_FONT".to_string(),
@@ -1573,13 +1665,15 @@ fn attach_text(
     if !*paint_node {
         return;
     }
-    match lh_text::shape_pinned_ink(
+    match text_cache.shape_ink(
+        font_catalog,
         effective_font_id,
         &body.characters,
         effective_font_size,
         width,
         x,
         y,
+        &lh_text::TextStyleOptions::default(),
     ) {
         Ok(report) => {
             for fb in report.fallbacks {
@@ -3096,5 +3190,138 @@ mod tests {
         }
         // tok-gap resolves to 20px: at 320 (3 lines = 80), at 390 (180+20+180=380 <= 390 -> 2 lines = 50), at 768 & 1440 (1 line = 20)
         assert_eq!(wrap_heights, vec![80, 50, 20, 20]);
+    }
+
+    #[test]
+    fn pf09_session_patch_reuses_text_cache_and_load_font_invalidates() {
+        let mut fixture_val: Value = serde_json::from_str(TEXT_FIXTURE).unwrap();
+        let nodes = fixture_val["manifest"]["pages"][0]["nodes"]
+            .as_array_mut()
+            .unwrap();
+        for node in nodes.iter_mut() {
+            if node["id"] == "letter" {
+                node["size_mode"] = serde_json::json!(["hug", "hug"]);
+            }
+        }
+        let mut session = ProjectionSession::open_frame(
+            &fixture_val.to_string(),
+            96.0,
+            64.0,
+            ProjectionProfile::Shapes,
+            true,
+        )
+        .unwrap();
+        let rev = session.scene().unwrap().revision;
+        let initial_stats = session.text_cache_stats();
+        assert_eq!(initial_stats.shape_misses, 1);
+        assert!(initial_stats.measure_misses >= 1);
+
+        // Patching an unrelated rect node reuses the cached text measure + shaping entry.
+        session
+            .patch(
+                rev,
+                rev + 1,
+                96.0,
+                64.0,
+                ProjectionProfile::Shapes,
+                &[NodeChange {
+                    id: "decoy".to_string(),
+                    fields: serde_json::json!({ "visible": false })
+                        .as_object()
+                        .unwrap()
+                        .clone(),
+                }],
+            )
+            .unwrap();
+        let after_patch = session.text_cache_stats();
+        assert!(after_patch.measure_hits >= 1);
+        assert!(after_patch.shape_hits >= 1);
+
+        let before_rgba = session.rgba().unwrap().to_vec();
+        let misses_before_reload = after_patch.measure_misses;
+        // Loading a new font face for PINNED_FONT_ID invalidates cached text metrics/contours.
+        session.load_font(
+            lh_text::PINNED_FONT_ID,
+            lh_text::pinned_arabic_font_face(),
+            lh_text::PINNED_ARABIC_FONT_BYTES.to_vec(),
+        );
+        session
+            .patch(
+                rev + 1,
+                rev + 2,
+                96.0,
+                64.0,
+                ProjectionProfile::Shapes,
+                &[NodeChange {
+                    id: "decoy".to_string(),
+                    fields: serde_json::json!({ "visible": true })
+                        .as_object()
+                        .unwrap()
+                        .clone(),
+                }],
+            )
+            .unwrap();
+        let after_font_load = session.text_cache_stats();
+        assert!(after_font_load.invalidations >= 2);
+        assert!(after_font_load.measure_misses > misses_before_reload);
+        assert!(after_font_load.shape_misses >= 2);
+        assert_ne!(session.rgba().unwrap(), before_rgba.as_slice());
+    }
+
+    #[test]
+    fn pf10_session_exposes_geometry_cache_and_clip_inheritance_preserves_paths() {
+        let mut session = ProjectionSession::open_frame(
+            TEXT_FIXTURE,
+            96.0,
+            64.0,
+            ProjectionProfile::Shapes,
+            true,
+        )
+        .unwrap();
+        let initial = session.geometry_cache_stats();
+        assert_eq!(
+            initial.max_entries,
+            lh_render::DEFAULT_GEOMETRY_CACHE_CAPACITY
+        );
+
+        let shape = LocalVectorShape::with_flatten_steps(
+            vec![
+                lh_render::PathCommand::MoveTo { x: 0.0, y: 0.0 },
+                lh_render::PathCommand::LineTo { x: 20.0, y: 0.0 },
+                lh_render::PathCommand::LineTo { x: 20.0, y: 20.0 },
+                lh_render::PathCommand::Close,
+            ],
+            4,
+        );
+        let item = DisplayItem::Path {
+            id: Id::parse("vec").unwrap(),
+            rect: shape.local_bounds(),
+            shape: shape.clone(),
+            paint: Paint::Solid {
+                r: 10,
+                g: 20,
+                b: 30,
+                a: 255,
+            },
+            transform: Transform::translate(5.0, 5.0),
+            clip: None,
+        };
+        let clipped = with_inherited_clip(
+            &item,
+            Some(Geometry {
+                x: 2.0,
+                y: 2.0,
+                width: 30.0,
+                height: 30.0,
+                rotation: 0.0,
+            }),
+        );
+        match clipped {
+            DisplayItem::Path { clip, .. } => assert!(clip.is_some()),
+            _ => panic!("expected Path item"),
+        }
+
+        session.dispose();
+        assert_eq!(session.geometry_cache_stats().entries, 0);
     }
 }

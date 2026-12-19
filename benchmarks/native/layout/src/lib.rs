@@ -109,6 +109,8 @@ pub struct LayoutEngine {
     parent_of: HashMap<Id, Id>,
     width: f32,
     height: f32,
+    font_catalog: lh_text::FontCatalog,
+    text_cache: lh_text::TextCache,
 }
 
 impl LayoutEngine {
@@ -118,7 +120,18 @@ impl LayoutEngine {
             parent_of: HashMap::new(),
             width: viewport_width,
             height: viewport_height,
+            font_catalog: lh_text::FontCatalog::new(),
+            text_cache: lh_text::TextCache::default(),
         }
+    }
+
+    pub fn set_font_catalog(&mut self, catalog: lh_text::FontCatalog) {
+        self.font_catalog = catalog;
+    }
+
+    #[must_use]
+    pub fn text_cache_stats(&self) -> lh_text::TextCacheStats {
+        self.text_cache.stats()
     }
 
     pub fn add_node(&mut self, node: &Node, parent_id: Option<Id>) {
@@ -334,7 +347,7 @@ impl LayoutEngine {
             Layout::Wrap { gap, .. } => self.wrap_measure_content(&node, *gap, available_outer),
             Layout::Grid { .. } => self.grid_measure_content(&node, available_outer),
             Layout::None if node.kind == NodeKind::Text => {
-                match measure_text_node(&node, available_outer) {
+                match self.measure_text_node_cached(&node, available_outer) {
                     Some(metrics) => (metrics.width, metrics.height),
                     None => (0.0, 0.0),
                 }
@@ -786,25 +799,51 @@ fn distribute_fill(available: f32, is_fill: &[bool], bounds: &[(f32, f32)], out:
     }
 }
 
-fn measure_text_node(
-    node: &LayoutNode,
-    available_outer: Option<f32>,
-) -> Option<lh_text::ParagraphMetrics> {
-    if node.kind != NodeKind::Text {
-        return None;
+impl LayoutEngine {
+    fn measure_text_node_cached(
+        &mut self,
+        node: &LayoutNode,
+        available_outer: Option<f32>,
+    ) -> Option<lh_text::ParagraphMetrics> {
+        if node.kind != NodeKind::Text {
+            return None;
+        }
+        let body = node.text.as_ref()?;
+        let max_w = node.max.0.max(node.min.0);
+        let wrap_width = match available_outer {
+            Some(outer) => Some(clamp_f32(outer, node.min.0, max_w)),
+            None => match node.size_mode.0 {
+                SizeMode::Fixed => Some(clamp_f32(node.geometry.width, node.min.0, max_w)),
+                _ => None,
+            },
+        }
+        .unwrap_or(f32::INFINITY);
+        self.text_cache
+            .measure_paragraph(
+                &self.font_catalog,
+                &body.font_id,
+                &body.characters,
+                body.font_size,
+                wrap_width,
+                &lh_text::TextStyleOptions::default(),
+            )
+            .ok()
     }
-    let body = node.text.as_ref()?;
-    let max_w = node.max.0.max(node.min.0);
-    let wrap_width = match available_outer {
-        Some(outer) => Some(clamp_f32(outer, node.min.0, max_w)),
-        None => match node.size_mode.0 {
-            SizeMode::Fixed => Some(clamp_f32(node.geometry.width, node.min.0, max_w)),
-            _ => None,
-        },
-    }
-    .unwrap_or(f32::INFINITY);
-    lh_text::measure_pinned_paragraph(&body.font_id, &body.characters, body.font_size, wrap_width)
-        .ok()
+}
+
+/// Run layout with an externally owned [`lh_text::FontCatalog`] and persistent [`lh_text::TextCache`].
+pub fn run_layout_cached(
+    engine: &mut LayoutEngine,
+    roots: &[Id],
+    dirty: Option<&HashSet<Id>>,
+    catalog: &lh_text::FontCatalog,
+    cache: &mut lh_text::TextCache,
+) -> LayoutResult {
+    engine.font_catalog = catalog.clone();
+    std::mem::swap(&mut engine.text_cache, cache);
+    let result = run_layout(engine, roots, dirty);
+    std::mem::swap(&mut engine.text_cache, cache);
+    result
 }
 
 fn child_axis_constraint(mode: SizeMode, value: f32, force_stretch: bool) -> AxisConstraint {
@@ -2279,7 +2318,71 @@ mod tests {
         assert!((eq_res.nodes[&nested_wrap.id].box_.height - 28.0).abs() < 0.01); // 1 line: 4 + 20 + 4 = 28
         assert!((eq_res.nodes[&inner_row.id].box_.height - 36.0).abs() < 0.01); // 28 + 8 = 36
         assert!((eq_res.nodes[&outer_col.id].box_.height - 36.0).abs() < 0.01);
+        // tok-gap resolves to 20px: at 320 (3 lines = 80), at 390 (180+20+180=380 <= 390 -> 2 lines = 50), at 768 & 1440 (1 line = 20)
         assert!((eq_res.nodes[&nw2.id].box_.x - 166.0).abs() < 0.01); // 16 + 8 + 130 + 12 = 166
         assert_eq!(eq_res.nodes[&nested_wrap.id].overflow, Overflow::None);
+    }
+
+    #[test]
+    fn pf09_layout_reuses_text_cache_across_runs() {
+        let catalog = lh_text::FontCatalog::new();
+        let mut cache = lh_text::TextCache::new(64);
+        let text_node = Node {
+            id: Id::parse("txt-cached").unwrap(),
+            kind: NodeKind::Text,
+            name: "Cached".to_string(),
+            parent_id: None,
+            children: vec![],
+            visible: true,
+            locked: false,
+            geometry: Geometry {
+                x: 0.0,
+                y: 0.0,
+                width: 220.0,
+                height: 20.0,
+                rotation: 0.0,
+            },
+            layout: Layout::None,
+            size_mode: (SizeMode::Hug, SizeMode::Hug),
+            min: (0.0, 0.0),
+            max: (10000.0, 10000.0),
+            paint: lh_core::Paint::Solid {
+                r: 0,
+                g: 0,
+                b: 0,
+                a: 255,
+            },
+            asset_ref: None,
+            component_ref: None,
+            overrides: BTreeMap::new(),
+            semantic_role: None,
+            text: Some(TextBody {
+                characters: "Przedmioty, które zmieniają przestrzeń".to_string(),
+                font_size: 24.0,
+                font_id: lh_text::PINNED_FONT_ID.to_string(),
+            }),
+            token_bindings: None,
+            variant: None,
+        };
+        let mut engine1 = LayoutEngine::new(390.0, 400.0);
+        engine1.add_node(&text_node, None);
+        let res1 = run_layout_cached(
+            &mut engine1,
+            &[text_node.id.clone()],
+            None,
+            &catalog,
+            &mut cache,
+        );
+        let mut engine2 = LayoutEngine::new(390.0, 400.0);
+        engine2.add_node(&text_node, None);
+        let res2 = run_layout_cached(
+            &mut engine2,
+            &[text_node.id.clone()],
+            None,
+            &catalog,
+            &mut cache,
+        );
+        assert_eq!(res1.content_hash, res2.content_hash);
+        assert!(cache.stats().measure_hits >= 1);
     }
 }
