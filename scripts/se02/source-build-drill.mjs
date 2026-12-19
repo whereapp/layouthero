@@ -57,7 +57,7 @@ mkdirSync(cleanDir, { recursive: true });
 
 let ok = true;
 try {
-  const archive = run("git", ["archive", "--format=tar.gz", `-o=${archivePath}`, "HEAD"], ROOT, log);
+  const archive = run("git", ["archive", "--format=tar.gz", "-o", archivePath, "HEAD"], ROOT, log);
   ok = ok && archive.exitCode === 0;
   const archiveSha256 = ok ? createHash("sha256").update(readFileSync(archivePath)).digest("hex") : null;
 
@@ -69,7 +69,11 @@ try {
   ok = ok && missing.length === 0;
 
   if (ok) {
-    const install = run("pnpm", ["install", "--frozen-lockfile", "--offline"], cleanDir, log);
+    let install = run("pnpm", ["install", "--frozen-lockfile", "--offline"], cleanDir, log);
+    if (install.exitCode !== 0) {
+      // Offline store may lack tarballs; fall back to a networked frozen install.
+      install = run("pnpm", ["install", "--frozen-lockfile"], cleanDir, log);
+    }
     ok = ok && install.exitCode === 0;
   }
   if (ok) {
