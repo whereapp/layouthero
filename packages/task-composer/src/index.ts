@@ -27,3 +27,36 @@ export { RunHistory } from "./history";
 
 export type { JobManifest, JobStatus, JobResult, ScopedTaskComposerOptions } from "./job";
 export { ScopedTaskComposer } from "./job";
+
+export type {
+  ContextProvenanceSource,
+  ContextAuthority,
+  ContextItemBase,
+  ContextFieldItem,
+  ContextTextItem,
+  ContextThumbnailItem,
+  ContextTokenItem,
+  ContextExternalItem,
+  ContextPreviewItem,
+  ContextPreviewLayer,
+  ContextPreview,
+  ContextExternalContextEntry,
+  ContextPreviewInput,
+  ContextConsent,
+  ContextConsentErrorCode,
+  ContextConsentVerification,
+  ContextPreviewRequestPayload,
+  PreparedContextImage,
+  PreparedContextRequest,
+  PrepareContextRequestOptions,
+  PrepareContextRequestResult,
+} from "./context-preview";
+export {
+  buildContextPreview,
+  computeContextPreviewHash,
+  grantContextConsent,
+  revokeContextConsent,
+  verifyContextConsent,
+  prepareContextRequest,
+  comparePreviewToRequest,
+} from "./context-preview";
