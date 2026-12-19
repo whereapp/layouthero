@@ -29,6 +29,12 @@ jobs:
           cache: pnpm
       - run: pnpm install --frozen-lockfile
       - run: pnpm run typecheck
+      # Renderer/canvas tests (PF04–PF11, native/WASM parity) run against the
+      # real engine and are skipped when these artifacts are missing.
+      - run: rustup show
+      - run: rustup target add wasm32-unknown-unknown
+      - run: cargo build --locked --release -p lh-adapter --target wasm32-unknown-unknown
+      - run: cargo build --locked --release --workspace
       - run: pnpm test
       - run: pnpm run build
       - run: node scripts/se12/scan-release.mjs
