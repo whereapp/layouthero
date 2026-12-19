@@ -26,6 +26,7 @@ import {
   validateOverrideEntry,
   validateSlotInsertion,
   validateVariantSelection,
+  type ComponentSlot,
   type ComponentVariant,
   type VariantAxis,
 } from "./components";
@@ -176,6 +177,8 @@ export interface ComponentPatch {
   overrides_whitelist?: string[];
   variant_axes?: VariantAxis[] | null;
   variants?: ComponentVariant[] | null;
+  /** Replace or clear named content slots. A slot cycle is rejected by document validation. */
+  slots?: ComponentSlot[] | null;
   node_patches?: ComponentNodePatch[];
 }
 
@@ -2292,6 +2295,13 @@ export class DocumentStore {
             delete comp.variants;
           } else {
             comp.variants = patch.variants;
+          }
+        }
+        if (patch.slots !== undefined) {
+          if (patch.slots === null) {
+            delete comp.slots;
+          } else {
+            comp.slots = patch.slots;
           }
         }
         if (patch.node_patches !== undefined) {

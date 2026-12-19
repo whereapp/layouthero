@@ -1075,14 +1075,14 @@ export function detectComponentCycles(components: readonly Component[]): Compone
 export function validateComponents(
   components: readonly Component[],
   tokens: readonly Token[]
-): { ok: true } | { ok: false; message: string } {
+): { ok: true } | { ok: false; message: string; cycle?: ComponentCycle } {
   for (const component of components) {
     const res = validateComponentDefinition(component, tokens);
     if (!res.ok) return res;
   }
   const cycles = detectComponentCycles(components);
   if (cycles.length > 0) {
-    return { ok: false, message: cycles[0]!.message };
+    return { ok: false, message: cycles[0]!.message, cycle: cycles[0] };
   }
   return { ok: true };
 }
@@ -1401,7 +1401,18 @@ export interface ComponentImpactReport {
   using_frames: ComponentImpactFrame[];
 }
 
-/** Compute direct/transitive dependents, using instances and frames for a component (DS09). */
+function byIdValue(a: Id, b: Id): number {
+  if (a.value < b.value) return -1;
+  if (a.value > b.value) return 1;
+  return 0;
+}
+
+/**
+ * Direct and transitive dependents of a component (DS09).
+ * A change to `componentId` affects every component that nests it or allows it in a slot,
+ * plus page instances of those components and the frames that contain them.
+ * `transitive_components` is the closure and includes `direct_components`.
+ */
 export function componentImpactReport(
   document: Document,
   componentId: Id
@@ -1413,7 +1424,6 @@ export function componentImpactReport(
     list.push(edge);
     reverse.set(edge.to.value, list);
   }
-  const transitiveSet = new Set<string>();
   const chains: ComponentImpactChain[] = [];
   const queue: Array<{ id: string; chain: Id[]; edges: ComponentDependencyEdge[] }> = [
     { id: componentId.value, chain: [{ value: componentId.value }], edges: [] },
@@ -1423,27 +1433,28 @@ export function componentImpactReport(
     const current = queue.shift()!;
     for (const edge of reverse.get(current.id) ?? []) {
       const fromId = edge.from.value;
-      if (fromId === current.id) continue;
-      if (!transitiveSet.has(fromId)) {
-        transitiveSet.add(fromId);
-        const chain = [...current.chain, { value: fromId }];
-        const chainEdges = [edge, ...current.edges].reverse();
-        chains.push({ component_id: { value: fromId }, chain, edges: chainEdges });
-        if (!visited.has(fromId)) {
-          visited.add(fromId);
-          queue.push({ id: fromId, chain, edges: chainEdges });
-        }
-      }
+      if (fromId === current.id || visited.has(fromId)) continue;
+      visited.add(fromId);
+      const chain = [...current.chain, { value: fromId }];
+      const chainEdges = [...current.edges, edge];
+      chains.push({ component_id: { value: fromId }, chain, edges: chainEdges });
+      queue.push({ id: fromId, chain, edges: chainEdges });
     }
   }
-  const directComponents = [...new Set((reverse.get(componentId.value) ?? []).map((e) => e.from.value))].map(
-    (value) => ({ value })
-  );
-  const transitiveComponents = [...transitiveSet].map((value) => ({ value }));
+  const directComponents = [
+    ...new Set((reverse.get(componentId.value) ?? []).map((edge) => edge.from.value)),
+  ]
+    .map((value) => ({ value }))
+    .sort(byIdValue);
+  const transitiveComponents = [...visited]
+    .filter((id) => id !== componentId.value)
+    .map((value) => ({ value }))
+    .sort(byIdValue);
+  chains.sort((a, b) => byIdValue(a.component_id, b.component_id));
 
   const affectedComponentIds = new Set<string>([
     componentId.value,
-    ...transitiveComponents.map((c) => c.value),
+    ...transitiveComponents.map((component) => component.value),
   ]);
   const dependentInstances: ComponentImpactInstance[] = [];
   const usingFrames: ComponentImpactFrame[] = [];
@@ -1457,7 +1468,7 @@ export function componentImpactReport(
       seen.add(current.id.value);
       ids.unshift({ value: current.id.value });
       current = current.parent_id
-        ? page.nodes.find((n) => n.id.value === current!.parent_id!.value)
+        ? page.nodes.find((candidate) => candidate.id.value === current!.parent_id!.value)
         : undefined;
     }
     return ids;
@@ -1477,19 +1488,17 @@ export function componentImpactReport(
       });
       for (const ancestorId of path) {
         const ancestor = nodeById.get(ancestorId.value);
-        if (ancestor && ancestor.kind === "frame") {
-          const chainStart = path.findIndex((p) => p.value === ancestorId.value);
-          const key = `${ancestorId.value}|${node.id.value}`;
-          if (!seenFrameKeys.has(key)) {
-            seenFrameKeys.add(key);
-            usingFrames.push({
-              frame_id: { value: ancestorId.value },
-              page_id: { value: page.id.value },
-              instance_id: { value: node.id.value },
-              chain: [...path.slice(chainStart), { value: node.id.value }],
-            });
-          }
-        }
+        if (!ancestor || ancestor.kind !== "frame") continue;
+        const chainStart = path.findIndex((step) => step.value === ancestorId.value);
+        const key = `${ancestorId.value}|${node.id.value}`;
+        if (seenFrameKeys.has(key)) continue;
+        seenFrameKeys.add(key);
+        usingFrames.push({
+          frame_id: { value: ancestorId.value },
+          page_id: { value: page.id.value },
+          instance_id: { value: node.id.value },
+          chain: path.slice(chainStart),
+        });
       }
     }
   }
@@ -1497,7 +1506,6 @@ export function componentImpactReport(
     for (const node of component.nodes) {
       if (node.kind !== "instance" || !node.component_ref) continue;
       if (!affectedComponentIds.has(node.component_ref.value)) continue;
-      // Template containment path: component id -> template root ... -> nested instance node.
       const path: Id[] = [{ value: component.id.value }];
       const seen = new Set<string>();
       let current: Node | undefined = node;
@@ -1506,7 +1514,7 @@ export function componentImpactReport(
         seen.add(current.id.value);
         chain.unshift({ value: current.id.value });
         current = current.parent_id
-          ? component.nodes.find((n) => n.id.value === current!.parent_id!.value)
+          ? component.nodes.find((candidate) => candidate.id.value === current!.parent_id!.value)
           : undefined;
       }
       path.push(...chain);
@@ -1519,6 +1527,9 @@ export function componentImpactReport(
       });
     }
   }
+
+  dependentInstances.sort((a, b) => byIdValue(a.instance_id, b.instance_id));
+  usingFrames.sort((a, b) => byIdValue(a.frame_id, b.frame_id) || byIdValue(a.instance_id, b.instance_id));
 
   return {
     component_id: { value: componentId.value },

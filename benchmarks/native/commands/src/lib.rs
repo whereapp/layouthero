@@ -9,11 +9,11 @@
 //! monotonic revisions, and atomic disk persistence. EXPERIMENTAL, NOT FOR PRODUCTION.
 
 use lh_core::{
-    ArtworkTheme, Component, ComponentVariant, Geometry, Id, Layout, MAX_DOCUMENT_BYTES, Node,
-    NodeKind, Paint, SizeMode, TextBody, Token, TokenBindingProperty, TokenBindings, TokenModes,
-    ValidationError, VariantAxis, affected_instance_ids, build_detached_subtree, component_usage,
-    from_json, validate_override_entry, validate_override_entry_with_components, validate_strict,
-    validate_variant_selection,
+    ArtworkTheme, Component, ComponentSlot, ComponentVariant, Geometry, Id, Layout,
+    MAX_DOCUMENT_BYTES, Node, NodeKind, Paint, SizeMode, TextBody, Token, TokenBindingProperty,
+    TokenBindings, TokenModes, ValidationError, VariantAxis, affected_instance_ids,
+    build_detached_subtree, component_usage, from_json, validate_override_entry,
+    validate_override_entry_with_components, validate_strict, validate_variant_selection,
 };
 use serde::{Deserialize, Serialize};
 use std::collections::{BTreeMap, HashMap, HashSet};
@@ -356,6 +356,12 @@ pub struct ComponentPatch {
         deserialize_with = "deserialize_double_option"
     )]
     pub variants: Option<Option<Vec<ComponentVariant>>>,
+    #[serde(
+        default,
+        skip_serializing_if = "Option::is_none",
+        deserialize_with = "deserialize_double_option"
+    )]
+    pub slots: Option<Option<Vec<ComponentSlot>>>,
     pub node_patches: Option<Vec<ComponentNodePatch>>,
 }
 
@@ -1412,6 +1418,9 @@ impl DocumentStore {
                 }
                 if let Some(vars_opt) = &patch.variants {
                     doc.components[comp_idx].variants = vars_opt.clone();
+                }
+                if let Some(slots_opt) = &patch.slots {
+                    doc.components[comp_idx].slots = slots_opt.clone();
                 }
                 if let Some(node_patches) = &patch.node_patches {
                     for np in node_patches {

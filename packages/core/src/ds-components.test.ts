@@ -11,6 +11,7 @@ import {
   diagnoseDocumentComponents,
   resolveInstanceSlots,
   resolveNestedInstances,
+  componentImpactReport,
   validateStrict,
   type ComponentProperty,
   type Node,
@@ -20,8 +21,10 @@ import {
   buttonTemplate,
   cardTemplate,
   cardWithButtonsTemplate,
+  iconDependencyDocument,
   linkTemplate,
   makeNode,
+  slotCycleDocument,
 } from "./ds-components.fixture";
 
 function makeButtonInstance(id: string): Node {
@@ -861,5 +864,153 @@ describe("DS08 — Instance swap", () => {
       expect(plan3.value.mismatches.some((m) => m.field === "variant.state")).toBe(true);
       expect(plan3.value.result_variant).toEqual({ tone: "secondary" });
     }
+  });
+});
+
+describe("DS09 — Graf zależności", () => {
+  it("Odbiór: changing the icon points at the button, the card and every frame that uses them", () => {
+    const doc = iconDependencyDocument();
+    expect(validateStrict(doc).ok).toBe(true);
+    const store = new DocumentStore({ document: doc });
+    const before = JSON.stringify(store.getDocument());
+
+    const renamed = store.applyBatch({
+      expected_revision: store.getRevision(),
+      operations: [
+        {
+          kind: "UpdateComponent",
+          id: parseId("comp-icon"),
+          patch: { name: "Glyph" },
+        },
+      ],
+    });
+    expect(renamed.ok).toBe(true);
+    const after = store.getDocument();
+    expect(after.components.find((component) => component.id.value === "comp-icon")?.name).toBe("Glyph");
+    for (const node of after.manifest.pages[0]!.nodes) {
+      if (node.kind !== "instance") continue;
+      expect(node.kind).toBe("instance");
+      expect(["comp-icon", "comp-btn-ds09", "comp-card-ds09"]).toContain(node.component_ref?.value);
+    }
+
+    const report = componentImpactReport(after, parseId("comp-icon"));
+    expect(report.direct_components.map((id) => id.value)).toEqual(["comp-btn-ds09"]);
+    expect(report.transitive_components.map((id) => id.value)).toEqual([
+      "comp-btn-ds09",
+      "comp-card-ds09",
+    ]);
+    const cardChain = report.component_chains.find((chain) => chain.component_id.value === "comp-card-ds09");
+    expect(cardChain?.chain.map((id) => id.value)).toEqual([
+      "comp-icon",
+      "comp-btn-ds09",
+      "comp-card-ds09",
+    ]);
+    expect(cardChain?.edges.map((edge) => edge.via)).toEqual(["template_instance", "template_instance"]);
+
+    const frames = report.using_frames.map((frame) => frame.frame_id.value);
+    expect(frames).toEqual(
+      expect.arrayContaining(["frame-section", "frame-hero", "frame-toolbar", "frame-icons"])
+    );
+    expect(frames).not.toContain("frame-unused");
+    const hero = report.using_frames.find((frame) => frame.frame_id.value === "frame-hero");
+    expect(hero?.instance_id.value).toBe("inst-card");
+    expect(hero?.chain.map((id) => id.value)).toEqual(["frame-hero", "inst-card"]);
+    const section = report.using_frames.find(
+      (frame) => frame.frame_id.value === "frame-section" && frame.instance_id.value === "inst-card"
+    );
+    expect(section?.chain.map((id) => id.value)).toEqual(["frame-section", "frame-hero", "inst-card"]);
+
+    const pageInstances = report.dependent_instances
+      .filter((instance) => instance.owner === "page")
+      .map((instance) => instance.instance_id.value);
+    expect(pageInstances).toEqual(expect.arrayContaining(["inst-card", "inst-button", "inst-icon"]));
+    expect(
+      report.dependent_instances.some(
+        (instance) =>
+          instance.owner === "component" &&
+          instance.instance_id.value === "btn-ds09-icon" &&
+          instance.owner_component_id?.value === "comp-btn-ds09"
+      )
+    ).toBe(true);
+
+    expect(store.undo().ok).toBe(true);
+    expect(store.getDocument().components.find((component) => component.id.value === "comp-icon")?.name).toBe(
+      "Icon"
+    );
+    expect(store.redo().ok).toBe(true);
+    expect(store.getDocument().components.find((component) => component.id.value === "comp-icon")?.name).toBe(
+      "Glyph"
+    );
+    expect(componentImpactReport(store.getDocument(), parseId("comp-icon")).using_frames.map((frame) => frame.frame_id.value)).toEqual(
+      report.using_frames.map((frame) => frame.frame_id.value)
+    );
+    expect(JSON.stringify(store.getDocument()) === before).toBe(false);
+  });
+
+  it("Próba negatywna: a cycle through a slot is rejected with the full ID chain and does not save", () => {
+    const doc = slotCycleDocument();
+    expect(validateStrict(doc).ok).toBe(true);
+    const store = new DocumentStore({ document: doc });
+    const revisionBefore = store.getRevision();
+    const snapshot = JSON.stringify(store.getDocument());
+    const closingSlot = {
+      name: "content",
+      node_id: parseId("comp-cycle-icon-root"),
+      allowed_kinds: ["instance" as const],
+      allowed_components: [parseId("comp-cycle-card")],
+      min: 0,
+      max: 1,
+    };
+
+    const preview = store.previewBatch({
+      expected_revision: store.getRevision(),
+      operations: [
+        {
+          kind: "UpdateComponent",
+          id: parseId("comp-cycle-icon"),
+          patch: { slots: [closingSlot] },
+        },
+      ],
+    });
+    expect(preview.ok).toBe(false);
+    expect(store.getRevision()).toBe(revisionBefore);
+    expect(JSON.stringify(store.getDocument())).toBe(snapshot);
+
+    const rejected = store.applyBatch({
+      expected_revision: store.getRevision(),
+      operations: [
+        {
+          kind: "UpdateComponent",
+          id: parseId("comp-cycle-icon"),
+          patch: { slots: [closingSlot] },
+        },
+      ],
+    });
+    expect(rejected.ok).toBe(false);
+    if (!rejected.ok) {
+      expect(rejected.error.code).toBe("VALIDATION");
+      expect(rejected.error.message).toContain(
+        "component cycle: comp-cycle-icon -> comp-cycle-card -> comp-cycle-btn -> comp-cycle-icon"
+      );
+      expect(rejected.error.message).toContain(
+        "comp-cycle-icon -[slot 'content' allowed_components]-> comp-cycle-card"
+      );
+      expect(rejected.error.message).toContain(
+        "comp-cycle-card -[slot 'content' allowed_components]-> comp-cycle-btn"
+      );
+      expect(rejected.error.message).toContain(
+        "comp-cycle-btn -[slot 'content' allowed_components]-> comp-cycle-icon"
+      );
+      const details = rejected.error.details as { chain?: string[] };
+      expect(details.chain).toEqual([
+        "comp-cycle-icon",
+        "comp-cycle-card",
+        "comp-cycle-btn",
+        "comp-cycle-icon",
+      ]);
+    }
+    expect(store.getRevision()).toBe(revisionBefore);
+    expect(JSON.stringify(store.getDocument())).toBe(snapshot);
+    expect(store.getDocument().components.find((component) => component.id.value === "comp-cycle-icon")?.slots).toBeUndefined();
   });
 });

@@ -12,7 +12,7 @@ use crate::{
 };
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
-use std::collections::{BTreeMap, BTreeSet, HashMap, HashSet};
+use std::collections::{BTreeMap, BTreeSet, HashMap, HashSet, VecDeque};
 
 /// Named variant axis on a [`Component`], e.g. `tone: ["primary", "secondary"]`.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
@@ -1586,6 +1586,325 @@ pub fn document_dependency_graph(document: &Document) -> DocumentDependencyGraph
     graph
 }
 
+/// How one component depends on another (DS09).
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum ComponentDependencyVia {
+    /// A template node is an instance of the target component.
+    TemplateInstance,
+    /// A content slot lists the target component in `allowed_components`.
+    SlotAllowed,
+}
+
+/// One directed dependency from a component to a component it uses.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct ComponentDependencyEdge {
+    /// Component that uses `to`.
+    pub from: Id,
+    /// Component that `from` uses.
+    pub to: Id,
+    /// Nested instance or slot allow-list.
+    pub via: ComponentDependencyVia,
+    /// Template node id when `via` is a nested instance.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub node_id: Option<Id>,
+    /// Slot name when `via` is an allow-list.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub slot_name: Option<String>,
+}
+
+/// One dependent component and the path from the changed component to it.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct ComponentImpactChain {
+    /// Dependent component at the end of `chain`.
+    pub component_id: Id,
+    /// Changed component first, then each dependent, ending at `component_id`.
+    pub chain: Vec<Id>,
+    /// Dependency edges walked from the changed component toward `component_id`.
+    pub edges: Vec<ComponentDependencyEdge>,
+}
+
+/// Where a dependent instance lives.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum ComponentImpactOwner {
+    /// Instance node on a page.
+    Page,
+    /// Nested instance inside a component template.
+    Component,
+}
+
+/// An instance whose component is the changed component or a dependent of it.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct ComponentImpactInstance {
+    /// Instance node id.
+    pub instance_id: Id,
+    /// Component the instance uses.
+    pub component_id: Option<Id>,
+    /// Page or component template.
+    pub owner: ComponentImpactOwner,
+    /// Page id when `owner` is [`ComponentImpactOwner::Page`].
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub page_id: Option<Id>,
+    /// Owning component id when `owner` is [`ComponentImpactOwner::Component`].
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub owner_component_id: Option<Id>,
+    /// Ancestor ids from the page or component root down to the instance.
+    pub path: Vec<Id>,
+}
+
+/// A frame that contains an instance affected by the change.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct ComponentImpactFrame {
+    /// Frame node id.
+    pub frame_id: Id,
+    /// Page that owns the frame.
+    pub page_id: Id,
+    /// Affected instance inside the frame.
+    pub instance_id: Id,
+    /// Frame id first, then descendants, ending at the instance.
+    pub chain: Vec<Id>,
+}
+
+/// Direct and transitive impact of changing one component (DS09).
+///
+/// `transitive_components` is the closure and includes `direct_components`.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct ComponentImpactReport {
+    /// Component whose change is being measured.
+    pub component_id: Id,
+    /// Components that use it directly.
+    pub direct_components: Vec<Id>,
+    /// Every component reached by following those uses.
+    pub transitive_components: Vec<Id>,
+    /// One chain per transitive component.
+    pub component_chains: Vec<ComponentImpactChain>,
+    /// Page and template instances of the changed component or its dependents.
+    pub dependent_instances: Vec<ComponentImpactInstance>,
+    /// Frames that contain those page instances.
+    pub using_frames: Vec<ComponentImpactFrame>,
+}
+
+/// Direct component-level dependency edges: nested template instances and slot allow-lists.
+#[must_use]
+pub fn component_dependency_edges(components: &[Component]) -> Vec<ComponentDependencyEdge> {
+    let ids: HashSet<&str> = components
+        .iter()
+        .map(|component| component.id.as_str())
+        .collect();
+    let mut edges = Vec::new();
+    for component in components {
+        for node in &component.nodes {
+            if node.kind == NodeKind::Instance
+                && let Some(ref_id) = &node.component_ref
+                && ids.contains(ref_id.as_str())
+            {
+                edges.push(ComponentDependencyEdge {
+                    from: component.id.clone(),
+                    to: ref_id.clone(),
+                    via: ComponentDependencyVia::TemplateInstance,
+                    node_id: Some(node.id.clone()),
+                    slot_name: None,
+                });
+            }
+        }
+        for slot in component.slots.iter().flatten() {
+            for allowed in slot.allowed_components.iter().flatten() {
+                if ids.contains(allowed.as_str()) {
+                    edges.push(ComponentDependencyEdge {
+                        from: component.id.clone(),
+                        to: allowed.clone(),
+                        via: ComponentDependencyVia::SlotAllowed,
+                        node_id: None,
+                        slot_name: Some(slot.name.clone()),
+                    });
+                }
+            }
+        }
+    }
+    edges
+}
+
+fn ancestor_ids(start: &Id, nodes: &[Node]) -> Vec<Id> {
+    let mut ids = Vec::new();
+    let mut cursor = Some(start.clone());
+    let mut seen = HashSet::new();
+    while let Some(id) = cursor {
+        if !seen.insert(id.as_str().to_string()) {
+            break;
+        }
+        let parent = nodes
+            .iter()
+            .find(|node| node.id == id)
+            .and_then(|node| node.parent_id.clone());
+        ids.push(id);
+        cursor = parent;
+    }
+    ids.reverse();
+    ids
+}
+
+/// Compute direct and transitive dependents, using instances and frames (DS09).
+#[must_use]
+pub fn component_impact_report(document: &Document, component_id: &Id) -> ComponentImpactReport {
+    let edges = component_dependency_edges(&document.components);
+    let mut reverse: HashMap<String, Vec<ComponentDependencyEdge>> = HashMap::new();
+    for edge in edges {
+        reverse
+            .entry(edge.to.as_str().to_string())
+            .or_default()
+            .push(edge);
+    }
+
+    let mut chains = Vec::new();
+    let mut queue = VecDeque::new();
+    queue.push_back((
+        component_id.as_str().to_string(),
+        vec![component_id.clone()],
+        Vec::<ComponentDependencyEdge>::new(),
+    ));
+    let mut visited = HashSet::new();
+    visited.insert(component_id.as_str().to_string());
+    while let Some((current_id, current_chain, current_edges)) = queue.pop_front() {
+        let Some(outgoing) = reverse.get(&current_id) else {
+            continue;
+        };
+        for edge in outgoing {
+            let from_id = edge.from.as_str().to_string();
+            if from_id == current_id || visited.contains(&from_id) {
+                continue;
+            }
+            visited.insert(from_id.clone());
+            let mut chain = current_chain.clone();
+            chain.push(edge.from.clone());
+            let mut chain_edges = current_edges.clone();
+            chain_edges.push(edge.clone());
+            chains.push(ComponentImpactChain {
+                component_id: edge.from.clone(),
+                chain: chain.clone(),
+                edges: chain_edges.clone(),
+            });
+            queue.push_back((from_id, chain, chain_edges));
+        }
+    }
+
+    let mut direct_components: Vec<Id> = reverse
+        .get(component_id.as_str())
+        .map(|list| {
+            let mut ids: Vec<Id> = list.iter().map(|edge| edge.from.clone()).collect();
+            ids.sort();
+            ids.dedup();
+            ids
+        })
+        .unwrap_or_default();
+    direct_components.sort();
+    let mut transitive_components: Vec<Id> = visited
+        .iter()
+        .filter(|id| id.as_str() != component_id.as_str())
+        .filter_map(|id| Id::parse(id).ok())
+        .collect();
+    transitive_components.sort();
+    chains.sort_by(|left, right| left.component_id.cmp(&right.component_id));
+
+    let affected: HashSet<String> = std::iter::once(component_id.as_str().to_string())
+        .chain(
+            transitive_components
+                .iter()
+                .map(|id| id.as_str().to_string()),
+        )
+        .collect();
+
+    let mut dependent_instances = Vec::new();
+    let mut using_frames = Vec::new();
+    let mut seen_frames = HashSet::new();
+    for page in &document.manifest.pages {
+        for node in &page.nodes {
+            if node.kind != NodeKind::Instance {
+                continue;
+            }
+            let Some(used) = &node.component_ref else {
+                continue;
+            };
+            if !affected.contains(used.as_str()) {
+                continue;
+            }
+            let path = ancestor_ids(&node.id, &page.nodes);
+            dependent_instances.push(ComponentImpactInstance {
+                instance_id: node.id.clone(),
+                component_id: Some(used.clone()),
+                owner: ComponentImpactOwner::Page,
+                page_id: Some(page.id.clone()),
+                owner_component_id: None,
+                path: path.clone(),
+            });
+            for ancestor_id in &path {
+                let Some(ancestor) = page
+                    .nodes
+                    .iter()
+                    .find(|candidate| &candidate.id == ancestor_id)
+                else {
+                    continue;
+                };
+                if ancestor.kind != NodeKind::Frame {
+                    continue;
+                }
+                let key = format!("{}|{}", ancestor_id.as_str(), node.id.as_str());
+                if !seen_frames.insert(key) {
+                    continue;
+                }
+                let chain_start = path
+                    .iter()
+                    .position(|step| step == ancestor_id)
+                    .unwrap_or(0);
+                using_frames.push(ComponentImpactFrame {
+                    frame_id: ancestor_id.clone(),
+                    page_id: page.id.clone(),
+                    instance_id: node.id.clone(),
+                    chain: path[chain_start..].to_vec(),
+                });
+            }
+        }
+    }
+    for component in &document.components {
+        for node in &component.nodes {
+            if node.kind != NodeKind::Instance {
+                continue;
+            }
+            let Some(used) = &node.component_ref else {
+                continue;
+            };
+            if !affected.contains(used.as_str()) {
+                continue;
+            }
+            let mut path = vec![component.id.clone()];
+            path.extend(ancestor_ids(&node.id, &component.nodes));
+            dependent_instances.push(ComponentImpactInstance {
+                instance_id: node.id.clone(),
+                component_id: Some(used.clone()),
+                owner: ComponentImpactOwner::Component,
+                page_id: None,
+                owner_component_id: Some(component.id.clone()),
+                path,
+            });
+        }
+    }
+    dependent_instances.sort_by(|left, right| left.instance_id.cmp(&right.instance_id));
+    using_frames.sort_by(|left, right| {
+        left.frame_id
+            .cmp(&right.frame_id)
+            .then(left.instance_id.cmp(&right.instance_id))
+    });
+
+    ComponentImpactReport {
+        component_id: component_id.clone(),
+        direct_components,
+        transitive_components,
+        component_chains: chains,
+        dependent_instances,
+        using_frames,
+    }
+}
+
 /// Resolve an [`NodeKind::Instance`] node against its master [`Component`], active variant,
 /// controlled `overrides`, and active [`ArtworkTheme`] tokens.
 #[must_use]
@@ -2632,8 +2951,12 @@ mod tests {
             .iter()
             .find(|d| d.code == ComponentDiagnosticCode::OrphanedOverride)
             .expect("orphaned override diagnostic");
-                assert_eq!(orphan.key.as_deref(), Some("card-btn-2/label"));
-        assert!(orphan.message.contains("not an instance with a component source"));
+        assert_eq!(orphan.key.as_deref(), Some("card-btn-2/label"));
+        assert!(
+            orphan
+                .message
+                .contains("not an instance with a component source")
+        );
     }
 
     #[test]
@@ -2684,7 +3007,10 @@ mod tests {
         let ValidationError::InvalidFormat(message) = err else {
             panic!("expected invalid format");
         };
-        assert!(message.contains("component cycle: comp-a -> comp-b -> comp-a"), "{message}");
+        assert!(
+            message.contains("component cycle: comp-a -> comp-b -> comp-a"),
+            "{message}"
+        );
         assert!(message.contains("comp-a -[slot 'content' allowed_components]-> comp-b"));
         assert!(message.contains("comp-b -[slot 'content' allowed_components]-> comp-a"));
 
@@ -2727,6 +3053,170 @@ mod tests {
         let ValidationError::InvalidFormat(msg_nested) = err_nested else {
             panic!("expected invalid format");
         };
-        assert!(msg_nested.contains("component cycle: comp-e -> comp-f -> comp-e"), "{msg_nested}");
+        assert!(
+            msg_nested.contains("component cycle: comp-e -> comp-f -> comp-e"),
+            "{msg_nested}"
+        );
+    }
+
+    #[test]
+    fn ds09_icon_change_points_at_button_card_and_using_frames() {
+        let icon_root = make_base_node("icon-root", NodeKind::Frame, None);
+        let mut btn_root = make_base_node("btn-root", NodeKind::Frame, None);
+        let mut btn_icon = make_base_node("btn-icon", NodeKind::Instance, Some("btn-root"));
+        btn_icon.paint = Paint::None;
+        btn_icon.component_ref = Some(Id::parse("comp-icon").unwrap());
+        btn_root.children = vec![Id::parse("btn-icon").unwrap()];
+        let mut card_root = make_base_node("card-root", NodeKind::Frame, None);
+        let mut card_btn = make_base_node("card-btn", NodeKind::Instance, Some("card-root"));
+        card_btn.paint = Paint::None;
+        card_btn.component_ref = Some(Id::parse("comp-btn").unwrap());
+        card_root.children = vec![Id::parse("card-btn").unwrap()];
+
+        let icon = Component {
+            id: Id::parse("comp-icon").unwrap(),
+            name: "Icon".to_string(),
+            root_node_id: Id::parse("icon-root").unwrap(),
+            nodes: vec![icon_root],
+            overrides_whitelist: Vec::new(),
+            group: None,
+            variant_axes: None,
+            variants: None,
+            properties: None,
+            slots: None,
+        };
+        let button = Component {
+            id: Id::parse("comp-btn").unwrap(),
+            name: "Button".to_string(),
+            root_node_id: Id::parse("btn-root").unwrap(),
+            nodes: vec![btn_root, btn_icon],
+            overrides_whitelist: Vec::new(),
+            group: None,
+            variant_axes: None,
+            variants: None,
+            properties: None,
+            slots: None,
+        };
+        let card = Component {
+            id: Id::parse("comp-card").unwrap(),
+            name: "Card".to_string(),
+            root_node_id: Id::parse("card-root").unwrap(),
+            nodes: vec![card_root, card_btn],
+            overrides_whitelist: Vec::new(),
+            group: None,
+            variant_axes: None,
+            variants: None,
+            properties: None,
+            slots: None,
+        };
+
+        let mut section = make_base_node("frame-section", NodeKind::Frame, None);
+        let mut hero = make_base_node("frame-hero", NodeKind::Frame, Some("frame-section"));
+        let mut inst_card = make_base_node("inst-card", NodeKind::Instance, Some("frame-hero"));
+        inst_card.paint = Paint::None;
+        inst_card.component_ref = Some(Id::parse("comp-card").unwrap());
+        section.children = vec![Id::parse("frame-hero").unwrap()];
+        hero.children = vec![Id::parse("inst-card").unwrap()];
+        let mut toolbar = make_base_node("frame-toolbar", NodeKind::Frame, None);
+        let mut inst_btn = make_base_node("inst-btn", NodeKind::Instance, Some("frame-toolbar"));
+        inst_btn.paint = Paint::None;
+        inst_btn.component_ref = Some(Id::parse("comp-btn").unwrap());
+        toolbar.children = vec![Id::parse("inst-btn").unwrap()];
+        let mut icons = make_base_node("frame-icons", NodeKind::Frame, None);
+        let mut inst_icon = make_base_node("inst-icon", NodeKind::Instance, Some("frame-icons"));
+        inst_icon.paint = Paint::None;
+        inst_icon.component_ref = Some(Id::parse("comp-icon").unwrap());
+        icons.children = vec![Id::parse("inst-icon").unwrap()];
+        let unused = make_base_node("frame-unused", NodeKind::Frame, None);
+
+        let doc = Document {
+            manifest: Manifest {
+                format_version: crate::FORMAT_VERSION,
+                document_id: Id::parse("doc-ds09").unwrap(),
+                project_id: Id::parse("proj-ds09").unwrap(),
+                title: "DS09".to_string(),
+                created_at: "0".to_string(),
+                updated_at: "0".to_string(),
+                pages: vec![Page {
+                    id: Id::parse("page-1").unwrap(),
+                    name: "Main".to_string(),
+                    nodes: vec![
+                        section, hero, inst_card, toolbar, inst_btn, icons, inst_icon, unused,
+                    ],
+                    ordered_root_ids: vec![
+                        Id::parse("frame-section").unwrap(),
+                        Id::parse("frame-toolbar").unwrap(),
+                        Id::parse("frame-icons").unwrap(),
+                        Id::parse("frame-unused").unwrap(),
+                    ],
+                }],
+                active_branch: None,
+                revision: 1,
+                artwork_theme: Some(ArtworkTheme::Light),
+            },
+            tokens: Vec::new(),
+            components: vec![icon, button, card],
+        };
+        crate::validate_strict(&doc).unwrap();
+        let report = component_impact_report(&doc, &Id::parse("comp-icon").unwrap());
+        assert_eq!(
+            report
+                .direct_components
+                .iter()
+                .map(|id| id.as_str().to_string())
+                .collect::<Vec<_>>(),
+            vec!["comp-btn".to_string()]
+        );
+        assert_eq!(
+            report
+                .transitive_components
+                .iter()
+                .map(|id| id.as_str().to_string())
+                .collect::<Vec<_>>(),
+            vec!["comp-btn".to_string(), "comp-card".to_string()]
+        );
+        let card_chain = report
+            .component_chains
+            .iter()
+            .find(|chain| chain.component_id.as_str() == "comp-card")
+            .expect("card chain");
+        assert_eq!(
+            card_chain
+                .chain
+                .iter()
+                .map(|id| id.as_str().to_string())
+                .collect::<Vec<_>>(),
+            vec![
+                "comp-icon".to_string(),
+                "comp-btn".to_string(),
+                "comp-card".to_string()
+            ]
+        );
+        let frame_ids: Vec<String> = report
+            .using_frames
+            .iter()
+            .map(|frame| frame.frame_id.as_str().to_string())
+            .collect();
+        for expected in [
+            "frame-hero",
+            "frame-icons",
+            "frame-section",
+            "frame-toolbar",
+        ] {
+            assert!(frame_ids.iter().any(|id| id == expected), "{frame_ids:?}");
+        }
+        assert!(!frame_ids.iter().any(|id| id == "frame-unused"));
+        let hero = report
+            .using_frames
+            .iter()
+            .find(|frame| frame.frame_id.as_str() == "frame-hero")
+            .expect("hero frame");
+        assert_eq!(
+            hero.chain
+                .iter()
+                .map(|id| id.as_str().to_string())
+                .collect::<Vec<_>>(),
+            vec!["frame-hero".to_string(), "inst-card".to_string()]
+        );
     }
 }

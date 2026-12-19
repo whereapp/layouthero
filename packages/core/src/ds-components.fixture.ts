@@ -189,6 +189,107 @@ export function cardWithButtonsTemplate(): Component {
   };
 }
 
+function plainComponent(id: string, name: string, nodes: Node[], rootId: string): Component {
+  return {
+    id: parseId(id),
+    name,
+    root_node_id: parseId(rootId),
+    nodes,
+    overrides_whitelist: [],
+  };
+}
+
+/** Icon nested in Button nested in Card, with page frames that use each of them (DS09). */
+export function iconDependencyDocument(): Document {
+  const icon = plainComponent("comp-icon", "Icon", [makeNode("icon-root", "frame")], "icon-root");
+  const button = plainComponent(
+    "comp-btn-ds09",
+    "Button",
+    [
+      makeNode("btn-ds09-root", "frame", null, { children: [parseId("btn-ds09-icon")] }),
+      makeNode("btn-ds09-icon", "instance", "btn-ds09-root", {
+        name: "Icon",
+        paint: { kind: "none" },
+        component_ref: parseId("comp-icon"),
+      }),
+    ],
+    "btn-ds09-root"
+  );
+  const card = plainComponent(
+    "comp-card-ds09",
+    "Card",
+    [
+      makeNode("card-ds09-root", "frame", null, { children: [parseId("card-ds09-btn")] }),
+      makeNode("card-ds09-btn", "instance", "card-ds09-root", {
+        name: "Button",
+        paint: { kind: "none" },
+        component_ref: parseId("comp-btn-ds09"),
+      }),
+    ],
+    "card-ds09-root"
+  );
+  const section = makeNode("frame-section", "frame", null, { children: [parseId("frame-hero")] });
+  const hero = makeNode("frame-hero", "frame", "frame-section", { children: [parseId("inst-card")] });
+  const instCard = makeNode("inst-card", "instance", "frame-hero", {
+    name: "Card",
+    paint: { kind: "none" },
+    component_ref: parseId("comp-card-ds09"),
+  });
+  const toolbar = makeNode("frame-toolbar", "frame", null, { children: [parseId("inst-button")] });
+  const instButton = makeNode("inst-button", "instance", "frame-toolbar", {
+    name: "Button",
+    paint: { kind: "none" },
+    component_ref: parseId("comp-btn-ds09"),
+  });
+  const icons = makeNode("frame-icons", "frame", null, { children: [parseId("inst-icon")] });
+  const instIcon = makeNode("inst-icon", "instance", "frame-icons", {
+    name: "Icon",
+    paint: { kind: "none" },
+    component_ref: parseId("comp-icon"),
+  });
+  const unused = makeNode("frame-unused", "frame", null, { children: [parseId("text-note")] });
+  const note = makeNode("text-note", "text", "frame-unused", {
+    text: { characters: "Unused", font_size: 12, font_id: PINNED_FONT_ID },
+  });
+  return baseDoc(
+    [icon, button, card],
+    [section, hero, instCard, toolbar, instButton, icons, instIcon, unused, note]
+  );
+}
+
+function slotComponent(id: string, name: string, allowed: string | null): Component {
+  const rootId = `${id}-root`;
+  const component = plainComponent(id, name, [makeNode(rootId, "frame", null, { name })], rootId);
+  if (allowed) {
+    component.slots = [
+      {
+        name: "content",
+        node_id: parseId(rootId),
+        allowed_kinds: ["instance"],
+        allowed_components: [parseId(allowed)],
+        min: 0,
+        max: 1,
+      },
+    ];
+  }
+  return component;
+}
+
+/**
+ * Acyclic slot chain Card → Button → Icon.
+ * Pointing Icon's slot back at Card closes a cycle through those slots (DS09).
+ */
+export function slotCycleDocument(): Document {
+  return baseDoc(
+    [
+      slotComponent("comp-cycle-icon", "Icon", null),
+      slotComponent("comp-cycle-btn", "Button", "comp-cycle-icon"),
+      slotComponent("comp-cycle-card", "Card", "comp-cycle-btn"),
+    ],
+    [makeNode("cycle-anchor", "rect")]
+  );
+}
+
 /** Link component sharing label/tone contract with Button for DS08 instance swap. */
 export function linkTemplate(): Component {
   const root = makeNode("link-root", "frame", null, {

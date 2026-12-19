@@ -1558,7 +1558,22 @@ export function validate(document: Document): ValidationResult<Document> {
   if (!compErr.ok) {
     return {
       ok: false,
-      error: fail("INVALID_FORMAT", compErr.message),
+      error: fail(
+        "INVALID_FORMAT",
+        compErr.message,
+        compErr.cycle
+          ? {
+              chain: compErr.cycle.chain.map((id) => id.value),
+              edges: compErr.cycle.edges.map((edge) => ({
+                from: edge.from.value,
+                to: edge.to.value,
+                via: edge.via,
+                node_id: edge.node_id?.value ?? null,
+                slot_name: edge.slot_name ?? null,
+              })),
+            }
+          : undefined
+      ),
     };
   }
 
