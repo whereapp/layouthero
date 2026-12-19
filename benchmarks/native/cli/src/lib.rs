@@ -79,6 +79,8 @@ mod tests {
                 value: serde_json::json!({"r":0,"g":0,"b":0,"a":255}),
                 alias: None,
                 modes: None,
+                tier: None,
+                extensions: None,
             }],
             components: vec![],
         };

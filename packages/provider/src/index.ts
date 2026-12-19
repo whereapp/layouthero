@@ -13,6 +13,7 @@ export type {
   ProviderContext,
   ProviderReadInput,
   ProviderReadOutput,
+  ProviderImageInput,
   ProviderProposeInput,
   ProviderProposeOutput,
   ProviderApplyInput,
@@ -97,3 +98,54 @@ export type {
   IncidentDrillResult,
 } from "./incident";
 export { redactPublicDescription, runIncidentDrill } from "./incident";
+
+export type {
+  ConnectionAction,
+  ConnectionOutcome,
+  ConnectionLogEntry,
+  ConnectionLogSnapshot,
+} from "./connection-log";
+export { ProviderConnectionLog } from "./connection-log";
+
+export type {
+  LocalModelDeclaredCapabilities,
+  LocalModelProfile,
+  LocalModelCapabilities,
+  LocalEndpointValidation,
+  DetectLocalCapabilitiesOptions,
+  LocalModelProviderOptions,
+  LocalModelConnection,
+  ConnectLocalModelOptions,
+  LocalCloudFallback,
+  CloudFallbackState,
+  CloudFallbackConsent,
+  CloudFallbackStatus,
+  LocalTaskOutcome,
+  LocalModelGatewayOptions,
+} from "./local";
+export {
+  validateLocalEndpoint,
+  capabilitiesSupportImages,
+  assertInputCapability,
+  detectLocalModelCapabilities,
+  LocalModelProvider,
+  connectLocalModel,
+  createDeclaredLocalModelProvider,
+  LocalModelGateway,
+  createLocalModelGateway,
+} from "./local";
+
+export type {
+  PriceRate,
+  ModelPriceEntry,
+  PriceTable,
+  CreatePriceTableInput,
+  TaskUsageCounts,
+  TaskUsageResponse,
+  CostLineKind,
+  TaskCostLine,
+  TaskCostResponseReport,
+  UnknownRateEntry,
+  TaskCostReport,
+} from "./pricing";
+export { createPriceTable, computeTaskCost } from "./pricing";

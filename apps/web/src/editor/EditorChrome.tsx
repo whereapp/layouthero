@@ -13,6 +13,7 @@ import { CommandPalette } from "./CommandPalette.tsx";
 import { HistoryDialog } from "./HistoryDialog.tsx";
 import { isIsolatedKeyEvent } from "./inputGuard.ts";
 import type { EditorSession } from "./useEditorSession.ts";
+import type { ClipboardCommandActions } from "./useClipboard.tsx";
 
 export interface EditorChromeProps {
   editor: EditorSession;
@@ -23,6 +24,7 @@ export interface EditorChromeProps {
   onTool: (tool: CanvasTool) => void;
   canvasActions: React.RefObject<CanvasActions | null>;
   onOpenCopyProject?: (projectId: string, pageId: string) => void;
+  clipboard?: ClipboardCommandActions;
 }
 
 function focusLayers() {
@@ -46,6 +48,7 @@ export const EditorChrome: React.FC<EditorChromeProps> = ({
   onTool,
   canvasActions,
   onOpenCopyProject,
+  clipboard,
 }) => {
   const [paletteOpen, setPaletteOpen] = React.useState(false);
   const [historyOpen, setHistoryOpen] = React.useState(false);
@@ -83,6 +86,11 @@ export const EditorChrome: React.FC<EditorChromeProps> = ({
       fitSelection: () => canvasActions.current?.fitSelection(),
       focusLayers,
       focusInspector,
+      copy: clipboard?.copy,
+      paste: clipboard?.paste,
+      pasteInPlace: clipboard?.pasteInPlace,
+      copyStyle: clipboard?.copyStyle,
+      pasteStyle: clipboard?.pasteStyle,
     },
   );
   commandsRef.current = commands;
@@ -94,17 +102,21 @@ export const EditorChrome: React.FC<EditorChromeProps> = ({
       if (!shortcut) return;
       const found = commandForShortcut(commandsRef.current, shortcut);
       if (!found) return;
-      event.preventDefault();
       if (found === "conflict") {
+        event.preventDefault();
         editorRef.current.notify(
           `Skrót ${formatShortcut(shortcut) ?? shortcut} jest przypisany więcej niż jednemu poleceniu.`,
         );
         return;
       }
       if (!found.available) {
+        event.preventDefault();
         editorRef.current.notify(found.unavailableReason ?? "Polecenie jest niedostępne.");
         return;
       }
+      // Let the native paste event reach the clipboard handler (it carries images/files).
+      if (found.id === "paste") return;
+      event.preventDefault();
       found.run();
     };
     window.addEventListener("keydown", onKey);

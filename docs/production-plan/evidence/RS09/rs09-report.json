@@ -1,0 +1,78 @@
+{
+  "generatedAt": "2026-12-19T16:32:10.765Z",
+  "futureArchive": {
+    "errors": [
+      "Unsupported archive_version 2; this build supports version 1.",
+      "This file requires a newer version of LayoutHero (archive_version 2 (supported: 1); format_version 2 (supported: 1); required features: document.format.2, future-layers-v2). Update LayoutHero to open it. The original file was not changed and can be kept."
+    ],
+    "newerFormat": {
+      "newerFormat": true,
+      "preserveOriginal": true,
+      "downgrade": "forbidden",
+      "updateRequired": true,
+      "detected": {
+        "archiveVersion": 2,
+        "formatVersion": 2,
+        "requiredFeatures": [
+          "document.format.2",
+          "future-layers-v2"
+        ]
+      },
+      "supported": {
+        "archiveVersion": 1,
+        "formatVersion": 1,
+        "features": [
+          "document.format.1",
+          "text.body",
+          "tokens.modes",
+          "components.variants"
+        ]
+      },
+      "unsupportedFeatures": [
+        "document.format.2",
+        "future-layers-v2"
+      ],
+      "message": "This file requires a newer version of LayoutHero (archive_version 2 (supported: 1); format_version 2 (supported: 1); required features: document.format.2, future-layers-v2). Update LayoutHero to open it. The original file was not changed and can be kept."
+    }
+  },
+  "requiredFeatureArchive": {
+    "errors": [
+      "Unsupported required features: future-layers-v2.",
+      "This file requires a newer version of LayoutHero (archive_version 1 (supported: 1); format_version 1 (supported: 1); required features: future-layers-v2). Update LayoutHero to open it. The original file was not changed and can be kept."
+    ]
+  },
+  "packFuture": {
+    "ok": false,
+    "errors": [
+      "Refusing to save lossily: This file requires a newer version of LayoutHero (format_version 2 (supported: 1)). Update LayoutHero to open it. The original file was not changed and can be kept."
+    ],
+    "newerFormat": {
+      "newerFormat": true,
+      "preserveOriginal": true,
+      "downgrade": "forbidden",
+      "updateRequired": true,
+      "detected": {
+        "formatVersion": 2,
+        "requiredFeatures": []
+      },
+      "supported": {
+        "archiveVersion": 1,
+        "formatVersion": 1,
+        "features": [
+          "document.format.1",
+          "text.body",
+          "tokens.modes",
+          "components.variants"
+        ]
+      },
+      "unsupportedFeatures": [],
+      "message": "This file requires a newer version of LayoutHero (format_version 2 (supported: 1)). Update LayoutHero to open it. The original file was not changed and can be kept."
+    }
+  },
+  "migrateFuture": {
+    "ok": false,
+    "errors": [
+      "Unsupported format version: 2. This file requires a newer version of LayoutHero (format_version 2 (supported: 1)). Update LayoutHero to open it. The original file was not changed and can be kept."
+    ]
+  }
+}

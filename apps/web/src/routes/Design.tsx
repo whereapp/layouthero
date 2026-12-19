@@ -33,6 +33,7 @@ import { updateNodeCommand } from "../canvas/nodeCommand.ts";
 import type { CanvasBatch, CanvasTool, SceneBox } from "../canvas/types.ts";
 import type { RustRenderer } from "@layouthero/renderer";
 import { EditorChrome } from "../editor/EditorChrome.tsx";
+import { useEditorClipboard } from "../editor/useClipboard.tsx";
 import type { EditorSession } from "../editor/useEditorSession.ts";
 import {
   StorageError,
@@ -286,7 +287,11 @@ export const Design: React.FC<DesignProps> = ({
       if (kind !== "lhproj") return;
       const unpacked = await unpackArchiveBytes(rawData);
       if (!unpacked.ok || !unpacked.archive) {
-        editor?.notify?.(`Import failed: ${unpacked.errors.join(", ")}`);
+        if (unpacked.newerFormat) {
+          editor?.notify?.(`Import failed: ${unpacked.newerFormat.message}`);
+        } else {
+          editor?.notify?.(`Import failed: ${unpacked.errors.join(", ")}`);
+        }
         return;
       }
       if (!unpacked.archive.document || typeof unpacked.archive.document !== "object") {
@@ -477,6 +482,20 @@ export const Design: React.FC<DesignProps> = ({
     return node ? `Selected ${node.name} (${node.kind}).` : PANELS.inspector.description;
   }, [page, selection]);
 
+  const clipboard = useEditorClipboard({
+    document,
+    pageId,
+    selection,
+    setSelection,
+    onCommand,
+    canEdit,
+    notify: (message) => editor?.notify?.(message),
+    assets,
+    assetBytes,
+    assetPersistence,
+    rememberAsset,
+  });
+
   const tree = hasPage && document && pageId ? (
     <LayerTree
       document={document}
@@ -560,6 +579,7 @@ export const Design: React.FC<DesignProps> = ({
             onTool={setTool}
             canvasActions={canvasActions}
             onOpenCopyProject={onOpenCopyProject}
+            clipboard={clipboard.actions}
           />
         ) : null}
         {canEdit && document ? (
@@ -868,6 +888,7 @@ export const Design: React.FC<DesignProps> = ({
         </>
       ) : null}
       {editNotice ? <p className="lh-editor-note" role="status">{editNotice}</p> : null}
+      {clipboard.dialog}
       <ImportWizard
         isOpen={importOpen}
         onClose={() => setImportOpen(false)}

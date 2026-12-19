@@ -1,0 +1,419 @@
+{
+  "card": "DS01",
+  "fixture": "card with fill/gap/radius bindings and base->semantic->component spacing chain",
+  "tokens": [
+    {
+      "id": "tok-color-base",
+      "name": "palette.ink",
+      "kind": "color",
+      "tier": "base",
+      "value": {
+        "r": 24,
+        "g": 27,
+        "b": 37,
+        "a": 255
+      },
+      "alias": null
+    },
+    {
+      "id": "tok-color-semantic",
+      "name": "semantic.surface",
+      "kind": "color",
+      "tier": "semantic",
+      "value": null,
+      "alias": "tok-color-base"
+    },
+    {
+      "id": "tok-color-component",
+      "name": "component.card.fill",
+      "kind": "color",
+      "tier": "component",
+      "value": null,
+      "alias": "tok-color-semantic"
+    },
+    {
+      "id": "tok-space-base",
+      "name": "space.base",
+      "kind": "spacing",
+      "tier": "base",
+      "value": {
+        "value": 16,
+        "unit": "px"
+      },
+      "alias": null
+    },
+    {
+      "id": "tok-space-semantic",
+      "name": "semantic.gap.md",
+      "kind": "spacing",
+      "tier": "semantic",
+      "value": 0,
+      "alias": "tok-space-base"
+    },
+    {
+      "id": "tok-space-component",
+      "name": "component.card.gap",
+      "kind": "spacing",
+      "tier": "component",
+      "value": 0,
+      "alias": "tok-space-semantic"
+    },
+    {
+      "id": "tok-type-base",
+      "name": "type.family.body",
+      "kind": "typography",
+      "tier": "base",
+      "value": {
+        "font_family": "Inter",
+        "font_size": 14,
+        "line_height": 21,
+        "font_weight": 400
+      },
+      "alias": null
+    },
+    {
+      "id": "tok-radius-base",
+      "name": "radius.card",
+      "kind": "radius",
+      "tier": "base",
+      "value": "0.5rem",
+      "alias": null
+    }
+  ],
+  "type_graph": {
+    "nodes": [
+      {
+        "id": {
+          "value": "tok-color-base"
+        },
+        "name": "palette.ink",
+        "kind": "color",
+        "tier": "base",
+        "alias_target": null,
+        "mode_alias_targets": {},
+        "aliased_by": [
+          {
+            "value": "tok-color-semantic"
+          }
+        ]
+      },
+      {
+        "id": {
+          "value": "tok-color-semantic"
+        },
+        "name": "semantic.surface",
+        "kind": "color",
+        "tier": "semantic",
+        "alias_target": {
+          "value": "tok-color-base"
+        },
+        "mode_alias_targets": {},
+        "aliased_by": [
+          {
+            "value": "tok-color-component"
+          }
+        ]
+      },
+      {
+        "id": {
+          "value": "tok-color-component"
+        },
+        "name": "component.card.fill",
+        "kind": "color",
+        "tier": "component",
+        "alias_target": {
+          "value": "tok-color-semantic"
+        },
+        "mode_alias_targets": {},
+        "aliased_by": []
+      },
+      {
+        "id": {
+          "value": "tok-space-base"
+        },
+        "name": "space.base",
+        "kind": "spacing",
+        "tier": "base",
+        "alias_target": null,
+        "mode_alias_targets": {},
+        "aliased_by": [
+          {
+            "value": "tok-space-semantic"
+          }
+        ]
+      },
+      {
+        "id": {
+          "value": "tok-space-semantic"
+        },
+        "name": "semantic.gap.md",
+        "kind": "spacing",
+        "tier": "semantic",
+        "alias_target": {
+          "value": "tok-space-base"
+        },
+        "mode_alias_targets": {},
+        "aliased_by": [
+          {
+            "value": "tok-space-component"
+          }
+        ]
+      },
+      {
+        "id": {
+          "value": "tok-space-component"
+        },
+        "name": "component.card.gap",
+        "kind": "spacing",
+        "tier": "component",
+        "alias_target": {
+          "value": "tok-space-semantic"
+        },
+        "mode_alias_targets": {},
+        "aliased_by": []
+      },
+      {
+        "id": {
+          "value": "tok-type-base"
+        },
+        "name": "type.family.body",
+        "kind": "typography",
+        "tier": "base",
+        "alias_target": null,
+        "mode_alias_targets": {},
+        "aliased_by": []
+      },
+      {
+        "id": {
+          "value": "tok-radius-base"
+        },
+        "name": "radius.card",
+        "kind": "radius",
+        "tier": "base",
+        "alias_target": null,
+        "mode_alias_targets": {},
+        "aliased_by": []
+      }
+    ],
+    "edges": [
+      {
+        "from": {
+          "value": "tok-color-semantic"
+        },
+        "to": {
+          "value": "tok-color-base"
+        },
+        "via": "alias"
+      },
+      {
+        "from": {
+          "value": "tok-color-component"
+        },
+        "to": {
+          "value": "tok-color-semantic"
+        },
+        "via": "alias"
+      },
+      {
+        "from": {
+          "value": "tok-space-semantic"
+        },
+        "to": {
+          "value": "tok-space-base"
+        },
+        "via": "alias"
+      },
+      {
+        "from": {
+          "value": "tok-space-component"
+        },
+        "to": {
+          "value": "tok-space-semantic"
+        },
+        "via": "alias"
+      }
+    ],
+    "by_tier": {
+      "base": [
+        {
+          "value": "tok-color-base"
+        },
+        {
+          "value": "tok-space-base"
+        },
+        {
+          "value": "tok-type-base"
+        },
+        {
+          "value": "tok-radius-base"
+        }
+      ],
+      "semantic": [
+        {
+          "value": "tok-color-semantic"
+        },
+        {
+          "value": "tok-space-semantic"
+        }
+      ],
+      "component": [
+        {
+          "value": "tok-color-component"
+        },
+        {
+          "value": "tok-space-component"
+        }
+      ],
+      "unclassified": []
+    }
+  },
+  "propagation": {
+    "base_change": {
+      "from": {
+        "value": 16,
+        "unit": "px"
+      },
+      "to": {
+        "value": 20,
+        "unit": "px"
+      }
+    },
+    "before": {
+      "semantic_gap": {
+        "ok": true,
+        "value": {
+          "id": {
+            "value": "tok-space-semantic"
+          },
+          "kind": "spacing",
+          "theme": "light",
+          "typed": {
+            "kind": "spacing",
+            "value": 16
+          },
+          "alias_trail": [
+            {
+              "value": "tok-space-semantic"
+            },
+            {
+              "value": "tok-space-base"
+            }
+          ],
+          "missing_theme_value": false,
+          "used_fallback": false
+        }
+      },
+      "component_gap": {
+        "ok": true,
+        "value": {
+          "id": {
+            "value": "tok-space-component"
+          },
+          "kind": "spacing",
+          "theme": "light",
+          "typed": {
+            "kind": "spacing",
+            "value": 16
+          },
+          "alias_trail": [
+            {
+              "value": "tok-space-component"
+            },
+            {
+              "value": "tok-space-semantic"
+            },
+            {
+              "value": "tok-space-base"
+            }
+          ],
+          "missing_theme_value": false,
+          "used_fallback": false
+        }
+      },
+      "node_layout": {
+        "kind": "column",
+        "gap": 16,
+        "padding": {
+          "top": 4,
+          "right": 4,
+          "bottom": 4,
+          "left": 4
+        },
+        "align": "start"
+      }
+    },
+    "after": {
+      "semantic_gap": {
+        "ok": true,
+        "value": {
+          "id": {
+            "value": "tok-space-semantic"
+          },
+          "kind": "spacing",
+          "theme": "light",
+          "typed": {
+            "kind": "spacing",
+            "value": 20
+          },
+          "alias_trail": [
+            {
+              "value": "tok-space-semantic"
+            },
+            {
+              "value": "tok-space-base"
+            }
+          ],
+          "missing_theme_value": false,
+          "used_fallback": false
+        }
+      },
+      "component_gap": {
+        "ok": true,
+        "value": {
+          "id": {
+            "value": "tok-space-component"
+          },
+          "kind": "spacing",
+          "theme": "light",
+          "typed": {
+            "kind": "spacing",
+            "value": 20
+          },
+          "alias_trail": [
+            {
+              "value": "tok-space-component"
+            },
+            {
+              "value": "tok-space-semantic"
+            },
+            {
+              "value": "tok-space-base"
+            }
+          ],
+          "missing_theme_value": false,
+          "used_fallback": false
+        }
+      },
+      "node_layout": {
+        "kind": "column",
+        "gap": 20,
+        "padding": {
+          "top": 4,
+          "right": 4,
+          "bottom": 4,
+          "left": 4
+        },
+        "align": "start"
+      }
+    }
+  },
+  "negative_probe": {
+    "input": {
+      "token": "semantic.gap.md",
+      "path": "tokens[0].value",
+      "value": "150ms"
+    },
+    "expected": "rejected with INVALID_FORMAT, time unit 'ms' and full token path",
+    "actual": "test ds-tokens.test.ts asserts INVALID_FORMAT, tokens[0].value, time unit 'ms', semantic.gap.md and unchanged document revision"
+  }
+}

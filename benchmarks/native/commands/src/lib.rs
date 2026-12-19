@@ -3080,6 +3080,8 @@ mod tests {
                 value: serde_json::json!({"r": 0, "g": 0, "b": 0, "a": 255}),
                 alias: Some(b.clone()),
                 modes: None,
+                tier: None,
+                extensions: None,
             },
             lh_core::Token {
                 id: b,
@@ -3088,6 +3090,8 @@ mod tests {
                 value: serde_json::json!({"r": 0, "g": 0, "b": 0, "a": 255}),
                 alias: Some(a),
                 modes: None,
+                tier: None,
+                extensions: None,
             },
         ];
         let err = DocumentStore::new(doc).unwrap_err();
@@ -4315,6 +4319,8 @@ mod tests {
                                     serde_json::json!({"r": 178, "g": 169, "b": 255, "a": 255}),
                                 ),
                             }),
+                            tier: None,
+                            extensions: None,
                         },
                     },
                     Operation::CreateToken {
@@ -4325,6 +4331,8 @@ mod tests {
                             value: serde_json::json!({}),
                             alias: Some(tok_base.clone()),
                             modes: None,
+                            tier: None,
+                            extensions: None,
                         },
                     },
                     Operation::BindToken {
@@ -4438,6 +4446,8 @@ mod tests {
                             value: serde_json::json!({"r": 88, "g": 73, "b": 213, "a": 255}),
                             alias: None,
                             modes: None,
+                            tier: None,
+                            extensions: None,
                         },
                     },
                     Operation::CreateToken {
@@ -4448,6 +4458,8 @@ mod tests {
                             value: serde_json::json!({"r": 16, "g": 185, "b": 129, "a": 255}),
                             alias: None,
                             modes: None,
+                            tier: None,
+                            extensions: None,
                         },
                     },
                 ],

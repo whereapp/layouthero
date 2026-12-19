@@ -1,0 +1,302 @@
+{
+  "card": "DS03",
+  "apply_ok": true,
+  "import_errors": [],
+  "import_warnings": [],
+  "compared_rows": 12,
+  "equal_rows": 12,
+  "rows": [
+    {
+      "id": "tok-indigo",
+      "name": "palette.indigo",
+      "theme": "light",
+      "project_a": {
+        "kind": "color",
+        "value": {
+          "r": 88,
+          "g": 73,
+          "b": 213,
+          "a": 255
+        }
+      },
+      "project_b": {
+        "kind": "color",
+        "value": {
+          "r": 88,
+          "g": 73,
+          "b": 213,
+          "a": 255
+        }
+      },
+      "alias_trail_a": [
+        "tok-indigo"
+      ],
+      "alias_trail_b": [
+        "tok-indigo"
+      ],
+      "equal": true
+    },
+    {
+      "id": "tok-indigo",
+      "name": "palette.indigo",
+      "theme": "dark",
+      "project_a": {
+        "kind": "color",
+        "value": {
+          "r": 88,
+          "g": 73,
+          "b": 213,
+          "a": 255
+        }
+      },
+      "project_b": {
+        "kind": "color",
+        "value": {
+          "r": 88,
+          "g": 73,
+          "b": 213,
+          "a": 255
+        }
+      },
+      "alias_trail_a": [
+        "tok-indigo"
+      ],
+      "alias_trail_b": [
+        "tok-indigo"
+      ],
+      "equal": true
+    },
+    {
+      "id": "tok-accent",
+      "name": "semantic.accent",
+      "theme": "light",
+      "project_a": {
+        "kind": "color",
+        "value": {
+          "r": 88,
+          "g": 73,
+          "b": 213,
+          "a": 255
+        }
+      },
+      "project_b": {
+        "kind": "color",
+        "value": {
+          "r": 88,
+          "g": 73,
+          "b": 213,
+          "a": 255
+        }
+      },
+      "alias_trail_a": [
+        "tok-accent"
+      ],
+      "alias_trail_b": [
+        "tok-accent"
+      ],
+      "equal": true
+    },
+    {
+      "id": "tok-accent",
+      "name": "semantic.accent",
+      "theme": "dark",
+      "project_a": {
+        "kind": "color",
+        "value": {
+          "r": 178,
+          "g": 169,
+          "b": 255,
+          "a": 255
+        }
+      },
+      "project_b": {
+        "kind": "color",
+        "value": {
+          "r": 178,
+          "g": 169,
+          "b": 255,
+          "a": 255
+        }
+      },
+      "alias_trail_a": [
+        "tok-accent"
+      ],
+      "alias_trail_b": [
+        "tok-accent"
+      ],
+      "equal": true
+    },
+    {
+      "id": "tok-space-base",
+      "name": "space.base",
+      "theme": "light",
+      "project_a": {
+        "kind": "spacing",
+        "value": 16
+      },
+      "project_b": {
+        "kind": "spacing",
+        "value": 16
+      },
+      "alias_trail_a": [
+        "tok-space-base"
+      ],
+      "alias_trail_b": [
+        "tok-space-base"
+      ],
+      "equal": true
+    },
+    {
+      "id": "tok-space-base",
+      "name": "space.base",
+      "theme": "dark",
+      "project_a": {
+        "kind": "spacing",
+        "value": 16
+      },
+      "project_b": {
+        "kind": "spacing",
+        "value": 16
+      },
+      "alias_trail_a": [
+        "tok-space-base"
+      ],
+      "alias_trail_b": [
+        "tok-space-base"
+      ],
+      "equal": true
+    },
+    {
+      "id": "tok-gap-semantic",
+      "name": "semantic.gap",
+      "theme": "light",
+      "project_a": {
+        "kind": "spacing",
+        "value": 16
+      },
+      "project_b": {
+        "kind": "spacing",
+        "value": 16
+      },
+      "alias_trail_a": [
+        "tok-gap-semantic",
+        "tok-space-base"
+      ],
+      "alias_trail_b": [
+        "tok-gap-semantic",
+        "tok-space-base"
+      ],
+      "equal": true
+    },
+    {
+      "id": "tok-gap-semantic",
+      "name": "semantic.gap",
+      "theme": "dark",
+      "project_a": {
+        "kind": "spacing",
+        "value": 16
+      },
+      "project_b": {
+        "kind": "spacing",
+        "value": 16
+      },
+      "alias_trail_a": [
+        "tok-gap-semantic",
+        "tok-space-base"
+      ],
+      "alias_trail_b": [
+        "tok-gap-semantic",
+        "tok-space-base"
+      ],
+      "equal": true
+    },
+    {
+      "id": "tok-card-gap",
+      "name": "component.card.gap",
+      "theme": "light",
+      "project_a": {
+        "kind": "spacing",
+        "value": 16
+      },
+      "project_b": {
+        "kind": "spacing",
+        "value": 16
+      },
+      "alias_trail_a": [
+        "tok-card-gap",
+        "tok-gap-semantic",
+        "tok-space-base"
+      ],
+      "alias_trail_b": [
+        "tok-card-gap",
+        "tok-gap-semantic",
+        "tok-space-base"
+      ],
+      "equal": true
+    },
+    {
+      "id": "tok-card-gap",
+      "name": "component.card.gap",
+      "theme": "dark",
+      "project_a": {
+        "kind": "spacing",
+        "value": 16
+      },
+      "project_b": {
+        "kind": "spacing",
+        "value": 16
+      },
+      "alias_trail_a": [
+        "tok-card-gap",
+        "tok-gap-semantic",
+        "tok-space-base"
+      ],
+      "alias_trail_b": [
+        "tok-card-gap",
+        "tok-gap-semantic",
+        "tok-space-base"
+      ],
+      "equal": true
+    },
+    {
+      "id": "tok-radius",
+      "name": "radius.card",
+      "theme": "light",
+      "project_a": {
+        "kind": "radius",
+        "value": 8
+      },
+      "project_b": {
+        "kind": "radius",
+        "value": 8
+      },
+      "alias_trail_a": [
+        "tok-radius"
+      ],
+      "alias_trail_b": [
+        "tok-radius"
+      ],
+      "equal": true
+    },
+    {
+      "id": "tok-radius",
+      "name": "radius.card",
+      "theme": "dark",
+      "project_a": {
+        "kind": "radius",
+        "value": 8
+      },
+      "project_b": {
+        "kind": "radius",
+        "value": 8
+      },
+      "alias_trail_a": [
+        "tok-radius"
+      ],
+      "alias_trail_b": [
+        "tok-radius"
+      ],
+      "equal": true
+    }
+  ]
+}
