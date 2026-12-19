@@ -1,0 +1,105 @@
+import {
+  probeStorageCapabilities,
+  type StorageCapabilityReport,
+} from "./compatibility.ts";
+import {
+  isTemporaryModeEnabled,
+  setTemporaryModeEnabled,
+} from "./temporaryMode.ts";
+
+export interface StorageCapabilityState {
+  started: boolean;
+  report: StorageCapabilityReport | null;
+  temporaryMode: boolean;
+}
+
+type Listener = () => void;
+
+export interface StorageCapabilityStoreDeps {
+  probe?: () => Promise<StorageCapabilityReport>;
+  isTemporaryMode?: () => boolean;
+  setTemporaryMode?: (enabled: boolean) => void;
+}
+
+export class StorageCapabilityStore {
+  private state: StorageCapabilityState = {
+    started: false,
+    report: null,
+    temporaryMode: false,
+  };
+  private readonly listeners = new Set<Listener>();
+  private readonly probe: () => Promise<StorageCapabilityReport>;
+  private readonly isTemporaryMode: () => boolean;
+  private readonly setTemporaryMode: (enabled: boolean) => void;
+  private startedPromise: Promise<void> | null = null;
+
+  constructor(deps: StorageCapabilityStoreDeps = {}) {
+    this.probe = deps.probe ?? (() => probeStorageCapabilities());
+    this.isTemporaryMode = deps.isTemporaryMode ?? isTemporaryModeEnabled;
+    this.setTemporaryMode = deps.setTemporaryMode ?? setTemporaryModeEnabled;
+  }
+
+  getState(): StorageCapabilityState {
+    return this.state;
+  }
+
+  subscribe(listener: Listener): () => void {
+    this.listeners.add(listener);
+    return () => {
+      this.listeners.delete(listener);
+    };
+  }
+
+  private setState(patch: Partial<StorageCapabilityState>): void {
+    this.state = { ...this.state, ...patch };
+    for (const listener of [...this.listeners]) {
+      try {
+        listener();
+      } catch {
+        // The banner listener must not break storage capability probing.
+      }
+    }
+  }
+
+  start(): Promise<void> {
+    if (this.startedPromise) return this.startedPromise;
+    this.setState({
+      started: true,
+      temporaryMode: this.isTemporaryMode(),
+    });
+    this.startedPromise = (async () => {
+      try {
+        const report = await this.probe();
+        this.setState({ report, temporaryMode: this.isTemporaryMode() });
+      } catch {
+        this.setState({ report: null, temporaryMode: this.isTemporaryMode() });
+      }
+    })();
+    return this.startedPromise;
+  }
+
+  refreshTemporaryMode(): void {
+    this.setState({ temporaryMode: this.isTemporaryMode() });
+  }
+
+  enableTemporaryMode(): void {
+    this.setTemporaryMode(true);
+    this.setState({ temporaryMode: true });
+  }
+
+  disableTemporaryMode(): void {
+    this.setTemporaryMode(false);
+    this.setState({ temporaryMode: false });
+  }
+
+  reset(): void {
+    this.startedPromise = null;
+    this.setState({ started: false, report: null, temporaryMode: false });
+  }
+}
+
+export const storageCapabilityStore = new StorageCapabilityStore();
+
+export function startStorageCapabilityProbe(): Promise<void> {
+  return storageCapabilityStore.start();
+}

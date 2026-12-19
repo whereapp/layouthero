@@ -15,6 +15,7 @@ import { createCheckpointRepository, createProjectSession, type ProjectStorageSe
 import { LocalProjectContext, type LocalProject } from "./components/LocalProjectContext";
 import { OfflineBanner } from "./components/OfflineBanner";
 import { ViewErrorBoundary, ViewFaultProbe } from "./components/ViewErrorBoundary";
+import { StorageCompatibilityBanner } from "./components/StorageCompatibilityBanner";
 import { modifierLabel } from "./editor/commands";
 import { resolveTheme, updatePreferences, usePreferences } from "./preferences";
 import {
@@ -204,6 +205,7 @@ function AppContent() {
   return (
     <>
       <OfflineBanner />
+      <StorageCompatibilityBanner />
       <Workspace
         theme={theme}
         onThemeToggle={handleThemeToggle}

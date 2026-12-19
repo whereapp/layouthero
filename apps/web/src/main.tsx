@@ -3,6 +3,7 @@ import ReactDOM from "react-dom/client";
 import App from "./App";
 import "./index.css";
 import { startOfflineRuntime } from "./offline/registerOffline.ts";
+import { startStorageCapabilityProbe } from "./storage/storageCapabilityStore.ts";
 
 ReactDOM.createRoot(document.getElementById("root")!).render(
   <React.StrictMode>
@@ -22,3 +23,4 @@ if (typeof window.__lhBootTimer === "number") {
 }
 
 void startOfflineRuntime();
+void startStorageCapabilityProbe();
