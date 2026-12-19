@@ -33,6 +33,8 @@ import { updateNodeCommand } from "../canvas/nodeCommand.ts";
 import type { CanvasBatch, CanvasTool, SceneBox } from "../canvas/types.ts";
 import type { RustRenderer } from "@layouthero/renderer";
 import { EditorChrome } from "../editor/EditorChrome.tsx";
+import { ViewErrorBoundary, ViewFaultProbe } from "../components/ViewErrorBoundary";
+import { hasAnySafeMode } from "../components/viewSafeMode.ts";
 import { useEditorClipboard } from "../editor/useClipboard.tsx";
 import type { EditorSession } from "../editor/useEditorSession.ts";
 import {
@@ -76,6 +78,7 @@ export interface DesignProps {
   assetPersistence?: DesignAssetPersistence;
   onImportLhproj?: (summary: LhprojImportSummary) => Promise<void> | void;
   onOpenCopyProject?: (projectId: string, pageId: string) => void;
+  onDownloadRecovery?: () => Promise<boolean>;
 }
 
 export const Design: React.FC<DesignProps> = ({
@@ -89,8 +92,12 @@ export const Design: React.FC<DesignProps> = ({
   assetPersistence,
   onImportLhproj,
   onOpenCopyProject,
+  onDownloadRecovery,
 }) => {
   const [activePanel, setActivePanel] = React.useState<Panel | null>(null);
+  const [safeMode, setSafeMode] = React.useState(() => hasAnySafeMode());
+  const handleSafeMode = React.useCallback(() => setSafeMode(true), []);
+  const handleExitSafeMode = React.useCallback(() => setSafeMode(hasAnySafeMode()), []);
   const [leftTab, setLeftTab] = React.useState<LeftTab>("layers");
   const [tool, setTool] = React.useState<CanvasTool>("select");
   const [selection, setSelection] = React.useState<string[]>([]);
@@ -511,6 +518,12 @@ export const Design: React.FC<DesignProps> = ({
     <div className="lh-route lh-design">
       <h1>Design</h1>
       <p className="lh-subtitle">Canvas editor. Frame, shape, text, and layer tools.</p>
+      {safeMode ? (
+        <p className="lh-projects-banner" role="status" data-testid="safe-mode-banner">
+          Tryb bezpieczny: rozszerzone panele są wyłączone. Dokument i niezapisane zmiany pozostają w edytorze;
+          pobierz kopię odzyskiwania z panelu błędu.
+        </p>
+      ) : null}
       <div className="lh-design-toolbar">
         <Button
           variant="ghost"
@@ -720,42 +733,62 @@ export const Design: React.FC<DesignProps> = ({
             <button
               type="button"
               role="tab"
-              aria-selected={leftTab === "layers"}
-              className={`lh-design-panel-tab ${leftTab === "layers" ? "lh-design-panel-tab--active" : ""}`}
+              aria-selected={leftTab === "layers" || safeMode}
+              className={`lh-design-panel-tab ${leftTab === "layers" || safeMode ? "lh-design-panel-tab--active" : ""}`}
               onClick={() => setLeftTab("layers")}
             >
               Layers
             </button>
-            <button
-              type="button"
-              role="tab"
-              aria-selected={leftTab === "library"}
-              className={`lh-design-panel-tab ${leftTab === "library" ? "lh-design-panel-tab--active" : ""}`}
-              onClick={() => setLeftTab("library")}
-            >
-              Library
-            </button>
+            {!safeMode ? (
+              <button
+                type="button"
+                role="tab"
+                aria-selected={leftTab === "library"}
+                className={`lh-design-panel-tab ${leftTab === "library" ? "lh-design-panel-tab--active" : ""}`}
+                onClick={() => setLeftTab("library")}
+              >
+                Library
+              </button>
+            ) : null}
           </div>
-          {leftTab === "layers" ? (
+          {leftTab === "layers" || safeMode ? (
             <>
               <h2>{PANELS.layers.title}</h2>
-              {tree ?? <p>{PANELS.layers.description}</p>}
+              <ViewErrorBoundary
+                scope="panel"
+                label="Warstwy"
+                onDownloadRecovery={onDownloadRecovery}
+                onSafeMode={handleSafeMode}
+                onExitSafeMode={handleExitSafeMode}
+              >
+                <ViewFaultProbe scope="panel" />
+                {tree ?? <p>{PANELS.layers.description}</p>}
+              </ViewErrorBoundary>
             </>
           ) : (
             <>
               <h2>{PANELS.library.title}</h2>
-              {hasPage && onCommand ? (
-                <LibraryPanel
-                  document={document!}
-                  pageId={pageId!}
-                  selection={selection}
-                  onCommand={onCommand}
-                  onPreview={onPreview}
-                  onSelectionChange={setSelection}
-                />
-              ) : (
-                <p>{PANELS.library.description}</p>
-              )}
+              <ViewErrorBoundary
+                scope="panel"
+                label="Biblioteka"
+                onDownloadRecovery={onDownloadRecovery}
+                onSafeMode={handleSafeMode}
+                onExitSafeMode={handleExitSafeMode}
+              >
+                <ViewFaultProbe scope="panel" />
+                {hasPage && onCommand ? (
+                  <LibraryPanel
+                    document={document!}
+                    pageId={pageId!}
+                    selection={selection}
+                    onCommand={onCommand}
+                    onPreview={onPreview}
+                    onSelectionChange={setSelection}
+                  />
+                ) : (
+                  <p>{PANELS.library.description}</p>
+                )}
+              </ViewErrorBoundary>
             </>
           )}
         </aside>
@@ -773,38 +806,56 @@ export const Design: React.FC<DesignProps> = ({
               Frame commands are not connected. Pass onCommand through DocumentStore.applyBatch. This screen does not save.
             </p>
           ) : (
-      <CanvasViewport
-        document={document}
-        pageId={pageId}
-        tool={tool}
-        onToolChange={setTool}
-        selection={selection}
-        onSelectionChange={setSelection}
-        onCommand={onCommand}
-        onPreview={onPreview}
-        loadRenderer={loadRenderer}
-        bindCommands={editor ? bindCommands : undefined}
-        onSceneChange={setProjectedNodes}
-        previewWidth={previewWidthState}
-        onPreviewWidthChange={setPreviewWidthState}
-        assetUrls={assetUrls}
-        assetsLoading={!assetsLoaded}
-        onReattachAsset={handleReattachAsset}
-      />
+            <ViewErrorBoundary
+              scope="renderer"
+              label="Renderer"
+              onDownloadRecovery={onDownloadRecovery}
+              onSafeMode={handleSafeMode}
+                onExitSafeMode={handleExitSafeMode}
+            >
+              <ViewFaultProbe scope="renderer" />
+              <CanvasViewport
+                document={document}
+                pageId={pageId}
+                tool={tool}
+                onToolChange={setTool}
+                selection={selection}
+                onSelectionChange={setSelection}
+                onCommand={onCommand}
+                onPreview={onPreview}
+                loadRenderer={loadRenderer}
+                bindCommands={editor ? bindCommands : undefined}
+                onSceneChange={setProjectedNodes}
+                previewWidth={previewWidthState}
+                onPreviewWidthChange={setPreviewWidthState}
+                assetUrls={assetUrls}
+                assetsLoading={!assetsLoaded}
+                onReattachAsset={handleReattachAsset}
+              />
+            </ViewErrorBoundary>
           )}
         </section>
         <aside className="lh-design-panel" aria-label="Inspector" tabIndex={-1}>
           <h2>{PANELS.inspector.title}</h2>
           {hasPage && onCommand ? (
-            <InspectorPanel
-              document={document!}
-              pageId={pageId!}
-              selection={selection}
-              onCommand={onCommand}
-              onPreview={onPreview}
-              onSelectionChange={setSelection}
-              projectedNodes={projectedNodes}
-            />
+            <ViewErrorBoundary
+              scope="inspector"
+              label="Inspektor"
+              onDownloadRecovery={onDownloadRecovery}
+              onSafeMode={handleSafeMode}
+                onExitSafeMode={handleExitSafeMode}
+            >
+              <ViewFaultProbe scope="inspector" />
+              <InspectorPanel
+                document={document!}
+                pageId={pageId!}
+                selection={selection}
+                onCommand={onCommand}
+                onPreview={onPreview}
+                onSelectionChange={setSelection}
+                projectedNodes={projectedNodes}
+              />
+            </ViewErrorBoundary>
           ) : (
             <p>{inspectorText}</p>
           )}
@@ -825,33 +876,64 @@ export const Design: React.FC<DesignProps> = ({
           }
         >
           {activePanel === "layers" && hasPage ? (
-            <LayerTree
-              document={document!}
-              pageId={pageId!}
-              selection={selection}
-              onSelectionChange={setSelection}
-              onCommand={onCommand}
-              onPreview={onPreview}
-            />
+            <ViewErrorBoundary
+              scope="panel"
+              label="Warstwy"
+              onDownloadRecovery={onDownloadRecovery}
+              onSafeMode={handleSafeMode}
+                onExitSafeMode={handleExitSafeMode}
+            >
+              <ViewFaultProbe scope="panel" />
+              <LayerTree
+                document={document!}
+                pageId={pageId!}
+                selection={selection}
+                onSelectionChange={setSelection}
+                onCommand={onCommand}
+                onPreview={onPreview}
+              />
+            </ViewErrorBoundary>
           ) : activePanel === "library" && hasPage && onCommand ? (
-            <LibraryPanel
-              document={document!}
-              pageId={pageId!}
-              selection={selection}
-              onCommand={onCommand}
-              onPreview={onPreview}
-              onSelectionChange={setSelection}
-            />
+            safeMode ? (
+              <p role="status">Tryb bezpieczny: biblioteka jest wyłączona.</p>
+            ) : (
+              <ViewErrorBoundary
+                scope="panel"
+                label="Biblioteka"
+                onDownloadRecovery={onDownloadRecovery}
+                onSafeMode={handleSafeMode}
+                onExitSafeMode={handleExitSafeMode}
+              >
+                <ViewFaultProbe scope="panel" />
+                <LibraryPanel
+                  document={document!}
+                  pageId={pageId!}
+                  selection={selection}
+                  onCommand={onCommand}
+                  onPreview={onPreview}
+                  onSelectionChange={setSelection}
+                />
+              </ViewErrorBoundary>
+            )
           ) : activePanel === "inspector" && hasPage && onCommand ? (
-            <InspectorPanel
-              document={document!}
-              pageId={pageId!}
-              selection={selection}
-              onCommand={onCommand}
-              onPreview={onPreview}
-              onSelectionChange={setSelection}
-              projectedNodes={projectedNodes}
-            />
+            <ViewErrorBoundary
+              scope="inspector"
+              label="Inspektor"
+              onDownloadRecovery={onDownloadRecovery}
+              onSafeMode={handleSafeMode}
+                onExitSafeMode={handleExitSafeMode}
+            >
+              <ViewFaultProbe scope="inspector" />
+              <InspectorPanel
+                document={document!}
+                pageId={pageId!}
+                selection={selection}
+                onCommand={onCommand}
+                onPreview={onPreview}
+                onSelectionChange={setSelection}
+                projectedNodes={projectedNodes}
+              />
+            </ViewErrorBoundary>
           ) : (
             <p>{activePanel === "inspector" ? inspectorText : panel.description}</p>
           )}

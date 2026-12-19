@@ -14,6 +14,7 @@ import {
 } from "../storage/storageEstimate.ts";
 import { Design, type DesignAssetPersistence } from "./Design";
 import { offlineRuntime } from "../offline/registerOffline.ts";
+import { downloadRecovery } from "../editor/recoveryDownload.ts";
 
 export function ProjectDesign() {
   const project = React.useContext(LocalProjectContext);
@@ -179,6 +180,7 @@ function ProjectCanvas({ project }: { project: LocalProject }) {
         editor={editor}
         assetPersistence={assetPersistence}
         onOpenCopyProject={(projectId, pageId) => navigate(`/p/${projectId}/design/${pageId}`)}
+        onDownloadRecovery={() => downloadRecovery(session, project.opened.projectId)}
         onImportLhproj={async (summary) => {
           if (!summary.document.manifest.pages[0]) {
             editor.notify?.("Import failed: archive has no pages");
@@ -209,29 +211,3 @@ function formatConflictNodes(nodes: readonly ConflictNodeDifference[]): string {
   return nodes.length > 0 ? nodes.map((node) => node.name).join(", ") : "brak";
 }
 
-async function downloadRecovery(session: LocalProject["session"], projectId: string): Promise<boolean> {
-  let url: string | null = null;
-  try {
-    const result = await session.exportRecovery();
-    if (!result.ok) return false;
-    url = URL.createObjectURL(new Blob([result.value.json], { type: "application/json" }));
-    const link = window.document.createElement("a");
-    link.href = url;
-    link.download = `layouthero-recovery-${encodeURIComponent(projectId)}.json`;
-    link.click();
-    return true;
-  } catch {
-    return false;
-  } finally {
-    if (url !== null) {
-      const objectUrl = url;
-      setTimeout(() => {
-        try {
-          URL.revokeObjectURL(objectUrl);
-        } catch {
-          // The download already started or failed; revoking is best-effort cleanup.
-        }
-      }, 0);
-    }
-  }
-}

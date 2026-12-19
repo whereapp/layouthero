@@ -1,0 +1,20 @@
+{
+  "bundleType": "layouthero-recovery",
+  "bundleVersion": 1,
+  "exportedAt": "2026-12-19T18:21:18.547Z",
+  "projectId": "da139a8d-9344-45db-887a-685475a87e78",
+  "documentId": "8cf419fe-e7a1-4dab-8ca0-43ce5e6cdace",
+  "reason": null,
+  "baseRevision": 2,
+  "activeSnapshot": {
+    "source": "unsaved",
+    "documentJson": "{\"components\":[],\"manifest\":{\"active_branch\":null,\"created_at\":\"2026-12-19T18:21:14.270Z\",\"document_id\":\"8cf419fe-e7a1-4dab-8ca0-43ce5e6cdace\",\"format_version\":1,\"pages\":[{\"id\":\"609057d4-40fe-4a30-8e56-0b048d46358d\",\"name\":\"Page 1\",\"nodes\":[{\"asset_ref\":null,\"children\":[],\"component_ref\":null,\"geometry\":{\"height\":120,\"rotation\":0,\"width\":160,\"x\":24,\"y\":24},\"id\":\"7c9b144b-fe29-47e7-8867-9894418e73c5\",\"kind\":\"frame\",\"layout\":\"none\",\"locked\":false,\"max\":[10000,10000],\"min\":[0,0],\"name\":\"Frame 1\",\"overrides\":{},\"paint\":{\"solid\":{\"a\":255,\"b\":255,\"g\":255,\"r\":255}},\"parent_id\":null,\"semantic_role\":null,\"size_mode\":[\"fixed\",\"fixed\"],\"visible\":true},{\"asset_ref\":null,\"children\":[],\"component_ref\":null,\"geometry\":{\"height\":48,\"rotation\":0,\"width\":160,\"x\":208,\"y\":24},\"id\":\"b7959157-043f-4ee9-8fe5-f0e39919d0fb\",\"kind\":\"text\",\"layout\":\"none\",\"locked\":false,\"max\":[10000,10000],\"min\":[0,0],\"name\":\"Tekst 1\",\"overrides\":{},\"paint\":{\"solid\":{\"a\":255,\"b\":0,\"g\":0,\"r\":0}},\"parent_id\":null,\"semantic_role\":null,\"size_mode\":[\"fixed\",\"fixed\"],\"text\":{\"characters\":\"\",\"font_id\":\"inter-regular-4.0\",\"font_size\":16},\"visible\":true}],\"ordered_root_ids\":[\"7c9b144b-fe29-47e7-8867-9894418e73c5\",\"b7959157-043f-4ee9-8fe5-f0e39919d0fb\"]}],\"project_id\":\"da139a8d-9344-45db-887a-685475a87e78\",\"revision\":3,\"title\":\"RS16 View Error\",\"updated_at\":\"2026-12-19T18:21:17.058Z\"},\"tokens\":[]}",
+    "documentRevision": 3
+  },
+  "committedFallback": {
+    "storageRevision": 2,
+    "documentRevision": 2,
+    "updatedAt": "2026-12-19T18:21:16.525Z",
+    "documentJson": "{\"components\":[],\"manifest\":{\"active_branch\":null,\"created_at\":\"2026-12-19T18:21:14.270Z\",\"document_id\":\"8cf419fe-e7a1-4dab-8ca0-43ce5e6cdace\",\"format_version\":1,\"pages\":[{\"id\":\"609057d4-40fe-4a30-8e56-0b048d46358d\",\"name\":\"Page 1\",\"nodes\":[{\"asset_ref\":null,\"children\":[],\"component_ref\":null,\"geometry\":{\"height\":120,\"rotation\":0,\"width\":160,\"x\":24,\"y\":24},\"id\":\"7c9b144b-fe29-47e7-8867-9894418e73c5\",\"kind\":\"frame\",\"layout\":\"none\",\"locked\":false,\"max\":[10000,10000],\"min\":[0,0],\"name\":\"Frame 1\",\"overrides\":{},\"paint\":{\"solid\":{\"a\":255,\"b\":255,\"g\":255,\"r\":255}},\"parent_id\":null,\"semantic_role\":null,\"size_mode\":[\"fixed\",\"fixed\"],\"visible\":true}],\"ordered_root_ids\":[\"7c9b144b-fe29-47e7-8867-9894418e73c5\"]}],\"project_id\":\"da139a8d-9344-45db-887a-685475a87e78\",\"revision\":2,\"title\":\"RS16 View Error\",\"updated_at\":\"2026-12-19T18:21:15.807Z\"},\"tokens\":[]}"
+  }
+}

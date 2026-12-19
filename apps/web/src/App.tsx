@@ -14,6 +14,7 @@ import { DocumentStore } from "@layouthero/core";
 import { createCheckpointRepository, createProjectSession, type ProjectStorageSession } from "./storage/index";
 import { LocalProjectContext, type LocalProject } from "./components/LocalProjectContext";
 import { OfflineBanner } from "./components/OfflineBanner";
+import { ViewErrorBoundary, ViewFaultProbe } from "./components/ViewErrorBoundary";
 import { modifierLabel } from "./editor/commands";
 import { resolveTheme, updatePreferences, usePreferences } from "./preferences";
 import {
@@ -223,7 +224,10 @@ function AppContent() {
 export default function App() {
   return (
     <BrowserRouter>
-      <AppContent />
+      <ViewErrorBoundary scope="shell" label="Powłoka aplikacji">
+        <ViewFaultProbe scope="shell" />
+        <AppContent />
+      </ViewErrorBoundary>
     </BrowserRouter>
   );
 }
