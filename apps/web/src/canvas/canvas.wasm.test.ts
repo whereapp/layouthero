@@ -925,5 +925,5 @@ withWasm("real lh_adapter.wasm hit testing", () => {
     } finally {
       renderer.dispose();
     }
-  }, 60_000);
+  }, 180_000); // ~40 s alone; >60 s in full parallel workspace runs on a loaded host
 });
