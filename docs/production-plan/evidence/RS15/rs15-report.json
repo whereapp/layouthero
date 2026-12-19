@@ -1,0 +1,115 @@
+{
+  "ok": true,
+  "task": "RS15 / M5-01 cache update A -> B with two open tabs and incomplete update",
+  "browser": "140.0.7339.16",
+  "builds": [
+    {
+      "tag": "",
+      "version": "1c6a373db029",
+      "metaVersion": "1c6a373db029",
+      "jsAsset": "/tmp/layouthero-rs15-builds-c3Tbxk/C/assets"
+    },
+    {
+      "tag": "B",
+      "version": "938e4cf8b074",
+      "metaVersion": "938e4cf8b074",
+      "jsAsset": "/tmp/layouthero-rs15-builds-c3Tbxk/B/assets"
+    },
+    {
+      "tag": "C",
+      "version": "82349bcb7cd3",
+      "metaVersion": "82349bcb7cd3",
+      "jsAsset": "/tmp/layouthero-rs15-builds-c3Tbxk/C/assets"
+    }
+  ],
+  "steps": [
+    {
+      "name": "two-tabs-open-on-version-a",
+      "ok": true,
+      "expected": "two open tabs run version A; only cache A exists",
+      "result": {
+        "tab1Version": "1c6a373db029",
+        "tab2Version": "1c6a373db029",
+        "caches": [
+          "layouthero-shell-1c6a373db029"
+        ]
+      }
+    },
+    {
+      "name": "version-b-waits-while-two-tabs-stay-on-a",
+      "ok": true,
+      "expected": "B worker installs into its own cache and waits; both open tabs keep A shell and A asset bytes; update banner is visible",
+      "result": {
+        "activeVersion": "1c6a373db029",
+        "waitingVersion": "938e4cf8b074",
+        "tab1Meta": "1c6a373db029",
+        "tab2Meta": "1c6a373db029",
+        "tab1FetchedJsHasBuildTagB": false,
+        "tab2FetchedJsHasBuildTagB": false,
+        "caches": [
+          "layouthero-shell-1c6a373db029",
+          "layouthero-shell-938e4cf8b074"
+        ],
+        "tab1Notice": "Dostępna nowa wersja aplikacji. Zapisz zmiany, aby ją włączyć.Zaktualizuj teraz",
+        "tab2Notice": "Dostępna nowa wersja aplikacji. Zapisz zmiany, aby ją włączyć.Zaktualizuj teraz"
+      }
+    },
+    {
+      "name": "dirty-editor-defers-restart-until-save",
+      "ok": true,
+      "expected": "with unsaved revision 3 (Tekst 1) the update is deferred; waiting B stays waiting, A remains active, no version mixing",
+      "result": {
+        "revision": 3,
+        "nodeNames": [
+          "Frame 1",
+          "Tekst 1"
+        ],
+        "notice": "Nowa wersja poczeka na zapis zmian. Nie zamknięto niezapisanej pracy.Zaktualizuj teraz",
+        "waitingVersion": "938e4cf8b074",
+        "activeVersion": "1c6a373db029",
+        "tab2FetchedJsHasBuildTagB": false
+      }
+    },
+    {
+      "name": "update-activates-after-save-without-mixing",
+      "ok": true,
+      "expected": "after save, waiting worker B activates; old tabs keep A shell and A bytes; freshly opened tab runs B shell and B bytes",
+      "result": {
+        "activeWorker": "938e4cf8b074",
+        "oldTab1Meta": "1c6a373db029",
+        "oldTab2Meta": "1c6a373db029",
+        "oldTab1FetchedJsHasBuildTagB": false,
+        "oldTab2FetchedJsHasBuildTagB": false,
+        "newTab3Meta": "938e4cf8b074",
+        "newTab3FetchedJsHasBuildTagB": true,
+        "caches": [
+          "layouthero-shell-1c6a373db029",
+          "layouthero-shell-938e4cf8b074"
+        ]
+      }
+    },
+    {
+      "name": "incomplete-update-keeps-runnable-b",
+      "ok": true,
+      "expected": "incomplete C update (WASM 404) fails install, removes its cache, never replaces B; app still opens B",
+      "result": {
+        "blockedRequests": [
+          "/lh_adapter.wasm",
+          "/lh_adapter.wasm"
+        ],
+        "activeWorker": "938e4cf8b074",
+        "caches": [
+          "layouthero-shell-1c6a373db029",
+          "layouthero-shell-938e4cf8b074"
+        ],
+        "newTab4Meta": "938e4cf8b074",
+        "expectedFailedCache": "layouthero-shell-82349bcb7cd3"
+      }
+    }
+  ],
+  "limitations": [
+    "Evidence builds A, B and C are produced from the same source; LH_BUILD_TAG appends a marker comment to built JS after Vite hashing so the test proves cache-version isolation even when asset file names are identical.",
+    "WebKit and Firefox are out of scope here (RS17 browser matrix)."
+  ],
+  "error": null
+}

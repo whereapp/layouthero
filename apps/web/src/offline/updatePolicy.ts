@@ -21,11 +21,8 @@ export function decideUpdateAction(input: UpdateDecisionInput): UpdateDecision {
   if (!input.waitingVersion || input.waitingVersion === input.currentVersion) {
     return "none";
   }
-  if (input.dirty) {
-    return "defer";
-  }
   if (input.requested || input.deferred) {
-    return "activate";
+    return input.dirty ? "defer" : "activate";
   }
   return "offer";
 }

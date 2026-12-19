@@ -45,5 +45,12 @@ export const OfflineBanner: React.FC = () => {
       </div>
     );
   }
+  if (state.notice) {
+    return (
+      <div className="lh-projects-banner lh-offline-banner" role="status" data-testid="offline-notice">
+        <span>{state.notice}</span>
+      </div>
+    );
+  }
   return null;
 };

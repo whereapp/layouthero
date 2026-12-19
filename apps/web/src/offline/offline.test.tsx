@@ -120,7 +120,19 @@ describe("RS15 versioned cache update policy", () => {
     ).toBe("offer");
   });
 
-  it("defers activation while the editor has unsaved changes", () => {
+  it("keeps offering without switching while dirty until the user asks for the update", () => {
+    expect(
+      decideUpdateAction({
+        waitingVersion: "B",
+        currentVersion: "A",
+        dirty: true,
+        requested: false,
+        deferred: false,
+      }),
+    ).toBe("offer");
+  });
+
+  it("defers activation while the editor has unsaved changes after a request or prior deferral", () => {
     expect(
       decideUpdateAction({
         waitingVersion: "B",

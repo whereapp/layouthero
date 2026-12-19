@@ -66,6 +66,20 @@ function offlineServiceWorkerPlugin(): Plugin {
     apply: "build",
     writeBundle(options) {
       const outDir = options.dir ? path.resolve(options.dir) : path.resolve(webDir, "dist");
+      const buildTag = process.env.LH_BUILD_TAG?.trim();
+      if (buildTag) {
+        // Evidence builds (RS15) use a tag to produce a genuinely different JS payload.
+        const tagJs = (dir: string): void => {
+          for (const item of fs.readdirSync(dir, { withFileTypes: true })) {
+            const full = path.join(dir, item.name);
+            if (item.isDirectory()) tagJs(full);
+            else if (item.name.endsWith(".js") && item.name !== "sw.js") {
+              fs.appendFileSync(full, `\n/* LH_BUILD_TAG:${buildTag} */\n`);
+            }
+          }
+        };
+        tagJs(outDir);
+      }
       const entries: { url: string; digest: string }[] = [];
       const walk = (dir: string): void => {
         for (const item of fs.readdirSync(dir, { withFileTypes: true })) {
