@@ -21,6 +21,7 @@ import {
   buildDetachedSubtree,
   componentUsage,
   validateOverrideEntry,
+  validateSlotInsertion,
   validateVariantSelection,
   type ComponentVariant,
   type VariantAxis,
@@ -375,6 +376,7 @@ export class CommandError extends Error {
     | "MISSING_SOURCE"
     | "INVALID_VARIANT"
     | "INVALID_OVERRIDE"
+    | "SLOT_VIOLATION"
     | "IDEMPOTENCY_MISMATCH"
     | "NOTHING_TO_UNDO"
     | "NOTHING_TO_REDO"
@@ -1533,6 +1535,19 @@ export class DocumentStore {
 
           getContainerNodes(doc, loc).push(newNode);
           const parent = findNodeInContainer(doc, loc, newNode.parent_id);
+          if (parent && parent.kind === "instance") {
+            const containerNodes = getContainerNodes(doc, loc);
+            const existing = containerNodes.filter(
+              (n) => parent.children.some((c) => c.value === n.id.value)
+            );
+            const slotCheck = validateSlotInsertion(doc, parent, existing, [newNode]);
+            if (!slotCheck.ok) {
+              return commandError("SLOT_VIOLATION", slotCheck.error, {
+                instanceId: parent.id.value,
+                nodeId: newNode.id.value,
+              });
+            }
+          }
           if (parent && !parent.children.some((c) => c.value === newNode.id.value)) {
             parent.children.push(deepClone(newNode.id));
           }
@@ -1612,6 +1627,36 @@ export class DocumentStore {
           }
           const dstLockErr = ensureUnlocked(doc, dstLoc, op.parent_id);
           if (dstLockErr) return dstLockErr;
+
+          const dstParentNode = findNodeInContainer(doc, dstLoc, op.parent_id);
+          if (dstParentNode && dstParentNode.kind === "instance") {
+            const ancestorChain = collectAncestorChain(doc, op.parent_id);
+            const movedIndex = ancestorChain.findIndex((aid) => aid.value === op.id.value);
+            if (movedIndex >= 0) {
+              const chain = [op.id.value, ...ancestorChain.slice(0, movedIndex).map((aid) => aid.value)];
+              return commandError(
+                "SLOT_VIOLATION",
+                `Cannot insert own ancestor ${op.id.value} into slot of instance ${op.parent_id.value}; chain: ${chain.join(" -> ")}`,
+                { id: op.id.value, instanceId: op.parent_id.value, chain }
+              );
+            }
+            const containerNodes = getContainerNodes(doc, dstLoc);
+            const existing = containerNodes.filter(
+              (n) =>
+                n.id.value !== op.id.value &&
+                dstParentNode.children.some((c) => c.value === n.id.value)
+            );
+            const movedNode = findNodeInContainer(doc, srcLoc, op.id);
+            if (movedNode) {
+              const slotCheck = validateSlotInsertion(doc, dstParentNode, existing, [movedNode]);
+              if (!slotCheck.ok) {
+                return commandError("SLOT_VIOLATION", slotCheck.error, {
+                  instanceId: dstParentNode.id.value,
+                  nodeId: op.id.value,
+                });
+              }
+            }
+          }
 
           if (srcLoc.kind === "page" && dstLoc.kind === "page" && srcLoc.index !== dstLoc.index) {
             if (isAncestorInContainer(doc, srcLoc, op.id, op.parent_id)) {
@@ -2049,6 +2094,19 @@ export class DocumentStore {
           if (lockErr) return lockErr;
           getContainerNodes(doc, loc).push(instNode);
           const parent = findNodeInContainer(doc, loc, op.parent_id);
+          if (parent && parent.kind === "instance") {
+            const containerNodes = getContainerNodes(doc, loc);
+            const existing = containerNodes.filter(
+              (n) => parent.children.some((c) => c.value === n.id.value)
+            );
+            const slotCheck = validateSlotInsertion(doc, parent, existing, [instNode]);
+            if (!slotCheck.ok) {
+              return commandError("SLOT_VIOLATION", slotCheck.error, {
+                instanceId: parent.id.value,
+                nodeId: op.id.value,
+              });
+            }
+          }
           if (parent && !parent.children.some((c) => c.value === op.id.value)) {
             parent.children.push(deepClone(op.id));
           }
@@ -2193,6 +2251,21 @@ export class DocumentStore {
   }
 }
 
+function collectAncestorChain(doc: Document, startId: Id): Id[] {
+  const chain: Id[] = [];
+  const seen = new Set<string>();
+  let current: Id | null = startId;
+  while (current && !seen.has(current.value)) {
+    seen.add(current.value);
+    chain.push(deepClone(current));
+    const loc = findNodeContainer(doc, current);
+    if (!loc) break;
+    const node = findNodeInContainer(doc, loc, current);
+    current = node?.parent_id ?? null;
+  }
+  return chain;
+}
+
 function applyNodePatchFields(node: Node, patch: NodePatch): void {
   const cloned = deepClone(patch);
   if (cloned.name !== undefined) node.name = cloned.name;
@@ -2292,6 +2365,7 @@ export interface CommandErrorCodes {
   NOTHING_TO_REDO: "NOTHING_TO_REDO";
   FORBIDDEN: "FORBIDDEN";
   LOCKED: "LOCKED";
+  SLOT_VIOLATION: "SLOT_VIOLATION";
 }
 
 export const ERROR_CODES: CommandErrorCodes = {
@@ -2308,6 +2382,7 @@ export const ERROR_CODES: CommandErrorCodes = {
   NOTHING_TO_REDO: "NOTHING_TO_REDO",
   FORBIDDEN: "FORBIDDEN",
   LOCKED: "LOCKED",
+  SLOT_VIOLATION: "SLOT_VIOLATION",
 };
 
 /** Build an atomic SetLayout batch for a node at the document's current revision. */

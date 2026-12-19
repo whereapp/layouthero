@@ -1,4 +1,12 @@
-import { PINNED_FONT_ID, parseId, type Component, type ComponentProperty, type Document, type Node } from "./index";
+import {
+  PINNED_FONT_ID,
+  parseId,
+  type Component,
+  type ComponentProperty,
+  type ComponentSlot,
+  type Document,
+  type Node,
+} from "./index";
 
 export function makeNode(
   idValue: string,
@@ -114,3 +122,42 @@ export function baseDoc(components: Component[], nodes: Node[]): Document {
   };
 }
 
+
+/** Card component with a single content slot whose fallback is the example title/text. */
+export function cardTemplate(): Component {
+  const root = makeNode("card-root", "frame", null, {
+    name: "Card",
+    children: [parseId("card-body")],
+    paint: { kind: "solid", r: 255, g: 255, b: 255, a: 255 },
+  });
+  const body = makeNode("card-body", "frame", "card-root", {
+    name: "Body",
+    children: [parseId("card-default-title"), parseId("card-default-text")],
+    paint: { kind: "solid", r: 244, g: 245, b: 249, a: 255 },
+  });
+  const defaultTitle = makeNode("card-default-title", "text", "card-body", {
+    name: "Example title",
+    text: { characters: "Design systems", font_size: 16, font_id: PINNED_FONT_ID },
+  });
+  const defaultText = makeNode("card-default-text", "text", "card-body", {
+    name: "Example text",
+    text: { characters: "Reusable cards keep teams aligned.", font_size: 13, font_id: PINNED_FONT_ID },
+  });
+  const slot: ComponentSlot = {
+    name: "content",
+    node_id: parseId("card-body"),
+    allowed_kinds: ["frame", "text", "instance"],
+    allowed_components: [parseId("comp-btn")],
+    min: 0,
+    max: 2,
+  };
+  return {
+    id: parseId("comp-card"),
+    name: "Card",
+    group: "Data Display",
+    root_node_id: parseId("card-root"),
+    nodes: [root, body, defaultTitle, defaultText],
+    overrides_whitelist: [],
+    slots: [slot],
+  };
+}

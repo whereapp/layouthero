@@ -79,7 +79,10 @@ export type ComponentDiagnosticCode =
   | "invalid_variant"
   | "invalid_override"
   | "duplicate_variant_combination"
-  | "missing_variant_combination";
+  | "missing_variant_combination"
+  | "invalid_slot_fill"
+  | "orphaned_override"
+  | "component_cycle";
 
 export interface ComponentDiagnostic {
   code: ComponentDiagnosticCode;
@@ -124,6 +127,16 @@ export interface ResolvedInstance {
   inherited_keys: string[];
   token_dependencies: Id[];
 }
+
+const VALID_SLOT_KINDS = new Set<string>([
+  "frame",
+  "group",
+  "rect",
+  "ellipse",
+  "text",
+  "image",
+  "instance",
+]);
 
 const PROPERTY_NAME_PATTERN = /^[A-Za-z][A-Za-z0-9_-]*$/;
 
@@ -688,6 +701,77 @@ export function validateComponentDefinition(
   for (const key of component.overrides_whitelist) {
     const p = parsePropertyPath(component, key);
     if (!p.ok) return { ok: false, message: `whitelist: ${p.error}` };
+  }
+
+  if (component.slots != null) {
+    if (component.slots.length > 1) {
+      return {
+        ok: false,
+        message: `component ${component.id.value} declares ${component.slots.length} slots; at most one content slot per component is supported`,
+      };
+    }
+    const seenSlots = new Set<string>();
+    for (let si = 0; si < component.slots.length; si += 1) {
+      const slot = component.slots[si]!;
+      if (typeof slot.name !== "string" || slot.name.trim().length === 0) {
+        return {
+          ok: false,
+          message: `component ${component.id.value} slots[${si}] name must be non-empty`,
+        };
+      }
+      if (seenSlots.has(slot.name)) {
+        return {
+          ok: false,
+          message: `component ${component.id.value} has duplicate slot '${slot.name}'`,
+        };
+      }
+      seenSlots.add(slot.name);
+      if (!component.nodes.some((n) => n.id.value === slot.node_id?.value)) {
+        return {
+          ok: false,
+          message: `component ${component.id.value} slot '${slot.name}' references unknown host node '${String(slot.node_id?.value)}'`,
+        };
+      }
+      if (!Array.isArray(slot.allowed_kinds) || slot.allowed_kinds.length === 0) {
+        return {
+          ok: false,
+          message: `component ${component.id.value} slot '${slot.name}' must allow at least one node kind`,
+        };
+      }
+      for (const kind of slot.allowed_kinds) {
+        if (!VALID_SLOT_KINDS.has(kind)) {
+          return {
+            ok: false,
+            message: `component ${component.id.value} slot '${slot.name}' has invalid kind '${String(kind)}'`,
+          };
+        }
+      }
+      if (slot.allowed_components !== undefined) {
+        for (const cid of slot.allowed_components) {
+          if (!cid || typeof cid.value !== "string" || !isValidId(cid.value)) {
+            return {
+              ok: false,
+              message: `component ${component.id.value} slot '${slot.name}' has invalid allowed_components id`,
+            };
+          }
+        }
+      }
+      for (const bound of ["min", "max"] as const) {
+        const v = slot[bound];
+        if (v !== undefined && (!Number.isInteger(v) || v < 0)) {
+          return {
+            ok: false,
+            message: `component ${component.id.value} slot '${slot.name}' ${bound} must be a non-negative integer`,
+          };
+        }
+      }
+      if (slot.min !== undefined && slot.max !== undefined && slot.min > slot.max) {
+        return {
+          ok: false,
+          message: `component ${component.id.value} slot '${slot.name}' min cannot exceed max`,
+        };
+      }
+    }
   }
 
   if (component.properties != null) {
@@ -1336,6 +1420,229 @@ export function affectedInstanceIds(prev: Document, next: Document): Id[] {
     }
   }
   return affected;
+}
+
+export interface ResolvedSlot {
+  name: string;
+  host_node_id: Id;
+  fallback_template_node_ids: Id[];
+  fill_node_ids: Id[];
+  effective_node_ids: Id[];
+  using_fallback: boolean;
+  diagnostics: ComponentDiagnostic[];
+}
+
+export interface ResolvedInstanceSlots {
+  instance_id: Id;
+  component_id: Id | null;
+  slots: ResolvedSlot[];
+  diagnostics: ComponentDiagnostic[];
+}
+
+function documentNodeIndex(document: Document): Map<string, Node> {
+  const index = new Map<string, Node>();
+  for (const page of document.manifest.pages) {
+    for (const node of page.nodes) index.set(node.id.value, node);
+  }
+  for (const component of document.components) {
+    for (const node of component.nodes) index.set(node.id.value, node);
+  }
+  return index;
+}
+
+function validateSlotFillNodes(
+  document: Document,
+  component: Component,
+  slot: ComponentSlot,
+  instanceNode: Node,
+  fillNodes: readonly Node[]
+): ComponentDiagnostic[] {
+  const diagnostics: ComponentDiagnostic[] = [];
+  const push = (message: string): void => {
+    diagnostics.push({
+      code: "invalid_slot_fill",
+      component_id: { value: component.id.value },
+      node_id: { value: instanceNode.id.value },
+      key: slot.name,
+      message,
+    });
+  };
+  if (slot.max !== undefined && fillNodes.length > slot.max) {
+    push(
+      `slot '${slot.name}' of component ${component.id.value} accepts at most ${slot.max} child node(s), got ${fillNodes.length}`
+    );
+  }
+  for (const node of fillNodes) {
+    if (!slot.allowed_kinds.includes(node.kind)) {
+      push(
+        `slot '${slot.name}' of component ${component.id.value} does not allow kind '${node.kind}' (node ${node.id.value}); allowed: ${slot.allowed_kinds.join(", ")}`
+      );
+      continue;
+    }
+    if (node.kind === "instance") {
+      if (slot.allowed_components !== undefined) {
+        const ref = node.component_ref?.value ?? null;
+        if (!ref || !slot.allowed_components.some((id) => id.value === ref)) {
+          push(
+            `slot '${slot.name}' of component ${component.id.value} does not allow component '${String(ref)}' (node ${node.id.value}); allowed: ${slot.allowed_components.map((id) => id.value).join(", ")}`
+          );
+        }
+      }
+    }
+    if (!documentNodeIndex(document).has(node.id.value)) {
+      push(`slot '${slot.name}' fill node ${node.id.value} is not part of the document`);
+    }
+  }
+  return diagnostics;
+}
+
+/** Resolve declared component slots for one instance: fallback template children or fill nodes. */
+export function resolveInstanceSlots(
+  document: Document,
+  instanceNode: Node
+): ResolvedInstanceSlots {
+  const diagnostics: ComponentDiagnostic[] = [];
+  const componentId = instanceNode.component_ref?.value ?? null;
+  if (!instanceNode.component_ref) {
+    return { instance_id: { value: instanceNode.id.value }, component_id: null, slots: [], diagnostics };
+  }
+  const component = document.components.find((c) => c.id.value === componentId);
+  if (!component) {
+    return {
+      instance_id: { value: instanceNode.id.value },
+      component_id: componentId ? { value: componentId } : null,
+      slots: [],
+      diagnostics,
+    };
+  }
+  const index = documentNodeIndex(document);
+  const slots: ResolvedSlot[] = [];
+  for (const slot of component.slots ?? []) {
+    const host = component.nodes.find((n) => n.id.value === slot.node_id.value);
+    const fallbackIds = host ? host.children.map((id) => ({ value: id.value })) : [];
+    const fillNodes: Node[] = [];
+    for (const childId of instanceNode.children) {
+      const child = index.get(childId.value);
+      if (child) fillNodes.push(child);
+    }
+    const slotDiagnostics = validateSlotFillNodes(document, component, slot, instanceNode, fillNodes);
+    const fillIds = fillNodes.map((n) => ({ value: n.id.value }));
+    const effectiveIds = fillIds.length > 0 ? fillIds : fallbackIds;
+    if (slot.min !== undefined && effectiveIds.length < slot.min) {
+      slotDiagnostics.push({
+        code: "invalid_slot_fill",
+        component_id: { value: component.id.value },
+        node_id: { value: instanceNode.id.value },
+        key: slot.name,
+        message: `slot '${slot.name}' of component ${component.id.value} requires at least ${slot.min} child node(s), got ${effectiveIds.length}`,
+      });
+    }
+    diagnostics.push(...slotDiagnostics);
+    slots.push({
+      name: slot.name,
+      host_node_id: { value: slot.node_id.value },
+      fallback_template_node_ids: fallbackIds,
+      fill_node_ids: fillIds,
+      effective_node_ids: effectiveIds,
+      using_fallback: fillIds.length === 0,
+      diagnostics: slotDiagnostics,
+    });
+  }
+  return {
+    instance_id: { value: instanceNode.id.value },
+    component_id: { value: component.id.value },
+    slots,
+    diagnostics,
+  };
+}
+
+/** Check whether `candidateNodes` can be placed in the slot of `instanceNode`. */
+export function validateSlotInsertion(
+  document: Document,
+  instanceNode: Node,
+  existingChildren: readonly Node[],
+  candidateNodes: readonly Node[]
+): { ok: true } | { ok: false; error: string } {
+  if (instanceNode.kind !== "instance" || !instanceNode.component_ref) {
+    return { ok: true };
+  }
+  const component = document.components.find(
+    (c) => c.id.value === instanceNode.component_ref!.value
+  );
+  if (!component) return { ok: true };
+  const slot = (component.slots ?? [])[0];
+  if (!slot) {
+    return {
+      ok: false,
+      error: `instance ${instanceNode.id.value} uses component ${component.id.value}, which declares no slots`,
+    };
+  }
+  const combined = [...existingChildren, ...candidateNodes];
+  const diagnostics = validateSlotFillNodes(document, component, slot, instanceNode, combined);
+  if (slot.max !== undefined && combined.length > slot.max) {
+    // validateSlotFillNodes already reports the count; avoid duplicate messages.
+    return { ok: false, error: diagnostics[0]!.message };
+  }
+  if (diagnostics.length > 0) {
+    return { ok: false, error: diagnostics[0]!.message };
+  }
+  return { ok: true };
+}
+
+/** Document-level validation of slot definitions and all instance fills. */
+export function validateDocumentSlots(
+  document: Document
+): { ok: true } | { ok: false; message: string } {
+  const componentIds = new Set(document.components.map((c) => c.id.value));
+  for (const component of document.components) {
+    for (const slot of component.slots ?? []) {
+      if (slot.allowed_components) {
+        for (const cid of slot.allowed_components) {
+          if (!componentIds.has(cid.value)) {
+            return {
+              ok: false,
+              message: `component ${component.id.value} slot '${slot.name}' references unknown allowed component '${cid.value}'`,
+            };
+          }
+        }
+      }
+      const host = component.nodes.find((n) => n.id.value === slot.node_id.value);
+      if (!host) {
+        return {
+          ok: false,
+          message: `component ${component.id.value} slot '${slot.name}' host node '${slot.node_id.value}' not found`,
+        };
+      }
+    }
+  }
+  for (const page of document.manifest.pages) {
+    for (const node of page.nodes) {
+      if (node.kind !== "instance") continue;
+      const resolved = resolveInstanceSlots(document, node);
+      if (node.children.length > 0) {
+        const component = node.component_ref
+          ? document.components.find((c) => c.id.value === node.component_ref!.value)
+          : undefined;
+        if (component && (component.slots ?? []).length === 0) {
+          return {
+            ok: false,
+            message: `instance ${node.id.value} has child nodes but component ${component.id.value} declares no slots`,
+          };
+        }
+      }
+      const diag = resolved.diagnostics[0];
+      if (diag) return { ok: false, message: diag.message };
+    }
+  }
+  for (const component of document.components) {
+    for (const node of component.nodes) {
+      if (node.kind !== "instance" || node.children.length === 0) continue;
+      const resolved = resolveInstanceSlots(document, node);
+      const diag = resolved.diagnostics[0];
+      if (diag) return { ok: false, message: diag.message };
+    }
+  }
+  return { ok: true };
 }
 
 export function buildDetachedSubtree(

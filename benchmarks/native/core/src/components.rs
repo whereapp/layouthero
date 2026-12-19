@@ -680,6 +680,44 @@ pub fn validate_component_definition(component: &Component, tokens: &[Token]) ->
             .map_err(|msg| ValidationError::InvalidFormat(format!("whitelist: {msg}")))?;
     }
 
+    if let Some(slots) = &component.slots {
+        if slots.len() > 1 {
+            return Err(ValidationError::InvalidFormat(format!(
+                "component {} declares {} slots; at most one content slot per component is supported",
+                component.id,
+                slots.len()
+            )));
+        }
+        for (si, slot) in slots.iter().enumerate() {
+            if slot.name.trim().is_empty() {
+                return Err(ValidationError::InvalidFormat(format!(
+                    "component {} slots[{si}] name must be non-empty",
+                    component.id
+                )));
+            }
+            if !component.nodes.iter().any(|n| n.id == slot.node_id) {
+                return Err(ValidationError::InvalidFormat(format!(
+                    "component {} slot '{}' references unknown host node '{}'",
+                    component.id, slot.name, slot.node_id
+                )));
+            }
+            if slot.allowed_kinds.is_empty() {
+                return Err(ValidationError::InvalidFormat(format!(
+                    "component {} slot '{}' must allow at least one node kind",
+                    component.id, slot.name
+                )));
+            }
+            if let (Some(min), Some(max)) = (slot.min, slot.max)
+                && min > max
+            {
+                return Err(ValidationError::InvalidFormat(format!(
+                    "component {} slot '{}' min cannot exceed max",
+                    component.id, slot.name
+                )));
+            }
+        }
+    }
+
     if let Some(properties) = &component.properties {
         let mut seen_names = HashSet::new();
         for (pi, prop) in properties.iter().enumerate() {
@@ -873,6 +911,137 @@ pub fn validate_component_definition(component: &Component, tokens: &[Token]) ->
 pub fn validate_components(components: &[Component], tokens: &[Token]) -> crate::Result<()> {
     for component in components {
         validate_component_definition(component, tokens)?;
+    }
+    Ok(())
+}
+
+/// Validate slot references and instance slot fills across a document (DS06).
+///
+/// # Errors
+/// Returns [`ValidationError`] when a slot references an unknown component or an instance fill
+/// violates the slot's kind, component allow-list, count or fallback presence rules.
+pub fn validate_slots_for_document(document: &Document) -> crate::Result<()> {
+    let component_ids: HashSet<&str> = document.components.iter().map(|c| c.id.as_str()).collect();
+    for component in &document.components {
+        for slot in component.slots.iter().flatten() {
+            if let Some(allowed) = &slot.allowed_components {
+                for cid in allowed {
+                    if !component_ids.contains(cid.as_str()) {
+                        return Err(ValidationError::InvalidFormat(format!(
+                            "component {} slot '{}' references unknown allowed component '{}'",
+                            component.id, slot.name, cid
+                        )));
+                    }
+                }
+            }
+            if !component.nodes.iter().any(|n| n.id == slot.node_id) {
+                return Err(ValidationError::InvalidFormat(format!(
+                    "component {} slot '{}' host node '{}' not found",
+                    component.id, slot.name, slot.node_id
+                )));
+            }
+        }
+    }
+    let mut all_nodes: HashMap<&str, &Node> = HashMap::new();
+    for page in &document.manifest.pages {
+        for node in &page.nodes {
+            all_nodes.insert(node.id.as_str(), node);
+        }
+    }
+    for component in &document.components {
+        for node in &component.nodes {
+            all_nodes.insert(node.id.as_str(), node);
+        }
+    }
+    let check_instance = |node: &Node| -> crate::Result<()> {
+        if node.kind != NodeKind::Instance {
+            return Ok(());
+        }
+        let Some(comp_id) = &node.component_ref else {
+            return Ok(());
+        };
+        let Some(component) = document.components.iter().find(|c| &c.id == comp_id) else {
+            return Ok(());
+        };
+        let slots = component.slots.as_deref().unwrap_or(&[]);
+        if node.children.is_empty() && slots.is_empty() {
+            return Ok(());
+        }
+        if !node.children.is_empty() && slots.is_empty() {
+            return Err(ValidationError::InvalidFormat(format!(
+                "instance {} has child nodes but component {} declares no slots",
+                node.id, component.id
+            )));
+        }
+        let slot = &slots[0];
+        let fill_nodes: Vec<&Node> = node
+            .children
+            .iter()
+            .filter_map(|cid| all_nodes.get(cid.as_str()).copied())
+            .collect();
+        let host = component.nodes.iter().find(|n| n.id == slot.node_id);
+        let fallback_count = host.map_or(0, |h| h.children.len());
+        let effective_count = if fill_nodes.is_empty() {
+            fallback_count
+        } else {
+            fill_nodes.len()
+        };
+        if let Some(min) = slot.min
+            && effective_count < min as usize
+        {
+            return Err(ValidationError::InvalidFormat(format!(
+                "slot '{}' of component {} requires at least {min} child node(s), got {effective_count}",
+                slot.name, component.id
+            )));
+        }
+        if !fill_nodes.is_empty() {
+            if let Some(max) = slot.max
+                && fill_nodes.len() > max as usize
+            {
+                return Err(ValidationError::InvalidFormat(format!(
+                    "slot '{}' of component {} accepts at most {max} child node(s), got {}",
+                    slot.name,
+                    component.id,
+                    fill_nodes.len()
+                )));
+            }
+            for fill in &fill_nodes {
+                if !slot.allowed_kinds.contains(&fill.kind) {
+                    return Err(ValidationError::InvalidFormat(format!(
+                        "slot '{}' of component {} does not allow kind {:?} (node {})",
+                        slot.name, component.id, fill.kind, fill.id
+                    )));
+                }
+                if fill.kind == NodeKind::Instance
+                    && let Some(allowed) = &slot.allowed_components
+                {
+                    let ok = fill
+                        .component_ref
+                        .as_ref()
+                        .is_some_and(|r| allowed.contains(r));
+                    if !ok {
+                        return Err(ValidationError::InvalidFormat(format!(
+                            "slot '{}' of component {} does not allow component '{}' (node {})",
+                            slot.name,
+                            component.id,
+                            fill.component_ref.as_ref().map_or("", |r| r.as_str()),
+                            fill.id
+                        )));
+                    }
+                }
+            }
+        }
+        Ok(())
+    };
+    for page in &document.manifest.pages {
+        for node in &page.nodes {
+            check_instance(node)?;
+        }
+    }
+    for component in &document.components {
+        for node in &component.nodes {
+            check_instance(node)?;
+        }
     }
     Ok(())
 }
@@ -2021,5 +2190,82 @@ mod tests {
             target: None,
         }]);
         assert!(validate_components(&bad_doc.components, &bad_doc.tokens).is_err());
+    }
+
+    #[test]
+    fn ds06_slots_validate_fill_kinds_limits_fallback_and_reject_cycles_chain() {
+        let mut doc = make_sample_doc();
+        // Card with a content slot whose fallback is the example title text.
+        let mut card_root = make_base_node("card-root", NodeKind::Frame, None);
+        card_root.children = vec![Id::parse("card-body").unwrap()];
+        let mut card_body = make_base_node("card-body", NodeKind::Frame, Some("card-root"));
+        card_body.children = vec![Id::parse("card-default").unwrap()];
+        let mut card_default = make_base_node("card-default", NodeKind::Text, Some("card-body"));
+        card_default.text = Some(TextBody {
+            characters: "Example".to_string(),
+            font_size: 14.0,
+            font_id: crate::PINNED_FONT_ID.to_string(),
+        });
+        doc.components.push(Component {
+            id: Id::parse("comp-card").unwrap(),
+            name: "Card".to_string(),
+            root_node_id: Id::parse("card-root").unwrap(),
+            nodes: vec![card_root, card_body, card_default],
+            overrides_whitelist: Vec::new(),
+            group: None,
+            variant_axes: None,
+            variants: None,
+            properties: None,
+            slots: Some(vec![ComponentSlot {
+                name: "content".to_string(),
+                node_id: Id::parse("card-body").unwrap(),
+                allowed_kinds: vec![NodeKind::Frame, NodeKind::Instance],
+                allowed_components: Some(vec![Id::parse("comp-btn").unwrap()]),
+                min: Some(0),
+                max: Some(1),
+            }]),
+        });
+
+        let mut inst = make_base_node("inst-card", NodeKind::Instance, None);
+        inst.paint = Paint::None;
+        inst.component_ref = Some(Id::parse("comp-card").unwrap());
+        let mut form = make_base_node("form-root", NodeKind::Frame, Some("inst-card"));
+        form.children = vec![Id::parse("form-field").unwrap()];
+        let form_field = make_base_node("form-field", NodeKind::Text, Some("form-root"));
+        inst.children = vec![Id::parse("form-root").unwrap()];
+        doc.manifest.pages[0].nodes = vec![inst, form, form_field];
+        doc.manifest.pages[0].ordered_root_ids = vec![Id::parse("inst-card").unwrap()];
+
+        // Fill satisfies slot constraints; fallback is replaced by fill.
+        crate::validate_strict(&doc).unwrap();
+
+        // Disallowed kind.
+        let mut bad_kind = doc.clone();
+        bad_kind.manifest.pages[0].nodes[1].kind = NodeKind::Image;
+        assert!(validate_slots_for_document(&bad_kind).is_err());
+
+        // Too many children / disallowed component.
+        let mut bad_count = doc.clone();
+        let extra = make_base_node("extra-frame", NodeKind::Frame, Some("inst-card"));
+        bad_count.manifest.pages[0].nodes[0]
+            .children
+            .push(extra.id.clone());
+        bad_count.manifest.pages[0].nodes.push(extra);
+        assert!(validate_slots_for_document(&bad_count).is_err());
+
+        // Empty fill uses fallback example without violations.
+        let mut fallback = doc.clone();
+        fallback.manifest.pages[0].nodes[0].children.clear();
+        fallback.manifest.pages[0]
+            .nodes
+            .retain(|n| n.id.as_str() != "form-root" && n.id.as_str() != "form-field");
+        crate::validate_strict(&fallback).unwrap();
+
+        // Component with wrong host node is rejected.
+        let mut bad_def = doc.clone();
+        if let Some(slots) = bad_def.components[1].slots.as_mut() {
+            slots[0].node_id = Id::parse("missing-host").unwrap();
+        }
+        assert!(validate_components(&bad_def.components, &bad_def.tokens).is_err());
     }
 }

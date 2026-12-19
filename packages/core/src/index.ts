@@ -3,6 +3,7 @@
 
 import {
   validateComponents,
+  validateDocumentSlots,
   type ComponentProperty,
   type ComponentSlot,
   type ComponentVariant,
@@ -1308,6 +1309,14 @@ export function validate(document: Document): ValidationResult<Document> {
     return {
       ok: false,
       error: fail("INVALID_FORMAT", compErr.message),
+    };
+  }
+
+  const slotErr = validateDocumentSlots(document);
+  if (!slotErr.ok) {
+    return {
+      ok: false,
+      error: fail("INVALID_FORMAT", slotErr.message),
     };
   }
 
