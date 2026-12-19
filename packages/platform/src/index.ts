@@ -201,3 +201,10 @@ export {
   sourceLinkMarkup,
   createDeploymentHistory,
 } from "./sourceOffer";
+export type {
+  ReleaseEnvironment,
+  ReleaseGateEvidence,
+  ReleaseGateCode,
+  ReleaseGateResult,
+} from "./releaseGate";
+export { evaluateReleaseSecretsGate, forkPrSecretPolicy } from "./releaseGate";

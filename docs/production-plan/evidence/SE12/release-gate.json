@@ -1,0 +1,24 @@
+{
+  "schema": "layouthero-se12-release-gate/1",
+  "generatedAt": "2026-12-19T16:14:58.469Z",
+  "evidence": {
+    "signatureValid": false,
+    "environment": "main-ci",
+    "secretScanPassed": false,
+    "provenancePassed": false,
+    "sourceOfferPresent": false,
+    "supplyChainPassed": false,
+    "note": "no release evidence provided — publication blocked"
+  },
+  "result": {
+    "gate": "BLOCKED",
+    "missing": [
+      "environment 'main-ci' is not the protected release environment",
+      "valid package signature",
+      "release artifact secret scan",
+      "provenance gate (SE01)",
+      "source offer (SE02)",
+      "supply-chain verification (SE13)"
+    ]
+  }
+}

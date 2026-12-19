@@ -28,6 +28,9 @@ export {
 export type { ServiceProfile, RedirectDecision, ServiceAccessGateway } from "./serviceAccess";
 export { createServiceAccessGateway } from "./serviceAccess";
 
+export type { SecretFinding, ReleaseScanResult } from "./releaseScan";
+export { scanArtifact, scanReleaseArtifacts } from "./releaseScan";
+
 export { RevocationManager, createRevocationManager } from "./revocation";
 
 export type {

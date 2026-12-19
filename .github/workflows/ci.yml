@@ -6,6 +6,12 @@ on:
   pull_request:
     branches: [main]
 
+# SE12: least privilege — fork PRs and main CI run tests without secrets.
+# Publication happens only in the protected "release" environment
+# (.github/workflows/release.yml), gated by signature + scans.
+permissions:
+  contents: read
+
 env:
   CARGO_TERM_COLOR: always
   NODE_VERSION: "22"
@@ -25,6 +31,7 @@ jobs:
       - run: pnpm run typecheck
       - run: pnpm test
       - run: pnpm run build
+      - run: node scripts/se12/scan-release.mjs
 
   fmt:
     name: rustfmt check
