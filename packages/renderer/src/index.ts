@@ -33,6 +33,14 @@ export {
   type StageStats,
 } from "./profile.ts";
 export {
+  DEFAULT_GEOMETRY_CACHE_MAX_ENTRIES,
+  GeometryCache,
+  localGeometryCacheKey,
+  type GeometryCacheStats,
+  type LocalTessellatedGeometry,
+  type TransformedGeometryResult,
+} from "./geometryCache.ts";
+export {
   PATCHABLE_FIELDS,
   RendererSync,
   diffDocuments,

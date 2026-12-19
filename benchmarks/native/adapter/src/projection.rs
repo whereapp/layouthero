@@ -11,8 +11,8 @@ use lh_core::{
 };
 use lh_layout::{LayoutEngine, run_layout_cached};
 use lh_render::{
-    DisplayItem, EffectExtent, Rasterizer, Transform, cull_items, hit_test, intersect_geometry,
-    rasterize, to_png,
+    DisplayItem, EffectExtent, GeometryCache, GeometryCacheStats, LocalVectorShape, Rasterizer,
+    Transform, cull_items, hit_test, intersect_geometry, rasterize_cached, to_png,
 };
 use serde::{Deserialize, Serialize};
 use serde_json::{Map, Value};
@@ -316,6 +316,7 @@ pub struct ProjectionSession {
     stats: FrameStats,
     font_catalog: lh_text::FontCatalog,
     text_cache: lh_text::TextCache,
+    geom_cache: GeometryCache,
 }
 
 /// Cull off-surface items unless an unknown effect extent forbids it (PF08).
@@ -341,8 +342,11 @@ fn cull_for_frame(
 
 /// Rasterize a display list twice: owned RGBA buffer and PNG bytes (legacy path).
 fn rasterize_full(items: &[DisplayItem], width: u32, height: u32) -> (Vec<u8>, Vec<u8>) {
-    let rgba = rasterize(items, width, height).into_image().into_raw();
-    let png = to_png(rasterize(items, width, height));
+    let mut cache = GeometryCache::default();
+    let rgba = rasterize_cached(items, width, height, &mut cache)
+        .into_image()
+        .into_raw();
+    let png = to_png(rasterize_cached(items, width, height, &mut cache));
     (rgba, png)
 }
 
@@ -752,6 +756,7 @@ impl ProjectionSession {
             stats,
             font_catalog: lh_text::FontCatalog::new(),
             text_cache: lh_text::TextCache::default(),
+            geom_cache: GeometryCache::default(),
         }
     }
 
@@ -840,7 +845,7 @@ impl ProjectionSession {
         };
 
         let (rgba, pixels_redrawn) = if full_redraw || regions.is_empty() {
-            let raster = rasterize(&kept, surface_w, surface_h);
+            let raster = rasterize_cached(&kept, surface_w, surface_h, &mut self.geom_cache);
             (
                 raster.into_image().into_raw(),
                 (surface_w as u64) * (surface_h as u64),
@@ -848,7 +853,7 @@ impl ProjectionSession {
         } else {
             let previous = std::mem::take(&mut self.rgba);
             let mut raster = Rasterizer::from_raw(surface_w, surface_h, previous);
-            let pixels = raster.redraw_regions(&kept, &regions);
+            let pixels = raster.redraw_regions_with_cache(&kept, &regions, &mut self.geom_cache);
             (raster.into_image().into_raw(), pixels)
         };
 
@@ -890,7 +895,7 @@ impl ProjectionSession {
         };
         let (width, height) = (scene.width, scene.height);
         let (kept, culled) = cull_for_frame(&self.items, self.unknown_effect, width, height);
-        let raster = rasterize(&kept, width, height);
+        let raster = rasterize_cached(&kept, width, height, &mut self.geom_cache);
         self.rgba = raster.into_image().into_raw();
         self.rasterized = true;
         self.stats.drawn = kept.len();
@@ -963,6 +968,7 @@ impl ProjectionSession {
         self.rgba.clear();
         self.rgba.shrink_to_fit();
         self.text_cache.clear();
+        self.geom_cache.clear();
         self.document = None;
         self.rasterized = false;
         self.disposed = true;
@@ -971,6 +977,15 @@ impl ProjectionSession {
     #[must_use]
     pub fn text_cache_stats(&self) -> lh_text::TextCacheStats {
         self.text_cache.stats()
+    }
+
+    #[must_use]
+    pub fn geometry_cache_stats(&self) -> GeometryCacheStats {
+        self.geom_cache.stats()
+    }
+
+    pub fn invalidate_geometry_shape(&mut self, shape: &LocalVectorShape) -> bool {
+        self.geom_cache.invalidate(shape)
     }
 
     /// Register or replace a font face in this session and invalidate stale cache entries.
@@ -1437,6 +1452,21 @@ fn with_inherited_clip(item: &DisplayItem, inherited_clip: Option<Geometry>) -> 
             rect: *rect,
             paint: paint.clone(),
             contours: contours.clone(),
+            transform: *transform,
+            clip: intersect_optional_clip(inherited_clip, *clip),
+        },
+        DisplayItem::Path {
+            id,
+            rect,
+            shape,
+            paint,
+            transform,
+            clip,
+        } => DisplayItem::Path {
+            id: id.clone(),
+            rect: *rect,
+            shape: shape.clone(),
+            paint: paint.clone(),
             transform: *transform,
             clip: intersect_optional_clip(inherited_clip, *clip),
         },
@@ -3241,5 +3271,59 @@ mod tests {
         assert!(after_font_load.measure_misses > misses_before_reload);
         assert!(after_font_load.shape_misses >= 2);
         assert_ne!(session.rgba().unwrap(), before_rgba.as_slice());
+    }
+
+    #[test]
+    fn pf10_session_exposes_geometry_cache_and_clip_inheritance_preserves_paths() {
+        let mut session = ProjectionSession::open_frame(
+            TEXT_FIXTURE,
+            96.0,
+            64.0,
+            ProjectionProfile::Shapes,
+            true,
+        )
+        .unwrap();
+        let initial = session.geometry_cache_stats();
+        assert_eq!(initial.max_entries, lh_render::DEFAULT_GEOMETRY_CACHE_CAPACITY);
+
+        let shape = LocalVectorShape::with_flatten_steps(
+            vec![
+                lh_render::PathCommand::MoveTo { x: 0.0, y: 0.0 },
+                lh_render::PathCommand::LineTo { x: 20.0, y: 0.0 },
+                lh_render::PathCommand::LineTo { x: 20.0, y: 20.0 },
+                lh_render::PathCommand::Close,
+            ],
+            4,
+        );
+        let item = DisplayItem::Path {
+            id: Id::parse("vec").unwrap(),
+            rect: shape.local_bounds(),
+            shape: shape.clone(),
+            paint: Paint::Solid {
+                r: 10,
+                g: 20,
+                b: 30,
+                a: 255,
+            },
+            transform: Transform::translate(5.0, 5.0),
+            clip: None,
+        };
+        let clipped = with_inherited_clip(
+            &item,
+            Some(Geometry {
+                x: 2.0,
+                y: 2.0,
+                width: 30.0,
+                height: 30.0,
+                rotation: 0.0,
+            }),
+        );
+        match clipped {
+            DisplayItem::Path { clip, .. } => assert!(clip.is_some()),
+            _ => panic!("expected Path item"),
+        }
+
+        session.dispose();
+        assert_eq!(session.geometry_cache_stats().entries, 0);
     }
 }
