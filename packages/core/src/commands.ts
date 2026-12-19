@@ -15,7 +15,7 @@ import type {
   TextBody,
   Token,
 } from "./index";
-import { canonicalJson, validateStrict } from "./index";
+import { canonicalJson, isValidId, validateStrict } from "./index";
 import {
   affectedInstanceIds,
   buildDetachedSubtree,
@@ -274,6 +274,46 @@ export interface OperationRenamePage {
   name: string;
 }
 
+export interface OperationReorderPage {
+  kind: "ReorderPage";
+  id: Id;
+  index: number;
+}
+
+export interface OperationDeletePage {
+  kind: "DeletePage";
+  id: Id;
+  replacement_page?: { id: Id; name: string };
+}
+
+export interface OperationCreateSection {
+  kind: "CreateSection";
+  page_id: Id;
+  id: Id;
+  name: string;
+  frame_ids?: Id[];
+}
+
+export interface OperationRenameSection {
+  kind: "RenameSection";
+  page_id: Id;
+  id: Id;
+  name: string;
+}
+
+export interface OperationDeleteSection {
+  kind: "DeleteSection";
+  page_id: Id;
+  id: Id;
+}
+
+export interface OperationSetSectionFrames {
+  kind: "SetSectionFrames";
+  page_id: Id;
+  id: Id;
+  frame_ids: Id[];
+}
+
 export interface OperationCreateNode {
   kind: "CreateNode";
   node: Node;
@@ -313,6 +353,12 @@ export interface OperationSetStyle {
 export type Operation =
   | OperationCreatePage
   | OperationRenamePage
+  | OperationReorderPage
+  | OperationDeletePage
+  | OperationCreateSection
+  | OperationRenameSection
+  | OperationDeleteSection
+  | OperationSetSectionFrames
   | OperationCreateNode
   | OperationUpdateNode
   | OperationMoveNode
@@ -504,7 +550,10 @@ function idExistsInDocument(doc: Document, id: Id): boolean {
   }
   if (
     doc.manifest.pages.some(
-      (p) => p.id.value === id.value || p.nodes.some((n) => n.id.value === id.value)
+      (p) =>
+        p.id.value === id.value ||
+        p.nodes.some((n) => n.id.value === id.value) ||
+        (p.sections?.some((s) => s.id.value === id.value) ?? false)
     )
   ) {
     return true;
@@ -676,21 +725,23 @@ function computePreviewDiff(prev: Document, next: Document): PreviewDiff {
   const removed_ids: Id[] = [];
   const modified_ids: Id[] = [];
 
-  // Compare page identity and name only. Node edits already appear through the node diff
-  // and must not also report the containing page as modified.
-  const prevPages = new Map(prev.manifest.pages.map((page) => [page.id.value, page]));
-  const nextPages = new Map(next.manifest.pages.map((page) => [page.id.value, page]));
-  for (const [idStr, nextPage] of nextPages.entries()) {
-    const prevPage = prevPages.get(idStr);
-    if (!prevPage) {
-      added_ids.push(nextPage.id);
-    } else if (prevPage.name !== nextPage.name) {
-      modified_ids.push(nextPage.id);
+  const prevPages = new Map(prev.manifest.pages.map((page, index) => [page.id.value, { page, index }]));
+  const nextPages = new Map(next.manifest.pages.map((page, index) => [page.id.value, { page, index }]));
+  for (const [idStr, nextEntry] of nextPages.entries()) {
+    const prevEntry = prevPages.get(idStr);
+    if (!prevEntry) {
+      added_ids.push(nextEntry.page.id);
+    } else if (
+      prevEntry.page.name !== nextEntry.page.name ||
+      prevEntry.index !== nextEntry.index ||
+      canonicalJson(prevEntry.page.sections ?? []) !== canonicalJson(nextEntry.page.sections ?? [])
+    ) {
+      modified_ids.push(nextEntry.page.id);
     }
   }
-  for (const [idStr, prevPage] of prevPages.entries()) {
+  for (const [idStr, prevEntry] of prevPages.entries()) {
     if (!nextPages.has(idStr)) {
-      removed_ids.push(prevPage.id);
+      removed_ids.push(prevEntry.page.id);
     }
   }
 
@@ -766,6 +817,12 @@ function collectTargetIds(operations: Operation[]): Id[] {
     switch (op.kind) {
       case "CreatePage":
       case "RenamePage":
+      case "ReorderPage":
+      case "DeletePage":
+      case "CreateSection":
+      case "RenameSection":
+      case "DeleteSection":
+      case "SetSectionFrames":
         return op.id;
       case "CreateNode":
         return op.node.id;
@@ -1510,6 +1567,235 @@ export class DocumentStore {
         changedIds.push(deepClone(op.id));
         return null;
       }
+      case "ReorderPage": {
+        const fromIndex = doc.manifest.pages.findIndex((item) => item.id.value === op.id.value);
+        if (fromIndex < 0) {
+          return commandError("NODE_NOT_FOUND", `Page ${op.id.value} not found`, {
+            id: op.id.value,
+          });
+        }
+        if (
+          !Number.isInteger(op.index) ||
+          op.index < 0 ||
+          op.index >= doc.manifest.pages.length
+        ) {
+          return commandError("VALIDATION", `Invalid page index ${op.index}`, {
+            id: op.id.value,
+            index: op.index,
+          });
+        }
+        if (fromIndex !== op.index) {
+          const [moved] = doc.manifest.pages.splice(fromIndex, 1);
+          doc.manifest.pages.splice(op.index, 0, moved!);
+        }
+        changedIds.push(deepClone(op.id));
+        return null;
+      }
+      case "DeletePage": {
+        const pageIdx = doc.manifest.pages.findIndex((item) => item.id.value === op.id.value);
+        if (pageIdx < 0) {
+          return commandError("NODE_NOT_FOUND", `Page ${op.id.value} not found`, {
+            id: op.id.value,
+          });
+        }
+        const target = doc.manifest.pages[pageIdx]!;
+        if (doc.manifest.pages.length <= 1) {
+          if (!op.replacement_page) {
+            return commandError(
+              "VALIDATION",
+              "Cannot delete the last page without a safe empty replacement page",
+              { id: op.id.value }
+            );
+          }
+          const replNameErr = validatePageName(op.replacement_page.name);
+          if (replNameErr) {
+            return commandError("VALIDATION", replNameErr, { id: op.replacement_page.id.value });
+          }
+          if (!isValidId(op.replacement_page.id.value)) {
+            return commandError("VALIDATION", `Invalid replacement page id ${op.replacement_page.id.value}`, {
+              id: op.replacement_page.id.value,
+            });
+          }
+          if (
+            idExistsInDocument(doc, op.replacement_page.id) ||
+            batchDeleted.has(op.replacement_page.id.value)
+          ) {
+            return commandError(
+              "VALIDATION",
+              `Duplicate or deleted replacement page id ${op.replacement_page.id.value}`,
+              { id: op.replacement_page.id.value }
+            );
+          }
+          for (const node of target.nodes) {
+            batchDeleted.add(node.id.value);
+            changedIds.push(deepClone(node.id));
+          }
+          for (const section of target.sections ?? []) {
+            batchDeleted.add(section.id.value);
+            changedIds.push(deepClone(section.id));
+          }
+          batchDeleted.add(target.id.value);
+          changedIds.push(deepClone(target.id));
+          doc.manifest.pages[0] = {
+            id: deepClone(op.replacement_page.id),
+            name: op.replacement_page.name.trim(),
+            nodes: [],
+            ordered_root_ids: [],
+          };
+          changedIds.push(deepClone(op.replacement_page.id));
+          return null;
+        }
+        for (const node of target.nodes) {
+          batchDeleted.add(node.id.value);
+          changedIds.push(deepClone(node.id));
+        }
+        for (const section of target.sections ?? []) {
+          batchDeleted.add(section.id.value);
+          changedIds.push(deepClone(section.id));
+        }
+        batchDeleted.add(target.id.value);
+        doc.manifest.pages.splice(pageIdx, 1);
+        changedIds.push(deepClone(op.id));
+        return null;
+      }
+      case "CreateSection": {
+        const page = doc.manifest.pages.find((item) => item.id.value === op.page_id.value);
+        if (!page) {
+          return commandError("NODE_NOT_FOUND", `Page ${op.page_id.value} not found`, {
+            id: op.page_id.value,
+          });
+        }
+        const nameError = validatePageName(op.name);
+        if (nameError) {
+          return commandError("VALIDATION", nameError.replace("Page", "Section"), { id: op.id.value });
+        }
+        if (!isValidId(op.id.value)) {
+          return commandError("VALIDATION", `Invalid section id ${op.id.value}`, { id: op.id.value });
+        }
+        if (idExistsInDocument(doc, op.id) || batchDeleted.has(op.id.value)) {
+          return commandError("VALIDATION", `Duplicate or deleted section id ${op.id.value}`, {
+            id: op.id.value,
+          });
+        }
+        const frameIds = op.frame_ids ?? [];
+        const seenFrameIds = new Set<string>();
+        for (const frameId of frameIds) {
+          if (seenFrameIds.has(frameId.value)) {
+            return commandError("VALIDATION", `Duplicate frame id ${frameId.value} in section`, {
+              id: frameId.value,
+            });
+          }
+          seenFrameIds.add(frameId.value);
+          const node = page.nodes.find((n) => n.id.value === frameId.value);
+          if (!node) {
+            return commandError("NODE_NOT_FOUND", `Frame ${frameId.value} not found on page`, {
+              id: frameId.value,
+            });
+          }
+          if (node.kind !== "frame") {
+            return commandError("VALIDATION", `Section can only group frame nodes, got ${node.kind}`, {
+              id: frameId.value,
+            });
+          }
+        }
+        if (seenFrameIds.size > 0 && page.sections) {
+          for (const existing of page.sections) {
+            existing.frame_ids = existing.frame_ids.filter((id) => !seenFrameIds.has(id.value));
+          }
+        }
+        if (!page.sections) page.sections = [];
+        page.sections.push({
+          id: deepClone(op.id),
+          name: op.name.trim(),
+          frame_ids: deepClone(frameIds),
+        });
+        changedIds.push(deepClone(op.id));
+        return null;
+      }
+      case "RenameSection": {
+        const page = doc.manifest.pages.find((item) => item.id.value === op.page_id.value);
+        if (!page) {
+          return commandError("NODE_NOT_FOUND", `Page ${op.page_id.value} not found`, {
+            id: op.page_id.value,
+          });
+        }
+        const nameError = validatePageName(op.name);
+        if (nameError) {
+          return commandError("VALIDATION", nameError.replace("Page", "Section"), { id: op.id.value });
+        }
+        const section = page.sections?.find((item) => item.id.value === op.id.value);
+        if (!section) {
+          return commandError("NODE_NOT_FOUND", `Section ${op.id.value} not found`, {
+            id: op.id.value,
+          });
+        }
+        section.name = op.name.trim();
+        changedIds.push(deepClone(op.id));
+        return null;
+      }
+      case "DeleteSection": {
+        const page = doc.manifest.pages.find((item) => item.id.value === op.page_id.value);
+        if (!page) {
+          return commandError("NODE_NOT_FOUND", `Page ${op.page_id.value} not found`, {
+            id: op.page_id.value,
+          });
+        }
+        const idx = page.sections?.findIndex((item) => item.id.value === op.id.value) ?? -1;
+        if (idx < 0) {
+          return commandError("NODE_NOT_FOUND", `Section ${op.id.value} not found`, {
+            id: op.id.value,
+          });
+        }
+        page.sections!.splice(idx, 1);
+        if (page.sections!.length === 0) {
+          delete page.sections;
+        }
+        batchDeleted.add(op.id.value);
+        changedIds.push(deepClone(op.id));
+        return null;
+      }
+      case "SetSectionFrames": {
+        const page = doc.manifest.pages.find((item) => item.id.value === op.page_id.value);
+        if (!page) {
+          return commandError("NODE_NOT_FOUND", `Page ${op.page_id.value} not found`, {
+            id: op.page_id.value,
+          });
+        }
+        const section = page.sections?.find((item) => item.id.value === op.id.value);
+        if (!section) {
+          return commandError("NODE_NOT_FOUND", `Section ${op.id.value} not found`, {
+            id: op.id.value,
+          });
+        }
+        const seenFrameIds = new Set<string>();
+        for (const frameId of op.frame_ids) {
+          if (seenFrameIds.has(frameId.value)) {
+            return commandError("VALIDATION", `Duplicate frame id ${frameId.value} in section`, {
+              id: frameId.value,
+            });
+          }
+          seenFrameIds.add(frameId.value);
+          const node = page.nodes.find((n) => n.id.value === frameId.value);
+          if (!node) {
+            return commandError("NODE_NOT_FOUND", `Frame ${frameId.value} not found on page`, {
+              id: frameId.value,
+            });
+          }
+          if (node.kind !== "frame") {
+            return commandError("VALIDATION", `Section can only group frame nodes, got ${node.kind}`, {
+              id: frameId.value,
+            });
+          }
+        }
+        for (const other of page.sections ?? []) {
+          if (other.id.value !== section.id.value) {
+            other.frame_ids = other.frame_ids.filter((id) => !seenFrameIds.has(id.value));
+          }
+        }
+        section.frame_ids = deepClone(op.frame_ids);
+        changedIds.push(deepClone(op.id));
+        return null;
+      }
       case "CreateNode": {
         if (idExistsInDocument(doc, op.node.id) || batchDeleted.has(op.node.id.value)) {
           return commandError(
@@ -1634,6 +1920,11 @@ export class DocumentStore {
               }
             }
             srcPage.nodes = remaining;
+            if (srcPage.sections) {
+              for (const sec of srcPage.sections) {
+                sec.frame_ids = sec.frame_ids.filter((id) => !subtreeSet.has(id.value));
+              }
+            }
             dstPage.nodes.push(...movedNodes);
             const movedNode = findNodeInContainer(doc, dstLoc, op.id);
             if (movedNode) movedNode.parent_id = deepClone(op.parent_id);
@@ -1710,9 +2001,15 @@ export class DocumentStore {
 
         const subtreeSet = new Set(subtreeIds.map((s) => s.value));
         if (loc.kind === "page") {
-          doc.manifest.pages[loc.index]!.nodes = doc.manifest.pages[loc.index]!.nodes.filter(
+          const targetPage = doc.manifest.pages[loc.index]!;
+          targetPage.nodes = targetPage.nodes.filter(
             (n) => !subtreeSet.has(n.id.value)
           );
+          if (targetPage.sections) {
+            for (const sec of targetPage.sections) {
+              sec.frame_ids = sec.frame_ids.filter((id) => !subtreeSet.has(id.value));
+            }
+          }
         } else {
           doc.components[loc.index]!.nodes = doc.components[loc.index]!.nodes.filter(
             (n) => !subtreeSet.has(n.id.value)

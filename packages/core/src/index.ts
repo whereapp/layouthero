@@ -199,11 +199,18 @@ export interface Component {
 
 export type ComponentDefinition = Component;
 
+export interface PageSection {
+  id: Id;
+  name: string;
+  frame_ids: Id[];
+}
+
 export interface Page {
   id: Id;
   name: string;
   nodes: Node[];
   ordered_root_ids: Id[];
+  sections?: PageSection[];
 }
 
 export interface Manifest {
@@ -611,6 +618,38 @@ function validateDocumentStructure(raw: unknown): ValidationError | null {
         `manifest.pages[${pi}].ordered_root_ids[${ri}]`
       );
       if (rErr) return rErr;
+    }
+    if (p.sections !== undefined && p.sections !== null) {
+      if (!Array.isArray(p.sections)) {
+        return fail("INVALID_TYPE", `manifest.pages[${pi}].sections must be an array`);
+      }
+      for (let si = 0; si < p.sections.length; si++) {
+        const s = p.sections[si];
+        if (!isPlainObject(s)) {
+          return fail("INVALID_TYPE", `manifest.pages[${pi}].sections[${si}] must be an object`);
+        }
+        const secIdErr = checkIdShape(s.id, `manifest.pages[${pi}].sections[${si}].id`);
+        if (secIdErr) return secIdErr;
+        if (typeof s.name !== "string" || s.name.trim().length === 0) {
+          return fail(
+            "INVALID_TYPE",
+            `manifest.pages[${pi}].sections[${si}].name must be a non-empty string`
+          );
+        }
+        if (!Array.isArray(s.frame_ids)) {
+          return fail(
+            "INVALID_TYPE",
+            `manifest.pages[${pi}].sections[${si}].frame_ids must be an array`
+          );
+        }
+        for (let fi = 0; fi < s.frame_ids.length; fi++) {
+          const fErr = checkIdShape(
+            s.frame_ids[fi],
+            `manifest.pages[${pi}].sections[${si}].frame_ids[${fi}]`
+          );
+          if (fErr) return fErr;
+        }
+      }
     }
   }
 
@@ -1121,6 +1160,10 @@ export function validate(document: Document): ValidationResult<Document> {
       const nodeErr = addId(node.id);
       if (nodeErr) return { ok: false, error: nodeErr };
     }
+    for (const section of page.sections ?? []) {
+      const secErr = addId(section.id);
+      if (secErr) return { ok: false, error: secErr };
+    }
   }
 
   for (const token of document.tokens) {
@@ -1147,6 +1190,46 @@ export function validate(document: Document): ValidationResult<Document> {
       `page ${page.id.value}`
     );
     if (graphErr) return { ok: false, error: graphErr };
+    if (page.sections && page.sections.length > 0) {
+      const nodesById = new Map(page.nodes.map((node) => [node.id.value, node]));
+      const assignedFrames = new Set<string>();
+      for (const section of page.sections) {
+        for (const frameId of section.frame_ids) {
+          const node = nodesById.get(frameId.value);
+          if (!node) {
+            return {
+              ok: false,
+              error: fail(
+                "DANGLING_REFERENCE",
+                `Section ${section.id.value} references missing node ${frameId.value}`,
+                { sectionId: section.id.value, frameId: frameId.value }
+              ),
+            };
+          }
+          if (node.kind !== "frame") {
+            return {
+              ok: false,
+              error: fail(
+                "INVALID_TYPE",
+                `Section ${section.id.value} can only group frame nodes, got ${node.kind}`,
+                { sectionId: section.id.value, frameId: frameId.value }
+              ),
+            };
+          }
+          if (assignedFrames.has(frameId.value)) {
+            return {
+              ok: false,
+              error: fail(
+                "AMBIGUOUS_PARENT_CHILD",
+                `Frame ${frameId.value} is assigned to multiple sections on page ${page.id.value}`,
+                { sectionId: section.id.value, frameId: frameId.value }
+              ),
+            };
+          }
+          assignedFrames.add(frameId.value);
+        }
+      }
+    }
   }
 
   for (const component of document.components) {
@@ -1248,12 +1331,22 @@ function documentToRustWire(document: Document): Record<string, unknown> {
     title: document.manifest.title,
     created_at: document.manifest.created_at,
     updated_at: document.manifest.updated_at,
-    pages: document.manifest.pages.map((page) => ({
-      id: page.id.value,
-      name: page.name,
-      nodes: page.nodes.map(wireNode),
-      ordered_root_ids: page.ordered_root_ids.map((id) => id.value),
-    })),
+    pages: document.manifest.pages.map((page) => {
+      const pw: Record<string, unknown> = {
+        id: page.id.value,
+        name: page.name,
+        nodes: page.nodes.map(wireNode),
+        ordered_root_ids: page.ordered_root_ids.map((id) => id.value),
+      };
+      if (page.sections && page.sections.length > 0) {
+        pw.sections = page.sections.map((section) => ({
+          id: section.id.value,
+          name: section.name,
+          frame_ids: section.frame_ids.map((id) => id.value),
+        }));
+      }
+      return pw;
+    }),
     active_branch: document.manifest.active_branch,
     revision: document.manifest.revision,
   };
@@ -1625,11 +1718,44 @@ function readRustPage(raw: unknown, index: number): ValidationResult<Page> {
     if (!root.ok) return root;
     ordered.push(root.value);
   }
+  let sections: PageSection[] | undefined;
+  if (raw.sections !== undefined && raw.sections !== null) {
+    if (!Array.isArray(raw.sections)) {
+      return err(fail("INVALID_TYPE", `${context}.sections must be an array`));
+    }
+    sections = [];
+    for (let si = 0; si < raw.sections.length; si++) {
+      const s = raw.sections[si];
+      if (!isPlainObject(s)) {
+        return err(fail("INVALID_TYPE", `${context}.sections[${si}] must be an object`));
+      }
+      const secId = readRustId(s.id, `${context}.sections[${si}].id`);
+      if (!secId.ok) return secId;
+      if (typeof s.name !== "string") {
+        return err(fail("INVALID_TYPE", `${context}.sections[${si}].name must be a string`));
+      }
+      if (!Array.isArray(s.frame_ids)) {
+        return err(fail("INVALID_TYPE", `${context}.sections[${si}].frame_ids must be an array`));
+      }
+      const frameIds: Id[] = [];
+      for (let fi = 0; fi < s.frame_ids.length; fi++) {
+        const fid = readRustId(s.frame_ids[fi], `${context}.sections[${si}].frame_ids[${fi}]`);
+        if (!fid.ok) return fid;
+        frameIds.push(fid.value);
+      }
+      sections.push({
+        id: secId.value,
+        name: s.name,
+        frame_ids: frameIds,
+      });
+    }
+  }
   return ok({
     id: id.value,
     name: raw.name as string,
     nodes,
     ordered_root_ids: ordered,
+    ...(sections !== undefined ? { sections } : {}),
   });
 }
 

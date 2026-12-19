@@ -282,12 +282,16 @@ export const CanvasViewport: React.FC<CanvasViewportProps> = ({
   const wire = React.useMemo(() => toJson(document), [document]);
   const surface = React.useMemo(() => (page ? surfaceForPage(page) : null), [page]);
   // The canonical document stays intact. The renderer receives a derived view with only the
-  // active page because the Rust projection paints roots from every page it receives.
+  // active page (and without editor-only section/guide metadata) because the Rust projection
+  // paints roots from every page it receives.
   const renderDocument = React.useMemo(() => {
-    if (!page || document.manifest.pages.length <= 1) return document;
+    if (!page) return document;
+    const hasEditorMeta = Boolean(page.sections);
+    if (document.manifest.pages.length <= 1 && !hasEditorMeta) return document;
+    const cleanPage = hasEditorMeta ? (({ sections: _s, ...rest }) => rest)(page) : page;
     return {
       ...document,
-      manifest: { ...document.manifest, pages: [page] },
+      manifest: { ...document.manifest, pages: [cleanPage] },
     };
   }, [document, page]);
   // Guard against stale bounds: only expose scene when it matches the current document wire and page.
