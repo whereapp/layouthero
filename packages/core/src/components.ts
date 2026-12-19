@@ -14,6 +14,7 @@ import {
   type Id,
   type Layout,
   type Node,
+  type NodeKind,
   type Padding,
   type Paint,
   type TextBody,
@@ -45,6 +46,32 @@ export interface VariantAxis {
 export interface ComponentVariant {
   combination: Record<string, string>;
   properties: Record<string, unknown>;
+}
+
+/** Typed component property with a default value (DS05). */
+export type ComponentPropertyType = "boolean" | "text" | "select";
+
+export interface ComponentProperty {
+  name: string;
+  type: ComponentPropertyType;
+  default: boolean | string;
+  /** Allowed values for `select` properties. */
+  options?: string[];
+  /** Optional template property path the property writes (e.g. `icon.visible`). */
+  target?: string;
+}
+
+/** Named content slot on a component definition (DS06). */
+export interface ComponentSlot {
+  name: string;
+  /** Template node whose template children act as the fallback example content. */
+  node_id: Id;
+  /** Node kinds allowed in the slot fill. */
+  allowed_kinds: NodeKind[];
+  /** Optional allow-list of component ids for kind `instance` fills. */
+  allowed_components?: Id[];
+  min?: number;
+  max?: number;
 }
 
 export type ComponentDiagnosticCode =
@@ -89,11 +116,68 @@ export interface ResolvedInstance {
   instance_id: Id;
   component_id: Id | null;
   variant: Record<string, string>;
+  /** Effective typed property values (defaults merged with instance overrides). */
+  property_values: Record<string, unknown>;
   resolved_nodes: ResolvedInstanceNode[];
   diagnostics: ComponentDiagnostic[];
   overridden_keys: string[];
   inherited_keys: string[];
   token_dependencies: Id[];
+}
+
+const PROPERTY_NAME_PATTERN = /^[A-Za-z][A-Za-z0-9_-]*$/;
+
+/** Validate one typed component property value against its declaration. */
+export function validateComponentPropertyValue(
+  prop: ComponentProperty,
+  value: unknown
+): { ok: true } | { ok: false; error: string } {
+  if (prop.type === "boolean") {
+    return typeof value === "boolean"
+      ? { ok: true }
+      : { ok: false, error: `property '${prop.name}' expects boolean, got ${typeof value}` };
+  }
+  if (prop.type === "text") {
+    return typeof value === "string"
+      ? { ok: true }
+      : { ok: false, error: `property '${prop.name}' expects text, got ${typeof value}` };
+  }
+  if (prop.type === "select") {
+    if (typeof value !== "string") {
+      return {
+        ok: false,
+        error: `property '${prop.name}' expects select string, got ${typeof value}`,
+      };
+    }
+    const options = prop.options ?? [];
+    if (!options.includes(value)) {
+      return {
+        ok: false,
+        error: `property '${prop.name}' value '${value}' is not one of [${options.join(", ")}]`,
+      };
+    }
+    return { ok: true };
+  }
+  return {
+    ok: false,
+    error: `property '${prop.name}' has unsupported type '${String((prop as { type?: unknown }).type)}'`,
+  };
+}
+
+export function findComponentProperty(
+  component: Component,
+  name: string
+): ComponentProperty | undefined {
+  return (component.properties ?? []).find((p) => p.name === name);
+}
+
+/** Defaults merged with validated instance property values. */
+export function defaultPropertyValues(component: Component): Record<string, unknown> {
+  const out: Record<string, unknown> = {};
+  for (const prop of component.properties ?? []) {
+    out[prop.name] = deepClone(prop.default);
+  }
+  return out;
 }
 
 const ROOT_PROPERTY_NAMES = new Set([
@@ -606,6 +690,89 @@ export function validateComponentDefinition(
     if (!p.ok) return { ok: false, message: `whitelist: ${p.error}` };
   }
 
+  if (component.properties != null) {
+    const seenPropNames = new Set<string>();
+    for (let pi = 0; pi < component.properties.length; pi += 1) {
+      const prop = component.properties[pi]!;
+      if (typeof prop.name !== "string" || !PROPERTY_NAME_PATTERN.test(prop.name)) {
+        return {
+          ok: false,
+          message: `component ${component.id.value} properties[${pi}] has invalid name '${String(prop.name)}'`,
+        };
+      }
+      if (seenPropNames.has(prop.name)) {
+        return {
+          ok: false,
+          message: `component ${component.id.value} has duplicate property '${prop.name}'`,
+        };
+      }
+      seenPropNames.add(prop.name);
+      if (component.overrides_whitelist.includes(prop.name)) {
+        return {
+          ok: false,
+          message: `component ${component.id.value} property '${prop.name}' collides with overrides_whitelist key`,
+        };
+      }
+      if (prop.type !== "boolean" && prop.type !== "text" && prop.type !== "select") {
+        return {
+          ok: false,
+          message: `component ${component.id.value} property '${prop.name}' has unsupported type '${String(prop.type)}'`,
+        };
+      }
+      if (prop.type === "select") {
+        if (!Array.isArray(prop.options) || prop.options.length === 0) {
+          return {
+            ok: false,
+            message: `component ${component.id.value} select property '${prop.name}' must declare non-empty options`,
+          };
+        }
+        const seenOptions = new Set<string>();
+        for (const opt of prop.options) {
+          if (typeof opt !== "string" || opt.trim().length === 0) {
+            return {
+              ok: false,
+              message: `component ${component.id.value} select property '${prop.name}' has blank option`,
+            };
+          }
+          if (seenOptions.has(opt)) {
+            return {
+              ok: false,
+              message: `component ${component.id.value} select property '${prop.name}' has duplicate option '${opt}'`,
+            };
+          }
+          seenOptions.add(opt);
+        }
+      } else if (prop.options !== undefined) {
+        return {
+          ok: false,
+          message: `component ${component.id.value} property '${prop.name}' of type '${prop.type}' cannot declare options`,
+        };
+      }
+      const defaultCheck = validateComponentPropertyValue(prop, prop.default);
+      if (!defaultCheck.ok) {
+        return {
+          ok: false,
+          message: `component ${component.id.value} property '${prop.name}' default: ${defaultCheck.error}`,
+        };
+      }
+      if (prop.target !== undefined) {
+        if (typeof prop.target !== "string") {
+          return {
+            ok: false,
+            message: `component ${component.id.value} property '${prop.name}' target must be a string`,
+          };
+        }
+        const target = parsePropertyPath(component, prop.target);
+        if (!target.ok) {
+          return {
+            ok: false,
+            message: `component ${component.id.value} property '${prop.name}' target: ${target.error}`,
+          };
+        }
+      }
+    }
+  }
+
   const axisMap = new Map<string, VariantAxis>();
   if (component.variant_axes) {
     for (const axis of component.variant_axes) {
@@ -724,6 +891,8 @@ export function validateOverrideEntry(
   value: unknown,
   tokens: readonly Token[]
 ): { ok: true } | { ok: false; error: string } {
+  const declared = findComponentProperty(component, key);
+  if (declared) return validateComponentPropertyValue(declared, value);
   if (!component.overrides_whitelist.includes(key)) {
     return {
       ok: false,
@@ -904,6 +1073,7 @@ export function resolveInstance(
       instance_id: { value: instanceNode.id.value },
       component_id: null,
       variant: { ...(instanceNode.variant ?? {}) },
+      property_values: {},
       resolved_nodes: [],
       diagnostics,
       overridden_keys: [],
@@ -924,6 +1094,7 @@ export function resolveInstance(
       instance_id: { value: instanceNode.id.value },
       component_id: { value: instanceNode.component_ref.value },
       variant: { ...(instanceNode.variant ?? {}) },
+      property_values: {},
       resolved_nodes: [],
       diagnostics,
       overridden_keys: [],
@@ -972,7 +1143,38 @@ export function resolveInstance(
 
   const overriddenKeys: string[] = [];
   const overriddenPerNode = new Map<string, string[]>();
+  const propertyValues = defaultPropertyValues(component);
   for (const [rawKey, rawVal] of Object.entries(instanceNode.overrides)) {
+    const declared = findComponentProperty(component, rawKey);
+    if (declared) {
+      const valid = validateComponentPropertyValue(declared, rawVal);
+      if (!valid.ok) {
+        diagnostics.push({
+          code: "invalid_override",
+          component_id: { value: component.id.value },
+          node_id: { value: instanceNode.id.value },
+          key: rawKey,
+          message: valid.error,
+        });
+        continue;
+      }
+      propertyValues[rawKey] = deepClone(rawVal);
+      overriddenKeys.push(rawKey);
+      if (declared.target) {
+        const parsed = parsePropertyPath(component, declared.target);
+        if (parsed.ok) {
+          const targetNode = clonedNodes.find(
+            (n) => n.id.value === parsed.targetNodeId.value
+          );
+          if (targetNode && applyPropertyToNode(targetNode, parsed.propName, rawVal).ok) {
+            const list = overriddenPerNode.get(targetNode.id.value) ?? [];
+            list.push(rawKey);
+            overriddenPerNode.set(targetNode.id.value, list);
+          }
+        }
+      }
+      continue;
+    }
     const valid = validateOverrideEntry(component, rawKey, rawVal, document.tokens);
     if (!valid.ok) {
       diagnostics.push({
@@ -1005,7 +1207,10 @@ export function resolveInstance(
     overriddenPerNode.set(targetNode.id.value, list);
   }
 
-  const inheritedKeys = component.overrides_whitelist.filter((k) => !overriddenKeys.includes(k));
+  const inheritedKeys = [
+    ...component.overrides_whitelist,
+    ...(component.properties ?? []).map((p) => p.name),
+  ].filter((k) => !overriddenKeys.includes(k));
   const tokenDepSet = new Set<string>();
   const resolvedNodes: ResolvedInstanceNode[] = [];
 
@@ -1067,6 +1272,7 @@ export function resolveInstance(
     instance_id: { value: instanceNode.id.value },
     component_id: { value: component.id.value },
     variant: effectiveVariant,
+    property_values: propertyValues,
     resolved_nodes: resolvedNodes,
     diagnostics,
     overridden_keys: overriddenKeys,

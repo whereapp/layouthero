@@ -16,6 +16,8 @@ export const SUPPORTED_FORMAT_FEATURES = [
   "text.body",
   "tokens.modes",
   "components.variants",
+  "components.properties",
+  "components.slots",
 ] as const;
 
 export interface ArchiveMigrationOptions {
@@ -99,6 +101,12 @@ export function computeRequiredFeatures(document: unknown): string[] {
     const hasAxes = Array.isArray(component.variant_axes) && component.variant_axes.length > 0;
     const hasVariants = Array.isArray(component.variants) && component.variants.length > 0;
     if (hasAxes || hasVariants) features.add("components.variants");
+    if (Array.isArray(component.properties) && component.properties.length > 0) {
+      features.add("components.properties");
+    }
+    if (Array.isArray(component.slots) && component.slots.length > 0) {
+      features.add("components.slots");
+    }
     if (Array.isArray(component.nodes)) {
       for (const node of component.nodes) inspectNode(node);
     }

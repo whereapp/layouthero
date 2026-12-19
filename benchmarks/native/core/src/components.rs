@@ -31,6 +31,42 @@ pub struct ComponentVariant {
     pub properties: BTreeMap<String, Value>,
 }
 
+/// Type of a typed component property (DS05).
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum ComponentPropertyType {
+    Boolean,
+    Text,
+    Select,
+}
+
+/// Typed component property with a default value (DS05).
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct ComponentProperty {
+    pub name: String,
+    #[serde(rename = "type")]
+    pub prop_type: ComponentPropertyType,
+    pub default: Value,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub options: Option<Vec<String>>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub target: Option<String>,
+}
+
+/// Named content slot on a component definition (DS06).
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct ComponentSlot {
+    pub name: String,
+    pub node_id: Id,
+    pub allowed_kinds: Vec<NodeKind>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub allowed_components: Option<Vec<Id>>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub min: Option<u32>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub max: Option<u32>,
+}
+
 /// Machine-readable diagnostic codes for component/instance semantics.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "snake_case")]
@@ -103,6 +139,7 @@ pub struct ResolvedInstance {
     pub instance_id: Id,
     pub component_id: Option<Id>,
     pub variant: BTreeMap<String, String>,
+    pub property_values: BTreeMap<String, Value>,
     pub resolved_nodes: Vec<ResolvedInstanceNode>,
     pub diagnostics: Vec<ComponentDiagnostic>,
     pub overridden_keys: Vec<String>,
@@ -643,6 +680,97 @@ pub fn validate_component_definition(component: &Component, tokens: &[Token]) ->
             .map_err(|msg| ValidationError::InvalidFormat(format!("whitelist: {msg}")))?;
     }
 
+    if let Some(properties) = &component.properties {
+        let mut seen_names = HashSet::new();
+        for (pi, prop) in properties.iter().enumerate() {
+            if prop.name.is_empty()
+                || !prop
+                    .name
+                    .chars()
+                    .next()
+                    .is_some_and(|c| c.is_ascii_alphabetic())
+                || !prop
+                    .name
+                    .chars()
+                    .all(|c| c.is_ascii_alphanumeric() || c == '_' || c == '-')
+            {
+                return Err(ValidationError::InvalidFormat(format!(
+                    "component {} properties[{pi}] has invalid name '{}'",
+                    component.id, prop.name
+                )));
+            }
+            if !seen_names.insert(prop.name.as_str()) {
+                return Err(ValidationError::InvalidFormat(format!(
+                    "component {} has duplicate property '{}'",
+                    component.id, prop.name
+                )));
+            }
+            if component
+                .overrides_whitelist
+                .iter()
+                .any(|w| w == &prop.name)
+            {
+                return Err(ValidationError::InvalidFormat(format!(
+                    "component {} property '{}' collides with overrides_whitelist key",
+                    component.id, prop.name
+                )));
+            }
+            match prop.prop_type {
+                ComponentPropertyType::Select => {
+                    let Some(options) = &prop.options else {
+                        return Err(ValidationError::InvalidFormat(format!(
+                            "component {} select property '{}' must declare non-empty options",
+                            component.id, prop.name
+                        )));
+                    };
+                    if options.is_empty() {
+                        return Err(ValidationError::InvalidFormat(format!(
+                            "component {} select property '{}' must declare non-empty options",
+                            component.id, prop.name
+                        )));
+                    }
+                    let mut seen_options = HashSet::new();
+                    for opt in options {
+                        if opt.trim().is_empty() {
+                            return Err(ValidationError::InvalidFormat(format!(
+                                "component {} select property '{}' has blank option",
+                                component.id, prop.name
+                            )));
+                        }
+                        if !seen_options.insert(opt.as_str()) {
+                            return Err(ValidationError::InvalidFormat(format!(
+                                "component {} select property '{}' has duplicate option '{opt}'",
+                                component.id, prop.name
+                            )));
+                        }
+                    }
+                }
+                _ => {
+                    if prop.options.is_some() {
+                        return Err(ValidationError::InvalidFormat(format!(
+                            "component {} property '{}' of type '{:?}' cannot declare options",
+                            component.id, prop.name, prop.prop_type
+                        )));
+                    }
+                }
+            }
+            validate_component_property_value(prop, &prop.default).map_err(|msg| {
+                ValidationError::InvalidFormat(format!(
+                    "component {} property '{}' default: {msg}",
+                    component.id, prop.name
+                ))
+            })?;
+            if let Some(target) = &prop.target {
+                parse_property_path(component, target).map_err(|msg| {
+                    ValidationError::InvalidFormat(format!(
+                        "component {} property '{}' target: {msg}",
+                        component.id, prop.name
+                    ))
+                })?;
+            }
+        }
+    }
+
     let mut axis_map: HashMap<&str, &VariantAxis> = HashMap::new();
     if let Some(axes) = &component.variant_axes {
         for axis in axes {
@@ -759,6 +887,13 @@ pub fn validate_override_entry(
     value: &Value,
     tokens: &[Token],
 ) -> std::result::Result<(), String> {
+    if let Some(declared) = component
+        .properties
+        .as_ref()
+        .and_then(|props| props.iter().find(|p| p.name == key))
+    {
+        return validate_component_property_value(declared, value);
+    }
     if !component.overrides_whitelist.iter().any(|w| w == key) {
         return Err(format!(
             "override key '{key}' is not in component {} ({}) overrides_whitelist",
@@ -767,6 +902,81 @@ pub fn validate_override_entry(
     }
     let (_, prop_name) = parse_property_path(component, key)?;
     validate_property_value(&prop_name, value, tokens, true)
+}
+
+/// Validate a typed component property value against its declaration (DS05).
+///
+/// # Errors
+/// Returns an error description when the value does not match the declared type or options.
+pub fn validate_component_property_value(
+    prop: &ComponentProperty,
+    value: &Value,
+) -> std::result::Result<(), String> {
+    match prop.prop_type {
+        ComponentPropertyType::Boolean => {
+            if value.is_boolean() {
+                Ok(())
+            } else {
+                Err(format!(
+                    "property '{}' expects boolean, got {}",
+                    prop.name,
+                    json_type_name(value)
+                ))
+            }
+        }
+        ComponentPropertyType::Text => {
+            if value.is_string() {
+                Ok(())
+            } else {
+                Err(format!(
+                    "property '{}' expects text, got {}",
+                    prop.name,
+                    json_type_name(value)
+                ))
+            }
+        }
+        ComponentPropertyType::Select => {
+            let Some(s) = value.as_str() else {
+                return Err(format!(
+                    "property '{}' expects select string, got {}",
+                    prop.name,
+                    json_type_name(value)
+                ));
+            };
+            let options = prop.options.clone().unwrap_or_default();
+            if !options.iter().any(|o| o == s) {
+                return Err(format!(
+                    "property '{}' value '{s}' is not one of [{}]",
+                    prop.name,
+                    options.join(", ")
+                ));
+            }
+            Ok(())
+        }
+    }
+}
+
+fn json_type_name(value: &Value) -> &'static str {
+    match value {
+        Value::Null => "null",
+        Value::Bool(_) => "boolean",
+        Value::Number(_) => "number",
+        Value::String(_) => "string",
+        Value::Array(_) => "object",
+        Value::Object(_) => "object",
+    }
+}
+
+/// Default property values declared on a component (DS05).
+#[must_use]
+pub fn default_property_values(component: &Component) -> BTreeMap<String, Value> {
+    let mut out = BTreeMap::new();
+    if let Some(properties) = &component.properties {
+        for prop in properties {
+            out.insert(prop.name.clone(), prop.default.clone());
+        }
+    }
+    out
 }
 
 /// Resolve default variant values from `component.variant_axes`.
@@ -999,6 +1209,7 @@ pub fn resolve_instance(
             instance_id: instance_node.id.clone(),
             component_id: None,
             variant: instance_node.variant.clone().unwrap_or_default(),
+            property_values: BTreeMap::new(),
             resolved_nodes: Vec::new(),
             diagnostics,
             overridden_keys: Vec::new(),
@@ -1022,6 +1233,7 @@ pub fn resolve_instance(
             instance_id: instance_node.id.clone(),
             component_id: Some(comp_id.clone()),
             variant: instance_node.variant.clone().unwrap_or_default(),
+            property_values: BTreeMap::new(),
             resolved_nodes: Vec::new(),
             diagnostics,
             overridden_keys: Vec::new(),
@@ -1074,7 +1286,37 @@ pub fn resolve_instance(
 
     let mut overridden_keys = Vec::new();
     let mut overridden_per_node: HashMap<String, Vec<String>> = HashMap::new();
+    let mut property_values = default_property_values(component);
     for (raw_key, raw_val) in &instance_node.overrides {
+        if let Some(declared) = component
+            .properties
+            .as_ref()
+            .and_then(|props| props.iter().find(|p| &p.name == raw_key))
+        {
+            if let Err(msg) = validate_component_property_value(declared, raw_val) {
+                diagnostics.push(ComponentDiagnostic {
+                    code: ComponentDiagnosticCode::InvalidOverride,
+                    component_id: Some(component.id.clone()),
+                    node_id: Some(instance_node.id.clone()),
+                    key: Some(raw_key.clone()),
+                    message: msg,
+                });
+                continue;
+            }
+            property_values.insert(raw_key.clone(), raw_val.clone());
+            overridden_keys.push(raw_key.clone());
+            if let Some(target) = &declared.target
+                && let Ok((target_id, prop_name)) = parse_property_path(component, target)
+                && let Some(target_node) = cloned_nodes.iter_mut().find(|n| n.id == target_id)
+                && apply_property_to_node(target_node, &prop_name, raw_val).is_ok()
+            {
+                overridden_per_node
+                    .entry(target_id.as_str().to_string())
+                    .or_default()
+                    .push(raw_key.clone());
+            }
+            continue;
+        }
         if let Err(msg) = validate_override_entry(component, raw_key, raw_val, &document.tokens) {
             diagnostics.push(ComponentDiagnostic {
                 code: ComponentDiagnosticCode::InvalidOverride,
@@ -1106,12 +1348,19 @@ pub fn resolve_instance(
         }
     }
 
-    let inherited_keys: Vec<String> = component
+    let mut inherited_keys: Vec<String> = component
         .overrides_whitelist
         .iter()
         .filter(|k| !overridden_keys.contains(k))
         .cloned()
         .collect();
+    if let Some(properties) = &component.properties {
+        for prop in properties {
+            if !overridden_keys.contains(&prop.name) {
+                inherited_keys.push(prop.name.clone());
+            }
+        }
+    }
 
     let mut token_dep_set = BTreeSet::new();
     let mut resolved_nodes = Vec::with_capacity(cloned_nodes.len());
@@ -1178,6 +1427,7 @@ pub fn resolve_instance(
         instance_id: instance_node.id.clone(),
         component_id: Some(component.id.clone()),
         variant: effective_variant,
+        property_values,
         resolved_nodes,
         diagnostics,
         overridden_keys,
@@ -1478,6 +1728,8 @@ mod tests {
                     properties: sec_props,
                 },
             ]),
+            properties: None,
+            slots: None,
         };
 
         let mut inst1 = make_base_node("inst-1", NodeKind::Instance, None);
@@ -1531,9 +1783,9 @@ mod tests {
                         light: Some(serde_json::json!({ "r": 88, "g": 73, "b": 213, "a": 255 })),
                         dark: Some(serde_json::json!({ "r": 178, "g": 169, "b": 255, "a": 255 })),
                     }),
-                                    tier: None,
+                    tier: None,
                     extensions: None,
-},
+                },
                 Token {
                     id: Id::parse("tok-secondary").unwrap(),
                     name: "brand.secondary".to_string(),
@@ -1541,9 +1793,9 @@ mod tests {
                     value: serde_json::json!({ "r": 226, "g": 232, "b": 240, "a": 255 }),
                     alias: None,
                     modes: None,
-                                    tier: None,
+                    tier: None,
                     extensions: None,
-},
+                },
             ],
             components: vec![comp],
         }
@@ -1651,5 +1903,123 @@ mod tests {
         doc.components[0].variants.as_mut().unwrap().push(dup);
         let err = validate_components(&doc.components, &doc.tokens).unwrap_err();
         assert!(matches!(err, ValidationError::InvalidFormat(_)));
+    }
+
+    #[test]
+    fn ds05_typed_component_properties_apply_defaults_overrides_and_reject_bad_types() {
+        let mut doc = make_sample_doc();
+        let icon_id = Id::parse("btn-icon").unwrap();
+        let mut icon = make_base_node("btn-icon", NodeKind::Rect, Some("btn-root"));
+        icon.visible = true;
+        doc.components[0].nodes.push(icon);
+        doc.components[0]
+            .nodes
+            .iter_mut()
+            .find(|n| n.id == Id::parse("btn-root").unwrap())
+            .unwrap()
+            .children
+            .push(icon_id);
+        doc.components[0].properties = Some(vec![
+            ComponentProperty {
+                name: "showIcon".to_string(),
+                prop_type: ComponentPropertyType::Boolean,
+                default: serde_json::json!(true),
+                options: None,
+                target: Some("btn-icon.visible".to_string()),
+            },
+            ComponentProperty {
+                name: "label".to_string(),
+                prop_type: ComponentPropertyType::Text,
+                default: serde_json::json!("Continue"),
+                options: None,
+                target: Some("btn-label.text.characters".to_string()),
+            },
+            ComponentProperty {
+                name: "variant".to_string(),
+                prop_type: ComponentPropertyType::Select,
+                default: serde_json::json!("primary"),
+                options: Some(vec!["primary".to_string(), "secondary".to_string()]),
+                target: None,
+            },
+        ]);
+        validate_components(&doc.components, &doc.tokens).unwrap();
+
+        // Roundtrip preserves typed properties.
+        let wire = to_json(&doc).unwrap();
+        let parsed = parse_and_validate_json(&wire).unwrap();
+        assert_eq!(to_json(&parsed).unwrap(), wire);
+
+        // Valid overrides: turn off the icon and change the caption.
+        let mut doc = parsed;
+        doc.manifest.pages[0].nodes[0]
+            .overrides
+            .insert("showIcon".to_string(), serde_json::json!(false));
+        doc.manifest.pages[0].nodes[0]
+            .overrides
+            .insert("label".to_string(), serde_json::json!("Send"));
+        let resolved = resolve_instance(&doc, &doc.manifest.pages[0].nodes[0], ArtworkTheme::Light);
+        assert!(resolved.diagnostics.is_empty());
+        assert_eq!(
+            resolved.property_values.get("showIcon"),
+            Some(&serde_json::json!(false))
+        );
+        assert_eq!(
+            resolved.property_values.get("label"),
+            Some(&serde_json::json!("Send"))
+        );
+        assert_eq!(
+            resolved.property_values.get("variant"),
+            Some(&serde_json::json!("primary"))
+        );
+        let icon_resolved = resolved
+            .resolved_nodes
+            .iter()
+            .find(|n| n.template_node_id == Id::parse("btn-icon").unwrap())
+            .unwrap();
+        assert!(!icon_resolved.node.visible);
+        let label_resolved = resolved
+            .resolved_nodes
+            .iter()
+            .find(|n| n.template_node_id == Id::parse("btn-label").unwrap())
+            .unwrap();
+        assert_eq!(
+            label_resolved.node.text.as_ref().unwrap().characters,
+            "Send"
+        );
+
+        // Invalid type does not overwrite the valid value (compile-time rule + diagnostic).
+        doc.manifest.pages[0].nodes[0]
+            .overrides
+            .insert("showIcon".to_string(), serde_json::json!("no"));
+        let bad = resolve_instance(&doc, &doc.manifest.pages[0].nodes[0], ArtworkTheme::Light);
+        assert_eq!(
+            bad.property_values.get("showIcon"),
+            Some(&serde_json::json!(true))
+        );
+        assert!(
+            bad.diagnostics
+                .iter()
+                .any(|d| d.code == ComponentDiagnosticCode::InvalidOverride)
+        );
+        let bad_override = doc.manifest.pages[0].nodes[0]
+            .overrides
+            .get("showIcon")
+            .unwrap()
+            .clone();
+        assert!(
+            validate_override_entry(&doc.components[0], "showIcon", &bad_override, &doc.tokens)
+                .is_err()
+        );
+
+        // Schema rejects wrong default type for boolean property.
+        let mut bad_doc = make_sample_doc();
+        bad_doc.components[0].properties = Some(vec![ComponentProperty {
+            name: "showIcon".to_string(),
+            prop_type: ComponentPropertyType::Boolean,
+            default: serde_json::json!("yes"),
+            options: None,
+            target: None,
+        }]);
+        assert!(validate_components(&bad_doc.components, &bad_doc.tokens).is_err());
     }
 }

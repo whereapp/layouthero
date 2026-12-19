@@ -1,0 +1,135 @@
+{
+  "card": "DS05",
+  "fixture": "Button component with showIcon boolean, label text and tone select properties",
+  "properties": [
+    {
+      "name": "showIcon",
+      "type": "boolean",
+      "default": true,
+      "target": "btn-icon.visible"
+    },
+    {
+      "name": "label",
+      "type": "text",
+      "default": "Continue",
+      "target": "btn-label.text.characters"
+    },
+    {
+      "name": "tone",
+      "type": "select",
+      "default": "primary",
+      "options": [
+        "primary",
+        "secondary"
+      ],
+      "target": "paint"
+    }
+  ],
+  "instance_component_ref": "comp-btn",
+  "instance_kind": "instance",
+  "resolved_property_values": {
+    "showIcon": false,
+    "label": "Send invoice",
+    "tone": "secondary"
+  },
+  "resolved_nodes": [
+    {
+      "template_node_id": "btn-root",
+      "visible": true,
+      "characters": null,
+      "effective_paint": {
+        "kind": "solid",
+        "r": 88,
+        "g": 73,
+        "b": 213,
+        "a": 255
+      },
+      "overridden_keys": []
+    },
+    {
+      "template_node_id": "btn-icon",
+      "visible": false,
+      "characters": null,
+      "effective_paint": {
+        "kind": "solid",
+        "r": 255,
+        "g": 255,
+        "b": 255,
+        "a": 255
+      },
+      "overridden_keys": [
+        "showIcon"
+      ]
+    },
+    {
+      "template_node_id": "btn-label",
+      "visible": true,
+      "characters": "Send invoice",
+      "effective_paint": {
+        "kind": "solid",
+        "r": 255,
+        "g": 255,
+        "b": 255,
+        "a": 255
+      },
+      "overridden_keys": [
+        "label"
+      ]
+    }
+  ],
+  "after_undo_property_values": {
+    "showIcon": true,
+    "label": "Continue",
+    "tone": "primary"
+  },
+  "schema_rejections": [
+    {
+      "label": "boolean default wrong type",
+      "property": {
+        "name": "flag",
+        "type": "boolean",
+        "default": "yes"
+      },
+      "message": "component comp-btn property 'flag' default: property 'flag' expects boolean, got string"
+    },
+    {
+      "label": "select default outside options",
+      "property": {
+        "name": "tone",
+        "type": "select",
+        "default": "ghost",
+        "options": [
+          "primary"
+        ]
+      },
+      "message": "component comp-btn property 'tone' default: property 'tone' value 'ghost' is not one of [primary]"
+    },
+    {
+      "label": "select without options",
+      "property": {
+        "name": "tone",
+        "type": "select",
+        "default": "primary"
+      },
+      "message": "component comp-btn select property 'tone' must declare non-empty options"
+    },
+    {
+      "label": "unknown target path",
+      "property": {
+        "name": "ghost",
+        "type": "text",
+        "default": "x",
+        "target": "missing-node.paint"
+      },
+      "message": "component comp-btn property 'ghost' target: property key 'missing-node.paint' references unknown template node 'missing-node' in component comp-btn"
+    }
+  ],
+  "negative_probe": {
+    "input": {
+      "key": "showIcon",
+      "value": "no"
+    },
+    "expected": "INVALID_OVERRIDE, document unchanged, valid previous value kept",
+    "actual": "ds-components.test.ts asserts INVALID_OVERRIDE and unchanged revision/document"
+  }
+}
