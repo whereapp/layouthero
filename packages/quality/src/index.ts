@@ -46,6 +46,22 @@ export {
   updateIncrementalAudit,
   mergeAuditOutcome,
 } from "./incremental-audit";
+export type {
+  CollisionBox,
+  LayoutProjector,
+  CollisionOverlap,
+  CollisionPair,
+  WidthCollisionCheck,
+  ManualStep,
+  SafeCorrectionProposal,
+  SafeCorrectionFailure,
+  SafeCorrectionResult,
+  SafeCorrectionOptions,
+  ApplySafeCorrectionSuccess,
+  ApplySafeCorrectionFailure,
+  ApplySafeCorrectionResult,
+} from "./safe-correction";
+export { proposeSafeCorrection, applySafeCorrection } from "./safe-correction";
 export type { DismissalRecord } from "./rules";
 export type {
   FrozenRouteStateIds,
