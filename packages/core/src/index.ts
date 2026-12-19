@@ -12,6 +12,13 @@ import {
   type TokenBindings,
   type TokenModes,
 } from "./tokens";
+import {
+  createNewerFormatNotice,
+  inspectRawDocumentForNewerFormat,
+  listUnsupportedFeatures,
+  normalizeLegacyV0DocumentRaw,
+  readRequiredFeatures,
+} from "./migrations";
 
 export type FormatVersion = 1;
 
@@ -549,11 +556,39 @@ function validateDocumentStructure(raw: unknown): ValidationError | null {
   if (typeof m.format_version !== "number" || !Number.isInteger(m.format_version)) {
     return fail("INVALID_TYPE", "manifest.format_version must be an integer");
   }
+  const requiredFeaturesRead = readRequiredFeatures(
+    (m as Record<string, unknown>).required_features,
+  );
+  if (!requiredFeaturesRead.ok) {
+    return fail("INVALID_TYPE", requiredFeaturesRead.message);
+  }
+  const unsupportedFeatures = listUnsupportedFeatures(requiredFeaturesRead.features);
+  if (unsupportedFeatures.length > 0) {
+    const notice = createNewerFormatNotice({
+      formatVersion: typeof m.format_version === "number" ? m.format_version : undefined,
+      requiredFeatures: requiredFeaturesRead.features,
+    });
+    return fail("UNSUPPORTED_VERSION", `Unsupported required features: ${unsupportedFeatures.join(", ")}. ${notice.message}`, {
+      ...notice,
+      version: m.format_version,
+    });
+  }
   if (m.format_version !== FORMAT_VERSION) {
+    const newer = typeof m.format_version === "number" && m.format_version > FORMAT_VERSION;
+    const notice = newer
+      ? createNewerFormatNotice({
+          formatVersion: m.format_version,
+          requiredFeatures: requiredFeaturesRead.features,
+        })
+      : null;
     return fail(
       "UNSUPPORTED_VERSION",
-      `Unsupported format version: ${m.format_version}`,
-      { version: m.format_version }
+      notice
+        ? `Unsupported format version: ${m.format_version}. ${notice.message}`
+        : `Unsupported format version: ${m.format_version}`,
+      notice
+        ? { ...notice, version: m.format_version }
+        : { version: m.format_version, requiredFeatures: requiredFeaturesRead.features }
     );
   }
   const docIdErr = checkIdShape(m.document_id, "manifest.document_id");
@@ -1745,6 +1780,21 @@ function decodeDocumentValue(raw: unknown): ValidationResult<Document> {
   if (!isPlainObject(raw) || !isPlainObject(raw.manifest)) {
     return err(fail("INVALID_TYPE", "Document must contain a manifest object"));
   }
+  // RS09: check version and required features before deserializing into the model.
+  const inspected = inspectRawDocumentForNewerFormat(raw);
+  if (inspected.newerFormat) {
+    const notice = inspected.newerFormat;
+    const prefix =
+      inspected.formatVersion !== undefined && inspected.formatVersion > FORMAT_VERSION
+        ? `Unsupported format version: ${inspected.formatVersion}. `
+        : "";
+    return err(
+      fail("UNSUPPORTED_VERSION", `${prefix}${notice.message}`, {
+        ...notice,
+        version: inspected.formatVersion ?? raw.manifest.format_version,
+      }),
+    );
+  }
   const version = raw.manifest.format_version;
   if (typeof version !== "number" || !Number.isInteger(version)) {
     return err(fail("INVALID_TYPE", "manifest.format_version must be an integer"));
@@ -1838,48 +1888,12 @@ export function roundtrip(document: Document): Document {
   return fromJson(toJson(document));
 }
 
-function defaultLegacyNodes(nodes: unknown): void {
-  if (!Array.isArray(nodes)) return;
-  for (const node of nodes) {
-    if (!isPlainObject(node)) continue;
-    if (node.asset_ref === undefined) node.asset_ref = null;
-    if (node.component_ref === undefined) node.component_ref = null;
-    if (node.overrides === undefined) node.overrides = {};
-    if (node.semantic_role === undefined) node.semantic_role = null;
-  }
-}
-
 function normalizeLegacyV0Raw(raw: Record<string, unknown>): ValidationResult<Record<string, unknown>> {
-  const clone = JSON.parse(JSON.stringify(raw)) as Record<string, unknown>;
-  if (clone.tokens === undefined) clone.tokens = [];
-  if (clone.components === undefined) clone.components = [];
-  if (!isPlainObject(clone.manifest)) {
-    return err(fail("INVALID_TYPE", "Document.manifest must be an object"));
+  const res = normalizeLegacyV0DocumentRaw(raw);
+  if (!res.ok) {
+    return err(fail(res.errorCode as ValidationError["code"], res.message, res.details));
   }
-  const manifest = clone.manifest;
-  manifest.format_version = FORMAT_VERSION;
-  if (manifest.active_branch === undefined) manifest.active_branch = null;
-  const rev = manifest.revision;
-  if (typeof rev !== "number" || !Number.isInteger(rev) || rev < 0) {
-    return err(fail("INVALID_TYPE", "manifest.revision must be a non-negative integer"));
-  }
-  if (!Number.isSafeInteger(rev) || rev >= Number.MAX_SAFE_INTEGER) {
-    return err(fail("INVALID_FORMAT", "manifest.revision overflow", { revision: rev }));
-  }
-  manifest.revision = rev + 1;
-  if (Array.isArray(manifest.pages)) {
-    for (const page of manifest.pages) {
-      if (isPlainObject(page)) defaultLegacyNodes(page.nodes);
-    }
-  }
-  if (Array.isArray(clone.components)) {
-    for (const component of clone.components) {
-      if (!isPlainObject(component)) continue;
-      if (component.overrides_whitelist === undefined) component.overrides_whitelist = [];
-      defaultLegacyNodes(component.nodes);
-    }
-  }
-  return ok(clone);
+  return ok(res.value);
 }
 
 /// Migrate a document from a supported older format version (0) to v1.
@@ -1925,6 +1939,21 @@ export function migrateWithBackup(input: string | Document): ValidationResult<Mi
   const version = rawObj.manifest.format_version;
   if (typeof version !== "number" || !Number.isInteger(version)) {
     return err(fail("INVALID_TYPE", "manifest.format_version must be an integer"));
+  }
+  // RS09: never auto-downgrade or lossily migrate a document that needs a newer build.
+  const inspected = inspectRawDocumentForNewerFormat(rawObj);
+  if (inspected.newerFormat) {
+    const notice = inspected.newerFormat;
+    const prefix =
+      inspected.formatVersion !== undefined && inspected.formatVersion > FORMAT_VERSION
+        ? `Unsupported format version: ${inspected.formatVersion}. `
+        : "";
+    return err(
+      fail("UNSUPPORTED_VERSION", `${prefix}${notice.message}`, {
+        ...notice,
+        version: inspected.formatVersion ?? version,
+      }),
+    );
   }
 
   let decoded: ValidationResult<Document>;
@@ -2518,6 +2547,22 @@ export {
   unpackArchiveBytes,
   hashBytes,
 } from "./archive";
+
+export type {
+  ArchiveMigrationOptions,
+  NewerFormatDetected,
+  NewerFormatNotice,
+} from "./migrations";
+export {
+  CURRENT_ARCHIVE_VERSION,
+  CURRENT_DOCUMENT_FORMAT_VERSION,
+  SUPPORTED_FORMAT_FEATURES,
+  computeRequiredFeatures,
+  createNewerFormatNotice,
+  inspectRawDocumentForNewerFormat,
+  listUnsupportedFeatures,
+  readRequiredFeatures,
+} from "./migrations";
 
 export { sha256Hex } from "./hash";
 

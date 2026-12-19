@@ -722,11 +722,28 @@ export class IndexedDbCheckpointRepository {
     if (!(input.bytes instanceof Uint8Array) || input.bytes.byteLength === 0) {
       return storageErr("VALIDATION", "Archive bytes are empty or not a byte array");
     }
-    const unpacked = await unpackArchiveBytes(input.bytes);
+    const unpacked = await unpackArchiveBytes(input.bytes, input.migrationOptions);
     if (!unpacked.ok || !unpacked.archive) {
+      if (unpacked.newerFormat) {
+        return storageErr(
+          "UNSUPPORTED_NEWER_FORMAT",
+          unpacked.newerFormat.message,
+          {
+            newerFormat: unpacked.newerFormat,
+            preserveOriginal: true,
+            updateRequired: true,
+            downgrade: "forbidden",
+            errors: unpacked.errors,
+          },
+          undefined,
+        );
+      }
       return storageErr(
         "VALIDATION",
         `Invalid .lhproj archive: ${unpacked.errors.join("; ")}`,
+        unpacked.migrations && unpacked.migrations.length > 0
+          ? { migrations: unpacked.migrations, interrupted: true }
+          : undefined,
       );
     }
     const strict = validateStrict(unpacked.archive.document as Document);
@@ -765,12 +782,18 @@ export class IndexedDbCheckpointRepository {
     // Validation, asset preparation and the project entry happen in one createProject call.
     // prepareProjectAssets rejects a bad asset before the transaction starts; the commit
     // transaction stores the project, checkpoint, history, journal and assets atomically.
-    return this.createProject({
+    const created = await this.createProject({
       title,
       projectId: newProjectId,
       documentId: newDocumentId,
       initialDocument: doc,
       ...(initialAssets.length > 0 ? { initialAssets } : {}),
+    });
+    if (!created.ok) return created;
+    return storageOk({
+      ...created.value,
+      migrated: unpacked.migrated ?? false,
+      archiveMigrations: unpacked.migrations ?? [],
     });
   }
 

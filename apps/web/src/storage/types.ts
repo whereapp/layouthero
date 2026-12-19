@@ -1,4 +1,4 @@
-import type { ArtworkTheme, Document, DocumentHistorySnapshot, FormatVersion, Id, Operation } from "@layouthero/core";
+import type { ArchiveMigrationOptions, ArtworkTheme, Document, DocumentHistorySnapshot, FormatVersion, Id, Operation } from "@layouthero/core";
 
 export const STORAGE_SCHEMA_VERSION = 1 as const;
 /** Asset object records. IndexedDB version 2 added the assets store (database is now version 3). */
@@ -35,6 +35,7 @@ export type StorageErrorCode =
   | "INDEXEDDB_UNAVAILABLE"
   | "DB_BLOCKED"
   | "SECURITY_VIOLATION"
+  | "UNSUPPORTED_NEWER_FORMAT"
   | "IO_FAILURE";
 
 export class StorageError extends Error {
@@ -174,6 +175,8 @@ export interface LoadedProject {
   updatedAt: string;
   migrated: boolean;
   migrationBackup: string | null;
+  /** Migration steps that were applied when importing an older .lhproj (RS08). */
+  archiveMigrations?: string[];
   /** Null for legacy records without saved history or when saved history is invalid. */
   history: DocumentHistorySnapshot | null;
   /** Bounded named points saved independently from the undo/redo cursor. */
@@ -476,6 +479,8 @@ export interface ImportArchiveProjectInput {
   newProjectId?: string;
   newDocumentId?: string;
   newTitle?: string;
+  /** Optional hooks for controlled migration interruption tests (RS08/RS13). */
+  migrationOptions?: ArchiveMigrationOptions;
 }
 
 export interface ConflictNotification {

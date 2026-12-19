@@ -1,9 +1,11 @@
-// .lhproj archive pack/unpack — M2-02 / RS07.
+// .lhproj archive pack/unpack — M2-02 / RS07 / RS08 / RS09.
 // Portable archive: manifest.json + document.json + assets/<sha256>.
 // Path traversal (.., absolute paths, symlink-like names) is rejected.
 // SHA-256 integrity is verified before commit.
 // The manifest carries the archive version, document/tokens/dependencies
 // summaries and content-addressed assets so incomplete packages are rejected.
+// Older packages are migrated on copies (RS08). Newer packages are refused
+// before deserialization with a preserve-original update notice (RS09).
 
 import type {
   AssetEntry,
@@ -13,6 +15,18 @@ import type {
 } from "./types";
 import { LHPROJ_ARCHIVE_VERSION } from "./types";
 import { sha256Hex } from "./hash";
+import {
+  computeRequiredFeatures,
+  createNewerFormatNotice,
+  CURRENT_ARCHIVE_VERSION,
+  CURRENT_DOCUMENT_FORMAT_VERSION,
+  inspectRawDocumentForNewerFormat,
+  listUnsupportedFeatures,
+  normalizeLegacyV0DocumentRaw,
+  readRequiredFeatures,
+  type ArchiveMigrationOptions,
+  type NewerFormatNotice,
+} from "./migrations";
 
 const MANIFEST_ENTRY = "manifest.json";
 const DOCUMENT_ENTRY = "document.json";
@@ -29,6 +43,12 @@ export interface ArchiveResult {
   entries?: ArchiveEntry[];
   bytes?: Uint8Array;
   errors: string[];
+  /** Newer format refusal details (RS09). Original bytes are not changed. */
+  newerFormat?: NewerFormatNotice;
+  /** Migration/verification steps that actually ran (RS08). */
+  migrations?: string[];
+  /** True when an older archive/document was migrated to the current version. */
+  migrated?: boolean;
 }
 
 export interface ArchiveDecodeResult {
@@ -281,6 +301,51 @@ export async function packArchive(options: ExportArchiveOptions): Promise<Archiv
   const entries: ArchiveEntry[] = [];
   const assetEntries = Object.entries(options.assets);
 
+  // RS09: never export a document/package that needs a newer build or
+  // downgrade it silently to this build's format.
+  const documentInspect = inspectRawDocumentForNewerFormat(options.document);
+  if (documentInspect.newerFormat) {
+    return {
+      ok: false,
+      errors: [`Refusing to save lossily: ${documentInspect.newerFormat.message}`],
+      newerFormat: documentInspect.newerFormat,
+    };
+  }
+  const rawDoc = isPlainObject(options.document) ? options.document : {};
+  const rawManifest = isPlainObject(rawDoc.manifest) ? rawDoc.manifest : {};
+  const docVersion = rawManifest.format_version;
+  if (typeof docVersion === "number" && Number.isInteger(docVersion) && docVersion !== CURRENT_DOCUMENT_FORMAT_VERSION) {
+    return {
+      ok: false,
+      errors: [
+        `Refusing to export document format_version ${docVersion}; migrate it to version ${CURRENT_DOCUMENT_FORMAT_VERSION} first.`,
+      ],
+    };
+  }
+  const manifestFeaturesRead = readRequiredFeatures(options.manifest?.required_features);
+  if (!manifestFeaturesRead.ok) {
+    return { ok: false, errors: [manifestFeaturesRead.message] };
+  }
+  const unsupportedManifestFeatures = listUnsupportedFeatures(manifestFeaturesRead.features);
+  if (unsupportedManifestFeatures.length > 0) {
+    const notice = createNewerFormatNotice({
+      archiveVersion: CURRENT_ARCHIVE_VERSION,
+      formatVersion: CURRENT_DOCUMENT_FORMAT_VERSION,
+      requiredFeatures: manifestFeaturesRead.features,
+    });
+    return {
+      ok: false,
+      errors: [
+        `Refusing to save lossily: unsupported required features: ${unsupportedManifestFeatures.join(", ")}.`,
+        notice.message,
+      ],
+      newerFormat: notice,
+    };
+  }
+  const requiredFeatures = Array.from(
+    new Set([...computeRequiredFeatures(options.document), ...manifestFeaturesRead.features]),
+  ).sort();
+
   // Validate unsafe asset paths first, matching the existing rejection contract.
   for (const [sha256] of assetEntries) {
     if (isUnsafeEntryName(sha256)) {
@@ -332,6 +397,7 @@ export async function packArchive(options: ExportArchiveOptions): Promise<Archiv
     ...options.manifest,
     archive_version: LHPROJ_ARCHIVE_VERSION,
     format_version: meta.document.format_version,
+    required_features: requiredFeatures,
     document: meta.document,
     tokens: meta.tokens,
     dependencies: meta.dependencies,
@@ -373,165 +439,98 @@ export async function packArchive(options: ExportArchiveOptions): Promise<Archiv
     entries,
     bytes,
     errors: [],
+    migrations: [],
+    migrated: false,
   };
 }
 
-export async function unpackArchive(entries: ArchiveEntry[]): Promise<ArchiveResult> {
+interface EnvelopeCheckResult {
+  ok: boolean;
+  entries: ArchiveEntry[];
+  errors: string[];
+}
+
+function validateEntryEnvelope(rawEntries: readonly ArchiveEntry[]): EnvelopeCheckResult {
   const errors: string[] = [];
-
-  let manifest: AssetManifest | null = null;
-  let document: unknown = null;
-  let documentBytes: Uint8Array | null = null;
-  const assets: Record<string, Uint8Array> = {};
-  const seenEntries = new Set<string>();
-
+  const entries: ArchiveEntry[] = [];
+  const seen = new Set<string>();
   let totalBytes = 0;
   let entryCount = 0;
 
-  for (const entry of entries) {
-    if (isUnsafeEntryName(entry.name)) {
-      errors.push(`Unsafe path traversal entry rejected: ${entry.name}`);
-      return { ok: false, errors };
+  for (const rawEntry of rawEntries) {
+    if (isUnsafeEntryName(rawEntry.name)) {
+      errors.push(`Unsafe path traversal entry rejected: ${rawEntry.name}`);
+      return { ok: false, entries: [], errors };
     }
-    if (seenEntries.has(entry.name)) {
-      errors.push(`Duplicate archive entry: ${entry.name}`);
-      return { ok: false, errors };
+    if (seen.has(rawEntry.name)) {
+      errors.push(`Duplicate archive entry: ${rawEntry.name}`);
+      return { ok: false, entries: [], errors };
     }
-    seenEntries.add(entry.name);
-
-    const parts = entry.name.split("/");
+    seen.add(rawEntry.name);
+    const parts = rawEntry.name.split("/");
     let depth = 0;
     for (let i = 0; i < parts.length; i++) {
       if (parts[i] === "" || parts[i] === "." || parts[i] === "..") {
-        errors.push(`Unsafe path component in entry: ${entry.name}`);
-        return { ok: false, errors };
+        errors.push(`Unsafe path component in entry: ${rawEntry.name}`);
+        return { ok: false, entries: [], errors };
       }
       depth += 1;
     }
     if (depth > 16) {
-      errors.push(`Entry exceeds maximum depth (${depth}): ${entry.name}`);
-      return { ok: false, errors };
+      errors.push(`Entry exceeds maximum depth (${depth}): ${rawEntry.name}`);
+      return { ok: false, entries: [], errors };
     }
-
-    totalBytes += entry.data.length;
+    totalBytes += rawEntry.data.length;
     entryCount += 1;
+    // Work on an explicit copy so migration/interruption never touches caller bytes.
+    entries.push({ name: rawEntry.name, data: rawEntry.data.slice() });
+  }
+  if (totalBytes > 100 * 1024 * 1024) {
+    errors.push(`Archive exceeds maximum size (${totalBytes} bytes).`);
+    return { ok: false, entries: [], errors };
+  }
+  if (entryCount > 1000) {
+    errors.push(`Archive exceeds maximum entry count (${entryCount}).`);
+    return { ok: false, entries: [], errors };
+  }
+  return { ok: true, entries, errors: [] };
+}
 
-    if (entry.name === MANIFEST_ENTRY) {
-      try {
-        manifest = JSON.parse(new TextDecoder().decode(entry.data));
-      } catch {
-        errors.push(`Failed to parse ${MANIFEST_ENTRY}.`);
-        return { ok: false, errors };
-      }
-    } else if (entry.name === DOCUMENT_ENTRY) {
-      try {
-        document = JSON.parse(new TextDecoder().decode(entry.data));
-        documentBytes = entry.data;
-      } catch {
-        errors.push(`Failed to parse ${DOCUMENT_ENTRY}.`);
-        return { ok: false, errors };
-      }
-    } else if (entry.name.startsWith(ASSETS_PREFIX)) {
-      const sha256 = entry.name.slice(ASSETS_PREFIX.length);
-      // Verify SHA-256 integrity: the file name must equal the digest of the bytes.
-      const expected = await sha256Hex(entry.data);
-      if (expected !== sha256) {
-        errors.push(
-          `SHA-256 mismatch for asset ${sha256}: expected ${sha256}, computed ${expected}.`,
-        );
-        return { ok: false, errors };
-      }
-      assets[sha256] = entry.data;
-    } else {
-      errors.push(`Unknown archive entry: ${entry.name}`);
-      return { ok: false, errors };
-    }
-  }
-
-  if (!manifest) {
-    errors.push(`Missing ${MANIFEST_ENTRY} in archive.`);
-    return { ok: false, errors };
-  }
-  if (document === null) {
-    errors.push(`Missing ${DOCUMENT_ENTRY} in archive.`);
-    return { ok: false, errors };
-  }
-
-  // Validate the manifest shape and entry caps.
-  if (!isPlainObject(manifest) || !("assets" in manifest)) {
-    errors.push(`${MANIFEST_ENTRY} must contain an assets object.`);
-    return { ok: false, errors };
-  }
-  const manifestAssets = manifest.assets;
-  if (!isPlainObject(manifestAssets)) {
-    errors.push(`${MANIFEST_ENTRY} must contain an assets object.`);
-    return { ok: false, errors };
-  }
+async function verifyAssetEntries(
+  manifestAssets: Record<string, unknown>,
+  assets: Record<string, Uint8Array>,
+  assetEntryShas: string[],
+): Promise<string | null> {
   for (const [sha256, entry] of Object.entries(manifestAssets)) {
     const entryError = validateAssetEntry(sha256, entry);
-    if (entryError) {
-      errors.push(entryError);
-      return { ok: false, errors };
-    }
+    if (entryError) return entryError;
     if (!(sha256 in assets)) {
-      errors.push(`Manifest references missing asset: ${sha256}`);
-      return { ok: false, errors };
+      return `Manifest references missing asset: ${sha256}`;
     }
     const bytes = assets[sha256]!;
     const raw = entry as AssetEntry;
     if (bytes.length !== raw.byte_size) {
-      errors.push(
-        `Asset byte size mismatch for ${sha256}: manifest ${raw.byte_size}, archive ${bytes.length}.`,
-      );
-      return { ok: false, errors };
+      return `Asset byte size mismatch for ${sha256}: manifest ${raw.byte_size}, archive ${bytes.length}.`;
     }
   }
-  for (const sha256 of Object.keys(assets)) {
+  for (const sha256 of assetEntryShas) {
     if (!(sha256 in manifestAssets)) {
-      errors.push(`Archive contains undeclared asset: ${sha256}`);
-      return { ok: false, errors };
+      return `Archive contains undeclared asset: ${sha256}`;
     }
   }
+  return null;
+}
 
-  if (totalBytes > 100 * 1024 * 1024) {
-    errors.push(`Archive exceeds maximum size (${totalBytes} bytes).`);
-    return { ok: false, errors };
-  }
-  if (entryCount > 1000) {
-    errors.push(`Archive exceeds maximum entry count (${entryCount}).`);
-    return { ok: false, errors };
-  }
-
-  const archiveVersion = manifest.archive_version;
-  if (archiveVersion === undefined) {
-    errors.push(
-      "manifest.json is incomplete: missing archive_version 1 and content hashes.",
-    );
-    return { ok: false, errors };
-  }
-  if (typeof archiveVersion !== "number" || !Number.isInteger(archiveVersion)) {
-    errors.push("manifest.json has an invalid archive_version.");
-    return { ok: false, errors };
-  }
-  if (archiveVersion !== LHPROJ_ARCHIVE_VERSION) {
-    errors.push(
-      archiveVersion > LHPROJ_ARCHIVE_VERSION
-        ? `Unsupported archive_version ${archiveVersion}; this build supports version ${LHPROJ_ARCHIVE_VERSION}.`
-        : `Invalid archive_version ${archiveVersion}; expected version ${LHPROJ_ARCHIVE_VERSION}.`,
-    );
-    return { ok: false, errors };
-  }
-
-  const meta = await computeArchiveMeta(document, documentBytes ?? undefined);
-  if (meta.document.format_version !== 1) {
-    errors.push(
-      `Unsupported document format_version ${meta.document.format_version}; this build supports version 1.`,
-    );
-    return { ok: false, errors };
-  }
+async function validateCurrentManifest(params: {
+  manifest: AssetManifest;
+  rawDocument: unknown;
+  documentBytes: Uint8Array;
+  manifestAssets: Record<string, unknown>;
+}): Promise<string | null> {
+  const { manifest, rawDocument, documentBytes, manifestAssets } = params;
+  const meta = await computeArchiveMeta(rawDocument, documentBytes);
   if (!isPlainObject(manifest.document)) {
-    errors.push("manifest.json is incomplete: missing document summary.");
-    return { ok: false, errors };
+    return "manifest.json is incomplete: missing document summary.";
   }
   const documentSummary = manifest.document;
   const documentChecks: Array<[string, unknown, unknown]> = [
@@ -546,26 +545,17 @@ export async function unpackArchive(entries: ArchiveEntry[]): Promise<ArchiveRes
   ];
   for (const [field, actual, expected] of documentChecks) {
     if (actual !== expected) {
-      errors.push(
-        `manifest.json document.${field} mismatch: archive ${String(actual)}, computed ${String(expected)}.`,
-      );
-      return { ok: false, errors };
+      return `manifest.json document.${field} mismatch: archive ${String(actual)}, computed ${String(expected)}.`;
     }
   }
   if (!isPlainObject(manifest.tokens)) {
-    errors.push("manifest.json is incomplete: missing tokens summary.");
-    return { ok: false, errors };
+    return "manifest.json is incomplete: missing tokens summary.";
   }
-  if (
-    manifest.tokens.count !== meta.tokens.count ||
-    manifest.tokens.sha256 !== meta.tokens.sha256
-  ) {
-    errors.push("manifest.json tokens summary does not match document tokens.");
-    return { ok: false, errors };
+  if (manifest.tokens.count !== meta.tokens.count || manifest.tokens.sha256 !== meta.tokens.sha256) {
+    return "manifest.json tokens summary does not match document tokens.";
   }
   if (!isPlainObject(manifest.dependencies)) {
-    errors.push("manifest.json is incomplete: missing dependency summary.");
-    return { ok: false, errors };
+    return "manifest.json is incomplete: missing dependency summary.";
   }
   const dependencies = manifest.dependencies;
   if (
@@ -577,31 +567,409 @@ export async function unpackArchive(entries: ArchiveEntry[]): Promise<ArchiveRes
     JSON.stringify(dependencies.tokens) !== JSON.stringify(meta.dependencies.tokens) ||
     dependencies.sha256 !== meta.dependencies.sha256
   ) {
-    errors.push("manifest.json dependency summary does not match document references.");
-    return { ok: false, errors };
+    return "manifest.json dependency summary does not match document references.";
   }
   for (const sha256 of meta.dependencies.assets) {
     if (!(sha256 in manifestAssets)) {
-      errors.push(`Document references asset missing from archive: ${sha256}`);
-      return { ok: false, errors };
+      return `Document references asset missing from archive: ${sha256}`;
     }
+  }
+  return null;
+}
+
+function migrationStepsFor(archiveVersion: number, documentFormatVersion: number): string[] {
+  const steps: string[] = [];
+  if (archiveVersion === 0) {
+    steps.push("archive:verify-v0");
+    if (documentFormatVersion === 0) steps.push("document:0->1");
+    steps.push("archive:0->1");
+  } else if (documentFormatVersion === 0) {
+    steps.push("archive:verify-v1");
+    steps.push("document:0->1");
+    steps.push("archive:recompute-v1-manifest");
+  }
+  return steps;
+}
+
+export async function unpackArchive(
+  rawEntries: ArchiveEntry[],
+  options: ArchiveMigrationOptions = {},
+): Promise<ArchiveResult> {
+  const envelope = validateEntryEnvelope(rawEntries);
+  if (!envelope.ok) {
+    return { ok: false, errors: envelope.errors };
+  }
+  const entries = envelope.entries;
+
+  let manifestEntry: ArchiveEntry | null = null;
+  let documentEntry: ArchiveEntry | null = null;
+  const assets: Record<string, Uint8Array> = {};
+  const assetEntryShas: string[] = [];
+
+  for (const entry of entries) {
+    if (entry.name === MANIFEST_ENTRY) {
+      manifestEntry = entry;
+    } else if (entry.name === DOCUMENT_ENTRY) {
+      documentEntry = entry;
+    } else if (entry.name.startsWith(ASSETS_PREFIX)) {
+      const sha256 = entry.name.slice(ASSETS_PREFIX.length);
+      const expected = await sha256Hex(entry.data);
+      if (expected !== sha256) {
+        return {
+          ok: false,
+          errors: [`SHA-256 mismatch for asset ${sha256}: expected ${sha256}, computed ${expected}.`],
+        };
+      }
+      assets[sha256] = entry.data;
+      assetEntryShas.push(sha256);
+    } else {
+      return { ok: false, errors: [`Unknown archive entry: ${entry.name}`] };
+    }
+  }
+
+  if (!manifestEntry) {
+    return { ok: false, errors: [`Missing ${MANIFEST_ENTRY} in archive.`] };
+  }
+  if (!documentEntry) {
+    return { ok: false, errors: [`Missing ${DOCUMENT_ENTRY} in archive.`] };
+  }
+
+  let parsedManifest: unknown;
+  try {
+    parsedManifest = JSON.parse(new TextDecoder().decode(manifestEntry.data));
+  } catch {
+    return { ok: false, errors: [`Failed to parse ${MANIFEST_ENTRY}.`] };
+  }
+  if (!isPlainObject(parsedManifest) || !("assets" in parsedManifest)) {
+    return { ok: false, errors: [`${MANIFEST_ENTRY} must contain an assets object.`] };
+  }
+  if (!isPlainObject(parsedManifest.assets)) {
+    return { ok: false, errors: [`${MANIFEST_ENTRY} must contain an assets object.`] };
+  }
+  const manifest = parsedManifest as unknown as AssetManifest;
+  const manifestAssets = parsedManifest.assets as Record<string, unknown>;
+
+  // Asset metadata and content integrity are checked before document deserialization.
+  const assetVerifyError = await verifyAssetEntries(manifestAssets, assets, assetEntryShas);
+  if (assetVerifyError) {
+    return { ok: false, errors: [assetVerifyError] };
+  }
+
+  const archiveVersion = manifest.archive_version;
+  if (archiveVersion === undefined) {
+    return {
+      ok: false,
+      errors: ["manifest.json is incomplete: missing archive_version 1 and content hashes."],
+    };
+  }
+  if (typeof archiveVersion !== "number" || !Number.isInteger(archiveVersion)) {
+    return { ok: false, errors: ["manifest.json has an invalid archive_version."] };
+  }
+  if (archiveVersion < 0) {
+    return {
+      ok: false,
+      errors: [
+        `Invalid archive_version ${archiveVersion}; expected version ${CURRENT_ARCHIVE_VERSION}.`,
+      ],
+    };
+  }
+
+  const manifestFeaturesRead = readRequiredFeatures(manifest.required_features);
+  const manifestRequiredFeatures = manifestFeaturesRead.ok ? manifestFeaturesRead.features : [];
+  const manifestFormatVersion =
+    typeof manifest.format_version === "number" && Number.isInteger(manifest.format_version)
+      ? manifest.format_version
+      : undefined;
+
+  // RS09: version and required-feature checks happen BEFORE deserializing document.json.
+  if (archiveVersion > CURRENT_ARCHIVE_VERSION) {
+    const notice = createNewerFormatNotice({
+      archiveVersion,
+      ...(manifestFormatVersion !== undefined ? { formatVersion: manifestFormatVersion } : {}),
+      requiredFeatures: manifestRequiredFeatures,
+    });
+    return {
+      ok: false,
+      errors: [
+        `Unsupported archive_version ${archiveVersion}; this build supports version ${CURRENT_ARCHIVE_VERSION}.`,
+        notice.message,
+      ],
+      newerFormat: notice,
+    };
+  }
+  if (archiveVersion !== 0 && archiveVersion !== CURRENT_ARCHIVE_VERSION) {
+    return {
+      ok: false,
+      errors: [
+        `Invalid archive_version ${archiveVersion}; expected version ${CURRENT_ARCHIVE_VERSION}.`,
+      ],
+    };
+  }
+  if (manifestFormatVersion !== undefined && manifestFormatVersion > CURRENT_DOCUMENT_FORMAT_VERSION) {
+    const notice = createNewerFormatNotice({
+      archiveVersion,
+      formatVersion: manifestFormatVersion,
+      requiredFeatures: manifestRequiredFeatures,
+    });
+    return {
+      ok: false,
+      errors: [
+        `Unsupported document format_version ${manifestFormatVersion}; this build supports version ${CURRENT_DOCUMENT_FORMAT_VERSION}.`,
+        notice.message,
+      ],
+      newerFormat: notice,
+    };
+  }
+  const unsupportedManifestFeatures = listUnsupportedFeatures(manifestRequiredFeatures);
+  if (unsupportedManifestFeatures.length > 0) {
+    const notice = createNewerFormatNotice({
+      archiveVersion,
+      ...(manifestFormatVersion !== undefined ? { formatVersion: manifestFormatVersion } : {}),
+      requiredFeatures: manifestRequiredFeatures,
+    });
+    return {
+      ok: false,
+      errors: [
+        `Unsupported required features: ${unsupportedManifestFeatures.join(", ")}.`,
+        notice.message,
+      ],
+      newerFormat: notice,
+    };
+  }
+
+  let documentRaw: unknown;
+  try {
+    documentRaw = JSON.parse(new TextDecoder().decode(documentEntry.data));
+  } catch {
+    return { ok: false, errors: [`Failed to parse ${DOCUMENT_ENTRY}.`] };
+  }
+
+  // RS09: inspect document version/features before any typed deserialization.
+  const docInspect = inspectRawDocumentForNewerFormat(documentRaw);
+  if (docInspect.newerFormat) {
+    const notice = createNewerFormatNotice({
+      archiveVersion,
+      ...(docInspect.formatVersion !== undefined ? { formatVersion: docInspect.formatVersion } : {}),
+      requiredFeatures: docInspect.requiredFeatures,
+    });
+    return {
+      ok: false,
+      errors: [
+        ...(docInspect.formatVersion !== undefined &&
+        docInspect.formatVersion > CURRENT_DOCUMENT_FORMAT_VERSION
+          ? [
+              `Unsupported document format_version ${docInspect.formatVersion}; this build supports version ${CURRENT_DOCUMENT_FORMAT_VERSION}.`,
+            ]
+          : []),
+        ...(listUnsupportedFeatures(docInspect.requiredFeatures).length > 0
+          ? [
+              `Unsupported required features: ${listUnsupportedFeatures(docInspect.requiredFeatures).join(", ")}.`,
+            ]
+          : []),
+        notice.message,
+      ],
+      newerFormat: notice,
+    };
+  }
+  // Documents without a manifest yet (e.g. synthetic archive fixtures) default to
+  // format 1, matching computeArchiveMeta's historical behaviour.
+  const documentFormatVersion = docInspect.formatVersion ?? CURRENT_DOCUMENT_FORMAT_VERSION;
+  if (documentFormatVersion !== 0 && documentFormatVersion !== CURRENT_DOCUMENT_FORMAT_VERSION) {
+    return {
+      ok: false,
+      errors: [
+        `Invalid document format_version ${documentFormatVersion}; expected version ${CURRENT_DOCUMENT_FORMAT_VERSION}.`,
+      ],
+    };
+  }
+  if (
+    archiveVersion === CURRENT_ARCHIVE_VERSION &&
+    documentFormatVersion === CURRENT_DOCUMENT_FORMAT_VERSION &&
+    manifestFormatVersion !== undefined &&
+    manifestFormatVersion !== CURRENT_DOCUMENT_FORMAT_VERSION
+  ) {
+    return {
+      ok: false,
+      errors: [
+        `manifest.json document.format_version mismatch: archive ${manifestFormatVersion}, computed ${CURRENT_DOCUMENT_FORMAT_VERSION}.`,
+      ],
+    };
+  }
+
+  const plan = migrationStepsFor(archiveVersion, documentFormatVersion);
+  if (plan.length === 0) {
+    // Current package (RS07): validate manifest summaries against raw document.
+    if (manifest.format_version !== CURRENT_DOCUMENT_FORMAT_VERSION) {
+      return {
+        ok: false,
+        errors: [
+          `Unsupported document format_version ${manifest.format_version}; this build supports version ${CURRENT_DOCUMENT_FORMAT_VERSION}.`,
+        ],
+      };
+    }
+    const manifestError = await validateCurrentManifest({
+      manifest,
+      rawDocument: documentRaw,
+      documentBytes: documentEntry.data,
+      manifestAssets,
+    });
+    if (manifestError) {
+      return { ok: false, errors: [manifestError] };
+    }
+    return {
+      ok: true,
+      archive: { manifest, document: documentRaw, assets },
+      entries,
+      errors: [],
+      migrations: [],
+      migrated: false,
+    };
+  }
+
+  // RS08: run each migration/verification step on copies. An interruption at
+  // any step returns an error and never modifies the caller's bytes.
+  const executed: string[] = [];
+  let migratedDocument = documentRaw;
+  let migratedDocumentBytes = documentEntry.data;
+  let migratedManifest: AssetManifest = {
+    ...manifest,
+    assets: manifestAssets as AssetManifest["assets"],
+  };
+
+  const runStep = async (name: string, index: number, action: () => Promise<string | null> | string | null): Promise<string | null> => {
+    try {
+      options.onBeforeStep?.(name, index);
+    } catch (cause) {
+      return `Migration interrupted before step ${name}: ${cause instanceof Error ? cause.message : String(cause)}`;
+    }
+    const error = await action();
+    if (error) return error;
+    executed.push(name);
+    try {
+      options.onAfterStep?.(name, index);
+    } catch (cause) {
+      return `Migration interrupted after step ${name}: ${cause instanceof Error ? cause.message : String(cause)}`;
+    }
+    return null;
+  };
+
+  for (let index = 0; index < plan.length; index += 1) {
+    const step = plan[index]!;
+    if (step === "archive:verify-v0") {
+      const error = await runStep(step, index, () => {
+        if (manifest.assets === undefined) return "manifest.json must contain an assets object.";
+        return null;
+      });
+      if (error) return { ok: false, errors: [error], migrations: executed, migrated: true };
+    } else if (step === "archive:verify-v1") {
+      const error = await runStep(step, index, () =>
+        validateCurrentManifest({
+          manifest,
+          rawDocument: documentRaw,
+          documentBytes: documentEntry!.data,
+          manifestAssets,
+        }),
+      );
+      if (error) return { ok: false, errors: [error], migrations: executed, migrated: true };
+    } else if (step === "document:0->1") {
+      let stepError: string | null = null;
+      let migratedRaw: unknown = migratedDocument;
+      const error = await runStep(step, index, () => {
+        if (!isPlainObject(migratedDocument)) {
+          stepError = "Document must be an object";
+          return stepError;
+        }
+        const normalized = normalizeLegacyV0DocumentRaw(migratedDocument);
+        if (!normalized.ok) {
+          stepError = normalized.message;
+          return stepError;
+        }
+        migratedRaw = normalized.value;
+        return null;
+      });
+      if (error) return { ok: false, errors: [error], migrations: executed, migrated: true };
+      migratedDocument = migratedRaw;
+      migratedDocumentBytes = new TextEncoder().encode(JSON.stringify(migratedRaw));
+    } else if (step === "archive:0->1") {
+      let stepError: string | null = null;
+      const error = await runStep(step, index, async () => {
+        const meta = await computeArchiveMeta(migratedDocument, migratedDocumentBytes);
+        migratedManifest = {
+          archive_version: CURRENT_ARCHIVE_VERSION,
+          format_version: meta.document.format_version,
+          required_features: computeRequiredFeatures(migratedDocument),
+          document: meta.document,
+          tokens: meta.tokens,
+          dependencies: meta.dependencies,
+          assets: { ...(manifestAssets as AssetManifest["assets"]) },
+        };
+        return stepError;
+      });
+      if (error) return { ok: false, errors: [error], migrations: executed, migrated: true };
+    } else if (step === "archive:recompute-v1-manifest") {
+      const error = await runStep(step, index, async () => {
+        const meta = await computeArchiveMeta(migratedDocument, migratedDocumentBytes);
+        migratedManifest = {
+          ...migratedManifest,
+          archive_version: CURRENT_ARCHIVE_VERSION,
+          format_version: meta.document.format_version,
+          required_features: computeRequiredFeatures(migratedDocument),
+          document: meta.document,
+          tokens: meta.tokens,
+          dependencies: meta.dependencies,
+          assets: { ...(manifestAssets as AssetManifest["assets"]) },
+        };
+        return null;
+      });
+      if (error) return { ok: false, errors: [error], migrations: executed, migrated: true };
+    }
+  }
+
+  // Final consistency check of the migrated current package.
+  const finalManifestError = await validateCurrentManifest({
+    manifest: migratedManifest,
+    rawDocument: migratedDocument,
+    documentBytes: migratedDocumentBytes,
+    manifestAssets: migratedManifest.assets as Record<string, unknown>,
+  });
+  if (finalManifestError) {
+    return { ok: false, errors: [finalManifestError], migrations: executed, migrated: true };
+  }
+  if (migratedManifest.format_version !== CURRENT_DOCUMENT_FORMAT_VERSION) {
+    return {
+      ok: false,
+      errors: [
+        `Unsupported document format_version ${String(migratedManifest.format_version)}; this build supports version ${CURRENT_DOCUMENT_FORMAT_VERSION}.`,
+      ],
+      migrations: executed,
+      migrated: true,
+    };
   }
 
   return {
     ok: true,
-    archive: { manifest, document, assets },
+    archive: {
+      manifest: migratedManifest,
+      document: migratedDocument,
+      assets,
+    },
     entries,
     errors: [],
+    migrations: executed,
+    migrated: true,
   };
 }
 
 /** Decode and validate the length-prefixed .lhproj byte container. */
-export async function unpackArchiveBytes(bytes: Uint8Array): Promise<ArchiveResult> {
+export async function unpackArchiveBytes(
+  bytes: Uint8Array,
+  options: ArchiveMigrationOptions = {},
+): Promise<ArchiveResult> {
   const decoded = decodeArchiveBytes(bytes);
   if (!decoded.ok) {
     return { ok: false, errors: decoded.errors };
   }
-  return unpackArchive(decoded.entries);
+  return unpackArchive(decoded.entries, options);
 }
 
 export async function hashBytes(data: Uint8Array): Promise<string> {

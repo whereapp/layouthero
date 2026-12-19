@@ -77,6 +77,8 @@ export interface AssetManifest {
   /** Present in every full .lhproj manifest written by packArchive. */
   archive_version?: number;
   format_version?: number;
+  /** Features a reader must support before it may deserialize this package. */
+  required_features?: string[];
   document?: ArchiveDocumentSummary;
   tokens?: ArchiveTokensSummary;
   dependencies?: ArchiveDependencySummary;
