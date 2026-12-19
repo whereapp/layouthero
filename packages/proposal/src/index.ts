@@ -84,3 +84,33 @@ export {
   buildProposalDependencyGraph,
   evaluateProposalSelection,
 } from "./dependency-graph";
+
+export type {
+  AgentTool,
+  AgentArea,
+  SharedBudgetOptions,
+  BudgetReserveInput,
+  BudgetReservationEntry,
+  SharedBudgetReport,
+  BudgetReserveOutcome,
+  AgentGeneratedDirection,
+  AgentExecutionContext,
+  AgentTask,
+  MultiAgentOptions,
+  AgentScope,
+  AgentRunOutcome,
+  AgentFieldValue,
+  AgentFieldConflict,
+  ResolvedAgentFieldConflict,
+  AgentBranchSummary,
+  MultiAgentRunReport,
+  MultiAgentRunOutcome,
+  ApplyResolvedOptions,
+  ApplyResolvedResult,
+  ApplyResolvedOutcome,
+} from "./multi-agent";
+export {
+  SharedBudgetLedger,
+  MultiAgentCoordinator,
+  MULTI_AGENT_TOOLS,
+} from "./multi-agent";
