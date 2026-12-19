@@ -58,3 +58,16 @@ export type {
   CollaborationHubOptions,
 } from "./collaboration";
 export { CollaborationHub, createCollaborationHub } from "./collaboration";
+export type {
+  ContributionGrant,
+  RightsVerification,
+  ContributionRecord,
+  ContributionClassification,
+  PublicConsentRow,
+  ContributionRightsStore,
+} from "./contributions";
+export {
+  classifyContribution,
+  buildPublicConsentMatrix,
+  createContributionRightsStore,
+} from "./contributions";
