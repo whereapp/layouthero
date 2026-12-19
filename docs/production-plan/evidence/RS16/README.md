@@ -1,6 +1,6 @@
 # RS16 — Awaria widoku
 
-**Baza:** `959d1cc` (RS15; worktree `t3-11ff861d-07f8a239892d5505`, branch `t3/rs14-17-offline-cache-storage`).
+**Baza kodu:** `2fd49c6`. Ponowna weryfikacja 2026-12-19 na gałęzi `t3/finish-rs17-verify-rs14-16` (kod RS16 plus zmiany RS17), Chromium 140.0.7339.16, Playwright 1.55.0.
 **Wynik:** błędy panelu (warstwy/biblioteka), inspektora, renderera i całej powłoki są izolowane przez granice błędów React. Wyjątek inspektora nie psuje płótna, warstw ani niezapisanych zmian, a fallback poza uszkodzonym panelem pobiera najnowszą poprawną kopię odzyskiwania (`layouthero-recovery` v1, rewizja 3 z `Frame 1` i `Tekst 1`). Druga awaria otwiera tryb bezpieczny bez pętli restartów (bez przeładowania karty); wyjście z trybu bezpiecznego czyści liczniki i wstrzykniętą awarię.
 
 ## Co zmieniono
@@ -17,7 +17,7 @@
 
 ## Odbiór — wymuś wyjątek inspektora i pobierz najnowszą poprawną kopię
 
-Dowód z [rs16-report.json](./rs16-report.json) (Chromium 140.0.7339.16, Playwright 1.55.0, 2026-12-19):
+Dowód z [rs16-report.json](./rs16-report.json) (Chromium 140.0.7339.16, Playwright 1.55.0, ponowny bieg 2026-12-19, `ok: true`, 5/5). Projekt `5633bab9-8182-4a6e-8883-21f956c166d1`:
 
 1. Projekt `RS16 View Error`, ramka `Frame 1` zapisana (rewizja 2). Wstrzyknięty `QuotaExceededError` w `IDBObjectStore.put` i dodany `Tekst 1` dają niezapisaną rewizję 3 (`Zapisz` → alert braku miejsca).
 2. `inspector-exception-isolated-and-recovery-downloaded` — `sessionStorage["layouthero:view-fault"]="inspector"`, wybór `Frame 1` w warstwach wywołuje wyjątek inspektora. Fallback `data-testid="view-error-inspector"` (`data-safe-mode="false"`) pokazuje „Widok „Inspektor” napotkał błąd.”; płótno (`Design canvas`) nadal widoczne, warstwy `Frame 1` i `Tekst 1` obecne, `Revision 3` bez zmian. Klik `Pobierz kopię odzyskiwania` pobiera plik; [rs16-recovery-export.json](./rs16-recovery-export.json) ma `bundleType: "layouthero-recovery"`, `bundleVersion: 1`, `baseRevision: 2`, `activeSnapshot.source: "unsaved"`, rewizję dokumentu 3 i węzły `Frame 1`, `Tekst 1`; fallback pokazuje status „Pobrano kopię odzyskiwania z bieżącego stanu edytora.” Zrzut: [rs16-inspector-fallback.png](./rs16-inspector-fallback.png).
@@ -40,17 +40,13 @@ Dowód z [rs16-report.json](./rs16-report.json) (Chromium 140.0.7339.16, Playwri
 ## Komendy i wyniki (2026-12-19)
 
 ```sh
-pnpm --filter web exec vitest run src/components/viewFailure.test.tsx
-# 1 file passed, 7 tests passed
+pnpm --filter web exec vitest run src/offline/offline.test.tsx src/components/viewFailure.test.tsx
+# 2 files passed, 18 tests passed (viewFailure.test.tsx: 7)
 
-pnpm --filter web run lint
-# exit 0
-
-pnpm --filter web run build
-# exit 0
-
-timeout 300 node docs/production-plan/evidence/RS16/playwright.mjs
-# ok: true, 5/5 kroków passed; raport w rs16-report.json
+timeout 900 node docs/production-plan/evidence/RS16/playwright.mjs
+# exit 0 (15.9 s); ok: true, 5/5; error: null
+# inspector recovery: baseRevision 2, unsaved revision 3, nodes Frame 1 and Tekst 1
+# second failure: navigationEventsAfterRetry 0, libraryTabCount 0, windowMarker still-same-document
 ```
 
 ## Ograniczenia i otwarte bramy
