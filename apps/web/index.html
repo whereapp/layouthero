@@ -2,12 +2,27 @@
 <html lang="en">
   <head>
     <meta charset="UTF-8" />
+    <meta name="lh-app-version" content="dev" />
     <link rel="icon" type="image/svg+xml" href="/favicon.svg" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
     <title>web</title>
   </head>
   <body>
     <div id="root"></div>
+    <div id="lh-boot-fallback" role="status" hidden style="max-width: 42rem; margin: 3rem auto; font-family: system-ui, sans-serif; line-height: 1.5;">
+      LayoutHero nie może teraz uruchomić powłoki aplikacji. Tryb offline wymaga pierwszego uruchomienia online
+      w przeglądarce z service worker, Cache Storage i IndexedDB. Połącz się z siecią i odśwież stronę.
+    </div>
+    <script>
+      window.__lhBootTimer = window.setTimeout(function () {
+        var root = document.getElementById("root");
+        var booted = window.__lhBooted === true || (root && root.childElementCount > 0);
+        if (!booted) {
+          var fallback = document.getElementById("lh-boot-fallback");
+          if (fallback) fallback.hidden = false;
+        }
+      }, 4000);
+    </script>
     <script type="module" src="/src/main.tsx"></script>
   </body>
 </html>

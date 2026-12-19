@@ -18,6 +18,9 @@ import type { RustRenderer } from "@layouthero/renderer";
 import { effectiveArtworkTheme, type ArtworkTheme } from "@layouthero/core";
 import { StarterTemplatePicker, type StarterSelection } from "../components/StarterTemplatePicker";
 import { getStarterKit, instantiateStarterKit, starterKitAssetDrafts } from "../kits/starterKits";
+import { useStorageCapabilityState } from "../components/StorageCompatibilityBanner.tsx";
+import { editingGate } from "../storage/storageCapabilityStore.ts";
+import { isTemporaryModeEnabled } from "../storage/temporaryMode.ts";
 
 export const Projects: React.FC<{
   repository?: IndexedDbCheckpointRepository;
@@ -84,6 +87,8 @@ export const Projects: React.FC<{
     loadRenderer,
   });
   const trimmedQuery = searchQuery.trim();
+  const storageGate = editingGate(useStorageCapabilityState());
+  const temporaryMode = isTemporaryModeEnabled();
 
   const summaryFor = (projectId: string) => summaries.find((s) => s.projectId === projectId);
   const trashFor = (projectId: string) => trash.find((item) => item.projectId === projectId);
@@ -250,16 +255,28 @@ export const Projects: React.FC<{
       <div className="lh-projects-hero">
         <h1>Projekty</h1>
         <p>
-          Twoje lokalne projekty są przechowywane w przeglądarce (IndexedDB). Nie
-          wymagają konta ani połączenia z AI.
+          {temporaryMode
+            ? "Tryb tymczasowy: projekty są tylko w pamięci tej karty i znikną po jej zamknięciu. Pobierz kopię, jeśli chcesz je zachować."
+            : "Twoje lokalne projekty są przechowywane w przeglądarce (IndexedDB). Nie wymagają konta ani połączenia z AI."}
         </p>
         <div className="lh-projects-actions">
-          <Link
-            className="lh-button lh-button--primary lh-button--comfortable"
-            to="/projects/new"
-          >
-            Utwórz projekt
-          </Link>
+          {storageGate === "ready" ? (
+            <Link
+              className="lh-button lh-button--primary lh-button--comfortable"
+              to="/projects/new"
+            >
+              Utwórz projekt
+            </Link>
+          ) : (
+            <button
+              type="button"
+              className="lh-button lh-button--primary lh-button--comfortable"
+              disabled
+              data-testid="create-project-locked"
+            >
+              Utwórz projekt
+            </button>
+          )}
           <button type="button" className="lh-button lh-button--ghost lh-button--comfortable"
             disabled={status === "saving"} onClick={() => recoveryInput.current?.click()}>
             Odtwórz kopię jako nowy projekt

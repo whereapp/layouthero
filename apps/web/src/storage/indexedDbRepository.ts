@@ -21,6 +21,8 @@ import {
   buildJournalEntry,
   replayJournalRecord,
 } from "./journal.ts";
+import { isTemporaryModeEnabled } from "./temporaryMode.ts";
+import { createTemporaryRepository } from "./temporaryRepository.ts";
 import {
   assertNoSecretLeakage,
   buildRecoveryBundle,
@@ -3886,5 +3888,11 @@ function collectDocumentIds(document: Document): Set<string> {
 export function createCheckpointRepository(
   options?: IndexedDbRepositoryOptions
 ): IndexedDbCheckpointRepository {
+  if (isTemporaryModeEnabled()) {
+    return createTemporaryRepository({
+      tabId: options?.tabId,
+      now: options?.now,
+    }) as unknown as IndexedDbCheckpointRepository;
+  }
   return new IndexedDbCheckpointRepository(options);
 }

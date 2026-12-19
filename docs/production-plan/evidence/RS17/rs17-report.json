@@ -1,0 +1,105 @@
+{
+  "ok": true,
+  "task": "RS17 / M5-04 storage compatibility matrix",
+  "generatedAt": "2026-12-19T18:54:58.308Z",
+  "playwright": "1.55.0",
+  "browsers": [
+    {
+      "kind": "chromium",
+      "normal": {
+        "browser": "chromium",
+        "profile": "normal",
+        "userDataDir": "/tmp/rs17-chromium-normal-UfN3LZ",
+        "version": "140.0.7339.16",
+        "warnedBeforeEdit": true,
+        "warningText": "Przeglądarka nie potwierdza trwałego magazynu (persistent storage). Projekt jest zapisywany lokalnie w IndexedDB, ale po restarcie lub przy braku miejsca system może usunąć dane. Pobierz kopię odzyskiwania lub .lhproj przed edycją.IndexedDB: available; trwały magazyn (persisted): nie; tryb tymczasowy: niedostępny.",
+        "created": true,
+        "reopened": true,
+        "frameVisibleAfterRestart": true,
+        "error": null,
+        "screenshot": "rs17-chromium-normal-reopened.png"
+      },
+      "restricted": {
+        "browser": "chromium",
+        "profile": "restricted",
+        "restriction": "indexedDB.open throws QuotaExceededError before any edit",
+        "version": "140.0.7339.16",
+        "warnedBeforeEdit": true,
+        "warningBeforeCreateClick": "Zapis do IndexedDB jest ograniczony (np. limit miejsca). Edycja działa w pamięci, ale zapis może się nie udać — pobierz kopię przed edycją.IndexedDB: restricted; trwały magazyn (persisted): nie; tryb tymczasowy: niedostępny.",
+        "temporaryModeAutoEnabled": false,
+        "createPersisted": false,
+        "projectAbsentAfterRestart": true,
+        "error": null,
+        "warningStillShown": true,
+        "screenshot": "rs17-chromium-restricted-warning.png"
+      },
+      "negative": {
+        "browser": "chromium",
+        "profile": "indexeddb-denied",
+        "version": "140.0.7339.16",
+        "offeredTemporaryMode": true,
+        "editorBlockedBeforeChoice": true,
+        "temporaryModeOnlyAfterClick": true,
+        "projectVisibleInMemory": true,
+        "projectGoneAfterReload": true,
+        "error": null,
+        "screenshot": "rs17-chromium-temporary-mode.png"
+      }
+    },
+    {
+      "kind": "firefox",
+      "normal": {
+        "browser": "firefox",
+        "profile": "normal",
+        "userDataDir": "/tmp/rs17-firefox-normal-X30FHv",
+        "version": "162.0",
+        "warnedBeforeEdit": true,
+        "warningText": "Przeglądarka nie potwierdza trwałego magazynu (persistent storage). Projekt jest zapisywany lokalnie w IndexedDB, ale po restarcie lub przy braku miejsca system może usunąć dane. Pobierz kopię odzyskiwania lub .lhproj przed edycją.IndexedDB: available; trwały magazyn (persisted): nie; tryb tymczasowy: niedostępny.",
+        "created": true,
+        "reopened": true,
+        "frameVisibleAfterRestart": true,
+        "error": null,
+        "screenshot": "rs17-firefox-normal-reopened.png"
+      },
+      "restricted": {
+        "browser": "firefox",
+        "profile": "restricted",
+        "restriction": "indexedDB.open throws QuotaExceededError before any edit",
+        "version": "162.0",
+        "warnedBeforeEdit": true,
+        "warningBeforeCreateClick": "Zapis do IndexedDB jest ograniczony (np. limit miejsca). Edycja działa w pamięci, ale zapis może się nie udać — pobierz kopię przed edycją.IndexedDB: restricted; trwały magazyn (persisted): nie; tryb tymczasowy: niedostępny.",
+        "temporaryModeAutoEnabled": false,
+        "createPersisted": false,
+        "projectAbsentAfterRestart": true,
+        "error": null,
+        "warningStillShown": true,
+        "screenshot": "rs17-firefox-restricted-warning.png"
+      },
+      "negative": {
+        "browser": "firefox",
+        "profile": "indexeddb-denied",
+        "version": "162.0",
+        "offeredTemporaryMode": true,
+        "editorBlockedBeforeChoice": true,
+        "temporaryModeOnlyAfterClick": true,
+        "projectVisibleInMemory": true,
+        "projectGoneAfterReload": true,
+        "error": null,
+        "screenshot": "rs17-firefox-temporary-mode.png"
+      }
+    }
+  ],
+  "webkit": {
+    "browser": "webkit",
+    "executable": "/home/daniel/.cache/ms-playwright/webkit-2405/pw_run.sh",
+    "executableExists": true,
+    "expectedRevision": "2203",
+    "installedRevision": "2405",
+    "status": "OPEN",
+    "version": "26.0",
+    "error": "newPage did not finish within 15s. Playwright 1.55.0 talks to WebKit revision 2203; the local build is webkit-2405 (version 26.0)."
+  },
+  "acceptance": true,
+  "negative": true,
+  "error": null
+}

@@ -932,6 +932,20 @@ body.dark .lh-drawer-backdrop { background: rgba(24, 27, 37, 0.6); }
   font-size: var(--type-body-size);
 }
 
+.lh-storage-banner {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-3);
+  align-items: center;
+  margin: var(--space-3) var(--space-4) 0;
+}
+
+.lh-storage-facts {
+  flex-basis: 100%;
+  font-size: var(--type-label-size);
+  line-height: var(--type-label-lh);
+}
+
 .lh-banner--error {
   background: rgba(179, 62, 71, 0.1);
   border-color: var(--danger);
