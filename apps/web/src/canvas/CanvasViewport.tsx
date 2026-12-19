@@ -48,6 +48,7 @@ import {
   type SnapHandle,
 } from "./snap.ts";
 import { surfaceForPage } from "./surface.ts";
+import { collectVisibleLayoutGrids } from "./layoutGrid.ts";
 import {
   buildOutlineSceneNodes,
   collectOutlineShapes,
@@ -313,9 +314,21 @@ export const CanvasViewport: React.FC<CanvasViewportProps> = ({
   // paints roots from every page it receives.
   const renderDocument = React.useMemo(() => {
     if (!page) return document;
-    const hasEditorMeta = Boolean(page.sections);
-    if (document.manifest.pages.length <= 1 && !hasEditorMeta) return document;
-    const cleanPage = hasEditorMeta ? (({ sections: _s, ...rest }) => rest)(page) : page;
+    const hasEditorPageMeta = Boolean(page.sections);
+    const hasNodeGuideMeta = page.nodes.some((n) => n.layout_grids !== undefined);
+    if (document.manifest.pages.length <= 1 && !hasEditorPageMeta && !hasNodeGuideMeta) {
+      return document;
+    }
+    const cleanNodes = hasNodeGuideMeta
+      ? page.nodes.map((node) => {
+          if (node.layout_grids === undefined) return node;
+          const { layout_grids: _lg, ...rest } = node;
+          return rest;
+        })
+      : page.nodes;
+    const cleanPage = hasEditorPageMeta
+      ? (({ sections: _s, ...rest }) => ({ ...rest, nodes: cleanNodes }))(page)
+      : { ...page, nodes: cleanNodes };
     return {
       ...document,
       manifest: { ...document.manifest, pages: [cleanPage] },
@@ -1738,6 +1751,34 @@ export const CanvasViewport: React.FC<CanvasViewportProps> = ({
           }}
         />
         <div className="lh-canvas-overlay">
+          {page
+            ? collectVisibleLayoutGrids(page, activeScene?.nodes ?? null, boxForNode).map((grid) => (
+                <div
+                  key={`layout-grid-${grid.nodeId}-${grid.gridId}`}
+                  className="lh-canvas-layout-grid"
+                  data-layout-grid-node={grid.nodeId}
+                  data-layout-grid-id={grid.gridId}
+                  data-layout-grid-col-width={String(Math.round(grid.columnWidth * 1000) / 1000)}
+                >
+                  {grid.tracks.map((track) => {
+                    const topLeft = worldToScreen(camera, track.x, track.y);
+                    return (
+                      <div
+                        key={`col-${track.index}`}
+                        className="lh-canvas-layout-grid-col"
+                        data-layout-grid-col={String(track.index)}
+                        style={{
+                          left: topLeft.x,
+                          top: topLeft.y,
+                          width: Math.max(1, track.width * camera.zoom),
+                          height: Math.max(1, track.height * camera.zoom),
+                        }}
+                      />
+                    );
+                  })}
+                </div>
+              ))
+            : null}
           {outlineMode && outlineShapes.length > 0 ? (
             <svg
               className="lh-canvas-outline-layer"

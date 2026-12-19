@@ -23,6 +23,14 @@ export {
   type NodeCommand,
 } from "./frameCommand.ts";
 export {
+  collectVisibleLayoutGrids,
+  computeFrameColumnTracks,
+  nextLayoutGridId,
+  validateLayoutGridForFrame,
+  type ColumnTrack,
+  type FrameColumnGridOverlay,
+} from "./layoutGrid.ts";
+export {
   updateNodeCommand,
   updateNodesGeometryCommand,
   geometryFieldBlockReason,

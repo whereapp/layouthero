@@ -139,6 +139,15 @@ export interface TextBody {
   [extra: string]: unknown;
 }
 
+export interface FrameLayoutGrid {
+  id: Id;
+  kind: "columns";
+  count: number;
+  margin: number;
+  gutter: number;
+  visible: boolean;
+}
+
 export interface Node {
   id: Id;
   kind: NodeKind;
@@ -161,6 +170,8 @@ export interface Node {
   text?: TextBody | null;
   token_bindings?: TokenBindings | null;
   variant?: Record<string, string> | null;
+  /** Editor-only column layout grids stored per frame outside print/export content. */
+  layout_grids?: FrameLayoutGrid[] | null;
 }
 
 export interface TokenKindColor {
@@ -520,6 +531,115 @@ function validateNodeStructure(raw: unknown, context: string): ValidationError |
       if (typeof v !== "string") {
         return fail("INVALID_TYPE", `Expected string at ${context}.variant.${k}`, { context });
       }
+    }
+  }
+  const gridErr = validateFrameLayoutGrids(raw.layout_grids, raw.kind, context);
+  if (gridErr) return gridErr;
+  return null;
+}
+
+export const MAX_FRAME_LAYOUT_GRIDS = 16;
+export const MAX_LAYOUT_GRID_COLUMNS = 64;
+
+export function computeColumnGridMetrics(
+  frameWidth: number,
+  grid: Pick<FrameLayoutGrid, "count" | "margin" | "gutter">,
+): { ok: true; columnWidth: number; innerWidth: number } | { ok: false; columnWidth: number; error: string } {
+  if (!Number.isFinite(frameWidth) || frameWidth <= 0) {
+    return {
+      ok: false,
+      columnWidth: 0,
+      error: "Szerokość ramki musi być dodatnia, aby obliczyć siatkę kolumnową.",
+    };
+  }
+  if (!Number.isInteger(grid.count) || grid.count < 1 || grid.count > MAX_LAYOUT_GRID_COLUMNS) {
+    return {
+      ok: false,
+      columnWidth: 0,
+      error: `Liczba kolumn musi być liczbą całkowitą z zakresu 1..${MAX_LAYOUT_GRID_COLUMNS}.`,
+    };
+  }
+  if (!Number.isFinite(grid.margin) || grid.margin < 0 || grid.margin > MAX_COORDINATE) {
+    return {
+      ok: false,
+      columnWidth: 0,
+      error: "Margines siatki musi być liczbą nieujemną.",
+    };
+  }
+  if (!Number.isFinite(grid.gutter) || grid.gutter < 0 || grid.gutter > MAX_COORDINATE) {
+    return {
+      ok: false,
+      columnWidth: 0,
+      error: "Odstęp (gutter) siatki musi być liczbą nieujemną.",
+    };
+  }
+  const innerWidth = frameWidth - 2 * grid.margin;
+  const totalGutters = (grid.count - 1) * grid.gutter;
+  const columnWidth = (innerWidth - totalGutters) / grid.count;
+  if (!Number.isFinite(columnWidth) || columnWidth <= 0) {
+    return {
+      ok: false,
+      columnWidth,
+      error: `Szerokość kolumny wynosi ${Math.round(columnWidth * 100) / 100} px (zbyt mała szerokość ramki lub zbyt duże marginesy/odstępy).`,
+    };
+  }
+  return { ok: true, columnWidth, innerWidth };
+}
+
+function validateFrameLayoutGrids(
+  raw: unknown,
+  nodeKind: string,
+  context: string,
+): ValidationError | null {
+  if (raw === undefined || raw === null) return null;
+  if (!Array.isArray(raw)) {
+    return fail("INVALID_TYPE", `Expected array at ${context}.layout_grids`, { context });
+  }
+  if (raw.length > MAX_FRAME_LAYOUT_GRIDS) {
+    return fail(
+      "INVALID_FORMAT",
+      `Too many layout_grids at ${context}.layout_grids (max ${MAX_FRAME_LAYOUT_GRIDS})`,
+      { context },
+    );
+  }
+  if (raw.length > 0 && nodeKind !== "frame") {
+    return fail("INVALID_FORMAT", `Only frame nodes may define layout_grids (${context})`, {
+      context,
+    });
+  }
+  const seenIds = new Set<string>();
+  for (let i = 0; i < raw.length; i += 1) {
+    const item = raw[i];
+    const gCtx = `${context}.layout_grids[${i}]`;
+    if (!isPlainObject(item)) {
+      return fail("INVALID_TYPE", `Expected object at ${gCtx}`, { context: gCtx });
+    }
+    const idErr = checkIdShape(item.id, `${gCtx}.id`);
+    if (idErr) return idErr;
+    const idStr = (item.id as { value: string }).value;
+    if (seenIds.has(idStr)) {
+      return fail("DUPLICATE_ID", `Duplicate layout grid id "${idStr}" at ${gCtx}`, { id: idStr });
+    }
+    seenIds.add(idStr);
+    if (item.kind !== "columns") {
+      return fail("INVALID_TYPE", `Invalid layout grid kind at ${gCtx}.kind`, { context: gCtx });
+    }
+    if (
+      typeof item.count !== "number" ||
+      !Number.isInteger(item.count) ||
+      item.count < 1 ||
+      item.count > MAX_LAYOUT_GRID_COLUMNS
+    ) {
+      return fail("INVALID_FORMAT", `Invalid column count at ${gCtx}.count`, { context: gCtx });
+    }
+    for (const scalar of ["margin", "gutter"] as const) {
+      const val = item[scalar];
+      if (!isFiniteNumber(val) || val < 0 || val > MAX_COORDINATE) {
+        return fail("INVALID_FORMAT", `Invalid ${scalar} at ${gCtx}.${scalar}`, { context: gCtx });
+      }
+    }
+    if (typeof item.visible !== "boolean") {
+      return fail("INVALID_TYPE", `Expected boolean at ${gCtx}.visible`, { context: gCtx });
     }
   }
   return null;
@@ -1322,6 +1442,16 @@ function documentToRustWire(document: Document): Record<string, unknown> {
     if (node.variant != null) {
       wire.variant = node.variant;
     }
+    if (node.layout_grids != null && node.layout_grids.length > 0) {
+      wire.layout_grids = node.layout_grids.map((grid) => ({
+        id: grid.id.value,
+        kind: grid.kind,
+        count: grid.count,
+        margin: grid.margin,
+        gutter: grid.gutter,
+        visible: grid.visible,
+      }));
+    }
     return wire;
   };
   const manifestWire: Record<string, unknown> = {
@@ -1596,6 +1726,30 @@ function readRustNode(raw: unknown, context: string): ValidationResult<Node> {
       variant[k] = v;
     }
   }
+  let layoutGrids: FrameLayoutGrid[] | undefined;
+  if (raw.layout_grids !== undefined && raw.layout_grids !== null) {
+    if (!Array.isArray(raw.layout_grids)) {
+      return err(fail("INVALID_TYPE", `Expected array at ${context}.layout_grids`, { context }));
+    }
+    layoutGrids = [];
+    for (let gi = 0; gi < raw.layout_grids.length; gi += 1) {
+      const rawGrid = raw.layout_grids[gi];
+      const gCtx = `${context}.layout_grids[${gi}]`;
+      if (!isPlainObject(rawGrid)) {
+        return err(fail("INVALID_TYPE", `Expected object at ${gCtx}`, { context: gCtx }));
+      }
+      const gid = readRustId(rawGrid.id, `${gCtx}.id`);
+      if (!gid.ok) return gid;
+      layoutGrids.push({
+        id: gid.value,
+        kind: rawGrid.kind as FrameLayoutGrid["kind"],
+        count: rawGrid.count as number,
+        margin: rawGrid.margin as number,
+        gutter: rawGrid.gutter as number,
+        visible: rawGrid.visible as boolean,
+      });
+    }
+  }
   return ok({
     id: id.value,
     kind: raw.kind as Node["kind"],
@@ -1617,6 +1771,7 @@ function readRustNode(raw: unknown, context: string): ValidationResult<Node> {
     text: text.value,
     ...(tokenBindings.value !== undefined ? { token_bindings: tokenBindings.value } : {}),
     ...(variant !== undefined ? { variant } : {}),
+    ...(layoutGrids !== undefined && layoutGrids.length > 0 ? { layout_grids: layoutGrids } : {}),
   });
 }
 

@@ -4,7 +4,9 @@ import {
   MAX_GRID_COLUMNS,
   PINNED_FONT_ID,
   analyzeNodeLayoutDiagnostics,
+  computeColumnGridMetrics,
   effectiveArtworkTheme,
+  parseId,
   resolveNodeLayout,
   resolveNodePaint,
   resolveNodeRadius,
@@ -14,6 +16,7 @@ import {
   type ApplyResult,
   type CommandResult,
   type Document,
+  type FrameLayoutGrid,
   type Geometry,
   type Layout,
   type Padding,
@@ -37,6 +40,7 @@ import { bindNodeTokenCommand } from "./tokenCommand.ts";
 import { ComponentInstanceInspector } from "./ComponentInstanceInspector.tsx";
 import { MultiSelectionInspector } from "./MultiSelectionInspector.tsx";
 import { selectionBlock } from "./selection.ts";
+import { nextLayoutGridId, validateLayoutGridForFrame } from "./layoutGrid.ts";
 
 export interface InspectorPanelProps {
   document: Document;
@@ -142,6 +146,17 @@ export const InspectorPanel: React.FC<InspectorPanelProps> = ({
 
   const [draftFontSize, setDraftFontSize] = React.useState(String(committedFontSize));
   const lastCommittedFontSizeRef = React.useRef(committedFontSize);
+
+  const [gridDraft, setGridDraft] = React.useState<{
+    count: string;
+    margin: string;
+    gutter: string;
+    error: string | null;
+  }>({ count: "12", margin: "60", gutter: "12", error: null });
+
+  React.useEffect(() => {
+    setGridDraft((prev) => ({ ...prev, error: null }));
+  }, [nodeId, node?.geometry.width]);
 
   React.useEffect(() => {
     setStatus(null);
@@ -1053,6 +1068,186 @@ export const InspectorPanel: React.FC<InspectorPanelProps> = ({
                 </li>
               ))}
             </ul>
+          )}
+          {node.kind === "frame" && (
+            <section className="lh-inspector-grids" aria-label="Siatki układu">
+              <span className="lh-inspector-group-label">Siatki układu (poza eksportem)</span>
+              {(node.layout_grids ?? []).map((grid, idx) => {
+                const metrics = computeColumnGridMetrics(node.geometry.width, grid);
+                return (
+                  <div key={grid.id.value} className="lh-inspector-grid-card" data-grid-id={grid.id.value}>
+                    <div className="lh-inspector-grid-card-head">
+                      <span>
+                        Siatka #{idx + 1}: {grid.count} kol. · m {grid.margin} · g {grid.gutter}
+                      </span>
+                      <span>
+                        {metrics.ok
+                          ? `Kolumna: ${Math.round(metrics.columnWidth * 100) / 100} px`
+                          : `Szerokość: ${Math.round(metrics.columnWidth * 100) / 100} px (nieprawidłowa)`}
+                      </span>
+                    </div>
+                    <div className="lh-inspector-actions">
+                      <button
+                        type="button"
+                        className="lh-inspector-button"
+                        disabled={disabled}
+                        onClick={() => {
+                          const nextGrids = (node.layout_grids ?? []).map((item) =>
+                            item.id.value === grid.id.value
+                              ? { ...item, visible: !item.visible }
+                              : item,
+                          );
+                          apply(
+                            updateNodeCommand({
+                              document,
+                              pageId,
+                              id: nodeId!,
+                              patch: { layout_grids: nextGrids },
+                            }),
+                          );
+                        }}
+                      >
+                        {grid.visible ? "Ukryj siatkę" : "Pokaż siatkę"}
+                      </button>
+                      <button
+                        type="button"
+                        className="lh-inspector-button lh-inspector-button--danger"
+                        aria-label={`Usuń siatkę ${grid.id.value}`}
+                        disabled={disabled}
+                        onClick={() => {
+                          const nextGrids = (node.layout_grids ?? []).filter(
+                            (item) => item.id.value !== grid.id.value,
+                          );
+                          apply(
+                            updateNodeCommand({
+                              document,
+                              pageId,
+                              id: nodeId!,
+                              patch: { layout_grids: nextGrids },
+                            }),
+                          );
+                        }}
+                      >
+                        Usuń siatkę
+                      </button>
+                    </div>
+                  </div>
+                );
+              })}
+              <div className="lh-inspector-grid">
+                <div className="lh-inspector-field">
+                  <label htmlFor={`${idPrefix}-grid-cols`}>Liczba kolumn siatki</label>
+                  <input
+                    id={`${idPrefix}-grid-cols`}
+                    className="lh-inspector-input"
+                    type="number"
+                    min={1}
+                    max={64}
+                    value={gridDraft.count}
+                    onChange={(event) => {
+                      const val = event.currentTarget.value;
+                      setGridDraft((prev) => ({ ...prev, count: val, error: null }));
+                    }}
+                    disabled={disabled}
+                  />
+                </div>
+                <div className="lh-inspector-field">
+                  <label htmlFor={`${idPrefix}-grid-margin`}>Marginesy (px)</label>
+                  <input
+                    id={`${idPrefix}-grid-margin`}
+                    className="lh-inspector-input"
+                    type="number"
+                    min={0}
+                    value={gridDraft.margin}
+                    onChange={(event) => {
+                      const val = event.currentTarget.value;
+                      setGridDraft((prev) => ({ ...prev, margin: val, error: null }));
+                    }}
+                    disabled={disabled}
+                  />
+                </div>
+                <div className="lh-inspector-field">
+                  <label htmlFor={`${idPrefix}-grid-gutter`}>Odstęp / gutter (px)</label>
+                  <input
+                    id={`${idPrefix}-grid-gutter`}
+                    className="lh-inspector-input"
+                    type="number"
+                    min={0}
+                    value={gridDraft.gutter}
+                    onChange={(event) => {
+                      const val = event.currentTarget.value;
+                      setGridDraft((prev) => ({ ...prev, gutter: val, error: null }));
+                    }}
+                    disabled={disabled}
+                  />
+                </div>
+                <div className="lh-inspector-field">
+                  <span className="lh-inspector-group-label">Podgląd szerokości</span>
+                  <p className="lh-inspector-hint" data-testid="layout-grid-column-preview">
+                    {(() => {
+                      const count = Number.parseInt(gridDraft.count, 10);
+                      const margin = Number.parseFloat(gridDraft.margin);
+                      const gutter = Number.parseFloat(gridDraft.gutter);
+                      const preview = validateLayoutGridForFrame(node.geometry.width, {
+                        count,
+                        margin,
+                        gutter,
+                      });
+                      return preview.ok
+                        ? `${Math.round(preview.columnWidth * 100) / 100} px / kol.`
+                        : `Błąd: ${Math.round(preview.columnWidth * 100) / 100} px`;
+                    })()}
+                  </p>
+                </div>
+              </div>
+              {gridDraft.error ? (
+                <p className="lh-inspector-status lh-inspector-status--error" role="alert">
+                  {gridDraft.error}
+                </p>
+              ) : null}
+              <div className="lh-inspector-actions">
+                <button
+                  type="button"
+                  className="lh-inspector-button"
+                  disabled={disabled}
+                  onClick={() => {
+                    const count = Number.parseInt(gridDraft.count, 10);
+                    const margin = Number.parseFloat(gridDraft.margin);
+                    const gutter = Number.parseFloat(gridDraft.gutter);
+                    const checked = validateLayoutGridForFrame(node.geometry.width, {
+                      count,
+                      margin,
+                      gutter,
+                    });
+                    if (!checked.ok) {
+                      setGridDraft((prev) => ({ ...prev, error: checked.message }));
+                      return;
+                    }
+                    const nextGrid: FrameLayoutGrid = {
+                      id: parseId(nextLayoutGridId(node.layout_grids)),
+                      kind: "columns",
+                      count,
+                      margin,
+                      gutter,
+                      visible: true,
+                    };
+                    const ok = apply(
+                      updateNodeCommand({
+                        document,
+                        pageId,
+                        id: nodeId!,
+                        patch: { layout_grids: [...(node.layout_grids ?? []), nextGrid] },
+                      }),
+                    );
+                    if (ok) {
+                      setGridDraft((prev) => ({ ...prev, error: null }));
+                    }
+                  }}
+                >
+                  Zapisz siatkę układu
+                </button>
+              </div>
+            </section>
           )}
           <div className="lh-inspector-field">
             <label htmlFor={`${idPrefix}-color`}>Wypełnienie</label>

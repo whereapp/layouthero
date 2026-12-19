@@ -6,6 +6,7 @@
 import type {
   Component,
   Document,
+  FrameLayoutGrid,
   Node,
   Layout,
   Paint,
@@ -157,6 +158,7 @@ export interface NodePatch {
   overrides?: Record<string, unknown>;
   token_bindings?: TokenBindings | null;
   variant?: Record<string, string> | null;
+  layout_grids?: FrameLayoutGrid[] | null;
 }
 
 export interface ComponentNodePatch {
@@ -514,7 +516,8 @@ function isUnlockOnlyPatch(patch: NodePatch): boolean {
     patch.text === undefined &&
     patch.overrides === undefined &&
     patch.token_bindings === undefined &&
-    patch.variant === undefined
+    patch.variant === undefined &&
+    patch.layout_grids === undefined
   );
 }
 
@@ -2518,6 +2521,13 @@ function applyNodePatchFields(node: Node, patch: NodePatch): void {
       delete node.variant;
     } else {
       node.variant = cloned.variant;
+    }
+  }
+  if (cloned.layout_grids !== undefined) {
+    if (cloned.layout_grids === null || cloned.layout_grids.length === 0) {
+      delete node.layout_grids;
+    } else {
+      node.layout_grids = cloned.layout_grids;
     }
   }
 }
