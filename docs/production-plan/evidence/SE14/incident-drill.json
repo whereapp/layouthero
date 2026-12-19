@@ -1,0 +1,150 @@
+{
+  "schema": "layouthero-se14-incident-drill/1",
+  "generatedAt": "2026-12-19T16:20:34.514Z",
+  "note": "SYNTHETIC drill — not a real incident. Clock is simulated (5-minute steps).",
+  "input": {
+    "leakDescription": "[private synthetic leak description]",
+    "riskClass": "high",
+    "affectedSecretIds": [
+      "secret-provider-key",
+      "secret-webhook"
+    ],
+    "withdrawVersions": [
+      "0.1.0"
+    ]
+  },
+  "ownerAvailable": {
+    "riskClass": "high",
+    "containedBy": "maintainer-oncall",
+    "deputyActivated": false,
+    "timeline": [
+      {
+        "at": "2026-12-19T10:05:00.000Z",
+        "step": "intake",
+        "actor": "private-channel",
+        "detail": "report received via private channel (SECURITY.md); details kept private"
+      },
+      {
+        "at": "2026-12-19T10:10:00.000Z",
+        "step": "triage",
+        "actor": "maintainer-oncall",
+        "detail": "risk class: high"
+      },
+      {
+        "at": "2026-12-19T10:15:00.000Z",
+        "step": "decision",
+        "actor": "maintainer-oncall",
+        "detail": "containment approved: revoke affected credentials and withdraw affected versions"
+      },
+      {
+        "at": "2026-12-19T10:20:00.000Z",
+        "step": "containment",
+        "actor": "maintainer-oncall",
+        "detail": "revoke secret-provider-key: ok"
+      },
+      {
+        "at": "2026-12-19T10:25:00.000Z",
+        "step": "containment",
+        "actor": "maintainer-oncall",
+        "detail": "revoke secret-webhook: ok"
+      },
+      {
+        "at": "2026-12-19T10:30:00.000Z",
+        "step": "withdrawal",
+        "actor": "maintainer-oncall",
+        "detail": "withdraw version 0.1.0"
+      },
+      {
+        "at": "2026-12-19T10:35:00.000Z",
+        "step": "communication",
+        "actor": "maintainer-oncall",
+        "detail": "public advisory drafted with redacted description (no user data)"
+      },
+      {
+        "at": "2026-12-19T10:40:00.000Z",
+        "step": "re-verification",
+        "actor": "maintainer-oncall",
+        "detail": "all affected credentials revoked: true"
+      }
+    ],
+    "revoked": [
+      "secret-provider-key",
+      "secret-webhook"
+    ],
+    "withdrawn": [
+      "0.1.0"
+    ],
+    "reverified": true,
+    "publicDescription": "Credential [REDACTED] for [REDACTED_NAME] ([REDACTED_EMAIL]) leaked from [REDACTED_PATH] in version 0.1.0."
+  },
+  "ownerUnavailable": {
+    "riskClass": "high",
+    "containedBy": "deputy-oncall",
+    "deputyActivated": true,
+    "timeline": [
+      {
+        "at": "2026-12-19T10:05:00.000Z",
+        "step": "intake",
+        "actor": "private-channel",
+        "detail": "report received via private channel (SECURITY.md); details kept private"
+      },
+      {
+        "at": "2026-12-19T10:10:00.000Z",
+        "step": "triage",
+        "actor": "maintainer-oncall",
+        "detail": "risk class: high"
+      },
+      {
+        "at": "2026-12-19T10:15:00.000Z",
+        "step": "deputy-activated",
+        "actor": "deputy-oncall",
+        "detail": "owner unavailable; deputy takes over per on-call policy"
+      },
+      {
+        "at": "2026-12-19T10:20:00.000Z",
+        "step": "decision",
+        "actor": "deputy-oncall",
+        "detail": "containment approved: revoke affected credentials and withdraw affected versions"
+      },
+      {
+        "at": "2026-12-19T10:25:00.000Z",
+        "step": "containment",
+        "actor": "deputy-oncall",
+        "detail": "revoke secret-provider-key: ok"
+      },
+      {
+        "at": "2026-12-19T10:30:00.000Z",
+        "step": "containment",
+        "actor": "deputy-oncall",
+        "detail": "revoke secret-webhook: ok"
+      },
+      {
+        "at": "2026-12-19T10:35:00.000Z",
+        "step": "withdrawal",
+        "actor": "deputy-oncall",
+        "detail": "withdraw version 0.1.0"
+      },
+      {
+        "at": "2026-12-19T10:40:00.000Z",
+        "step": "communication",
+        "actor": "deputy-oncall",
+        "detail": "public advisory drafted with redacted description (no user data)"
+      },
+      {
+        "at": "2026-12-19T10:45:00.000Z",
+        "step": "re-verification",
+        "actor": "deputy-oncall",
+        "detail": "all affected credentials revoked: true"
+      }
+    ],
+    "revoked": [
+      "secret-provider-key",
+      "secret-webhook"
+    ],
+    "withdrawn": [
+      "0.1.0"
+    ],
+    "reverified": true,
+    "publicDescription": "Credential [REDACTED] for [REDACTED_NAME] ([REDACTED_EMAIL]) leaked from [REDACTED_PATH] in version 0.1.0."
+  }
+}

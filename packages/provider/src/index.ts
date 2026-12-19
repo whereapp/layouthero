@@ -87,3 +87,13 @@ export type {
   CrashReportBuilder,
 } from "./crashReport";
 export { CRASH_REPORT_SCOPE, redactCrashText, createCrashReportBuilder } from "./crashReport";
+
+export type {
+  IncidentRiskClass,
+  IncidentDecision,
+  IncidentRevoker,
+  IncidentDrillOptions,
+  IncidentDrillInput,
+  IncidentDrillResult,
+} from "./incident";
+export { redactPublicDescription, runIncidentDrill } from "./incident";
