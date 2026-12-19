@@ -112,3 +112,18 @@ export {
   LocalModelGateway,
   createLocalModelGateway,
 } from "./local";
+
+export type {
+  PriceRate,
+  ModelPriceEntry,
+  PriceTable,
+  CreatePriceTableInput,
+  TaskUsageCounts,
+  TaskUsageResponse,
+  CostLineKind,
+  TaskCostLine,
+  TaskCostResponseReport,
+  UnknownRateEntry,
+  TaskCostReport,
+} from "./pricing";
+export { createPriceTable, computeTaskCost } from "./pricing";
