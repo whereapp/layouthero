@@ -21,7 +21,12 @@ export {
   createEndpointChecker,
   validateAuthScheme,
   isCredentialLeak,
+  isMetadataHost,
+  isPrivateNetworkHost,
 } from "./endpoint";
+
+export type { ServiceProfile, RedirectDecision, ServiceAccessGateway } from "./serviceAccess";
+export { createServiceAccessGateway } from "./serviceAccess";
 
 export { RevocationManager, createRevocationManager } from "./revocation";
 
