@@ -21,7 +21,7 @@ Status: automated gate complete with a throwaway fixture repository. No real Git
 
 ## Mapping evidence (real results)
 
-Generated into `mapping-manifest.json` from the temp fixture repository (`main` at `bd5e7ef3eef38224298ddd5b291a4fefaf9629c4`, first commit `6f05cae59a5b5ab996a6398ecb3d11b799c16af0`):
+Generated into `mapping-manifest.json` from the temp fixture repository (`main` at `0b062c1bf1faab8d9b145dd60dd2c59bfb293bc8`, first commit `954625574eb6882499a292b15138a4fa3a3b1613`):
 
 - Design IDs: 9; mapped: 8; unmapped: 1 (design.unmapped).
 - Valid: 2 (design.button, design.card-barrel).
@@ -37,7 +37,7 @@ Generated into `patch-and-ci-proof.json` from the temp fixture repository and cl
 
 - Base test run (`node --test test/button.test.mjs`): exit 0, tests 1, pass 1, fail 0.
 - Preflight patched test run in a temp clone (`node --test test/button.test.mjs`): exit 0, tests 2, pass 2, fail 0.
-- Applied handoff: status=applied, branch=`handoff/c6-04-button-size`, base=bd5e7ef3eef38224298ddd5b291a4fefaf9629c4, head=fe04d2811e966f754207f8c829713ae677fe5dad; applied files: src/components/Button.ts, test/button.test.mjs.
+- Applied handoff: status=applied, branch=`handoff/c6-04-button-size`, base=0b062c1bf1faab8d9b145dd60dd2c59bfb293bc8, head=1d57ffd074fbfbacbd4222cb58b63d4196e81ab6; applied files: src/components/Button.ts, test/button.test.mjs.
 - Post-apply test run on the approved branch (`node --test test/button.test.mjs`): exit 0, tests 2, pass 2, fail 0.
 - Branch and repository checks: current branch `handoff/c6-04-button-size`; `main` unchanged=yes; worktree clean=yes; pushed=no.
 - Blocking checks: permission denied=PERMISSION_DENIED; approval required=APPROVAL_REQUIRED; approval mismatch=APPROVAL_MISMATCH; tests not run=TESTS_NOT_RUN; tests failed=TESTS_FAILED; branch conflict (target exists)=BRANCH_CONFLICT; branch conflict (base branch)=BRANCH_CONFLICT; human changes=WOULD_OVERWRITE_HUMAN_CHANGES (human content preserved=yes); unauthorized push=PUSH_NOT_AUTHORIZED (push calls=0); push scope denied=PERMISSION_DENIED (push calls=0).

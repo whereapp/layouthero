@@ -1,6 +1,6 @@
 {
   "schema": "layouthero-c6-05-concurrency-traces-v1",
-  "generatedAt": "2026-12-19T15:38:04.960Z",
+  "generatedAt": "2026-12-19T16:12:46.431Z",
   "source": "packages/permissions/src/c6-05.test.ts",
   "module": "packages/permissions/src/collaboration.ts",
   "summary": {
@@ -42,7 +42,7 @@
           "action": "owner edits and comments while editor disconnected",
           "observed": {
             "revision": 1,
-            "comment_id": "cmt-32b9a69b-8fbc-4ec2-89d2-3c9530012ef2"
+            "comment_id": "cmt-d0f75e85-6af1-4933-a431-127c2fe709f6"
           }
         },
         {
@@ -104,7 +104,7 @@
             "code": "REVISION_CONFLICT",
             "current_revision": 1,
             "base_revision": 0,
-            "conflict_id": "chg-45878d73-ecbd-420c-8875-0dde640aae08"
+            "conflict_id": "chg-94f77661-9043-4cd2-b77a-c0ac2a88ae27"
           }
         },
         {
@@ -114,7 +114,7 @@
             "code": "MERGE_OVERLAP",
             "current_revision": 1,
             "base_revision": 0,
-            "conflict_id": "chg-45878d73-ecbd-420c-8875-0dde640aae08",
+            "conflict_id": "chg-94f77661-9043-4cd2-b77a-c0ac2a88ae27",
             "overlapping_keys": [
               "frame-1"
             ]
@@ -189,14 +189,14 @@
           "action": "disconnect + queue offline edit",
           "observed": {
             "status": "queued",
-            "queue_id": "chg-9bee53e6-232a-4781-97d8-e1cfebc3cff1",
+            "queue_id": "chg-8cc165b3-afac-4a60-9032-6fcbf75159f0",
             "revision": 0
           }
         },
         {
           "action": "resubmit queued op_id",
           "observed": {
-            "queue_id": "chg-9bee53e6-232a-4781-97d8-e1cfebc3cff1",
+            "queue_id": "chg-8cc165b3-afac-4a60-9032-6fcbf75159f0",
             "duplicate": true
           }
         },
@@ -212,10 +212,10 @@
             "revision": 1,
             "replay": [
               {
-                "queue_id": "chg-9bee53e6-232a-4781-97d8-e1cfebc3cff1",
+                "queue_id": "chg-8cc165b3-afac-4a60-9032-6fcbf75159f0",
                 "op_id": "op-off-1",
                 "status": "conflict",
-                "conflict_id": "chg-9bee53e6-232a-4781-97d8-e1cfebc3cff1",
+                "conflict_id": "chg-8cc165b3-afac-4a60-9032-6fcbf75159f0",
                 "reason": "REVISION_CONFLICT",
                 "base_revision": 0,
                 "current_revision": 1,
@@ -237,7 +237,7 @@
           "observed": {
             "replay": [
               {
-                "queue_id": "chg-ba81a214-a8db-4f30-a592-5d268514bb09",
+                "queue_id": "chg-f9de0970-d41e-44af-8d82-f2f236809192",
                 "op_id": "op-off-2",
                 "status": "applied",
                 "revision": 3
@@ -396,10 +396,10 @@
             ],
             "replay": [
               {
-                "queue_id": "chg-dfd6c716-9af0-433a-8393-34a66ad75b64",
+                "queue_id": "chg-7d14df8c-88c2-4626-81aa-d35971072917",
                 "op_id": "op-off",
                 "status": "conflict",
-                "conflict_id": "chg-dfd6c716-9af0-433a-8393-34a66ad75b64",
+                "conflict_id": "chg-7d14df8c-88c2-4626-81aa-d35971072917",
                 "reason": "REVISION_CONFLICT",
                 "base_revision": 1,
                 "current_revision": 2,

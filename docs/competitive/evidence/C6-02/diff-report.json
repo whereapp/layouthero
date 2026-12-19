@@ -1,6 +1,6 @@
 {
   "schema": "layouthero-c6-02-diff-report-v1",
-  "generatedAt": "2026-12-19T15:38:17.243Z",
+  "generatedAt": "2026-12-19T16:13:10.027Z",
   "comparison": {
     "schema": "layouthero-c6-02-comparison-v1",
     "base_revision": 1,
@@ -653,7 +653,7 @@
         }
       ]
     },
-    "resulting_document_hash": "d89e45bd615a2f3e8652d15235ff7dcacf50f4c841a76281e41349f22cf87e19",
+    "resulting_document_hash": "15efb99eef42b65d4e2c3552fc204751614fa42099df930989b7c55a9744d4fe",
     "stale_after_merge_code": "STALE_CONFLICT",
     "approved_branches": [
       "dir-compact",

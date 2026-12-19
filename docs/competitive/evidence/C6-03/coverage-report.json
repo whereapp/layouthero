@@ -1,6 +1,6 @@
 {
   "schema": "layouthero-c6-03-coverage-report-v1",
-  "generatedAt": "2026-12-19T15:38:04.854Z",
+  "generatedAt": "2026-12-19T16:12:50.793Z",
   "source": "docs/competitive/evidence/C6-01/fixtures/*.brief.json (six pilot briefs from docs/competitive/benchmark-corpus.json)",
   "summary": {
     "pilotCount": 6,

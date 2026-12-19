@@ -1,6 +1,6 @@
 {
   "schema": "layouthero-c6-05-threat-tests-v1",
-  "generatedAt": "2026-12-19T15:38:04.960Z",
+  "generatedAt": "2026-12-19T16:12:46.431Z",
   "suite": "packages/permissions/src/c6-05.test.ts",
   "module": "packages/permissions/src/collaboration.ts",
   "summary": {
@@ -254,9 +254,9 @@
       "expected": "no proj-b actor in proj-a presence",
       "observed": {
         "actors": [
-          "owner-1",
+          "viewer-1",
           "editor-1",
-          "viewer-1"
+          "owner-1"
         ]
       },
       "passed": true
@@ -351,7 +351,7 @@
         "code": "REVISION_CONFLICT",
         "current_revision": 1,
         "base_revision": 0,
-        "conflict_id": "chg-3329beb8-f89a-4a34-a972-95c7004c0726",
+        "conflict_id": "chg-297092cf-45bd-48c0-b1bc-b1e97f106f4f",
         "revision": 1,
         "frame": {
           "name": "A"

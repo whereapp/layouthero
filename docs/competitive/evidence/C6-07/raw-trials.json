@@ -1,6 +1,6 @@
 {
   "schema": "layouthero-c6-07-raw-trials-v1",
-  "generatedAt": "2026-12-19T15:38:04.874Z",
+  "generatedAt": "2026-12-19T16:12:51.403Z",
   "corpusSha256": "00d0bd4175a335a957b3335ce7e2f70aff5d9f650d6df5e71e2f150d1c991d77",
   "protocol": "docs/competitive/evidence/C6-07/protocol.md",
   "status": "PARTIAL — objective preflight complete; human ratings, full artifacts, competitor lanes and partner interviews pending",
@@ -47,7 +47,7 @@
         "prototypeDanglingEdges": 0,
         "prototypeUnreachableStates": 2,
         "prototypeHash": "fnv1a32:0d7a6815",
-        "preflightDurationMs": 9.476
+        "preflightDurationMs": 69.861
       },
       "pendingHumanOrExternalFields": {
         "artifactProduced": null,
@@ -97,7 +97,7 @@
         "prototypeDanglingEdges": 0,
         "prototypeUnreachableStates": 2,
         "prototypeHash": "fnv1a32:0d7a6815",
-        "preflightDurationMs": 3.13
+        "preflightDurationMs": 1.08
       },
       "pendingHumanOrExternalFields": {
         "artifactProduced": null,
@@ -147,7 +147,7 @@
         "prototypeDanglingEdges": 0,
         "prototypeUnreachableStates": 2,
         "prototypeHash": "fnv1a32:0d7a6815",
-        "preflightDurationMs": 1.177
+        "preflightDurationMs": 48.791
       },
       "pendingHumanOrExternalFields": {
         "artifactProduced": null,
@@ -197,7 +197,7 @@
         "prototypeDanglingEdges": 0,
         "prototypeUnreachableStates": 2,
         "prototypeHash": "fnv1a32:1a6be51a",
-        "preflightDurationMs": 0.568
+        "preflightDurationMs": 16.729
       },
       "pendingHumanOrExternalFields": {
         "artifactProduced": null,
@@ -247,7 +247,7 @@
         "prototypeDanglingEdges": 0,
         "prototypeUnreachableStates": 2,
         "prototypeHash": "fnv1a32:1a6be51a",
-        "preflightDurationMs": 5.626
+        "preflightDurationMs": 20.612
       },
       "pendingHumanOrExternalFields": {
         "artifactProduced": null,
@@ -297,7 +297,7 @@
         "prototypeDanglingEdges": 0,
         "prototypeUnreachableStates": 2,
         "prototypeHash": "fnv1a32:1a6be51a",
-        "preflightDurationMs": 0.86
+        "preflightDurationMs": 83.75
       },
       "pendingHumanOrExternalFields": {
         "artifactProduced": null,
@@ -347,7 +347,7 @@
         "prototypeDanglingEdges": 0,
         "prototypeUnreachableStates": 2,
         "prototypeHash": "fnv1a32:8704529b",
-        "preflightDurationMs": 0.34
+        "preflightDurationMs": 0.316
       },
       "pendingHumanOrExternalFields": {
         "artifactProduced": null,
@@ -397,7 +397,7 @@
         "prototypeDanglingEdges": 0,
         "prototypeUnreachableStates": 2,
         "prototypeHash": "fnv1a32:8704529b",
-        "preflightDurationMs": 0.225
+        "preflightDurationMs": 0.242
       },
       "pendingHumanOrExternalFields": {
         "artifactProduced": null,
@@ -447,7 +447,7 @@
         "prototypeDanglingEdges": 0,
         "prototypeUnreachableStates": 2,
         "prototypeHash": "fnv1a32:8704529b",
-        "preflightDurationMs": 0.217
+        "preflightDurationMs": 0.223
       },
       "pendingHumanOrExternalFields": {
         "artifactProduced": null,
@@ -497,7 +497,7 @@
         "prototypeDanglingEdges": 0,
         "prototypeUnreachableStates": 2,
         "prototypeHash": "fnv1a32:6154a35d",
-        "preflightDurationMs": 0.257
+        "preflightDurationMs": 0.33
       },
       "pendingHumanOrExternalFields": {
         "artifactProduced": null,
@@ -547,7 +547,7 @@
         "prototypeDanglingEdges": 0,
         "prototypeUnreachableStates": 2,
         "prototypeHash": "fnv1a32:6154a35d",
-        "preflightDurationMs": 2.676
+        "preflightDurationMs": 0.223
       },
       "pendingHumanOrExternalFields": {
         "artifactProduced": null,
@@ -597,7 +597,7 @@
         "prototypeDanglingEdges": 0,
         "prototypeUnreachableStates": 2,
         "prototypeHash": "fnv1a32:6154a35d",
-        "preflightDurationMs": 0.231
+        "preflightDurationMs": 0.215
       },
       "pendingHumanOrExternalFields": {
         "artifactProduced": null,
@@ -647,7 +647,7 @@
         "prototypeDanglingEdges": 0,
         "prototypeUnreachableStates": 2,
         "prototypeHash": "fnv1a32:a6588e5b",
-        "preflightDurationMs": 0.838
+        "preflightDurationMs": 0.33
       },
       "pendingHumanOrExternalFields": {
         "artifactProduced": null,
@@ -697,7 +697,7 @@
         "prototypeDanglingEdges": 0,
         "prototypeUnreachableStates": 2,
         "prototypeHash": "fnv1a32:a6588e5b",
-        "preflightDurationMs": 0.222
+        "preflightDurationMs": 0.224
       },
       "pendingHumanOrExternalFields": {
         "artifactProduced": null,
@@ -747,7 +747,7 @@
         "prototypeDanglingEdges": 0,
         "prototypeUnreachableStates": 2,
         "prototypeHash": "fnv1a32:a6588e5b",
-        "preflightDurationMs": 0.196
+        "preflightDurationMs": 23.784
       },
       "pendingHumanOrExternalFields": {
         "artifactProduced": null,
@@ -797,7 +797,7 @@
         "prototypeDanglingEdges": 0,
         "prototypeUnreachableStates": 2,
         "prototypeHash": "fnv1a32:297ecb73",
-        "preflightDurationMs": 0.278
+        "preflightDurationMs": 0.3
       },
       "pendingHumanOrExternalFields": {
         "artifactProduced": null,
@@ -847,7 +847,7 @@
         "prototypeDanglingEdges": 0,
         "prototypeUnreachableStates": 2,
         "prototypeHash": "fnv1a32:297ecb73",
-        "preflightDurationMs": 0.218
+        "preflightDurationMs": 0.233
       },
       "pendingHumanOrExternalFields": {
         "artifactProduced": null,
@@ -897,7 +897,7 @@
         "prototypeDanglingEdges": 0,
         "prototypeUnreachableStates": 2,
         "prototypeHash": "fnv1a32:297ecb73",
-        "preflightDurationMs": 0.249
+        "preflightDurationMs": 28.688
       },
       "pendingHumanOrExternalFields": {
         "artifactProduced": null,
@@ -947,7 +947,7 @@
         "prototypeDanglingEdges": 0,
         "prototypeUnreachableStates": 2,
         "prototypeHash": "fnv1a32:ced24105",
-        "preflightDurationMs": 0.246
+        "preflightDurationMs": 9.561
       },
       "pendingHumanOrExternalFields": {
         "artifactProduced": null,
@@ -997,7 +997,7 @@
         "prototypeDanglingEdges": 0,
         "prototypeUnreachableStates": 2,
         "prototypeHash": "fnv1a32:ced24105",
-        "preflightDurationMs": 0.199
+        "preflightDurationMs": 0.301
       },
       "pendingHumanOrExternalFields": {
         "artifactProduced": null,
@@ -1047,7 +1047,7 @@
         "prototypeDanglingEdges": 0,
         "prototypeUnreachableStates": 2,
         "prototypeHash": "fnv1a32:ced24105",
-        "preflightDurationMs": 0.192
+        "preflightDurationMs": 0.215
       },
       "pendingHumanOrExternalFields": {
         "artifactProduced": null,
@@ -1097,7 +1097,7 @@
         "prototypeDanglingEdges": 0,
         "prototypeUnreachableStates": 3,
         "prototypeHash": "fnv1a32:0acf6eb0",
-        "preflightDurationMs": 0.318
+        "preflightDurationMs": 0.335
       },
       "pendingHumanOrExternalFields": {
         "artifactProduced": null,
@@ -1147,7 +1147,7 @@
         "prototypeDanglingEdges": 0,
         "prototypeUnreachableStates": 3,
         "prototypeHash": "fnv1a32:0acf6eb0",
-        "preflightDurationMs": 0.27
+        "preflightDurationMs": 46.18
       },
       "pendingHumanOrExternalFields": {
         "artifactProduced": null,
@@ -1197,7 +1197,7 @@
         "prototypeDanglingEdges": 0,
         "prototypeUnreachableStates": 3,
         "prototypeHash": "fnv1a32:0acf6eb0",
-        "preflightDurationMs": 0.233
+        "preflightDurationMs": 0.247
       },
       "pendingHumanOrExternalFields": {
         "artifactProduced": null,
@@ -1247,7 +1247,7 @@
         "prototypeDanglingEdges": 0,
         "prototypeUnreachableStates": 2,
         "prototypeHash": "fnv1a32:c2400b4c",
-        "preflightDurationMs": 0.243
+        "preflightDurationMs": 27.323
       },
       "pendingHumanOrExternalFields": {
         "artifactProduced": null,
@@ -1297,7 +1297,7 @@
         "prototypeDanglingEdges": 0,
         "prototypeUnreachableStates": 2,
         "prototypeHash": "fnv1a32:c2400b4c",
-        "preflightDurationMs": 0.217
+        "preflightDurationMs": 0.227
       },
       "pendingHumanOrExternalFields": {
         "artifactProduced": null,
@@ -1397,7 +1397,7 @@
         "prototypeDanglingEdges": 0,
         "prototypeUnreachableStates": 2,
         "prototypeHash": "fnv1a32:47d5feb6",
-        "preflightDurationMs": 0.298
+        "preflightDurationMs": 0.335
       },
       "pendingHumanOrExternalFields": {
         "artifactProduced": null,
@@ -1447,7 +1447,7 @@
         "prototypeDanglingEdges": 0,
         "prototypeUnreachableStates": 2,
         "prototypeHash": "fnv1a32:47d5feb6",
-        "preflightDurationMs": 0.234
+        "preflightDurationMs": 0.216
       },
       "pendingHumanOrExternalFields": {
         "artifactProduced": null,
@@ -1497,7 +1497,7 @@
         "prototypeDanglingEdges": 0,
         "prototypeUnreachableStates": 2,
         "prototypeHash": "fnv1a32:47d5feb6",
-        "preflightDurationMs": 0.231
+        "preflightDurationMs": 0.216
       },
       "pendingHumanOrExternalFields": {
         "artifactProduced": null,
@@ -1547,7 +1547,7 @@
         "prototypeDanglingEdges": 0,
         "prototypeUnreachableStates": 2,
         "prototypeHash": "fnv1a32:670bc49b",
-        "preflightDurationMs": 0.247
+        "preflightDurationMs": 0.343
       },
       "pendingHumanOrExternalFields": {
         "artifactProduced": null,
@@ -1597,7 +1597,7 @@
         "prototypeDanglingEdges": 0,
         "prototypeUnreachableStates": 2,
         "prototypeHash": "fnv1a32:670bc49b",
-        "preflightDurationMs": 0.195
+        "preflightDurationMs": 32.566
       },
       "pendingHumanOrExternalFields": {
         "artifactProduced": null,
@@ -1647,7 +1647,7 @@
         "prototypeDanglingEdges": 0,
         "prototypeUnreachableStates": 2,
         "prototypeHash": "fnv1a32:670bc49b",
-        "preflightDurationMs": 0.303
+        "preflightDurationMs": 0.237
       },
       "pendingHumanOrExternalFields": {
         "artifactProduced": null,
@@ -1697,7 +1697,7 @@
         "prototypeDanglingEdges": 0,
         "prototypeUnreachableStates": 2,
         "prototypeHash": "fnv1a32:48730e1d",
-        "preflightDurationMs": 0.264
+        "preflightDurationMs": 0.22
       },
       "pendingHumanOrExternalFields": {
         "artifactProduced": null,
@@ -1747,7 +1747,7 @@
         "prototypeDanglingEdges": 0,
         "prototypeUnreachableStates": 2,
         "prototypeHash": "fnv1a32:48730e1d",
-        "preflightDurationMs": 0.207
+        "preflightDurationMs": 14.431
       },
       "pendingHumanOrExternalFields": {
         "artifactProduced": null,
@@ -1797,7 +1797,7 @@
         "prototypeDanglingEdges": 0,
         "prototypeUnreachableStates": 2,
         "prototypeHash": "fnv1a32:48730e1d",
-        "preflightDurationMs": 0.193
+        "preflightDurationMs": 0.198
       },
       "pendingHumanOrExternalFields": {
         "artifactProduced": null,
@@ -1847,7 +1847,7 @@
         "prototypeDanglingEdges": 0,
         "prototypeUnreachableStates": 2,
         "prototypeHash": "fnv1a32:32cb9791",
-        "preflightDurationMs": 0.273
+        "preflightDurationMs": 0.219
       },
       "pendingHumanOrExternalFields": {
         "artifactProduced": null,
@@ -1897,7 +1897,7 @@
         "prototypeDanglingEdges": 0,
         "prototypeUnreachableStates": 2,
         "prototypeHash": "fnv1a32:32cb9791",
-        "preflightDurationMs": 0.224
+        "preflightDurationMs": 0.189
       },
       "pendingHumanOrExternalFields": {
         "artifactProduced": null,
@@ -1947,7 +1947,7 @@
         "prototypeDanglingEdges": 0,
         "prototypeUnreachableStates": 2,
         "prototypeHash": "fnv1a32:32cb9791",
-        "preflightDurationMs": 0.218
+        "preflightDurationMs": 0.165
       },
       "pendingHumanOrExternalFields": {
         "artifactProduced": null,
@@ -1997,7 +1997,7 @@
         "prototypeDanglingEdges": 0,
         "prototypeUnreachableStates": 2,
         "prototypeHash": "fnv1a32:8b8ca94b",
-        "preflightDurationMs": 0.281
+        "preflightDurationMs": 0.227
       },
       "pendingHumanOrExternalFields": {
         "artifactProduced": null,
@@ -2047,7 +2047,7 @@
         "prototypeDanglingEdges": 0,
         "prototypeUnreachableStates": 2,
         "prototypeHash": "fnv1a32:8b8ca94b",
-        "preflightDurationMs": 0.226
+        "preflightDurationMs": 42.354
       },
       "pendingHumanOrExternalFields": {
         "artifactProduced": null,
@@ -2097,7 +2097,7 @@
         "prototypeDanglingEdges": 0,
         "prototypeUnreachableStates": 2,
         "prototypeHash": "fnv1a32:8b8ca94b",
-        "preflightDurationMs": 0.236
+        "preflightDurationMs": 0.202
       },
       "pendingHumanOrExternalFields": {
         "artifactProduced": null,
@@ -2147,7 +2147,7 @@
         "prototypeDanglingEdges": 0,
         "prototypeUnreachableStates": 2,
         "prototypeHash": "fnv1a32:3e168e1b",
-        "preflightDurationMs": 0.251
+        "preflightDurationMs": 0.2
       },
       "pendingHumanOrExternalFields": {
         "artifactProduced": null,
@@ -2197,7 +2197,7 @@
         "prototypeDanglingEdges": 0,
         "prototypeUnreachableStates": 2,
         "prototypeHash": "fnv1a32:3e168e1b",
-        "preflightDurationMs": 0.206
+        "preflightDurationMs": 31.908
       },
       "pendingHumanOrExternalFields": {
         "artifactProduced": null,
@@ -2247,7 +2247,7 @@
         "prototypeDanglingEdges": 0,
         "prototypeUnreachableStates": 2,
         "prototypeHash": "fnv1a32:3e168e1b",
-        "preflightDurationMs": 0.198
+        "preflightDurationMs": 1.666
       },
       "pendingHumanOrExternalFields": {
         "artifactProduced": null,
@@ -2297,7 +2297,7 @@
         "prototypeDanglingEdges": 0,
         "prototypeUnreachableStates": 2,
         "prototypeHash": "fnv1a32:4c67cca9",
-        "preflightDurationMs": 0.275
+        "preflightDurationMs": 0.256
       },
       "pendingHumanOrExternalFields": {
         "artifactProduced": null,
@@ -2347,7 +2347,7 @@
         "prototypeDanglingEdges": 0,
         "prototypeUnreachableStates": 2,
         "prototypeHash": "fnv1a32:4c67cca9",
-        "preflightDurationMs": 0.229
+        "preflightDurationMs": 0.191
       },
       "pendingHumanOrExternalFields": {
         "artifactProduced": null,
@@ -2397,7 +2397,7 @@
         "prototypeDanglingEdges": 0,
         "prototypeUnreachableStates": 2,
         "prototypeHash": "fnv1a32:4c67cca9",
-        "preflightDurationMs": 0.223
+        "preflightDurationMs": 0.171
       },
       "pendingHumanOrExternalFields": {
         "artifactProduced": null,
@@ -2447,7 +2447,7 @@
         "prototypeDanglingEdges": 0,
         "prototypeUnreachableStates": 2,
         "prototypeHash": "fnv1a32:483b36e8",
-        "preflightDurationMs": 0.308
+        "preflightDurationMs": 0.286
       },
       "pendingHumanOrExternalFields": {
         "artifactProduced": null,
@@ -2497,7 +2497,7 @@
         "prototypeDanglingEdges": 0,
         "prototypeUnreachableStates": 2,
         "prototypeHash": "fnv1a32:483b36e8",
-        "preflightDurationMs": 0.869
+        "preflightDurationMs": 0.199
       },
       "pendingHumanOrExternalFields": {
         "artifactProduced": null,
@@ -2547,7 +2547,7 @@
         "prototypeDanglingEdges": 0,
         "prototypeUnreachableStates": 2,
         "prototypeHash": "fnv1a32:483b36e8",
-        "preflightDurationMs": 0.297
+        "preflightDurationMs": 0.184
       },
       "pendingHumanOrExternalFields": {
         "artifactProduced": null,
@@ -2597,7 +2597,7 @@
         "prototypeDanglingEdges": 0,
         "prototypeUnreachableStates": 2,
         "prototypeHash": "fnv1a32:fed1ba43",
-        "preflightDurationMs": 0.317
+        "preflightDurationMs": 0.263
       },
       "pendingHumanOrExternalFields": {
         "artifactProduced": null,
@@ -2647,7 +2647,7 @@
         "prototypeDanglingEdges": 0,
         "prototypeUnreachableStates": 2,
         "prototypeHash": "fnv1a32:fed1ba43",
-        "preflightDurationMs": 0.249
+        "preflightDurationMs": 0.19
       },
       "pendingHumanOrExternalFields": {
         "artifactProduced": null,
@@ -2697,7 +2697,7 @@
         "prototypeDanglingEdges": 0,
         "prototypeUnreachableStates": 2,
         "prototypeHash": "fnv1a32:fed1ba43",
-        "preflightDurationMs": 0.277
+        "preflightDurationMs": 11.416
       },
       "pendingHumanOrExternalFields": {
         "artifactProduced": null,
@@ -2747,7 +2747,7 @@
         "prototypeDanglingEdges": 0,
         "prototypeUnreachableStates": 2,
         "prototypeHash": "fnv1a32:e3842e1d",
-        "preflightDurationMs": 0.27
+        "preflightDurationMs": 0.283
       },
       "pendingHumanOrExternalFields": {
         "artifactProduced": null,
@@ -2797,7 +2797,7 @@
         "prototypeDanglingEdges": 0,
         "prototypeUnreachableStates": 2,
         "prototypeHash": "fnv1a32:e3842e1d",
-        "preflightDurationMs": 0.224
+        "preflightDurationMs": 0.183
       },
       "pendingHumanOrExternalFields": {
         "artifactProduced": null,
@@ -2847,7 +2847,7 @@
         "prototypeDanglingEdges": 0,
         "prototypeUnreachableStates": 2,
         "prototypeHash": "fnv1a32:e3842e1d",
-        "preflightDurationMs": 0.23
+        "preflightDurationMs": 0.171
       },
       "pendingHumanOrExternalFields": {
         "artifactProduced": null,
@@ -2897,7 +2897,7 @@
         "prototypeDanglingEdges": 0,
         "prototypeUnreachableStates": 2,
         "prototypeHash": "fnv1a32:6d3ee396",
-        "preflightDurationMs": 0.253
+        "preflightDurationMs": 0.277
       },
       "pendingHumanOrExternalFields": {
         "artifactProduced": null,
@@ -2947,7 +2947,7 @@
         "prototypeDanglingEdges": 0,
         "prototypeUnreachableStates": 2,
         "prototypeHash": "fnv1a32:6d3ee396",
-        "preflightDurationMs": 0.206
+        "preflightDurationMs": 0.169
       },
       "pendingHumanOrExternalFields": {
         "artifactProduced": null,
@@ -2997,7 +2997,7 @@
         "prototypeDanglingEdges": 0,
         "prototypeUnreachableStates": 2,
         "prototypeHash": "fnv1a32:6d3ee396",
-        "preflightDurationMs": 0.199
+        "preflightDurationMs": 0.152
       },
       "pendingHumanOrExternalFields": {
         "artifactProduced": null,
@@ -3047,7 +3047,7 @@
         "prototypeDanglingEdges": 0,
         "prototypeUnreachableStates": 2,
         "prototypeHash": "fnv1a32:9201a8fd",
-        "preflightDurationMs": 0.282
+        "preflightDurationMs": 7.448
       },
       "pendingHumanOrExternalFields": {
         "artifactProduced": null,
@@ -3097,7 +3097,7 @@
         "prototypeDanglingEdges": 0,
         "prototypeUnreachableStates": 2,
         "prototypeHash": "fnv1a32:9201a8fd",
-        "preflightDurationMs": 0.26
+        "preflightDurationMs": 0.236
       },
       "pendingHumanOrExternalFields": {
         "artifactProduced": null,
@@ -3147,7 +3147,7 @@
         "prototypeDanglingEdges": 0,
         "prototypeUnreachableStates": 2,
         "prototypeHash": "fnv1a32:9201a8fd",
-        "preflightDurationMs": 0.24
+        "preflightDurationMs": 0.19
       },
       "pendingHumanOrExternalFields": {
         "artifactProduced": null,
@@ -3197,7 +3197,7 @@
         "prototypeDanglingEdges": 0,
         "prototypeUnreachableStates": 2,
         "prototypeHash": "fnv1a32:ccfb6f23",
-        "preflightDurationMs": 0.311
+        "preflightDurationMs": 31.344
       },
       "pendingHumanOrExternalFields": {
         "artifactProduced": null,
@@ -3247,7 +3247,7 @@
         "prototypeDanglingEdges": 0,
         "prototypeUnreachableStates": 2,
         "prototypeHash": "fnv1a32:ccfb6f23",
-        "preflightDurationMs": 1.051
+        "preflightDurationMs": 0.208
       },
       "pendingHumanOrExternalFields": {
         "artifactProduced": null,
@@ -3297,7 +3297,7 @@
         "prototypeDanglingEdges": 0,
         "prototypeUnreachableStates": 2,
         "prototypeHash": "fnv1a32:ccfb6f23",
-        "preflightDurationMs": 0.228
+        "preflightDurationMs": 0.19
       },
       "pendingHumanOrExternalFields": {
         "artifactProduced": null,
@@ -3347,7 +3347,7 @@
         "prototypeDanglingEdges": 0,
         "prototypeUnreachableStates": 2,
         "prototypeHash": "fnv1a32:912347cf",
-        "preflightDurationMs": 0.211
+        "preflightDurationMs": 89.452
       },
       "pendingHumanOrExternalFields": {
         "artifactProduced": null,
@@ -3397,7 +3397,7 @@
         "prototypeDanglingEdges": 0,
         "prototypeUnreachableStates": 2,
         "prototypeHash": "fnv1a32:912347cf",
-        "preflightDurationMs": 0.17
+        "preflightDurationMs": 0.228
       },
       "pendingHumanOrExternalFields": {
         "artifactProduced": null,
@@ -3447,7 +3447,7 @@
         "prototypeDanglingEdges": 0,
         "prototypeUnreachableStates": 2,
         "prototypeHash": "fnv1a32:912347cf",
-        "preflightDurationMs": 0.163
+        "preflightDurationMs": 0.175
       },
       "pendingHumanOrExternalFields": {
         "artifactProduced": null,
@@ -3497,7 +3497,7 @@
         "prototypeDanglingEdges": 0,
         "prototypeUnreachableStates": 2,
         "prototypeHash": "fnv1a32:488d5627",
-        "preflightDurationMs": 0.23
+        "preflightDurationMs": 2.336
       },
       "pendingHumanOrExternalFields": {
         "artifactProduced": null,
@@ -3547,7 +3547,7 @@
         "prototypeDanglingEdges": 0,
         "prototypeUnreachableStates": 2,
         "prototypeHash": "fnv1a32:488d5627",
-        "preflightDurationMs": 0.178
+        "preflightDurationMs": 0.199
       },
       "pendingHumanOrExternalFields": {
         "artifactProduced": null,
@@ -3597,7 +3597,7 @@
         "prototypeDanglingEdges": 0,
         "prototypeUnreachableStates": 2,
         "prototypeHash": "fnv1a32:488d5627",
-        "preflightDurationMs": 0.169
+        "preflightDurationMs": 0.178
       },
       "pendingHumanOrExternalFields": {
         "artifactProduced": null,

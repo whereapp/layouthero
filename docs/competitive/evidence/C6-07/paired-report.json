@@ -1,6 +1,6 @@
 {
   "schema": "layouthero-c6-07-paired-report-v1",
-  "generatedAt": "2026-12-19T15:38:04.879Z",
+  "generatedAt": "2026-12-19T16:12:51.442Z",
   "status": "INCONCLUSIVE — NOT EVALUABLE for competitive claims; human ratings, competitor trials, full artifacts and partner interviews pending",
   "verdict": {
     "competitiveBetaReady": false,
@@ -479,37 +479,37 @@
     {
       "path": "docs/competitive/evidence/C6-02/diff-report.json",
       "present": true,
-      "sha256": "2d35af0b846f709ed94deae14afa83524964245a6017fdc890dbf33a00fe8647"
+      "sha256": "49cfd1079241e834da9036cb70b1874d425153ec560d2d0f131140e01bd72a6b"
     },
     {
       "path": "docs/competitive/evidence/C6-03/coverage-report.json",
       "present": true,
-      "sha256": "45eb79ecbf1ed9c38273d59d9011bc9ffe9e38a022fb91ab46a2323d8c5c9726"
+      "sha256": "e74e9da643c86c383e69d00d40051d198a3da21caa0c444d4f01f8b7d880fa8e"
     },
     {
       "path": "docs/competitive/evidence/C6-03/interaction-report.json",
       "present": true,
-      "sha256": "7de58f385e49136cc9c48d822a3f661805713750956d0722591b80d57984fc4c"
+      "sha256": "7d2a961a3d5f6cab56415ac19993445446b2cb5ffe6e31f3fa1680102cc7ebf9"
     },
     {
       "path": "docs/competitive/evidence/C6-04/mapping-manifest.json",
       "present": true,
-      "sha256": "a440e8f96f5a5924eceffe68abb9dea2d8940837e1b085006f181a920e489318"
+      "sha256": "a49aa125b823c4b769d8622e34c9ceac11af302d8e40ba6dc80729d24ab0286d"
     },
     {
       "path": "docs/competitive/evidence/C6-04/patch-and-ci-proof.json",
       "present": true,
-      "sha256": "65aecb268824621a238d6c56a9276d473bc7ca22d8f3697a75c8dc2081a88417"
+      "sha256": "ab52dddb602c2a5e5c26b3644d941b2f6ab7d5eea3bf92c2e93b3bf84e11a062"
     },
     {
       "path": "docs/competitive/evidence/C6-05/concurrency-traces.json",
       "present": true,
-      "sha256": "6dfcb54801eb6b5fa29749388ab3888d18caac23fe4a3decc99d2d295b78f7f7"
+      "sha256": "a95b65b96f2d34645b5af6e6ea89b48620b164bf2987e003cf2f170246f22541"
     },
     {
       "path": "docs/competitive/evidence/C6-05/threat-tests.json",
       "present": true,
-      "sha256": "22a3c87d42964d7179c6f6eed896205f6a300a13ad80dea0e78df9dc78ff06bb"
+      "sha256": "b266a9c7b98bfdf39c10e9f495d7ca8a443bf650e27a653a70d046fd0dd70e89"
     },
     {
       "path": "docs/competitive/evidence/C6-05/ADR-collaboration.md",

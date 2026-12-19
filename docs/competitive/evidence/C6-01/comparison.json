@@ -1,6 +1,6 @@
 {
   "schema": "layouthero-c6-01-comparison-v1",
-  "generatedAt": "2026-12-19T15:38:01.094Z",
+  "generatedAt": "2026-12-19T16:12:34.850Z",
   "corpus": "docs/competitive/benchmark-corpus.json",
   "pilotCount": 6,
   "comparisonPurpose": "Compare six own original pilot brief graphs for stable IDs, traceability and K01 critical-pair coverage.",

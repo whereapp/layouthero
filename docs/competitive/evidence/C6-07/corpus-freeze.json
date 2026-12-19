@@ -1,6 +1,6 @@
 {
   "schema": "layouthero-c6-07-corpus-freeze-v1",
-  "generatedAt": "2026-12-19T15:38:04.805Z",
+  "generatedAt": "2026-12-19T16:12:50.214Z",
   "corpus": "docs/competitive/benchmark-corpus.json",
   "corpusSha256": "00d0bd4175a335a957b3335ce7e2f70aff5d9f650d6df5e71e2f150d1c991d77",
   "corpusStatus": "proposed synthetic corpus, no fixtures rendered or scores",

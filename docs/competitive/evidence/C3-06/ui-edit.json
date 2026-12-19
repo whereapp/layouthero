@@ -9,7 +9,7 @@
   "rejectedWithoutMutation": true,
   "persistedDocumentCalls": 2,
   "runRecord": {
-    "elapsedMs": 2,
+    "elapsedMs": 10,
     "cost": "unknown"
   }
 }

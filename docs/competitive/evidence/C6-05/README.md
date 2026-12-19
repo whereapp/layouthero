@@ -1,6 +1,6 @@
 # C6-05 — Concurrent work and team control
 
-Generated: 2026-12-19T15:38:04.960Z
+Generated: 2026-12-19T16:12:46.431Z
 Source: `packages/permissions/src/c6-05.test.ts` real test run against `@layouthero/permissions`.
 
 Status: automated evidence generated from real test results. The consistency ADR is **proposed — pending maintainer approval**; no approval is claimed.

@@ -1,10 +1,10 @@
 {
   "schema": "layouthero-c6-04-patch-and-ci-proof-v1",
-  "generatedAt": "2026-12-19T15:38:21.462Z",
+  "generatedAt": "2026-12-19T16:13:14.206Z",
   "fixture": "throwaway git fixture repo under os.tmpdir() (React-like components and node:test suite); cleaned up after tests",
   "fixtureCommits": {
-    "firstCommit": "6f05cae59a5b5ab996a6398ecb3d11b799c16af0",
-    "secondCommit": "bd5e7ef3eef38224298ddd5b291a4fefaf9629c4"
+    "firstCommit": "954625574eb6882499a292b15138a4fa3a3b1613",
+    "secondCommit": "0b062c1bf1faab8d9b145dd60dd2c59bfb293bc8"
   },
   "mappingRepoUnchanged": true,
   "permissionDeniedMapping": {
@@ -15,7 +15,7 @@
     "taskId": "C6-04",
     "baseBranch": "main",
     "targetBranch": "handoff/c6-04-button-size",
-    "baseCommit": "bd5e7ef3eef38224298ddd5b291a4fefaf9629c4",
+    "baseCommit": "0b062c1bf1faab8d9b145dd60dd2c59bfb293bc8",
     "files": [
       "src/components/Button.ts",
       "test/button.test.mjs"
@@ -120,8 +120,8 @@
   "appliedHandoff": {
     "status": "applied",
     "branchName": "handoff/c6-04-button-size",
-    "baseCommit": "bd5e7ef3eef38224298ddd5b291a4fefaf9629c4",
-    "headCommit": "fe04d2811e966f754207f8c829713ae677fe5dad",
+    "baseCommit": "0b062c1bf1faab8d9b145dd60dd2c59bfb293bc8",
+    "headCommit": "1d57ffd074fbfbacbd4222cb58b63d4196e81ab6",
     "pushed": false,
     "appliedFiles": [
       "src/components/Button.ts",

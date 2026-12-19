@@ -1,10 +1,10 @@
 {
   "schema": "layouthero-component-mapping-v1",
   "source": "throwaway git fixture repo under os.tmpdir() (React-like Button/Card components and exports); cleaned up after tests",
-  "generatedAt": "2026-12-19T15:38:19.979Z",
+  "generatedAt": "2026-12-19T16:13:12.725Z",
   "repository": {
     "ref": "main",
-    "commit": "bd5e7ef3eef38224298ddd5b291a4fefaf9629c4"
+    "commit": "0b062c1bf1faab8d9b145dd60dd2c59bfb293bc8"
   },
   "status": "ready",
   "exposed": true,
@@ -35,9 +35,9 @@
         "variant"
       ],
       "missingProps": [],
-      "commit": "bd5e7ef3eef38224298ddd5b291a4fefaf9629c4",
+      "commit": "0b062c1bf1faab8d9b145dd60dd2c59bfb293bc8",
       "ref": "main",
-      "currentCommit": "bd5e7ef3eef38224298ddd5b291a4fefaf9629c4",
+      "currentCommit": "0b062c1bf1faab8d9b145dd60dd2c59bfb293bc8",
       "currentRef": "main",
       "validationStatus": "valid",
       "issues": []
@@ -56,9 +56,9 @@
         "elevation"
       ],
       "missingProps": [],
-      "commit": "bd5e7ef3eef38224298ddd5b291a4fefaf9629c4",
+      "commit": "0b062c1bf1faab8d9b145dd60dd2c59bfb293bc8",
       "ref": "main",
-      "currentCommit": "bd5e7ef3eef38224298ddd5b291a4fefaf9629c4",
+      "currentCommit": "0b062c1bf1faab8d9b145dd60dd2c59bfb293bc8",
       "currentRef": "main",
       "validationStatus": "valid",
       "issues": []
@@ -76,15 +76,15 @@
         "elevation"
       ],
       "missingProps": [],
-      "commit": "6f05cae59a5b5ab996a6398ecb3d11b799c16af0",
+      "commit": "954625574eb6882499a292b15138a4fa3a3b1613",
       "ref": "main",
-      "currentCommit": "bd5e7ef3eef38224298ddd5b291a4fefaf9629c4",
+      "currentCommit": "0b062c1bf1faab8d9b145dd60dd2c59bfb293bc8",
       "currentRef": "main",
       "validationStatus": "stale",
       "issues": [
         {
           "code": "MAPPING_STALE_COMMIT",
-          "message": "Outdated mapping: recorded commit '6f05cae59a5b5ab996a6398ecb3d11b799c16af0' does not match current commit 'bd5e7ef3eef38224298ddd5b291a4fefaf9629c4'."
+          "message": "Outdated mapping: recorded commit '954625574eb6882499a292b15138a4fa3a3b1613' does not match current commit '0b062c1bf1faab8d9b145dd60dd2c59bfb293bc8'."
         }
       ]
     },
@@ -97,9 +97,9 @@
       ],
       "repositoryProps": [],
       "missingProps": [],
-      "commit": "bd5e7ef3eef38224298ddd5b291a4fefaf9629c4",
+      "commit": "0b062c1bf1faab8d9b145dd60dd2c59bfb293bc8",
       "ref": "main",
-      "currentCommit": "bd5e7ef3eef38224298ddd5b291a4fefaf9629c4",
+      "currentCommit": "0b062c1bf1faab8d9b145dd60dd2c59bfb293bc8",
       "currentRef": "main",
       "validationStatus": "missing",
       "issues": [
@@ -116,9 +116,9 @@
       "props": [],
       "repositoryProps": [],
       "missingProps": [],
-      "commit": "bd5e7ef3eef38224298ddd5b291a4fefaf9629c4",
+      "commit": "0b062c1bf1faab8d9b145dd60dd2c59bfb293bc8",
       "ref": "main",
-      "currentCommit": "bd5e7ef3eef38224298ddd5b291a4fefaf9629c4",
+      "currentCommit": "0b062c1bf1faab8d9b145dd60dd2c59bfb293bc8",
       "currentRef": "main",
       "validationStatus": "missing",
       "issues": [
@@ -137,9 +137,9 @@
       ],
       "repositoryProps": [],
       "missingProps": [],
-      "commit": "bd5e7ef3eef38224298ddd5b291a4fefaf9629c4",
+      "commit": "0b062c1bf1faab8d9b145dd60dd2c59bfb293bc8",
       "ref": "main",
-      "currentCommit": "bd5e7ef3eef38224298ddd5b291a4fefaf9629c4",
+      "currentCommit": "0b062c1bf1faab8d9b145dd60dd2c59bfb293bc8",
       "currentRef": "main",
       "validationStatus": "ambiguous",
       "issues": [
@@ -165,9 +165,9 @@
       "missingProps": [
         "footer"
       ],
-      "commit": "bd5e7ef3eef38224298ddd5b291a4fefaf9629c4",
+      "commit": "0b062c1bf1faab8d9b145dd60dd2c59bfb293bc8",
       "ref": "main",
-      "currentCommit": "bd5e7ef3eef38224298ddd5b291a4fefaf9629c4",
+      "currentCommit": "0b062c1bf1faab8d9b145dd60dd2c59bfb293bc8",
       "currentRef": "main",
       "validationStatus": "stale",
       "issues": [
@@ -186,9 +186,9 @@
       ],
       "repositoryProps": [],
       "missingProps": [],
-      "commit": "bd5e7ef3eef38224298ddd5b291a4fefaf9629c4",
+      "commit": "0b062c1bf1faab8d9b145dd60dd2c59bfb293bc8",
       "ref": "main",
-      "currentCommit": "bd5e7ef3eef38224298ddd5b291a4fefaf9629c4",
+      "currentCommit": "0b062c1bf1faab8d9b145dd60dd2c59bfb293bc8",
       "currentRef": "main",
       "validationStatus": "ambiguous",
       "issues": [

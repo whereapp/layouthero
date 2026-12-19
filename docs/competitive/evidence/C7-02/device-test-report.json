@@ -1,7 +1,7 @@
 {
   "gate": "C7-02",
   "requirement": "M8-01/M8-02 — tablet review approval, touch/pen precision, phone simple edits, IME/AT, offline recovery",
-  "generatedAt": "2026-12-19T15:38:21.306Z",
+  "generatedAt": "2026-12-19T16:13:12.814Z",
   "host": {
     "node": "v22.23.5",
     "platform": "linux",

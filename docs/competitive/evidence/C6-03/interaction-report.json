@@ -1,6 +1,6 @@
 {
   "schema": "layouthero-c6-03-interaction-report-v1",
-  "generatedAt": "2026-12-19T15:38:04.881Z",
+  "generatedAt": "2026-12-19T16:12:51.115Z",
   "source": "docs/competitive/evidence/C6-01/fixtures/*.brief.json (six pilot briefs from docs/competitive/benchmark-corpus.json)",
   "summary": {
     "pilotCount": 6,

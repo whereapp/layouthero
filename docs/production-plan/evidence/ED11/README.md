@@ -4,7 +4,7 @@
 
 - Worktree branch: `t3/ed06-ed12-canvas-editing`
 - Worktree HEAD at start of work: `6ea007c66d6688a85d3f002c241c62e70cd2061d`
-  (`65236f3` from the task brief is an ancestor of this SHA in the same worktree)
+  (correction: `65236f3` is NOT an ancestor of `6ea007c`; the work was written on `6ea007c` and cherry-picked onto `65236f3` on branch `v4/integration`, resolving two conflicts in `CanvasViewport.tsx` (marquee uses `hitSceneNodes` + `marqueeMode`) and `canvas.css` (both blocks kept). After that: `pnpm run typecheck` exit 0; `pnpm test` all packages pass except two `apps/web` timeouts under load average 18, which pass when rerun alone (42/42).)
 - Node `v22.23.5`, pnpm `9.15.0`
 
 ## Implementation

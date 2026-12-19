@@ -1,7 +1,7 @@
 {
   "gate": "C7-03",
   "requirement": "M9-02 — authorized synthetic site fixture, DOM/style extraction and visual comparison",
-  "generatedAt": "2026-12-19T15:38:20.212Z",
+  "generatedAt": "2026-12-19T16:13:12.818Z",
   "status": "AUTOMATED FIXTURE EVIDENCE ONLY — PRIVATE ADAPTERS NOT INCLUDED",
   "authorizedFixture": {
     "location": "packages/platform/fixtures/authorized-site",
