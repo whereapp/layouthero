@@ -109,6 +109,16 @@ export type {
 export { DecisionMemory, createDecisionMemory } from "./decision-memory";
 
 export type {
+  BriefConflictRequirement,
+  BriefDecisionTraceEntry,
+  CompliantVariant,
+  BriefConflictCheckInput,
+  BriefConflictResult,
+  GuardedGenerationResult,
+} from "./brief-conflict";
+export { checkRequestAgainstBrief, guardBriefConflict } from "./brief-conflict";
+
+export type {
   RunStage,
   RunEventType,
   RunJournalEvent,
