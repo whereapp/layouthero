@@ -420,10 +420,14 @@ describe("Design panel states", () => {
 });
 
 describe("Settings actions unavailable (M1-05)", () => {
-  it("connections buttons are disabled", () => {
+  it("connections buttons are disabled with explicit reasons", () => {
     render(<BrowserRouter><SettingsConnections /></BrowserRouter>);
-    expect(screen.getByRole("button", { name: "Configure" })).toBeDisabled();
-    expect(screen.getByRole("button", { name: "Manage" })).toBeDisabled();
+    const configure = screen.getByRole("button", { name: "Configure" });
+    const manage = screen.getByRole("button", { name: "Manage" });
+    expect(configure).toBeDisabled();
+    expect(manage).toBeDisabled();
+    expect(configure).toHaveAccessibleDescription(/Niedostępne/i);
+    expect(manage).toHaveAccessibleDescription(/Niedostępne/i);
   });
 });
 

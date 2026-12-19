@@ -1,0 +1,291 @@
+{
+  "schema": "layouthero-ds14-component-matrix-gallery-v1",
+  "task": "DS14",
+  "ok": true,
+  "startedAt": "2026-12-19T11:36:01.787Z",
+  "finishedAt": "2026-12-19T11:36:11.749Z",
+  "branch": "m2-01-layout-fill",
+  "commit": "19189f4c6f05c99c60069ba88882b9d0ac9f7777",
+  "chromium": "160.0.8195.19",
+  "offline": {
+    "externalRequestsBlocked": [],
+    "externalRequestsSeen": []
+  },
+  "projectId": "960cdd19-74cb-44ae-8893-4fc5d25f646c",
+  "component": {
+    "id": "comp-saas-btn",
+    "name": "SaaSButton",
+    "initialSummary": "SaaSButton: 2 wspieranych kombinacji. Rozmiary S/M/L, tryby Light/Dark, długa etykieta i obsługa z klawiatury (Enter/Spacja)."
+  },
+  "supportedGallery": [
+    {
+      "kind": "gallery-mode",
+      "mode": "light",
+      "screenshot": "ds14-gallery-light.png"
+    },
+    {
+      "kind": "gallery-mode",
+      "mode": "dark",
+      "screenshot": "ds14-gallery-dark.png"
+    },
+    {
+      "kind": "combination",
+      "combination": "tone=primary",
+      "tone": "primary",
+      "screenshot": "ds14-cell-tone-primary.png",
+      "sizes": [
+        "S",
+        "M",
+        "L"
+      ],
+      "modes": [
+        "light",
+        "dark"
+      ],
+      "longLabel": "Długa etykieta: Potwierdź i wyślij formularz do zespołu"
+    },
+    {
+      "kind": "combination",
+      "combination": "tone=secondary",
+      "tone": "secondary",
+      "screenshot": "ds14-cell-tone-secondary.png",
+      "sizes": [
+        "S",
+        "M",
+        "L"
+      ],
+      "modes": [
+        "light",
+        "dark"
+      ],
+      "longLabel": "Długa etykieta: Potwierdź i wyślij formularz do zespołu"
+    }
+  ],
+  "keyboardResults": [
+    {
+      "combination": "tone=primary",
+      "tone": "primary",
+      "example": "standard",
+      "key": "Enter",
+      "focusedAriaLabel": "Wstaw standard dla tone=primary",
+      "statusText": "Wstawiono przykład: tone=primary (standard) · klawiatura: tak",
+      "inserted": {
+        "name": "SaaSButton Instance",
+        "variant": {
+          "tone": "primary"
+        },
+        "overrides": {}
+      },
+      "undoRestoredCount": 1,
+      "screenshot": "ds14-keyboard-primary-standard.png",
+      "status": "passed"
+    },
+    {
+      "combination": "tone=primary",
+      "tone": "primary",
+      "example": "long-label",
+      "key": "Space",
+      "focusedAriaLabel": "Wstaw długą etykietę dla tone=primary",
+      "statusText": "Wstawiono przykład: tone=primary (długa etykieta) · klawiatura: tak",
+      "inserted": {
+        "name": "SaaSButton — długa etykieta",
+        "variant": {
+          "tone": "primary"
+        },
+        "overrides": {
+          "text": {
+            "align": "center",
+            "characters": "Potwierdź i wyślij formularz do zespołu",
+            "font_id": "inter-regular-4.0",
+            "font_size": 14,
+            "line_height": 20
+          }
+        }
+      },
+      "undoRestoredCount": 1,
+      "screenshot": "ds14-keyboard-primary-long.png",
+      "status": "passed"
+    },
+    {
+      "combination": "tone=secondary",
+      "tone": "secondary",
+      "example": "standard",
+      "key": "Enter",
+      "focusedAriaLabel": "Wstaw standard dla tone=secondary",
+      "statusText": "Wstawiono przykład: tone=secondary (standard) · klawiatura: tak",
+      "inserted": {
+        "name": "SaaSButton Instance",
+        "variant": {
+          "tone": "secondary"
+        },
+        "overrides": {}
+      },
+      "undoRestoredCount": 1,
+      "screenshot": "ds14-keyboard-secondary-standard.png",
+      "status": "passed"
+    },
+    {
+      "combination": "tone=secondary",
+      "tone": "secondary",
+      "example": "long-label",
+      "key": "Space",
+      "focusedAriaLabel": "Wstaw długą etykietę dla tone=secondary",
+      "statusText": "Wstawiono przykład: tone=secondary (długa etykieta) · klawiatura: tak",
+      "inserted": {
+        "name": "SaaSButton — długa etykieta",
+        "variant": {
+          "tone": "secondary"
+        },
+        "overrides": {
+          "text": {
+            "align": "center",
+            "characters": "Potwierdź i wyślij formularz do zespołu",
+            "font_id": "inter-regular-4.0",
+            "font_size": 14,
+            "line_height": 20
+          }
+        }
+      },
+      "undoRestoredCount": 1,
+      "screenshot": "ds14-keyboard-secondary-long.png",
+      "status": "passed"
+    }
+  ],
+  "negative": {
+    "id": "disallowed-combination-explained",
+    "status": "passed",
+    "summary": "SaaSButton: 2 wspieranych kombinacji, 2 niedozwolonych. Rozmiary S/M/L, tryby Light/Dark, długa etykieta i obsługa z klawiatury (Enter/Spacja).",
+    "combinations": [
+      {
+        "combination": "state=disabled, tone=primary",
+        "text": "Niedozwolona kombinacja: state=disabled, tone=primary\n\nvariant combination {\"tone\":\"primary\",\"state\":\"disabled\"} is not defined on component comp-saas-btn",
+        "buttons": 0
+      },
+      {
+        "combination": "state=disabled, tone=secondary",
+        "text": "Niedozwolona kombinacja: state=disabled, tone=secondary\n\nvariant combination {\"tone\":\"secondary\",\"state\":\"disabled\"} is not defined on component comp-saas-btn",
+        "buttons": 0
+      }
+    ],
+    "screenshots": [
+      "ds14-disallowed.png",
+      "ds14-disallowed-cell.png"
+    ]
+  },
+  "keyLog": [
+    {
+      "key": "Enter",
+      "code": "Enter",
+      "ctrlKey": false,
+      "metaKey": false,
+      "targetTag": "BUTTON",
+      "targetAriaLabel": "Wstaw standard dla tone=primary",
+      "targetText": "Wstaw standard"
+    },
+    {
+      "key": "Control",
+      "code": "ControlLeft",
+      "ctrlKey": true,
+      "metaKey": false,
+      "targetTag": "BUTTON",
+      "targetAriaLabel": "Wstaw standard dla tone=primary",
+      "targetText": "Wstaw standard"
+    },
+    {
+      "key": "z",
+      "code": "KeyZ",
+      "ctrlKey": true,
+      "metaKey": false,
+      "targetTag": "BUTTON",
+      "targetAriaLabel": "Wstaw standard dla tone=primary",
+      "targetText": "Wstaw standard"
+    },
+    {
+      "key": " ",
+      "code": "Space",
+      "ctrlKey": false,
+      "metaKey": false,
+      "targetTag": "BUTTON",
+      "targetAriaLabel": "Wstaw długą etykietę dla tone=primary",
+      "targetText": "Wstaw długą etykietę"
+    },
+    {
+      "key": "Control",
+      "code": "ControlLeft",
+      "ctrlKey": true,
+      "metaKey": false,
+      "targetTag": "BUTTON",
+      "targetAriaLabel": "Wstaw długą etykietę dla tone=primary",
+      "targetText": "Wstaw długą etykietę"
+    },
+    {
+      "key": "z",
+      "code": "KeyZ",
+      "ctrlKey": true,
+      "metaKey": false,
+      "targetTag": "BUTTON",
+      "targetAriaLabel": "Wstaw długą etykietę dla tone=primary",
+      "targetText": "Wstaw długą etykietę"
+    },
+    {
+      "key": "Enter",
+      "code": "Enter",
+      "ctrlKey": false,
+      "metaKey": false,
+      "targetTag": "BUTTON",
+      "targetAriaLabel": "Wstaw standard dla tone=secondary",
+      "targetText": "Wstaw standard"
+    },
+    {
+      "key": "Control",
+      "code": "ControlLeft",
+      "ctrlKey": true,
+      "metaKey": false,
+      "targetTag": "BUTTON",
+      "targetAriaLabel": "Wstaw standard dla tone=secondary",
+      "targetText": "Wstaw standard"
+    },
+    {
+      "key": "z",
+      "code": "KeyZ",
+      "ctrlKey": true,
+      "metaKey": false,
+      "targetTag": "BUTTON",
+      "targetAriaLabel": "Wstaw standard dla tone=secondary",
+      "targetText": "Wstaw standard"
+    },
+    {
+      "key": " ",
+      "code": "Space",
+      "ctrlKey": false,
+      "metaKey": false,
+      "targetTag": "BUTTON",
+      "targetAriaLabel": "Wstaw długą etykietę dla tone=secondary",
+      "targetText": "Wstaw długą etykietę"
+    },
+    {
+      "key": "Control",
+      "code": "ControlLeft",
+      "ctrlKey": true,
+      "metaKey": false,
+      "targetTag": "BUTTON",
+      "targetAriaLabel": "Wstaw długą etykietę dla tone=secondary",
+      "targetText": "Wstaw długą etykietę"
+    },
+    {
+      "key": "z",
+      "code": "KeyZ",
+      "ctrlKey": true,
+      "metaKey": false,
+      "targetTag": "BUTTON",
+      "targetAriaLabel": "Wstaw długą etykietę dla tone=secondary",
+      "targetText": "Wstaw długą etykietę"
+    }
+  ],
+  "network": {
+    "consoleErrors": [],
+    "pageErrors": [],
+    "failedUrls": []
+  },
+  "error": null
+}

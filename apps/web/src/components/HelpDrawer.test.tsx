@@ -1,6 +1,7 @@
 import { describe, it, expect, beforeEach, afterEach, vi } from "vitest";
 import { render, screen, fireEvent } from "@testing-library/react";
 import { HelpDrawer } from "./HelpDrawer";
+import { ONBOARDING_CHANGED_EVENT, ONBOARDING_STORAGE_KEY } from "./OnboardingHints";
 
 describe("HelpDrawer (M5-01)", () => {
   beforeEach(() => {
@@ -66,6 +67,26 @@ describe("HelpDrawer (M5-01)", () => {
       { wrapper: ({ children }) => <div style={{ position: "relative" }}>{children}</div> },
     );
     expect(container.querySelector('[role="dialog"]')).toBeNull();
+  });
+
+  it("restores dismissed onboarding hints when restore button is clicked", () => {
+    const onClose = vi.fn();
+    const onReset = vi.fn();
+    localStorage.setItem(ONBOARDING_STORAGE_KEY, "1");
+    window.addEventListener(ONBOARDING_CHANGED_EVENT, onReset);
+    try {
+      render(
+        <HelpDrawer isOpen={true} onClose={onClose} />,
+        { wrapper: ({ children }) => <div style={{ position: "relative" }}>{children}</div> },
+      );
+      fireEvent.click(screen.getByRole("button", { name: /Pokaż podpowiedzi startowe ponownie/i }));
+      expect(localStorage.getItem(ONBOARDING_STORAGE_KEY)).toBeNull();
+      expect(onReset).toHaveBeenCalledTimes(1);
+      expect(onClose).toHaveBeenCalledTimes(1);
+    } finally {
+      window.removeEventListener(ONBOARDING_CHANGED_EVENT, onReset);
+      localStorage.removeItem(ONBOARDING_STORAGE_KEY);
+    }
   });
 
   it("resumes a paused tutorial from Help at its saved step", () => {

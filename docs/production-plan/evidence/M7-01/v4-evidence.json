@@ -1,0 +1,188 @@
+{
+  "task": "M7-01",
+  "card": "M7-01.01 / M7-01.02",
+  "generatedAt": "2026-12-19T15:38:20.218Z",
+  "host": {
+    "node": "v22.23.5",
+    "platform": "linux",
+    "arch": "x64"
+  },
+  "status": "AUTOMATED CONTRACT EVIDENCE ONLY — NATIVE MACOS/WINDOWS/LINUX HOSTS NOT BUILT",
+  "fileHost": {
+    "offlinePath": "projekty/项目-日本語.lhproj",
+    "deniedOpenCode": "FILE_PERMISSION_REQUIRED",
+    "deniedOpenAudited": true,
+    "openedRevision": 1,
+    "editPersisted": true,
+    "reopenedGeometryPreserved": true,
+    "reopenRevision": 2,
+    "filePermissionDeniedKeepsDraft": true,
+    "retrySaveAfterGrant": true,
+    "keychainDeniedKeepsDraft": true,
+    "keychainDeniedDoesNotMutate": true,
+    "fileAccessAuditEntries": 6
+  },
+  "targets": [
+    {
+      "target": "macos-arm64",
+      "unicodePathOk": true,
+      "unicodePreserved": true,
+      "traversalRejected": true,
+      "absoluteRejected": true,
+      "windowsReservedRuleVerified": null,
+      "shortcutCount": 6,
+      "primaryModifier": "Meta",
+      "shortcutModifiersValid": true,
+      "redoAccelerator": "Meta+Shift+Z",
+      "loopbackAccepted": true,
+      "lanRejected": true,
+      "insecureSchemeRejected": true,
+      "invalidEndpointRejected": true,
+      "adapterValid": true,
+      "renderHash": "d27a848cd12e99e0705ac232ecd9ed0d75149bc10377787e508dc3152fecc1a3"
+    },
+    {
+      "target": "macos-x64",
+      "unicodePathOk": true,
+      "unicodePreserved": true,
+      "traversalRejected": true,
+      "absoluteRejected": true,
+      "windowsReservedRuleVerified": null,
+      "shortcutCount": 6,
+      "primaryModifier": "Meta",
+      "shortcutModifiersValid": true,
+      "redoAccelerator": "Meta+Shift+Z",
+      "loopbackAccepted": true,
+      "lanRejected": true,
+      "insecureSchemeRejected": true,
+      "invalidEndpointRejected": true,
+      "adapterValid": true,
+      "renderHash": "d27a848cd12e99e0705ac232ecd9ed0d75149bc10377787e508dc3152fecc1a3"
+    },
+    {
+      "target": "windows-x64",
+      "unicodePathOk": true,
+      "unicodePreserved": true,
+      "traversalRejected": true,
+      "absoluteRejected": true,
+      "windowsReservedRuleVerified": true,
+      "shortcutCount": 6,
+      "primaryModifier": "Control",
+      "shortcutModifiersValid": true,
+      "redoAccelerator": "Control+Y",
+      "loopbackAccepted": true,
+      "lanRejected": true,
+      "insecureSchemeRejected": true,
+      "invalidEndpointRejected": true,
+      "adapterValid": true,
+      "renderHash": "d27a848cd12e99e0705ac232ecd9ed0d75149bc10377787e508dc3152fecc1a3"
+    },
+    {
+      "target": "linux-x64",
+      "unicodePathOk": true,
+      "unicodePreserved": true,
+      "traversalRejected": true,
+      "absoluteRejected": true,
+      "windowsReservedRuleVerified": null,
+      "shortcutCount": 6,
+      "primaryModifier": "Control",
+      "shortcutModifiersValid": true,
+      "redoAccelerator": "Control+Y",
+      "loopbackAccepted": true,
+      "lanRejected": true,
+      "insecureSchemeRejected": true,
+      "invalidEndpointRejected": true,
+      "adapterValid": true,
+      "renderHash": "d27a848cd12e99e0705ac232ecd9ed0d75149bc10377787e508dc3152fecc1a3"
+    }
+  ],
+  "commonRender": {
+    "status": "RAN",
+    "wasmPath": "target/wasm32-unknown-unknown/release/lh_adapter.wasm",
+    "layoutContentHash": "17189636612297212590",
+    "deterministic": true,
+    "sharedAcrossTargets": true,
+    "note": "Single Linux WASM renderer projection; per-OS native render is NOT MEASURED."
+  },
+  "verificationMatrix": [
+    {
+      "target": "macos-arm64",
+      "unicodePaths": true,
+      "shortcuts": true,
+      "loopbackBridge": true,
+      "commonRender": true,
+      "measurement": "NOT_MEASURED",
+      "reason": "no native build/run on this target yet"
+    },
+    {
+      "target": "macos-x64",
+      "unicodePaths": true,
+      "shortcuts": true,
+      "loopbackBridge": true,
+      "commonRender": true,
+      "measurement": "NOT_MEASURED",
+      "reason": "no native build/run on this target yet"
+    },
+    {
+      "target": "windows-x64",
+      "unicodePaths": true,
+      "shortcuts": true,
+      "loopbackBridge": true,
+      "commonRender": true,
+      "measurement": "NOT_MEASURED",
+      "reason": "no native build/run on this target yet"
+    },
+    {
+      "target": "linux-x64",
+      "unicodePaths": true,
+      "shortcuts": true,
+      "loopbackBridge": true,
+      "commonRender": true,
+      "measurement": "NOT_MEASURED",
+      "reason": "no native build/run on this target yet"
+    }
+  ],
+  "osReleaseGates": {
+    "macos-arm64": {
+      "gate": "BLOCKED",
+      "missing": [
+        "native-host-build-tests",
+        "code-signing",
+        "notarization",
+        "manual-accessibility"
+      ]
+    },
+    "macos-x64": {
+      "gate": "BLOCKED",
+      "missing": [
+        "native-host-build-tests",
+        "code-signing",
+        "notarization",
+        "manual-accessibility"
+      ]
+    },
+    "windows-x64": {
+      "gate": "BLOCKED",
+      "missing": [
+        "native-host-build-tests",
+        "code-signing",
+        "manual-accessibility"
+      ]
+    },
+    "linux-x64": {
+      "gate": "BLOCKED",
+      "missing": [
+        "native-host-build-tests",
+        "code-signing",
+        "manual-accessibility"
+      ]
+    }
+  },
+  "pendingGates": [
+    "native macOS arm64/x64 host build, Xcode, signing and notarization",
+    "native Windows x64 host build and Authenticode signing",
+    "native Linux x64 host build and distribution signing",
+    "real native render, Unicode path, shortcut and bridge runs on each target OS",
+    "manual accessibility pass and maintainer C6-08/release approval"
+  ]
+}

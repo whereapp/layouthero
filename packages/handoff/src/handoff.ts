@@ -123,6 +123,7 @@ export function generateHandoffReport(
       documentId: document.manifest.document_id,
       files: [],
       diagnostics: [],
+      provenance: [],
       supported: true,
       generatedAt,
     };

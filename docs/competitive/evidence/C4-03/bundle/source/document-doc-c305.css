@@ -1,0 +1,19 @@
+:root {
+}
+.lh-document { position: relative; max-width: 100%; }
+@media (max-width: 768px) {
+  .lh-document > * { max-width: 100%; }
+  .lh-document img { max-width: 100%; height: auto; }
+}
+.lh-n-1 {
+  width: 10px;
+  minWidth: 0px;
+  maxWidth: 100px;
+  height: 10px;
+  minHeight: 0px;
+  maxHeight: 100px;
+  position: absolute;
+  left: 0px;
+  top: 0px;
+  transform: rotate(0rad);
+}

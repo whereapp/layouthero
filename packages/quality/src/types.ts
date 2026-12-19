@@ -15,8 +15,20 @@ export type QualityRuleId =
   | "CONTRAST_LOW"
   | "TOKEN_ALIAS_CYCLE"
   | "TOKEN_UNKNOWN_ALIAS"
+  | "TOKEN_UNRESOLVED"
+  | "MISSING_ASSET"
+  | "TEXT_OVERLAP"
+  | "TEXT_CLIPPED"
+  | "COMPONENT_MISSING_STATES"
+  | "KEYBOARD_PATH_MISSING"
   | "WIDTH_INVALID"
   | "COORDINATE_OUT_OF_BOUNDS";
+
+export interface SafeFixPreview {
+  description: string;
+  safe: boolean;
+  kind: "manual" | "patch";
+}
 
 export type QualitySeverity = "error" | "warning" | "info";
 
@@ -24,8 +36,10 @@ export interface QualityIssue {
   ruleId: QualityRuleId;
   severity: QualitySeverity;
   nodeId?: Id;
+  nodeIds?: Id[];
   tokenId?: Id;
   message: string;
+  fix?: SafeFixPreview;
   evidence: {
     revision: number;
     snapshotHash: string;
@@ -48,11 +62,19 @@ export interface QualityOptions {
   includeTokens?: boolean;
   includeLayout?: boolean;
   includeDimensions?: boolean;
+  includeAssets?: boolean;
+  includeTextChecks?: boolean;
+  includeStates?: boolean;
+  includeKeyboard?: boolean;
+  /** Known asset hashes available in the project storage. Undefined skips MISSING_ASSET. */
+  assetHashes?: string[];
 }
 
 export const QUALITY_RULE_VERSION = "1.0.0";
 
-export function defaultOptions(): Required<QualityOptions> {
+export function defaultOptions(): Required<Omit<QualityOptions, "assetHashes">> & {
+  assetHashes?: string[];
+} {
   return {
     contrastMinRatio: 4.5,
     maxContrastFailures: 0,
@@ -60,6 +82,11 @@ export function defaultOptions(): Required<QualityOptions> {
     includeTokens: true,
     includeLayout: true,
     includeDimensions: true,
+    includeAssets: true,
+    includeTextChecks: true,
+    includeStates: true,
+    includeKeyboard: true,
+    assetHashes: undefined,
   };
 }
 

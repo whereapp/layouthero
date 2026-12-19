@@ -1,6 +1,6 @@
 import { describe, it, expect, beforeEach, afterEach, vi } from "vitest";
-import { render, screen, fireEvent } from "@testing-library/react";
-import { OnboardingHints, type TutorialPanelProps } from "./OnboardingHints";
+import { act, render, screen, fireEvent } from "@testing-library/react";
+import { OnboardingHints, resetOnboardingHints, type TutorialPanelProps } from "./OnboardingHints";
 
 describe("OnboardingHints (M5-01)", () => {
   beforeEach(() => {
@@ -18,6 +18,7 @@ describe("OnboardingHints (M5-01)", () => {
     expect(screen.getByText(/Witaj w LayoutHero/i)).toBeInTheDocument();
     expect(screen.getByText(/Skróty klawiaturowe/i)).toBeInTheDocument();
     expect(screen.getByText(/Motyw i gęstość/i)).toBeInTheDocument();
+    expect(screen.getByText(/\/settings\/preferences/i)).toBeInTheDocument();
   });
 
   it("dismisses all hints and stores in localStorage", () => {
@@ -28,10 +29,17 @@ describe("OnboardingHints (M5-01)", () => {
     expect(localStorage.getItem("layouthero:onboarding-dismissed-v1")).toBe("1");
   });
 
-  it("renders nothing when already dismissed", () => {
+  it("renders nothing when already dismissed and reappears after reset", () => {
     localStorage.setItem("layouthero:onboarding-dismissed-v1", "1");
     render(<OnboardingHints modifierLabel="Ctrl" onDismiss={vi.fn()} />);
     expect(screen.queryByText(/Witaj w LayoutHero/i)).toBeNull();
+
+    act(() => {
+      resetOnboardingHints();
+    });
+    expect(localStorage.getItem("layouthero:onboarding-dismissed-v1")).toBeNull();
+    expect(screen.getByText(/Witaj w LayoutHero/i)).toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: /Przywróć podpowiedzi/i })).not.toBeInTheDocument();
   });
 
   it("shows modifier label in shortcut hint", () => {

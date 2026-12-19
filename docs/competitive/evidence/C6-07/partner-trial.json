@@ -1,0 +1,25 @@
+{
+  "schema": "layouthero-c6-07-partner-trial-v1",
+  "generatedAt": "2026-12-19T15:38:04.875Z",
+  "status": "PENDING HUMAN — not started",
+  "target": {
+    "consentingDesignPartners": 5,
+    "weeklyTrials": 4,
+    "minimumPartnersReturning": 3,
+    "minimumConcretePaidUseCasePartners": 3,
+    "k14PassCondition": "5 consenting design partners; >=3 return across 4 weekly trials and >=3 express concrete paid use case; no fake traction; pricing hypotheses only"
+  },
+  "recorded": {
+    "consentingDesignPartners": 0,
+    "interviewsCompleted": 0,
+    "partnersReturningAfterWeek1": 0,
+    "concretePaidUseCasePartners": 0
+  },
+  "partners": [],
+  "pricing": {
+    "status": "hypothesis-only",
+    "validatedPrice": null
+  },
+  "k14Status": "pending — target not met (0/5 partners, no consent records)",
+  "notes": "No interview, quote, consent or partner outcome is fabricated. K14 remains open until real consenting participants complete the trial."
+}

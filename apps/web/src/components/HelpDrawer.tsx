@@ -3,6 +3,7 @@ import { Drawer } from "./Drawer";
 import { Button } from "./Button";
 import { formatShortcut } from "../editor/commands";
 import type { TutorialStatus } from "../tutorial";
+import { resetOnboardingHints } from "./OnboardingHints";
 
 const SHORTCUTS = [
   { label: "Wybierz narzędzie", shortcut: "V", group: "Narzędzia" },
@@ -56,8 +57,6 @@ function tutorialActionLabel(status: HelpTutorialControls["status"]): string {
 }
 
 export const HelpDrawer: React.FC<HelpDrawerProps> = ({ isOpen, onClose, tutorial }) => {
-  const [dismissed, setDismissed] = React.useState(false);
-
   const groups = React.useMemo(() => {
     const map = new Map<string, typeof SHORTCUTS[number][]>();
     for (const item of SHORTCUTS) {
@@ -102,7 +101,14 @@ export const HelpDrawer: React.FC<HelpDrawerProps> = ({ isOpen, onClose, tutoria
         <p className="lh-help-hint">
           Podpowiedzi pojawiają się przy pierwszym użyciu. Możesz je odrzucić i przywrócić z tego menu.
         </p>
-        <Button variant="ghost" size="compact" onClick={() => { setDismissed(false); onClose(); }}>
+        <Button
+          variant="ghost"
+          size="compact"
+          onClick={() => {
+            resetOnboardingHints();
+            onClose();
+          }}
+        >
           Pokaż podpowiedzi startowe ponownie
         </Button>
         {tutorial && (
@@ -127,12 +133,6 @@ export const HelpDrawer: React.FC<HelpDrawerProps> = ({ isOpen, onClose, tutoria
           Źródła: AGPL-3.0-only. Brak wymaganego konta ani dostawcy AI w trybie lokalnym.
         </p>
       </section>
-
-      {dismissed && (
-        <p className="lh-help-hint lh-help-dismissed">
-          Podpowiedzi startowe zostały ukryte. Użyj przycisku powyżej, aby je przywrócić.
-        </p>
-      )}
     </Drawer>
   );
 };

@@ -16,7 +16,11 @@
     "@layouthero/core": "workspace:*",
     "@layouthero/quality": "workspace:*",
     "@layouthero/export": "workspace:*",
-    "@layouthero/handoff": "workspace:*"
+    "@layouthero/handoff": "workspace:*",
+    "@layouthero/mcp": "workspace:*",
+    "@layouthero/provider": "workspace:*",
+    "@layouthero/proposal": "workspace:*",
+    "@layouthero/permissions": "workspace:*"
   },
   "devDependencies": {
     "@types/node": "^22.0.0",

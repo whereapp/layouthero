@@ -1,0 +1,429 @@
+{
+  "id": "C5-03",
+  "title": "Comparable alpha performance gate",
+  "measuredAt": "2026-12-19T12:43:20.608Z",
+  "host": {
+    "uname": "Linux hermes 7.0.0-48-generic #48-Ubuntu SMP PREEMPT_DYNAMIC Wed Dec  2 13:12:37 UTC 2026 x86_64 GNU/Linux",
+    "os": "Ubuntu 26.04.1 LTS",
+    "kernel": "7.0.0-48-generic",
+    "arch": "x64",
+    "node": "v22.23.5",
+    "cpuModel": "Intel(R) Core(TM) i5-7400 CPU @ 3.00GHz",
+    "logicalCpus": 4,
+    "cpuSpeedMHzAtSnapshot": [
+      3394,
+      3399,
+      3345,
+      3398
+    ],
+    "memTotalKiB": 23964884,
+    "memAvailableKiB": 15664344,
+    "swapTotalKiB": 8388604,
+    "gpuPci": [
+      "00:02.0 VGA compatible controller [0300]: Intel Corporation Kaby Lake-S GT2 [HD Graphics 630] [8086:5912] (rev 04)"
+    ]
+  },
+  "binaries": {
+    "lhBench": {
+      "path": "target/release/lh-bench",
+      "sha256": "43b8e804f0f69ffe8fc9d5b74ba1ca31f6f566e320844ffb33bf489905c87288",
+      "bytes": 811256,
+      "mtime": "2026-12-19T00:49:06.364Z"
+    },
+    "lhGpu": {
+      "path": "target/release/lh-gpu",
+      "sha256": "d5fb9daf3d5a2d708e140cca330abd4aa1038567f679c9ba4ac4b7d9ca459214",
+      "bytes": 7872248,
+      "mtime": "2026-12-19T00:49:18.774Z"
+    }
+  },
+  "method": {
+    "width": 390,
+    "sizes": [
+      500,
+      5000,
+      50000
+    ],
+    "warmSamples": 100,
+    "coldProcessSamples": 10,
+    "operation": "lh-bench full run_layout and dirty-seeded incremental run_layout",
+    "validation": "sample count, width, hash_match, affected_count == constructed nodes"
+  },
+  "native": [
+    {
+      "requestedNodes": 500,
+      "constructedNodes": 481,
+      "warmSamples": 100,
+      "fullP50Ms": 0.791,
+      "fullP95Ms": 0.9237,
+      "incrementalP50Ms": 0.77,
+      "incrementalP95Ms": 0.8413,
+      "affectedCount": 481,
+      "hashMatch": true,
+      "mutationChangedHash": false,
+      "fullHash": 14605713403940045000,
+      "changedHash": 14605713403940045000,
+      "warmWallMs": 220.277,
+      "warmPeakRssKiB": 3744,
+      "warmSteadyRssMedianKiB": 3944,
+      "coldN": 10,
+      "coldFullP95Ms": 0.8745,
+      "coldIncrementalP95Ms": 0.8524,
+      "coldWallP95Ms": 7.898,
+      "coldPeakRssKiB": 3868,
+      "validationOk": true,
+      "validationIssues": []
+    },
+    {
+      "requestedNodes": 5000,
+      "constructedNodes": 4981,
+      "warmSamples": 100,
+      "fullP50Ms": 8.5281,
+      "fullP95Ms": 10.1467,
+      "incrementalP50Ms": 10.7219,
+      "incrementalP95Ms": 19.3728,
+      "affectedCount": 4981,
+      "hashMatch": true,
+      "mutationChangedHash": false,
+      "fullHash": 1788069950209310500,
+      "changedHash": 1788069950209310500,
+      "warmWallMs": 2665.067,
+      "warmPeakRssKiB": 14864,
+      "warmSteadyRssMedianKiB": 15012,
+      "coldN": 10,
+      "coldFullP95Ms": 10.9597,
+      "coldIncrementalP95Ms": 9.6013,
+      "coldWallP95Ms": 52.243,
+      "coldPeakRssKiB": 13568,
+      "validationOk": true,
+      "validationIssues": []
+    },
+    {
+      "requestedNodes": 50000,
+      "constructedNodes": 49981,
+      "warmSamples": 100,
+      "fullP50Ms": 122.5889,
+      "fullP95Ms": 143.1465,
+      "incrementalP50Ms": 132.8043,
+      "incrementalP95Ms": 221.1951,
+      "affectedCount": 49981,
+      "hashMatch": true,
+      "mutationChangedHash": false,
+      "fullHash": 12768046854265651000,
+      "changedHash": 12768046854265651000,
+      "warmWallMs": 37587.527,
+      "warmPeakRssKiB": 113096,
+      "warmSteadyRssMedianKiB": 113488,
+      "coldN": 10,
+      "coldFullP95Ms": 155.6814,
+      "coldIncrementalP95Ms": 148.8708,
+      "coldWallP95Ms": 737.103,
+      "coldPeakRssKiB": 109160,
+      "validationOk": true,
+      "validationIssues": []
+    }
+  ],
+  "k07": {
+    "note": "K07 thresholds from docs/competitive/BENCHMARKS.md, compared on this host only. Not a cross-machine claim and not a statement that this CPU is the reference machine.",
+    "rows": [
+      {
+        "metric": "500 full layout p95",
+        "actualMs": 0.9237,
+        "thresholdMs": 2.5,
+        "comparison": "within-published-threshold"
+      },
+      {
+        "metric": "5000 full layout p95",
+        "actualMs": 10.1467,
+        "thresholdMs": 30,
+        "comparison": "within-published-threshold"
+      },
+      {
+        "metric": "5000 incremental p95",
+        "actualMs": 19.3728,
+        "thresholdMs": 8,
+        "comparison": "above-published-threshold"
+      },
+      {
+        "metric": "50000 full layout p95",
+        "actualMs": 143.1465,
+        "thresholdMs": null,
+        "comparison": "stress-report-only"
+      },
+      {
+        "metric": "visible frame p95 <= 16.7 and draw <= 12",
+        "actualMs": null,
+        "thresholdMs": 16.7,
+        "comparison": "not-measured-on-matched-fixture"
+      }
+    ]
+  },
+  "gpu": {
+    "status": "measured-unmatched-workload",
+    "detail": "lh-gpu times a ~61-node CPU raster plus a 4x4 wgpu clear. It does not run the 500/5k/50k lh-bench fixture, so CPU and GPU workloads are not matched.",
+    "code": 0,
+    "signal": null,
+    "wallMs": 581.348,
+    "memory": {
+      "samples": 28,
+      "peakRssKiB": 125208,
+      "peakRssSampledKiB": 125216,
+      "peakRssSource": "gnu-time-maximum-resident-set",
+      "steadyRssMedianKiB": 99116,
+      "minRssKiB": 10516
+    },
+    "stdout": "GpuEvaluation {\n    status: Available {\n        adapter_name: \"llvmpipe (LLVM 22.1.2, 256 bits)\",\n        backend: \"Vulkan\",\n    },\n    cpu_ms: 0.19476500000000002,\n    gpu_ms: Some(\n        1.543049,\n    ),\n    gpu_available: true,\n}\nGPU p95: 1.543 ms | CPU p95: 0.195 ms",
+    "stderr": "MESA-EGL: warning: failed to open /dev/dri/renderD128: Permission denied\nMESA-EGL: warning: failed to open /dev/dri/renderD128: Permission denied\nMESA-EGL: warning: failed to open /dev/dri/card1: Permission denied\nTU: error: ../src/freedreno/vulkan/tu_knl.cc:395: failed to open device /dev/dri/renderD128 (VK_ERROR_INCOMPATIBLE_DRIVER)\nMESA-EGL: warning: failed to open /dev/dri/renderD128: Permission denied\nMESA-EGL: warning: failed to open /dev/dri/renderD128: Permission denied\nMESA-EGL: warning: failed to open /dev/dri/card1: Permission denied\nTU: error: ../src/freedreno/vulkan/tu_knl.cc:395: failed to open device /dev/dri/renderD128 (VK_ERROR_INCOMPATIBLE_DRIVER)",
+    "sameHostAsLayoutBench": true
+  },
+  "browser": {
+    "skipped": false,
+    "dist": "apps/web/dist",
+    "distIndexMtime": "2026-12-19T12:37:32.638Z",
+    "viewportMeasured": "1440x900 only",
+    "results": [
+      {
+        "browser": "chromium",
+        "status": "measured",
+        "reason": null,
+        "executablePresent": true,
+        "viewport": {
+          "width": 1440,
+          "height": 900
+        },
+        "fixture": "blank new project, not the 500/5k/50k lh-bench fixture",
+        "events": [
+          {
+            "name": "console-error",
+            "text": "Failed to load resource: the server responded with a status of 404 (Not Found)"
+          },
+          {
+            "name": "projects-visible",
+            "atMs": 48745.836,
+            "wallMs": 160.88
+          },
+          {
+            "name": "plan-visible",
+            "atMs": 48877.061,
+            "wallMs": 131.208
+          },
+          {
+            "name": "design-canvas-visible",
+            "atMs": 48983.867,
+            "wallMs": 106.792
+          },
+          {
+            "name": "wheel-pan",
+            "atMs": 49123.341,
+            "wallMs": 53.892,
+            "before": "-158.6,-24.8,0.967",
+            "after": "-109.0,8.3,0.967"
+          },
+          {
+            "name": "hand-drag-pan",
+            "atMs": 49326.018,
+            "wallMs": 149.193,
+            "before": "-109.0,8.3,0.967",
+            "after": "-202.1,-33.1,0.967"
+          },
+          {
+            "name": "text-caret-visible",
+            "atMs": 49548.809,
+            "wallMs": 174.042
+          }
+        ],
+        "navigation": {
+          "domContentLoadedEventEnd": 99.29999995231628,
+          "loadEventEnd": 99.39999997615814,
+          "type": "navigate"
+        },
+        "jsHeap": {
+          "usedJSHeapSize": 20999138,
+          "totalJSHeapSize": 26604126
+        },
+        "idleRaf": {
+          "n": 30,
+          "min": 12.632,
+          "p50": 16.7,
+          "p95": 16.7,
+          "max": 16.8,
+          "note": "30 idle requestAnimationFrame deltas on the blank canvas after the interaction. Not a 500/5k/50k frame budget."
+        }
+      },
+      {
+        "browser": "firefox",
+        "status": "measured",
+        "reason": null,
+        "executablePresent": true,
+        "viewport": {
+          "width": 1440,
+          "height": 900
+        },
+        "fixture": "blank new project, not the 500/5k/50k lh-bench fixture",
+        "events": [
+          {
+            "name": "projects-visible",
+            "atMs": 52925.11,
+            "wallMs": 385.057
+          },
+          {
+            "name": "plan-visible",
+            "atMs": 53378.847,
+            "wallMs": 453.726
+          },
+          {
+            "name": "design-canvas-visible",
+            "atMs": 53491.561,
+            "wallMs": 112.704
+          },
+          {
+            "name": "wheel-pan",
+            "atMs": 53622.646,
+            "wallMs": 40.662,
+            "before": "-158.6,-24.8,0.967",
+            "after": "-109.0,8.3,0.967"
+          },
+          {
+            "name": "hand-drag-pan",
+            "atMs": 53874.905,
+            "wallMs": 159.913,
+            "before": "-109.0,8.3,0.967",
+            "after": "-202.1,-33.1,0.967"
+          },
+          {
+            "name": "text-caret-visible",
+            "atMs": 54168.414,
+            "wallMs": 227.163
+          }
+        ],
+        "navigation": {
+          "domContentLoadedEventEnd": 257,
+          "loadEventEnd": 290,
+          "type": "navigate"
+        },
+        "jsHeap": null,
+        "idleRaf": {
+          "n": 30,
+          "min": 9.28,
+          "p50": 16.36,
+          "p95": 17.34,
+          "max": 17.38,
+          "note": "30 idle requestAnimationFrame deltas on the blank canvas after the interaction. Not a 500/5k/50k frame budget."
+        }
+      },
+      {
+        "browser": "webkit",
+        "status": "inconclusive",
+        "reason": "browserContext.newPage: Protocol error (Emulation.setAuthCredentials): Some arguments of method 'Emulation.setAuthCredentials' can't be processed",
+        "executablePresent": true,
+        "viewport": {
+          "width": 1440,
+          "height": 900
+        },
+        "fixture": "blank new project, not the 500/5k/50k lh-bench fixture",
+        "events": [],
+        "navigation": null,
+        "jsHeap": null,
+        "idleRaf": null
+      }
+    ]
+  },
+  "matrix": [
+    {
+      "lane": "native-lh-bench-cpu-layout",
+      "size": 500,
+      "status": "measured",
+      "detail": "100 warm samples, 10 declared cold processes, width 390"
+    },
+    {
+      "lane": "browser-matched-fixture",
+      "size": 500,
+      "status": "inconclusive",
+      "detail": "The shipping web UI was not given the lh-bench 500/5k/50k document. Injecting that fixture would require source or storage changes outside this evidence script."
+    },
+    {
+      "lane": "native-ui-shell",
+      "size": 500,
+      "status": "inconclusive",
+      "detail": "This host is Linux x86_64. No macOS, iOS, or Android native shell was available, and lh-bench is a headless layout binary rather than a native UI."
+    },
+    {
+      "lane": "native-lh-bench-cpu-layout",
+      "size": 5000,
+      "status": "measured",
+      "detail": "100 warm samples, 10 declared cold processes, width 390"
+    },
+    {
+      "lane": "browser-matched-fixture",
+      "size": 5000,
+      "status": "inconclusive",
+      "detail": "The shipping web UI was not given the lh-bench 500/5k/50k document. Injecting that fixture would require source or storage changes outside this evidence script."
+    },
+    {
+      "lane": "native-ui-shell",
+      "size": 5000,
+      "status": "inconclusive",
+      "detail": "This host is Linux x86_64. No macOS, iOS, or Android native shell was available, and lh-bench is a headless layout binary rather than a native UI."
+    },
+    {
+      "lane": "native-lh-bench-cpu-layout",
+      "size": 50000,
+      "status": "measured",
+      "detail": "100 warm samples, 10 declared cold processes, width 390"
+    },
+    {
+      "lane": "browser-matched-fixture",
+      "size": 50000,
+      "status": "inconclusive",
+      "detail": "The shipping web UI was not given the lh-bench 500/5k/50k document. Injecting that fixture would require source or storage changes outside this evidence script."
+    },
+    {
+      "lane": "native-ui-shell",
+      "size": 50000,
+      "status": "inconclusive",
+      "detail": "This host is Linux x86_64. No macOS, iOS, or Android native shell was available, and lh-bench is a headless layout binary rather than a native UI."
+    },
+    {
+      "lane": "native-lh-gpu",
+      "size": "unmatched",
+      "status": "measured-unmatched-workload",
+      "detail": "lh-gpu times a ~61-node CPU raster plus a 4x4 wgpu clear. It does not run the 500/5k/50k lh-bench fixture, so CPU and GPU workloads are not matched."
+    },
+    {
+      "lane": "browser-interaction-chromium",
+      "size": "blank-document",
+      "status": "measured",
+      "detail": "1440x900 blank project. Not a matched 500/5k/50k fixture."
+    },
+    {
+      "lane": "browser-interaction-firefox",
+      "size": "blank-document",
+      "status": "measured",
+      "detail": "1440x900 blank project. Not a matched 500/5k/50k fixture."
+    },
+    {
+      "lane": "browser-interaction-webkit",
+      "size": "blank-document",
+      "status": "inconclusive",
+      "detail": "browserContext.newPage: Protocol error (Emulation.setAuthCredentials): Some arguments of method 'Emulation.setAuthCredentials' can't be processed"
+    },
+    {
+      "lane": "browser-viewport-matrix",
+      "size": "n/a",
+      "status": "partial",
+      "detail": "This run measured interaction at 1440x900 only. 768 and 390 performance were not re-measured. M5-04 recorded brand/onboarding visibility, not these timings."
+    }
+  ],
+  "gaps": [
+    "Cold sample count is 10 fresh processes per size, not 100. Warm sample count is 100.",
+    "Requested node counts are not the constructed counts. The existing fixture uses 20 frames and integer division: 500→481, 5000→4981, 50000→49981. affected_count is checked against the constructed count.",
+    "lh-bench mutates the last node, which is a frame in this builder. If full_hash equals changed_hash, hash_match does not prove a visible edit.",
+    "Incremental samples are the existing dirty-seeded full recompute. affected_count covers the whole constructed tree.",
+    "RSS is external /proc VmHWM and VmRSS. lh-bench peak_rss_mib() is stubbed to 0.",
+    "GPU identity was recorded on the same host, but lh-gpu does not execute the 500/5k/50k fixture. Frame time and draw time for those sizes were not measured.",
+    "Browser interaction, when measured, uses a blank project at 1440×900. 500/5k/50k were not loaded in Chromium, Firefox, or WebKit.",
+    "Viewports 768 and 390 were not timed in this run. WebKit is attempted and recorded even when it fails.",
+    "No native macOS, iOS, or Android UI target was available on this Linux host.",
+    "Widths other than 390 were not repeated. K07 frame-budget targets (16.7 ms visible, 12 ms draw) were not measured on the matched fixture."
+  ]
+}

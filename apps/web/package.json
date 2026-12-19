@@ -13,6 +13,9 @@
   },
   "dependencies": {
     "@layouthero/core": "workspace:*",
+    "@layouthero/proposal": "workspace:*",
+    "@layouthero/export": "workspace:*",
+    "@layouthero/task-composer": "workspace:*",
     "@layouthero/renderer": "workspace:*",
     "clsx": "^2.1.1",
     "lucide-react": "^1.94.0",

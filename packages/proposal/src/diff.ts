@@ -1,6 +1,7 @@
-// Isolated render diff — M3-05.
+// Isolated render diff — M3-05 / C3-03.
 // Compares base vs proposed document without mutating either.
-// Dependency-aware: reports affected instance ids and dependency counts.
+// Dependency-aware: reports affected instance ids, dependency counts and
+// exact affected pages/frames.
 import type {
   Document,
   Id,
@@ -9,8 +10,10 @@ import type {
 import { canonicalJson, affectedInstanceIds, componentUsage } from "@layouthero/core";
 import type { ProposalDiff } from "./types";
 
-function collectNodesMap(doc: Document): Map<string, NonNullable<Document["manifest"]["pages"][number]["nodes"][number]>> {
-  const map = new Map<string, NonNullable<Document["manifest"]["pages"][number]["nodes"][number]>>();
+type NodeLike = NonNullable<Document["manifest"]["pages"][number]["nodes"][number]>;
+
+function collectNodesMap(doc: Document): Map<string, NodeLike> {
+  const map = new Map<string, NodeLike>();
   for (const page of doc.manifest.pages) {
     for (const node of page.nodes) {
       map.set(node.id.value, node);
@@ -22,6 +25,44 @@ function collectNodesMap(doc: Document): Map<string, NonNullable<Document["manif
     }
   }
   return map;
+}
+
+interface NodeLocation {
+  pageId: Id;
+  rootFrameId: Id;
+}
+
+function collectLocations(doc: Document): Map<string, NodeLocation> {
+  const locations = new Map<string, NodeLocation>();
+  for (const page of doc.manifest.pages) {
+    const byId = new Map(page.nodes.map((node) => [node.id.value, node]));
+    const rootOf = (node: NodeLike): Id => {
+      let current: NodeLike = node;
+      const seen = new Set<string>();
+      while (current.parent_id && !seen.has(current.id.value)) {
+        seen.add(current.id.value);
+        const parent = byId.get(current.parent_id.value);
+        if (!parent) return current.id;
+        current = parent;
+      }
+      return current.id;
+    };
+    for (const node of page.nodes) {
+      locations.set(node.id.value, { pageId: page.id, rootFrameId: rootOf(node) });
+    }
+  }
+  return locations;
+}
+
+function uniqueIds(ids: Id[]): Id[] {
+  const seen = new Set<string>();
+  const out: Id[] = [];
+  for (const id of ids) {
+    if (seen.has(id.value)) continue;
+    seen.add(id.value);
+    out.push(id);
+  }
+  return out;
 }
 
 export function computeProposalDiff(base: Document, proposed: Document): ProposalDiff {
@@ -95,12 +136,38 @@ export function computeProposalDiff(base: Document, proposed: Document): Proposa
     }
   }
 
+  const baseLocations = collectLocations(base);
+  const nextLocations = collectLocations(proposed);
+  const pageIds: Id[] = [];
+  const frameIds: Id[] = [];
+  const mark = (nodeId: string): void => {
+    const loc = nextLocations.get(nodeId) ?? baseLocations.get(nodeId);
+    if (!loc) return;
+    pageIds.push(loc.pageId);
+    frameIds.push(loc.rootFrameId);
+  };
+  for (const id of [...added_ids, ...removed_ids, ...modified_ids]) mark(id.value);
+  for (const id of affected_instance_ids) mark(id.value);
+
+  // Document-level changes (theme/document id) affect every page.
+  if (modified_ids.some((id) => id.value === proposed.manifest.document_id.value)) {
+    for (const page of proposed.manifest.pages) {
+      pageIds.push(page.id);
+      for (const rootId of page.ordered_root_ids) frameIds.push(rootId);
+    }
+  }
+
+  const affected_page_ids = uniqueIds(pageIds);
+  const affected_frame_ids = uniqueIds(frameIds);
+
   const diff: PreviewDiff = {
     added_ids,
     removed_ids,
     modified_ids,
     ...(affected_instance_ids.length > 0 ? { affected_instance_ids } : {}),
     ...(Object.keys(dependency_counts).length > 0 ? { dependency_counts } : {}),
+    affected_page_ids,
+    affected_frame_ids,
   };
 
   return {
@@ -109,5 +176,7 @@ export function computeProposalDiff(base: Document, proposed: Document): Proposa
     modified_ids: diff.modified_ids,
     ...(diff.affected_instance_ids ? { affected_instance_ids: diff.affected_instance_ids } : {}),
     ...(diff.dependency_counts ? { dependency_counts: diff.dependency_counts } : {}),
+    affected_page_ids,
+    affected_frame_ids,
   };
 }

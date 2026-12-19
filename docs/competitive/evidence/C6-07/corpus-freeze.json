@@ -1,0 +1,500 @@
+{
+  "schema": "layouthero-c6-07-corpus-freeze-v1",
+  "generatedAt": "2026-12-19T15:38:04.805Z",
+  "corpus": "docs/competitive/benchmark-corpus.json",
+  "corpusSha256": "00d0bd4175a335a957b3335ce7e2f70aff5d9f650d6df5e71e2f150d1c991d77",
+  "corpusStatus": "proposed synthetic corpus, no fixtures rendered or scores",
+  "freezePolicy": "Before trial freeze actual fixture assets, requirement oracle, task split, model/budget, source versions and actions. Six pilot and eighteen holdout.",
+  "freezeStatus": "brief-oracle-frozen; visual fixture assets not present in repository",
+  "fixtureAssets": {
+    "visualAssetsPresent": false,
+    "reason": "Corpus tasks say starting assets are to be prepared; no shared visual fixture assets exist. Trials below cover brief/oracle preflight only."
+  },
+  "protocol": {
+    "runsPerTask": 3,
+    "totalPlannedTrialsPerProduct": 72,
+    "pilotTasks": 6,
+    "holdoutTasks": 18,
+    "primaryOutcomeSplit": "holdout",
+    "primaryOutcomeTrials": 54,
+    "raterCount": 3,
+    "raterBlinding": "blinded to tool identity",
+    "widths": [
+      390,
+      768,
+      1440
+    ],
+    "stressWidth": 320,
+    "timeCapMinutesFullBrief": 45,
+    "timeCapMinutesScopedRefinement": 12,
+    "tokenCapProposed": {
+      "input": 40000,
+      "output": 12000
+    },
+    "costCapUsdProposedPerAttempt": 4,
+    "bootstrapResamples": 10000,
+    "bootstrapSeed": 20261219,
+    "nonInferiorityMargin": 0.25,
+    "qualityGainTarget": 0.5,
+    "speedGainTargetPct": 20,
+    "repairBurdenTargetPct": 25
+  },
+  "tasks": [
+    {
+      "id": "F01-1",
+      "domain": "saas",
+      "split": "pilot",
+      "slug": "workspace-onboarding",
+      "hash": "a6ed64f83800b0796518d0446187e238a7ca19ab50cbe9bcf2e49dbbbbe0c70e",
+      "states": 6,
+      "criticalStates": 4,
+      "requiredStates": 6,
+      "actions": 3,
+      "criticalActions": 3,
+      "widths": [
+        390,
+        768,
+        1440
+      ],
+      "stressWidth": 320,
+      "visualFixturesFrozen": false
+    },
+    {
+      "id": "F01-2",
+      "domain": "saas",
+      "split": "holdout",
+      "slug": "billing-settings",
+      "hash": "819e2cb93829dfd764cdec6ad3e6b2bd163faf152e81c2a416d1b7905b5e580f",
+      "states": 6,
+      "criticalStates": 4,
+      "requiredStates": 6,
+      "actions": 3,
+      "criticalActions": 3,
+      "widths": [
+        390,
+        768,
+        1440
+      ],
+      "stressWidth": 320,
+      "visualFixturesFrozen": false
+    },
+    {
+      "id": "F01-3",
+      "domain": "saas",
+      "split": "holdout",
+      "slug": "admin-permissions",
+      "hash": "7578e9e0021d3af074c051377b104901b65a6299108005c01839a92531e1726e",
+      "states": 6,
+      "criticalStates": 4,
+      "requiredStates": 6,
+      "actions": 3,
+      "criticalActions": 3,
+      "widths": [
+        390,
+        768,
+        1440
+      ],
+      "stressWidth": 320,
+      "visualFixturesFrozen": false
+    },
+    {
+      "id": "F01-4",
+      "domain": "saas",
+      "split": "holdout",
+      "slug": "analytics-explore",
+      "hash": "0d36a9ace8d2e8b516939cca1f435fc37c7afc401ea990c557d02de2f962208c",
+      "states": 6,
+      "criticalStates": 4,
+      "requiredStates": 6,
+      "actions": 3,
+      "criticalActions": 3,
+      "widths": [
+        390,
+        768,
+        1440
+      ],
+      "stressWidth": 320,
+      "visualFixturesFrozen": false
+    },
+    {
+      "id": "F02-1",
+      "domain": "commerce",
+      "split": "pilot",
+      "slug": "catalog-to-cart",
+      "hash": "c1a11f9aa5cbf50eb24ded92cc49348d692db17621899f654d441335690b6d7a",
+      "states": 6,
+      "criticalStates": 4,
+      "requiredStates": 6,
+      "actions": 3,
+      "criticalActions": 3,
+      "widths": [
+        390,
+        768,
+        1440
+      ],
+      "stressWidth": 320,
+      "visualFixturesFrozen": false
+    },
+    {
+      "id": "F02-2",
+      "domain": "commerce",
+      "split": "holdout",
+      "slug": "checkout-preview",
+      "hash": "98c12458bd72a878fc6eff178cfe8969450c079587a49bf7d5768adbf9fd027f",
+      "states": 6,
+      "criticalStates": 4,
+      "requiredStates": 6,
+      "actions": 3,
+      "criticalActions": 3,
+      "widths": [
+        390,
+        768,
+        1440
+      ],
+      "stressWidth": 320,
+      "visualFixturesFrozen": false
+    },
+    {
+      "id": "F02-3",
+      "domain": "commerce",
+      "split": "holdout",
+      "slug": "returns",
+      "hash": "0f1179871dfad46b2f6ee0305cf43f78a0dfd31c6c00517c3a4f8587525540b6",
+      "states": 6,
+      "criticalStates": 4,
+      "requiredStates": 6,
+      "actions": 3,
+      "criticalActions": 3,
+      "widths": [
+        390,
+        768,
+        1440
+      ],
+      "stressWidth": 320,
+      "visualFixturesFrozen": false
+    },
+    {
+      "id": "F02-4",
+      "domain": "commerce",
+      "split": "holdout",
+      "slug": "saved-products",
+      "hash": "89be69fbdb67b6fd083a10b3406c43ca5b669fa14b0d3af67d8f5b10eaeea8f0",
+      "states": 6,
+      "criticalStates": 5,
+      "requiredStates": 6,
+      "actions": 3,
+      "criticalActions": 3,
+      "widths": [
+        390,
+        768,
+        1440
+      ],
+      "stressWidth": 320,
+      "visualFixturesFrozen": false
+    },
+    {
+      "id": "F03-1",
+      "domain": "mobile",
+      "split": "pilot",
+      "slug": "habit-board",
+      "hash": "76aa0512d2427538d342bd5b0d27c093bd8e3aadd007065261032b42bbd5b014",
+      "states": 6,
+      "criticalStates": 4,
+      "requiredStates": 6,
+      "actions": 3,
+      "criticalActions": 3,
+      "widths": [
+        390,
+        768,
+        1440
+      ],
+      "stressWidth": 320,
+      "visualFixturesFrozen": false
+    },
+    {
+      "id": "F03-2",
+      "domain": "mobile",
+      "split": "holdout",
+      "slug": "notes-sync",
+      "hash": "e5f8885a02c271c7d86ab2934b9fff3fff3389b4a6517615fd1bb62c968efb7e",
+      "states": 6,
+      "criticalStates": 4,
+      "requiredStates": 6,
+      "actions": 3,
+      "criticalActions": 3,
+      "widths": [
+        390,
+        768,
+        1440
+      ],
+      "stressWidth": 320,
+      "visualFixturesFrozen": false
+    },
+    {
+      "id": "F03-3",
+      "domain": "mobile",
+      "split": "holdout",
+      "slug": "trip-checklist",
+      "hash": "8e8b1ef6b14d06acbe02ec85cf2a85fe9fb6770b97b7ee4f5bd2822bddc598e7",
+      "states": 6,
+      "criticalStates": 4,
+      "requiredStates": 6,
+      "actions": 3,
+      "criticalActions": 3,
+      "widths": [
+        390,
+        768,
+        1440
+      ],
+      "stressWidth": 320,
+      "visualFixturesFrozen": false
+    },
+    {
+      "id": "F03-4",
+      "domain": "mobile",
+      "split": "holdout",
+      "slug": "calendar",
+      "hash": "c5d8f5e3fb06672ca10856bd802e185a72dee9483d017718455a7096ead60b75",
+      "states": 6,
+      "criticalStates": 4,
+      "requiredStates": 6,
+      "actions": 3,
+      "criticalActions": 3,
+      "widths": [
+        390,
+        768,
+        1440
+      ],
+      "stressWidth": 320,
+      "visualFixturesFrozen": false
+    },
+    {
+      "id": "F04-1",
+      "domain": "dashboard",
+      "split": "pilot",
+      "slug": "inventory",
+      "hash": "8f2feb4dc53ef0dd48db9cf7af110a262b85899ba349a89cf8d3d55d07d3af77",
+      "states": 6,
+      "criticalStates": 4,
+      "requiredStates": 6,
+      "actions": 3,
+      "criticalActions": 3,
+      "widths": [
+        390,
+        768,
+        1440
+      ],
+      "stressWidth": 320,
+      "visualFixturesFrozen": false
+    },
+    {
+      "id": "F04-2",
+      "domain": "dashboard",
+      "split": "holdout",
+      "slug": "support-queue",
+      "hash": "29019432ed59589ea19f555f6986e09268df17cb14f8043bb8ae9c833266775b",
+      "states": 6,
+      "criticalStates": 4,
+      "requiredStates": 6,
+      "actions": 3,
+      "criticalActions": 3,
+      "widths": [
+        390,
+        768,
+        1440
+      ],
+      "stressWidth": 320,
+      "visualFixturesFrozen": false
+    },
+    {
+      "id": "F04-3",
+      "domain": "dashboard",
+      "split": "holdout",
+      "slug": "data-import",
+      "hash": "194db2a77f9232680d6194e1967f77e0a84b2043babd1db55df377975251093f",
+      "states": 6,
+      "criticalStates": 4,
+      "requiredStates": 6,
+      "actions": 3,
+      "criticalActions": 3,
+      "widths": [
+        390,
+        768,
+        1440
+      ],
+      "stressWidth": 320,
+      "visualFixturesFrozen": false
+    },
+    {
+      "id": "F04-4",
+      "domain": "dashboard",
+      "split": "holdout",
+      "slug": "incident-review",
+      "hash": "d93b6139bb5ef720e9ef26b7b41bdb801aee405a529538d3b90974ab1cbd7422",
+      "states": 6,
+      "criticalStates": 4,
+      "requiredStates": 6,
+      "actions": 3,
+      "criticalActions": 3,
+      "widths": [
+        390,
+        768,
+        1440
+      ],
+      "stressWidth": 320,
+      "visualFixturesFrozen": false
+    },
+    {
+      "id": "F05-1",
+      "domain": "education",
+      "split": "pilot",
+      "slug": "course-progress",
+      "hash": "283260a3f30cd2527ce375b1aa614625b2ed2d3dc1be4c1bc0d34c61738939f7",
+      "states": 6,
+      "criticalStates": 4,
+      "requiredStates": 6,
+      "actions": 3,
+      "criticalActions": 3,
+      "widths": [
+        390,
+        768,
+        1440
+      ],
+      "stressWidth": 320,
+      "visualFixturesFrozen": false
+    },
+    {
+      "id": "F05-2",
+      "domain": "education",
+      "split": "holdout",
+      "slug": "practice",
+      "hash": "47db5a61525501d2bd3e1f5df2ef6b8f197bff894c5723dcfa4512828d6a93d0",
+      "states": 6,
+      "criticalStates": 4,
+      "requiredStates": 6,
+      "actions": 3,
+      "criticalActions": 3,
+      "widths": [
+        390,
+        768,
+        1440
+      ],
+      "stressWidth": 320,
+      "visualFixturesFrozen": false
+    },
+    {
+      "id": "F05-3",
+      "domain": "education",
+      "split": "holdout",
+      "slug": "teacher-library",
+      "hash": "4b8df9b039e48df9ceebcaa3406b62f77af84c12ba690e6d95a820189cf98c7a",
+      "states": 6,
+      "criticalStates": 4,
+      "requiredStates": 6,
+      "actions": 3,
+      "criticalActions": 3,
+      "widths": [
+        390,
+        768,
+        1440
+      ],
+      "stressWidth": 320,
+      "visualFixturesFrozen": false
+    },
+    {
+      "id": "F05-4",
+      "domain": "education",
+      "split": "holdout",
+      "slug": "learning-path",
+      "hash": "2e0683aba69a916317ee4ee8af215927d9c05430a4431c06381ca5f2bce1231f",
+      "states": 6,
+      "criticalStates": 4,
+      "requiredStates": 6,
+      "actions": 3,
+      "criticalActions": 3,
+      "widths": [
+        390,
+        768,
+        1440
+      ],
+      "stressWidth": 320,
+      "visualFixturesFrozen": false
+    },
+    {
+      "id": "F06-1",
+      "domain": "website",
+      "split": "pilot",
+      "slug": "studio-site",
+      "hash": "10fc7ad533cb07b57007e740ad2cecf71ff4269581657672f8969c56e5202dca",
+      "states": 6,
+      "criticalStates": 4,
+      "requiredStates": 6,
+      "actions": 3,
+      "criticalActions": 3,
+      "widths": [
+        390,
+        768,
+        1440
+      ],
+      "stressWidth": 320,
+      "visualFixturesFrozen": false
+    },
+    {
+      "id": "F06-2",
+      "domain": "website",
+      "split": "holdout",
+      "slug": "docs-search",
+      "hash": "14339a14a2fed108056ca7c14ac5b64f3532c69658970906ccda5a6979ee0b29",
+      "states": 6,
+      "criticalStates": 4,
+      "requiredStates": 6,
+      "actions": 3,
+      "criticalActions": 3,
+      "widths": [
+        390,
+        768,
+        1440
+      ],
+      "stressWidth": 320,
+      "visualFixturesFrozen": false
+    },
+    {
+      "id": "F06-3",
+      "domain": "website",
+      "split": "holdout",
+      "slug": "event-site",
+      "hash": "7d31855a09477b6a346aa9c534f995dff99632ceb79bb9a5ce42e4e74ced369b",
+      "states": 6,
+      "criticalStates": 4,
+      "requiredStates": 6,
+      "actions": 3,
+      "criticalActions": 3,
+      "widths": [
+        390,
+        768,
+        1440
+      ],
+      "stressWidth": 320,
+      "visualFixturesFrozen": false
+    },
+    {
+      "id": "F06-4",
+      "domain": "website",
+      "split": "holdout",
+      "slug": "pricing-faq",
+      "hash": "065959ac16b66041e1e5e02c78a030fafbbe6cc493fb4f745b348c2940eb7a94",
+      "states": 6,
+      "criticalStates": 4,
+      "requiredStates": 6,
+      "actions": 3,
+      "criticalActions": 3,
+      "widths": [
+        390,
+        768,
+        1440
+      ],
+      "stressWidth": 320,
+      "visualFixturesFrozen": false
+    }
+  ]
+}

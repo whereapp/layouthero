@@ -881,6 +881,7 @@ name = "lh-layout"
 version = "0.1.0"
 dependencies = [
  "lh-core",
+ "lh-text",
  "serde",
  "serde_json",
 ]

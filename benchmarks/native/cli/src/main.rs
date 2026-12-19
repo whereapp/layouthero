@@ -7,7 +7,7 @@
 //! Existing files are never overwritten unless `--overwrite` is passed. Errors are
 //! emitted as machine-readable JSON on stderr.
 
-use lh_adapter::{AdapterError, ProjectionSession};
+use lh_adapter::{AdapterError, ProjectionProfile, ProjectionSession};
 use lh_cli::{
     ApplyResult, Batch, CommandError, DocumentStore, Operation, read_document,
     write_document_atomic,
@@ -748,6 +748,7 @@ fn cmd_render(
     let mut rgba: Option<String> = None;
     let mut scene: Option<String> = None;
     let mut page: Option<String> = None;
+    let mut profile = ProjectionProfile::Rectangles;
     while i < args.len() {
         match args[i].as_str() {
             "--width" => width = Some(parse_css_px(next_val(args, &mut i, "--width")?)?),
@@ -755,6 +756,17 @@ fn cmd_render(
             "--png" => png = Some(next_val(args, &mut i, "--png")?),
             "--rgba" => rgba = Some(next_val(args, &mut i, "--rgba")?),
             "--scene" => scene = Some(next_val(args, &mut i, "--scene")?),
+            "--profile" => {
+                profile = match next_val(args, &mut i, "--profile")?.as_str() {
+                    "rectangles" => ProjectionProfile::Rectangles,
+                    "shapes" => ProjectionProfile::Shapes,
+                    other => {
+                        return Err(CliError::invalid_input(format!(
+                            "unknown render profile: {other}"
+                        )));
+                    }
+                };
+            }
             "--page" | "--page-id" => {
                 if page.is_some() {
                     return Err(CliError::invalid_input("duplicate --page argument"));
@@ -777,10 +789,12 @@ fn cmd_render(
         let document = lh_core::parse_and_validate_json(&json_text)
             .map_err(|e| CliError::new(validation_error_code(&e), format!("render: {e}")))?;
         let view = single_page_view(&document, page_id)?;
-        ProjectionSession::open(&view, width, height)
+        let view_json =
+            lh_core::to_json(&view).map_err(|e| CliError::invalid_input(format!("render: {e}")))?;
+        ProjectionSession::open_profile(&view_json, width, height, profile)
             .map_err(|e| CliError::new(adapter_error_code(&e), format!("render: {e}")))?
     } else {
-        ProjectionSession::open_wire(&json_text, width, height)
+        ProjectionSession::open_profile(&json_text, width, height, profile)
             .map_err(|e| CliError::new(adapter_error_code(&e), format!("render: {e}")))?
     };
     let scene_rev = session
@@ -931,7 +945,7 @@ fn next_val(args: &[String], i: &mut usize, flag: &str) -> Result<String, CliErr
 fn usage() {
     eprintln!(
         "usage: lh-cli [--root DIR] [--json] [--overwrite] <init|inspect|apply|render|undo|redo> ...\n\
-         \ninit   <path>\ninspect <path>\napply  <path> [--expected N] [--batch FILE] [--dry-run]\nrender <path> --width N --height M [--page ID] [--png FILE] [--rgba FILE] [--scene FILE]\nundo   <path>\nredo   <path>"
+         \ninit   <path>\ninspect <path>\napply  <path> [--expected N] [--batch FILE] [--dry-run]\nrender <path> --width N --height M [--profile rectangles|shapes] [--page ID] [--png FILE] [--rgba FILE] [--scene FILE]\nundo   <path>\nredo   <path>"
     );
 }
 

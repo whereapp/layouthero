@@ -1,0 +1,54 @@
+{
+  "task": "M9-02",
+  "card": "M9-02.01",
+  "generatedAt": "2026-12-19T15:38:20.210Z",
+  "host": {
+    "node": "v22.23.5",
+    "platform": "linux",
+    "arch": "x64"
+  },
+  "status": "AUTOMATED STATIC FIXTURE EVIDENCE ONLY — NO REAL CUSTOMER SITE OR PRIVATE ADAPTER",
+  "authorization": {
+    "allowedOriginAccepted": true,
+    "allowedOrigin": "https://authorized.example",
+    "outsideOriginCode": "OUTSIDE_CONSENT",
+    "lookalikeOriginCode": "OUTSIDE_CONSENT",
+    "invalidUrlCode": "INVALID_URL",
+    "unsupportedSchemeCode": "UNSUPPORTED_SCHEME"
+  },
+  "spacingDiff": {
+    "viewportWidth": 640,
+    "totalChanges": 2,
+    "changes": [
+      {
+        "page": "index.html",
+        "path": ">html>body>section.card",
+        "tag": "section",
+        "component": "card",
+        "viewportWidth": 640,
+        "property": "padding",
+        "before": "16px",
+        "after": "24px",
+        "deltaPx": 8,
+        "elementWidth": 260
+      },
+      {
+        "page": "about.html",
+        "path": ">html>body>section.card",
+        "tag": "section",
+        "component": "card",
+        "viewportWidth": 640,
+        "property": "padding",
+        "before": "16px",
+        "after": "24px",
+        "deltaPx": 8,
+        "elementWidth": 260
+      }
+    ]
+  },
+  "pendingGates": [
+    "real authorized web implementation and private adapter (outside repo)",
+    "deterministic live-browser extraction/visual comparison for the changed page",
+    "maintainer authorization for any customer-specific adapter"
+  ]
+}

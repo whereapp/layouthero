@@ -1,0 +1,97 @@
+{
+  "schema": "layouthero-c4-04-import-assessment-v1",
+  "assessedAt": "2026-12-19",
+  "providers": {
+    "figma": {
+      "provider": "figma",
+      "apiVersion": "REST API v1 (/v1/files/:key), assessed 2026-12-19",
+      "apiEndpoint": "https://api.figma.com/v1/files",
+      "rights": [
+        "Use a Figma user OAuth/PAT token with file_read scope and only files the user may access.",
+        "Respect Figma Developer Terms and the file owner's license; do not scrape or bypass permissions.",
+        "Store tokens via @layouthero/secrets; never write them into imported documents or logs."
+      ],
+      "authorized": true,
+      "attempted": true,
+      "networkCalls": 1,
+      "ok": true,
+      "error": "PERMISSION_REQUIRED",
+      "requestedScope": "file_read",
+      "losses": [
+        "Vectors/boolean operations are approximated as rects unless flattened.",
+        "Prototype interactions and smart animate are not imported.",
+        "Figma variables/modes map to tokens best-effort; mode switching is not preserved.",
+        "Effects (blur, shadows, blend modes) are not imported."
+      ],
+      "unmapped": [
+        "v1"
+      ],
+      "mapping": {
+        "frames": [
+          "f1"
+        ],
+        "texts": [
+          {
+            "id": "t1",
+            "text": "Hello"
+          }
+        ],
+        "components": [
+          "c1"
+        ],
+        "instances": [
+          "i1"
+        ]
+      },
+      "sampleFixture": "figma document → page → frame/text/component/instance/vector"
+    },
+    "penpot": {
+      "provider": "penpot",
+      "apiVersion": "RPC API command get-file (/api/rpc/command/get-file), Penpot 2.x, assessed 2026-12-19",
+      "apiEndpoint": "https://design.penpot.app/api/rpc/command/get-file",
+      "rights": [
+        "Penpot is open source (MPL-2.0); use a user token permitted to read the target file/team.",
+        "Respect the instance terms and asset licenses; self-hosted instances stay local unless the user opts in.",
+        "Store tokens via @layouthero/secrets; never write them into imported documents or logs."
+      ],
+      "authorized": true,
+      "attempted": true,
+      "networkCalls": 1,
+      "ok": true,
+      "error": "PERMISSION_REQUIRED",
+      "requestedScope": "read:files",
+      "losses": [
+        "Vector paths/svg-raw are approximated or skipped.",
+        "Prototype interactions/flows are not imported.",
+        "Penpot custom shadows, blur and layout grids are not imported.",
+        "Penpot libraries/tokens map best-effort; nested library references are not resolved."
+      ],
+      "unmapped": [
+        "pp1"
+      ],
+      "mapping": {
+        "frames": [
+          "b1"
+        ],
+        "texts": [
+          {
+            "id": "pt1",
+            "text": "Hello"
+          }
+        ],
+        "components": [
+          "pc1"
+        ],
+        "instances": [
+          "pi1"
+        ]
+      },
+      "sampleFixture": "penpot page → board/text/component/instance/path"
+    }
+  },
+  "permissionGate": {
+    "figmaRequiredScope": "file_read",
+    "penpotRequiredScope": "read:files",
+    "withoutPermission": "PERMISSION_REQUIRED, attempted=false, networkCalls=0"
+  }
+}

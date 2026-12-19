@@ -1,6 +1,8 @@
-// MCP types — M3-07.
+// MCP types — M3-07 / C3-05.
 // JSON-RPC 2.0 over stdio and remote (HTTP/SSE) transport.
-// External client discovers read/propose/apply/render tools; scope and auth enforced.
+// External client discovers versioned read/propose/apply/reject/undo/render tools;
+// scope and auth enforced.
+import type { PermissionManager } from "@layouthero/permissions";
 export type McpTransport = "stdio" | "http" | "sse";
 
 export interface McpJsonRpcRequest {
@@ -21,6 +23,7 @@ export type McpToolHandler = (args: Record<string, unknown>, session: McpSession
 
 export interface McpTool {
   name: string;
+  version?: string;
   description: string;
   inputSchema: Record<string, unknown>;
   handler: McpToolHandler;
@@ -42,6 +45,7 @@ export interface McpServerOptions {
   path?: string;
   actorId?: string;
   actorKind?: string;
+  permissions?: PermissionManager;
 }
 
 export interface McpServer {
@@ -51,4 +55,9 @@ export interface McpServer {
   listTools(): McpTool[];
   handleRequest(raw: string): Promise<string | null>;
   isListening(): boolean;
+}
+
+export interface McpStdioIo {
+  lines: AsyncIterable<string>;
+  writeLine: (line: string) => void;
 }

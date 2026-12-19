@@ -17,9 +17,18 @@ importers:
       '@layouthero/core':
         specifier: workspace:*
         version: link:../../packages/core
+      '@layouthero/export':
+        specifier: workspace:*
+        version: link:../../packages/export
+      '@layouthero/proposal':
+        specifier: workspace:*
+        version: link:../../packages/proposal
       '@layouthero/renderer':
         specifier: workspace:*
         version: link:../../packages/renderer
+      '@layouthero/task-composer':
+        specifier: workspace:*
+        version: link:../../packages/task-composer
       clsx:
         specifier: ^2.1.1
         version: 2.1.1
@@ -84,6 +93,18 @@ importers:
       '@layouthero/handoff':
         specifier: workspace:*
         version: link:../handoff
+      '@layouthero/mcp':
+        specifier: workspace:*
+        version: link:../mcp
+      '@layouthero/permissions':
+        specifier: workspace:*
+        version: link:../permissions
+      '@layouthero/proposal':
+        specifier: workspace:*
+        version: link:../proposal
+      '@layouthero/provider':
+        specifier: workspace:*
+        version: link:../provider
       '@layouthero/quality':
         specifier: workspace:*
         version: link:../quality
@@ -100,6 +121,9 @@ importers:
 
   packages/core:
     devDependencies:
+      '@types/node':
+        specifier: ^26.6.12
+        version: 26.6.12
       typescript:
         specifier: ~7.0.2
         version: 7.0.2
@@ -135,6 +159,9 @@ importers:
         specifier: workspace:*
         version: link:../quality
     devDependencies:
+      '@types/node':
+        specifier: ^26.6.12
+        version: 26.6.12
       typescript:
         specifier: ~7.0.2
         version: 7.0.2
@@ -212,7 +239,13 @@ importers:
       '@layouthero/provider':
         specifier: workspace:*
         version: link:../provider
+      '@layouthero/task-composer':
+        specifier: workspace:*
+        version: link:../task-composer
     devDependencies:
+      '@types/node':
+        specifier: ^26.6.12
+        version: 26.6.12
       typescript:
         specifier: ~7.0.2
         version: 7.0.2
@@ -226,6 +259,34 @@ importers:
         specifier: workspace:*
         version: link:../core
     devDependencies:
+      '@types/node':
+        specifier: ^26.6.12
+        version: 26.6.12
+      typescript:
+        specifier: ~7.0.2
+        version: 7.0.2
+      vitest:
+        specifier: ^5.1.2
+        version: 5.1.2(@types/node@26.6.12)(jsdom@29.1.1)(vite@8.4.4(@types/node@26.6.12))
+
+  packages/platform:
+    dependencies:
+      '@layouthero/core':
+        specifier: workspace:*
+        version: link:../core
+      '@layouthero/export':
+        specifier: workspace:*
+        version: link:../export
+      '@layouthero/permissions':
+        specifier: workspace:*
+        version: link:../permissions
+      '@layouthero/renderer':
+        specifier: workspace:*
+        version: link:../renderer
+    devDependencies:
+      '@types/node':
+        specifier: ^26.6.12
+        version: 26.6.12
       typescript:
         specifier: ~7.0.2
         version: 7.0.2
@@ -242,6 +303,12 @@ importers:
         specifier: workspace:*
         version: link:../task-composer
     devDependencies:
+      '@layouthero/renderer':
+        specifier: workspace:*
+        version: link:../renderer
+      '@types/node':
+        specifier: ^26.6.12
+        version: 26.6.12
       typescript:
         specifier: ~7.0.2
         version: 7.0.2
@@ -264,6 +331,9 @@ importers:
         specifier: workspace:*
         version: link:../core
     devDependencies:
+      '@types/node':
+        specifier: ^26.6.12
+        version: 26.6.12
       typescript:
         specifier: ~7.0.2
         version: 7.0.2

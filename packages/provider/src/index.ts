@@ -64,3 +64,14 @@ export type {
   BrokerCallResult,
 } from "./broker";
 export { ProviderBroker, createBrokerCallResult, createBrokerError } from "./broker";
+
+export { redactSecrets, redactSecretString, isSecretKey } from "./redact";
+
+export type {
+  CostToolName,
+  JobCostInput,
+  JobCostRecord,
+  CostTotals,
+  JobCostSnapshot,
+} from "./cost";
+export { JobCostMeter, estimatePayloadBytes, MAX_JOB_RECORDS } from "./cost";

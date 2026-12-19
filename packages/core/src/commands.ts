@@ -353,6 +353,8 @@ export interface PreviewDiff {
   modified_ids: Id[];
   affected_instance_ids?: Id[];
   dependency_counts?: Record<string, number>;
+  affected_page_ids?: Id[];
+  affected_frame_ids?: Id[];
 }
 
 export interface PreviewResult {

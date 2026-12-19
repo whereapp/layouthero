@@ -596,6 +596,16 @@ export class ProjectStorageSession {
     return this.repository.copyNamedPoint({ projectId: this.projectId, pointId });
   }
 
+  async importArchiveAsNewProject(bytes: Uint8Array): Promise<StorageResult<LoadedProject>> {
+    if (this.disposed) {
+      return {
+        ok: false,
+        error: new StorageError("VALIDATION", "Project session is closed"),
+      };
+    }
+    return this.repository.importProjectArchive({ bytes });
+  }
+
   async listAssets(): Promise<StorageResult<ProjectAssetList>> {
     if (this.disposed) {
       return {

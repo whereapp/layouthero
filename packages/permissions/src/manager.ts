@@ -11,6 +11,7 @@ import type {
   PermissionManagerOptions,
 } from "./types";
 import { ROLE_SCOPES } from "./types";
+import { redactAuditMetadata, redactAuditString } from "./adversarial";
 
 function createId(): string {
   return `id-${crypto.randomUUID?.() ?? fallbackId()}`;
@@ -99,9 +100,9 @@ export class PermissionManagerImpl implements PermissionManager {
       action,
       resource_id,
       result,
-      reason,
+      reason: reason !== undefined ? redactAuditString(reason) : undefined,
       timestamp: new Date().toISOString(),
-      ...(metadata ? { metadata } : {}),
+      ...(metadata ? { metadata: redactAuditMetadata(metadata) } : {}),
     };
     this.auditLog.push(entry);
     return entry;

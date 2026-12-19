@@ -13,3 +13,5 @@ export {
   type RustWasmHost,
   type RustWasmPayload,
 } from "./wasmHost.ts";
+export * from "./precision.ts";
+export * from "./precisionBoolean.ts";

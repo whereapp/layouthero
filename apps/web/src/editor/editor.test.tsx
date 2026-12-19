@@ -1302,6 +1302,10 @@ describe("project route history, shortcuts and conflicts", () => {
   it("does not save immediately after an edit and flushes explicit manual save when autosave is disabled", async () => {
     const harness = await renderProject(undefined, null);
     try {
+      const saveButtonBeforeEdit = screen.getByRole("button", { name: "Zapisz" });
+      expect(saveButtonBeforeEdit).toBeDisabled();
+      expect(saveButtonBeforeEdit).toHaveAccessibleDescription("Brak niezapisanych zmian do zapisania.");
+
       await createWithTool("Frame (F)");
       await screen.findByRole("treeitem", { name: /Frame 1, frame/i });
       expect(harness.session.getState()?.status).toBe("dirty");
@@ -1314,6 +1318,7 @@ describe("project route history, shortcuts and conflicts", () => {
 
       const saveButton = screen.getByRole("button", { name: "Zapisz" });
       expect(saveButton).toBeEnabled();
+      expect(saveButton).not.toHaveAttribute("aria-describedby");
       fireEvent.click(saveButton);
       await waitFor(async () => {
         const saved = await harness.repository.open(harness.created.projectId);
@@ -1327,6 +1332,9 @@ describe("project route history, shortcuts and conflicts", () => {
       await waitFor(() => {
         expect(harness.session.getState()?.status).toBe("clean");
         expect(harness.session.getState()?.dirty).toBe(false);
+        expect(screen.getByRole("button", { name: "Zapisz" })).toHaveAccessibleDescription(
+          "Brak niezapisanych zmian do zapisania.",
+        );
       });
     } finally {
       harness.unmount();

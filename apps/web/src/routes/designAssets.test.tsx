@@ -173,21 +173,11 @@ describe("Design asset persistence", () => {
       };
     }
 
-    const packed = packArchive({ document: kit, assets: assetBytesMap, manifest });
+    const packed = await packArchive({ document: kit, assets: assetBytesMap, manifest });
     expect(packed.ok).toBe(true);
-    if (!packed.ok || !packed.archive) return;
+    if (!packed.ok || !packed.archive || !packed.entries) return;
 
-    const encoder = new TextEncoder();
-    const entries = [
-      { name: "manifest.json", data: encoder.encode(JSON.stringify(manifest, null, 2)) },
-      { name: "document.json", data: encoder.encode(JSON.stringify(kit)) },
-      ...Object.entries(assetBytesMap).map(([sha, data]) => ({
-        name: `assets/${sha}`,
-        data,
-      })),
-    ];
-
-    const unpacked = await unpackArchive(entries);
+    const unpacked = await unpackArchive(packed.entries);
     expect(unpacked.ok).toBe(true);
     if (!unpacked.ok || !unpacked.archive) return;
 

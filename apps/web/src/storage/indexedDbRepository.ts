@@ -5,6 +5,7 @@ import {
   parseId,
   sha256Hex,
   toJson,
+  unpackArchiveBytes,
   validateStrict,
   type Document,
   type Operation,
@@ -68,6 +69,7 @@ import {
   type DuplicateProjectResult,
   type ExportBackupInput,
   type ExportBackupResult,
+  type ImportArchiveProjectInput,
   type ImportRecoveryInput,
   type IndexedDbRepositoryOptions,
   type LoadedAsset,
@@ -713,6 +715,62 @@ export class IndexedDbCheckpointRepository {
       migrationBackup: null,
       history: null,
       namedPoints: [],
+    });
+  }
+
+  async importProjectArchive(input: ImportArchiveProjectInput): Promise<StorageResult<LoadedProject>> {
+    if (!(input.bytes instanceof Uint8Array) || input.bytes.byteLength === 0) {
+      return storageErr("VALIDATION", "Archive bytes are empty or not a byte array");
+    }
+    const unpacked = await unpackArchiveBytes(input.bytes);
+    if (!unpacked.ok || !unpacked.archive) {
+      return storageErr(
+        "VALIDATION",
+        `Invalid .lhproj archive: ${unpacked.errors.join("; ")}`,
+      );
+    }
+    const strict = validateStrict(unpacked.archive.document as Document);
+    if (!strict.ok) {
+      return storageErr(
+        "VALIDATION",
+        `Invalid document in .lhproj archive: ${strict.error.message}`,
+        strict.error.details,
+        strict.error,
+      );
+    }
+    const doc = strict.value;
+    const title = input.newTitle?.trim() || doc.manifest.title.trim();
+    if (title.length === 0) {
+      return storageErr("VALIDATION", "Imported project title cannot be empty");
+    }
+    const newProjectId = input.newProjectId ?? createId().value;
+    const newDocumentId = input.newDocumentId ?? createId().value;
+    if (newProjectId === newDocumentId) {
+      return storageErr("VALIDATION", "newProjectId and newDocumentId must be distinct");
+    }
+    const initialAssets = Object.entries(unpacked.archive.assets).map(([sha256, bytes]) => {
+      const entry = unpacked.archive!.manifest.assets[sha256];
+      const width = entry?.dimensions?.width ?? 0;
+      const height = entry?.dimensions?.height ?? 0;
+      return {
+        bytes: bytes.slice(),
+        sha256,
+        mimeType: entry?.mime_type,
+        width: width > 0 ? width : null,
+        height: height > 0 ? height : null,
+        license: entry?.license ?? null,
+        source: entry?.source ?? null,
+      };
+    });
+    // Validation, asset preparation and the project entry happen in one createProject call.
+    // prepareProjectAssets rejects a bad asset before the transaction starts; the commit
+    // transaction stores the project, checkpoint, history, journal and assets atomically.
+    return this.createProject({
+      title,
+      projectId: newProjectId,
+      documentId: newDocumentId,
+      initialDocument: doc,
+      ...(initialAssets.length > 0 ? { initialAssets } : {}),
     });
   }
 

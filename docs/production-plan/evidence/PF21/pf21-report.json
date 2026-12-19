@@ -1,0 +1,1167 @@
+{
+  "schema": "layouthero-pf21-three-widths-after-import-v1",
+  "task": "PF21",
+  "ok": true,
+  "startedAt": "2026-12-19T11:20:11.265Z",
+  "finishedAt": "2026-12-19T11:20:31.333Z",
+  "branch": "m2-01-layout-fill",
+  "commit": "19189f4c6f05c99c60069ba88882b9d0ac9f7777",
+  "chromium": "160.0.8195.19",
+  "offline": {
+    "externalRequestsBlocked": [],
+    "externalRequestsSeen": []
+  },
+  "widths": [
+    390,
+    768,
+    1440
+  ],
+  "matrix": [
+    {
+      "kitId": "kit-saas",
+      "title": "PF21 SaaS",
+      "cells": [
+        {
+          "width": 390,
+          "key": "2",
+          "beforeScreenshot": "pf21-kit-saas-390-before.png",
+          "afterScreenshot": "pf21-kit-saas-390-after.png",
+          "beforePixelHash": "309008b35f1baaa97a690aabee827fb8c6bde4eb91ab3dcfe29dac6888ffedb9",
+          "afterPixelHash": "309008b35f1baaa97a690aabee827fb8c6bde4eb91ab3dcfe29dac6888ffedb9",
+          "identicalPixels": true,
+          "beforeImageLayers": [
+            {
+              "nodeId": "27159396-374e-4357-8310-c50df33d5fba",
+              "sha256": "1ec0647eef89c8d27c72390f32c2966fd504c06ede55de04af68247f42ea05be",
+              "x": 32,
+              "y": 28,
+              "width": 96,
+              "height": 32
+            }
+          ],
+          "afterImageLayers": [
+            {
+              "nodeId": "27159396-374e-4357-8310-c50df33d5fba",
+              "sha256": "1ec0647eef89c8d27c72390f32c2966fd504c06ede55de04af68247f42ea05be",
+              "x": 32,
+              "y": 28,
+              "width": 96,
+              "height": 32
+            }
+          ],
+          "status": "passed"
+        },
+        {
+          "width": 768,
+          "key": "3",
+          "beforeScreenshot": "pf21-kit-saas-768-before.png",
+          "afterScreenshot": "pf21-kit-saas-768-after.png",
+          "beforePixelHash": "fb89525f19028a5636d1a9d44764f9a5d25031777424b15434870665a9d261ee",
+          "afterPixelHash": "fb89525f19028a5636d1a9d44764f9a5d25031777424b15434870665a9d261ee",
+          "identicalPixels": true,
+          "beforeImageLayers": [
+            {
+              "nodeId": "27159396-374e-4357-8310-c50df33d5fba",
+              "sha256": "1ec0647eef89c8d27c72390f32c2966fd504c06ede55de04af68247f42ea05be",
+              "x": 32,
+              "y": 28,
+              "width": 96,
+              "height": 32
+            }
+          ],
+          "afterImageLayers": [
+            {
+              "nodeId": "27159396-374e-4357-8310-c50df33d5fba",
+              "sha256": "1ec0647eef89c8d27c72390f32c2966fd504c06ede55de04af68247f42ea05be",
+              "x": 32,
+              "y": 28,
+              "width": 96,
+              "height": 32
+            }
+          ],
+          "status": "passed"
+        },
+        {
+          "width": 1440,
+          "key": "4",
+          "beforeScreenshot": "pf21-kit-saas-1440-before.png",
+          "afterScreenshot": "pf21-kit-saas-1440-after.png",
+          "beforePixelHash": "c40b594311a2ca450cd9f9fe558b85cc132270ef3130640db221d506cc716486",
+          "afterPixelHash": "c40b594311a2ca450cd9f9fe558b85cc132270ef3130640db221d506cc716486",
+          "identicalPixels": true,
+          "beforeImageLayers": [
+            {
+              "nodeId": "27159396-374e-4357-8310-c50df33d5fba",
+              "sha256": "1ec0647eef89c8d27c72390f32c2966fd504c06ede55de04af68247f42ea05be",
+              "x": 32,
+              "y": 28,
+              "width": 96,
+              "height": 32
+            }
+          ],
+          "afterImageLayers": [
+            {
+              "nodeId": "27159396-374e-4357-8310-c50df33d5fba",
+              "sha256": "1ec0647eef89c8d27c72390f32c2966fd504c06ede55de04af68247f42ea05be",
+              "x": 32,
+              "y": 28,
+              "width": 96,
+              "height": 32
+            }
+          ],
+          "status": "passed"
+        }
+      ]
+    },
+    {
+      "kitId": "kit-commerce",
+      "title": "PF21 Commerce",
+      "cells": [
+        {
+          "width": 390,
+          "key": "2",
+          "beforeScreenshot": "pf21-kit-commerce-390-before.png",
+          "afterScreenshot": "pf21-kit-commerce-390-after.png",
+          "beforePixelHash": "189b611376cd525fead5f66c8c00afd500f92db3ff8ccd20d799806f4b0f3736",
+          "afterPixelHash": "189b611376cd525fead5f66c8c00afd500f92db3ff8ccd20d799806f4b0f3736",
+          "identicalPixels": true,
+          "beforeImageLayers": [
+            {
+              "nodeId": "d33393ac-c1bf-4f78-8db7-6fe9b9dd99c2",
+              "sha256": "917aafeae5b57bf16994732f68a4ff3afe77b1261412b27c6ae6b76c0e4d5ed0",
+              "x": 32,
+              "y": 32,
+              "width": 64,
+              "height": 64
+            }
+          ],
+          "afterImageLayers": [
+            {
+              "nodeId": "d33393ac-c1bf-4f78-8db7-6fe9b9dd99c2",
+              "sha256": "917aafeae5b57bf16994732f68a4ff3afe77b1261412b27c6ae6b76c0e4d5ed0",
+              "x": 32,
+              "y": 32,
+              "width": 64,
+              "height": 64
+            }
+          ],
+          "status": "passed"
+        },
+        {
+          "width": 768,
+          "key": "3",
+          "beforeScreenshot": "pf21-kit-commerce-768-before.png",
+          "afterScreenshot": "pf21-kit-commerce-768-after.png",
+          "beforePixelHash": "750e495e7a60472850a092a667c448bc833ebd11203d37a872c4c338ff312259",
+          "afterPixelHash": "750e495e7a60472850a092a667c448bc833ebd11203d37a872c4c338ff312259",
+          "identicalPixels": true,
+          "beforeImageLayers": [
+            {
+              "nodeId": "d33393ac-c1bf-4f78-8db7-6fe9b9dd99c2",
+              "sha256": "917aafeae5b57bf16994732f68a4ff3afe77b1261412b27c6ae6b76c0e4d5ed0",
+              "x": 32,
+              "y": 32,
+              "width": 64,
+              "height": 64
+            }
+          ],
+          "afterImageLayers": [
+            {
+              "nodeId": "d33393ac-c1bf-4f78-8db7-6fe9b9dd99c2",
+              "sha256": "917aafeae5b57bf16994732f68a4ff3afe77b1261412b27c6ae6b76c0e4d5ed0",
+              "x": 32,
+              "y": 32,
+              "width": 64,
+              "height": 64
+            }
+          ],
+          "status": "passed"
+        },
+        {
+          "width": 1440,
+          "key": "4",
+          "beforeScreenshot": "pf21-kit-commerce-1440-before.png",
+          "afterScreenshot": "pf21-kit-commerce-1440-after.png",
+          "beforePixelHash": "1ae4ea2603f88df704fc8534e4f7e68643b4467be2444095ce9eddad122ff6dc",
+          "afterPixelHash": "1ae4ea2603f88df704fc8534e4f7e68643b4467be2444095ce9eddad122ff6dc",
+          "identicalPixels": true,
+          "beforeImageLayers": [
+            {
+              "nodeId": "d33393ac-c1bf-4f78-8db7-6fe9b9dd99c2",
+              "sha256": "917aafeae5b57bf16994732f68a4ff3afe77b1261412b27c6ae6b76c0e4d5ed0",
+              "x": 32,
+              "y": 32,
+              "width": 64,
+              "height": 64
+            }
+          ],
+          "afterImageLayers": [
+            {
+              "nodeId": "d33393ac-c1bf-4f78-8db7-6fe9b9dd99c2",
+              "sha256": "917aafeae5b57bf16994732f68a4ff3afe77b1261412b27c6ae6b76c0e4d5ed0",
+              "x": 32,
+              "y": 32,
+              "width": 64,
+              "height": 64
+            }
+          ],
+          "status": "passed"
+        }
+      ]
+    },
+    {
+      "kitId": "kit-mobile",
+      "title": "PF21 Mobile",
+      "cells": [
+        {
+          "width": 390,
+          "key": "2",
+          "beforeScreenshot": "pf21-kit-mobile-390-before.png",
+          "afterScreenshot": "pf21-kit-mobile-390-after.png",
+          "beforePixelHash": "a33fed0423af945bd7e39c42bada1b80e319245de81db4161946c9b8b2ffe74b",
+          "afterPixelHash": "a33fed0423af945bd7e39c42bada1b80e319245de81db4161946c9b8b2ffe74b",
+          "identicalPixels": true,
+          "beforeImageLayers": [
+            {
+              "nodeId": "c445ec62-7e7d-4959-8afb-edcae51adef6",
+              "sha256": "c3e56b57c195e50341b7843b0d62f1bb1090de9ac5280ef2fa8289dae74a118d",
+              "x": 32,
+              "y": 36,
+              "width": 64,
+              "height": 64
+            }
+          ],
+          "afterImageLayers": [
+            {
+              "nodeId": "c445ec62-7e7d-4959-8afb-edcae51adef6",
+              "sha256": "c3e56b57c195e50341b7843b0d62f1bb1090de9ac5280ef2fa8289dae74a118d",
+              "x": 32,
+              "y": 36,
+              "width": 64,
+              "height": 64
+            }
+          ],
+          "status": "passed"
+        },
+        {
+          "width": 768,
+          "key": "3",
+          "beforeScreenshot": "pf21-kit-mobile-768-before.png",
+          "afterScreenshot": "pf21-kit-mobile-768-after.png",
+          "beforePixelHash": "7deb3bf0cf1fad36eef0436f6172bc2accd4a40cfae21c3eb42a3ed75247e8f1",
+          "afterPixelHash": "7deb3bf0cf1fad36eef0436f6172bc2accd4a40cfae21c3eb42a3ed75247e8f1",
+          "identicalPixels": true,
+          "beforeImageLayers": [
+            {
+              "nodeId": "c445ec62-7e7d-4959-8afb-edcae51adef6",
+              "sha256": "c3e56b57c195e50341b7843b0d62f1bb1090de9ac5280ef2fa8289dae74a118d",
+              "x": 32,
+              "y": 36,
+              "width": 64,
+              "height": 64
+            }
+          ],
+          "afterImageLayers": [
+            {
+              "nodeId": "c445ec62-7e7d-4959-8afb-edcae51adef6",
+              "sha256": "c3e56b57c195e50341b7843b0d62f1bb1090de9ac5280ef2fa8289dae74a118d",
+              "x": 32,
+              "y": 36,
+              "width": 64,
+              "height": 64
+            }
+          ],
+          "status": "passed"
+        },
+        {
+          "width": 1440,
+          "key": "4",
+          "beforeScreenshot": "pf21-kit-mobile-1440-before.png",
+          "afterScreenshot": "pf21-kit-mobile-1440-after.png",
+          "beforePixelHash": "2986f9b4134923443cc949ed81efa71a86ae278cb9970fb174d8f169e439456b",
+          "afterPixelHash": "2986f9b4134923443cc949ed81efa71a86ae278cb9970fb174d8f169e439456b",
+          "identicalPixels": true,
+          "beforeImageLayers": [
+            {
+              "nodeId": "c445ec62-7e7d-4959-8afb-edcae51adef6",
+              "sha256": "c3e56b57c195e50341b7843b0d62f1bb1090de9ac5280ef2fa8289dae74a118d",
+              "x": 32,
+              "y": 36,
+              "width": 64,
+              "height": 64
+            }
+          ],
+          "afterImageLayers": [
+            {
+              "nodeId": "c445ec62-7e7d-4959-8afb-edcae51adef6",
+              "sha256": "c3e56b57c195e50341b7843b0d62f1bb1090de9ac5280ef2fa8289dae74a118d",
+              "x": 32,
+              "y": 36,
+              "width": 64,
+              "height": 64
+            }
+          ],
+          "status": "passed"
+        }
+      ]
+    }
+  ],
+  "kits": [
+    {
+      "kitId": "kit-saas",
+      "title": "PF21 SaaS",
+      "sourceProjectId": "cfe4d455-2b80-4c61-87f1-a3f56343ab88",
+      "importedProjectId": "12f4e83c-7985-4bd3-8828-c605d0c863b5",
+      "sourceDocumentId": "1391a33d-135b-4a70-8a2c-8e02ad0d8202",
+      "importedDocumentId": "ca097489-5f38-4b69-80a8-c52ab11e1c08",
+      "archive": {
+        "file": "docs/production-plan/evidence/PF21/archives/pf21-kit-saas.lhproj",
+        "byteSize": 12058,
+        "sha256": "67692ff3ff3ee4f36345c0f77c5a020dbfafc5e3ea1874fe41a06d940ffbd9a6"
+      },
+      "nodeIdsIdentical": true,
+      "overridesIdentical": true,
+      "variantsIdentical": true,
+      "nodeIdCount": 11,
+      "overridesCount": 1,
+      "instanceCount": 1,
+      "instances": [
+        {
+          "id": "014fec8b-6c7f-4c99-843b-eabd3ebd8fb3",
+          "name": "Export Report CTA",
+          "componentRef": "comp-saas-btn",
+          "variant": {
+            "tone": "primary"
+          },
+          "overrides": {
+            "text": {
+              "align": "center",
+              "characters": "Export Report",
+              "font_id": "inter-regular-4.0",
+              "font_size": 14,
+              "line_height": 20
+            }
+          }
+        }
+      ],
+      "before": {
+        "390": {
+          "file": "pf21-kit-saas-390-before.png",
+          "width": 390,
+          "height": 219,
+          "pixelHash": "309008b35f1baaa97a690aabee827fb8c6bde4eb91ab3dcfe29dac6888ffedb9",
+          "imageLayers": "27159396-374e-4357-8310-c50df33d5fba,1ec0647eef89c8d27c72390f32c2966fd504c06ede55de04af68247f42ea05be,32,28,96,32"
+        },
+        "768": {
+          "file": "pf21-kit-saas-768-before.png",
+          "width": 768,
+          "height": 432,
+          "pixelHash": "fb89525f19028a5636d1a9d44764f9a5d25031777424b15434870665a9d261ee",
+          "imageLayers": "27159396-374e-4357-8310-c50df33d5fba,1ec0647eef89c8d27c72390f32c2966fd504c06ede55de04af68247f42ea05be,32,28,96,32"
+        },
+        "1440": {
+          "file": "pf21-kit-saas-1440-before.png",
+          "width": 1440,
+          "height": 810,
+          "pixelHash": "c40b594311a2ca450cd9f9fe558b85cc132270ef3130640db221d506cc716486",
+          "imageLayers": "27159396-374e-4357-8310-c50df33d5fba,1ec0647eef89c8d27c72390f32c2966fd504c06ede55de04af68247f42ea05be,32,28,96,32"
+        }
+      },
+      "after": {
+        "390": {
+          "file": "pf21-kit-saas-390-after.png",
+          "width": 390,
+          "height": 219,
+          "pixelHash": "309008b35f1baaa97a690aabee827fb8c6bde4eb91ab3dcfe29dac6888ffedb9",
+          "imageLayers": "27159396-374e-4357-8310-c50df33d5fba,1ec0647eef89c8d27c72390f32c2966fd504c06ede55de04af68247f42ea05be,32,28,96,32"
+        },
+        "768": {
+          "file": "pf21-kit-saas-768-after.png",
+          "width": 768,
+          "height": 432,
+          "pixelHash": "fb89525f19028a5636d1a9d44764f9a5d25031777424b15434870665a9d261ee",
+          "imageLayers": "27159396-374e-4357-8310-c50df33d5fba,1ec0647eef89c8d27c72390f32c2966fd504c06ede55de04af68247f42ea05be,32,28,96,32"
+        },
+        "1440": {
+          "file": "pf21-kit-saas-1440-after.png",
+          "width": 1440,
+          "height": 810,
+          "pixelHash": "c40b594311a2ca450cd9f9fe558b85cc132270ef3130640db221d506cc716486",
+          "imageLayers": "27159396-374e-4357-8310-c50df33d5fba,1ec0647eef89c8d27c72390f32c2966fd504c06ede55de04af68247f42ea05be,32,28,96,32"
+        }
+      },
+      "sourcePreviewRevision": {
+        "before": 1,
+        "after": 1,
+        "unchanged": true
+      },
+      "importedPreviewRevision": {
+        "before": 1,
+        "after": 1,
+        "unchanged": true
+      },
+      "status": "passed"
+    },
+    {
+      "kitId": "kit-commerce",
+      "title": "PF21 Commerce",
+      "sourceProjectId": "d34244a7-a9f7-46dc-8f94-73c796d5b189",
+      "importedProjectId": "8f0ef2d8-ddfc-49b0-887b-39f49b03ddd7",
+      "sourceDocumentId": "e89b65f6-a137-4c19-81c6-b22f01c31b49",
+      "importedDocumentId": "31d947d7-f7ad-4aaf-828f-28eba933310a",
+      "archive": {
+        "file": "docs/production-plan/evidence/PF21/archives/pf21-kit-commerce.lhproj",
+        "byteSize": 9503,
+        "sha256": "ed38536437128aa8b832139a2013343c9870029541ca87b3f8372194a780b1f6"
+      },
+      "nodeIdsIdentical": true,
+      "overridesIdentical": true,
+      "variantsIdentical": true,
+      "nodeIdCount": 7,
+      "overridesCount": 1,
+      "instanceCount": 1,
+      "instances": [
+        {
+          "id": "b0e23763-6821-4a0a-88e4-5bc7f1814443",
+          "name": "Add to Bag",
+          "componentRef": "comp-commerce-btn",
+          "variant": {
+            "tone": "primary"
+          },
+          "overrides": {
+            "text": {
+              "align": "center",
+              "characters": "Add to Bag",
+              "font_id": "inter-regular-4.0",
+              "font_size": 14,
+              "line_height": 20
+            }
+          }
+        }
+      ],
+      "before": {
+        "390": {
+          "file": "pf21-kit-commerce-390-before.png",
+          "width": 390,
+          "height": 219,
+          "pixelHash": "189b611376cd525fead5f66c8c00afd500f92db3ff8ccd20d799806f4b0f3736",
+          "imageLayers": "d33393ac-c1bf-4f78-8db7-6fe9b9dd99c2,917aafeae5b57bf16994732f68a4ff3afe77b1261412b27c6ae6b76c0e4d5ed0,32,32,64,64"
+        },
+        "768": {
+          "file": "pf21-kit-commerce-768-before.png",
+          "width": 768,
+          "height": 432,
+          "pixelHash": "750e495e7a60472850a092a667c448bc833ebd11203d37a872c4c338ff312259",
+          "imageLayers": "d33393ac-c1bf-4f78-8db7-6fe9b9dd99c2,917aafeae5b57bf16994732f68a4ff3afe77b1261412b27c6ae6b76c0e4d5ed0,32,32,64,64"
+        },
+        "1440": {
+          "file": "pf21-kit-commerce-1440-before.png",
+          "width": 1440,
+          "height": 810,
+          "pixelHash": "1ae4ea2603f88df704fc8534e4f7e68643b4467be2444095ce9eddad122ff6dc",
+          "imageLayers": "d33393ac-c1bf-4f78-8db7-6fe9b9dd99c2,917aafeae5b57bf16994732f68a4ff3afe77b1261412b27c6ae6b76c0e4d5ed0,32,32,64,64"
+        }
+      },
+      "after": {
+        "390": {
+          "file": "pf21-kit-commerce-390-after.png",
+          "width": 390,
+          "height": 219,
+          "pixelHash": "189b611376cd525fead5f66c8c00afd500f92db3ff8ccd20d799806f4b0f3736",
+          "imageLayers": "d33393ac-c1bf-4f78-8db7-6fe9b9dd99c2,917aafeae5b57bf16994732f68a4ff3afe77b1261412b27c6ae6b76c0e4d5ed0,32,32,64,64"
+        },
+        "768": {
+          "file": "pf21-kit-commerce-768-after.png",
+          "width": 768,
+          "height": 432,
+          "pixelHash": "750e495e7a60472850a092a667c448bc833ebd11203d37a872c4c338ff312259",
+          "imageLayers": "d33393ac-c1bf-4f78-8db7-6fe9b9dd99c2,917aafeae5b57bf16994732f68a4ff3afe77b1261412b27c6ae6b76c0e4d5ed0,32,32,64,64"
+        },
+        "1440": {
+          "file": "pf21-kit-commerce-1440-after.png",
+          "width": 1440,
+          "height": 810,
+          "pixelHash": "1ae4ea2603f88df704fc8534e4f7e68643b4467be2444095ce9eddad122ff6dc",
+          "imageLayers": "d33393ac-c1bf-4f78-8db7-6fe9b9dd99c2,917aafeae5b57bf16994732f68a4ff3afe77b1261412b27c6ae6b76c0e4d5ed0,32,32,64,64"
+        }
+      },
+      "sourcePreviewRevision": {
+        "before": 1,
+        "after": 1,
+        "unchanged": true
+      },
+      "importedPreviewRevision": {
+        "before": 1,
+        "after": 1,
+        "unchanged": true
+      },
+      "status": "passed"
+    },
+    {
+      "kitId": "kit-mobile",
+      "title": "PF21 Mobile",
+      "sourceProjectId": "7ec5871f-d5af-48cb-8f61-e6c7d7dc2cba",
+      "importedProjectId": "108a27f7-c4e6-404c-8c99-13b5fe1f1759",
+      "sourceDocumentId": "a13bfd84-d63f-40b6-8bd2-5ae21728826a",
+      "importedDocumentId": "320df1c8-e835-482f-85ea-6ae66d8f2b89",
+      "archive": {
+        "file": "docs/production-plan/evidence/PF21/archives/pf21-kit-mobile.lhproj",
+        "byteSize": 9487,
+        "sha256": "18cf38360df1c7ae2c76c815a84fda3387cc53a9c534761fafb5a50950ddb084"
+      },
+      "nodeIdsIdentical": true,
+      "overridesIdentical": true,
+      "variantsIdentical": true,
+      "nodeIdCount": 7,
+      "overridesCount": 1,
+      "instanceCount": 1,
+      "instances": [
+        {
+          "id": "6ac26626-f600-4208-8fc3-5660e18c4147",
+          "name": "Get Started CTA",
+          "componentRef": "comp-mobile-btn",
+          "variant": {
+            "tone": "primary"
+          },
+          "overrides": {
+            "text": {
+              "align": "center",
+              "characters": "Get Started",
+              "font_id": "inter-regular-4.0",
+              "font_size": 14,
+              "line_height": 20
+            }
+          }
+        }
+      ],
+      "before": {
+        "390": {
+          "file": "pf21-kit-mobile-390-before.png",
+          "width": 390,
+          "height": 219,
+          "pixelHash": "a33fed0423af945bd7e39c42bada1b80e319245de81db4161946c9b8b2ffe74b",
+          "imageLayers": "c445ec62-7e7d-4959-8afb-edcae51adef6,c3e56b57c195e50341b7843b0d62f1bb1090de9ac5280ef2fa8289dae74a118d,32,36,64,64"
+        },
+        "768": {
+          "file": "pf21-kit-mobile-768-before.png",
+          "width": 768,
+          "height": 432,
+          "pixelHash": "7deb3bf0cf1fad36eef0436f6172bc2accd4a40cfae21c3eb42a3ed75247e8f1",
+          "imageLayers": "c445ec62-7e7d-4959-8afb-edcae51adef6,c3e56b57c195e50341b7843b0d62f1bb1090de9ac5280ef2fa8289dae74a118d,32,36,64,64"
+        },
+        "1440": {
+          "file": "pf21-kit-mobile-1440-before.png",
+          "width": 1440,
+          "height": 810,
+          "pixelHash": "2986f9b4134923443cc949ed81efa71a86ae278cb9970fb174d8f169e439456b",
+          "imageLayers": "c445ec62-7e7d-4959-8afb-edcae51adef6,c3e56b57c195e50341b7843b0d62f1bb1090de9ac5280ef2fa8289dae74a118d,32,36,64,64"
+        }
+      },
+      "after": {
+        "390": {
+          "file": "pf21-kit-mobile-390-after.png",
+          "width": 390,
+          "height": 219,
+          "pixelHash": "a33fed0423af945bd7e39c42bada1b80e319245de81db4161946c9b8b2ffe74b",
+          "imageLayers": "c445ec62-7e7d-4959-8afb-edcae51adef6,c3e56b57c195e50341b7843b0d62f1bb1090de9ac5280ef2fa8289dae74a118d,32,36,64,64"
+        },
+        "768": {
+          "file": "pf21-kit-mobile-768-after.png",
+          "width": 768,
+          "height": 432,
+          "pixelHash": "7deb3bf0cf1fad36eef0436f6172bc2accd4a40cfae21c3eb42a3ed75247e8f1",
+          "imageLayers": "c445ec62-7e7d-4959-8afb-edcae51adef6,c3e56b57c195e50341b7843b0d62f1bb1090de9ac5280ef2fa8289dae74a118d,32,36,64,64"
+        },
+        "1440": {
+          "file": "pf21-kit-mobile-1440-after.png",
+          "width": 1440,
+          "height": 810,
+          "pixelHash": "2986f9b4134923443cc949ed81efa71a86ae278cb9970fb174d8f169e439456b",
+          "imageLayers": "c445ec62-7e7d-4959-8afb-edcae51adef6,c3e56b57c195e50341b7843b0d62f1bb1090de9ac5280ef2fa8289dae74a118d,32,36,64,64"
+        }
+      },
+      "sourcePreviewRevision": {
+        "before": 1,
+        "after": 1,
+        "unchanged": true
+      },
+      "importedPreviewRevision": {
+        "before": 1,
+        "after": 1,
+        "unchanged": true
+      },
+      "status": "passed"
+    }
+  ],
+  "keyboardVariants": [
+    {
+      "kitId": "kit-saas",
+      "projectId": "12f4e83c-7985-4bd3-8828-c605d0c863b5",
+      "instanceName": "Export Report CTA",
+      "axis": "tone",
+      "from": "primary",
+      "to": "secondary",
+      "persistedRevision": 2,
+      "documentRevisionAfterChange": 2,
+      "afterUndo": "primary",
+      "storageRevisionAfterUndo": 3,
+      "documentRevisionAfterUndo": 3,
+      "keys": [
+        {
+          "key": "ArrowDown",
+          "code": "ArrowDown",
+          "ctrlKey": false,
+          "metaKey": false,
+          "shiftKey": false,
+          "altKey": false,
+          "targetTag": "SELECT",
+          "targetRole": null,
+          "targetAriaLabel": null,
+          "targetId": "_r_8_-var-tone"
+        },
+        {
+          "key": "Control",
+          "code": "ControlLeft",
+          "ctrlKey": true,
+          "metaKey": false,
+          "shiftKey": false,
+          "altKey": false,
+          "targetTag": "MAIN",
+          "targetRole": null,
+          "targetAriaLabel": null,
+          "targetId": "main"
+        },
+        {
+          "key": "z",
+          "code": "KeyZ",
+          "ctrlKey": true,
+          "metaKey": false,
+          "shiftKey": false,
+          "altKey": false,
+          "targetTag": "MAIN",
+          "targetRole": null,
+          "targetAriaLabel": null,
+          "targetId": "main"
+        }
+      ],
+      "secondaryScreenshot": "pf21-kit-saas-variant-secondary.png",
+      "status": "passed"
+    },
+    {
+      "kitId": "kit-commerce",
+      "projectId": "8f0ef2d8-ddfc-49b0-887b-39f49b03ddd7",
+      "instanceName": "Add to Bag",
+      "axis": "tone",
+      "from": "primary",
+      "to": "secondary",
+      "persistedRevision": 2,
+      "documentRevisionAfterChange": 2,
+      "afterUndo": "primary",
+      "storageRevisionAfterUndo": 3,
+      "documentRevisionAfterUndo": 3,
+      "keys": [
+        {
+          "key": "ArrowDown",
+          "code": "ArrowDown",
+          "ctrlKey": false,
+          "metaKey": false,
+          "shiftKey": false,
+          "altKey": false,
+          "targetTag": "SELECT",
+          "targetRole": null,
+          "targetAriaLabel": null,
+          "targetId": "_r_8_-var-tone"
+        },
+        {
+          "key": "Control",
+          "code": "ControlLeft",
+          "ctrlKey": true,
+          "metaKey": false,
+          "shiftKey": false,
+          "altKey": false,
+          "targetTag": "MAIN",
+          "targetRole": null,
+          "targetAriaLabel": null,
+          "targetId": "main"
+        },
+        {
+          "key": "z",
+          "code": "KeyZ",
+          "ctrlKey": true,
+          "metaKey": false,
+          "shiftKey": false,
+          "altKey": false,
+          "targetTag": "MAIN",
+          "targetRole": null,
+          "targetAriaLabel": null,
+          "targetId": "main"
+        }
+      ],
+      "secondaryScreenshot": "pf21-kit-commerce-variant-secondary.png",
+      "status": "passed"
+    },
+    {
+      "kitId": "kit-mobile",
+      "projectId": "108a27f7-c4e6-404c-8c99-13b5fe1f1759",
+      "instanceName": "Get Started CTA",
+      "axis": "tone",
+      "from": "primary",
+      "to": "secondary",
+      "persistedRevision": 2,
+      "documentRevisionAfterChange": 2,
+      "afterUndo": "primary",
+      "storageRevisionAfterUndo": 3,
+      "documentRevisionAfterUndo": 3,
+      "keys": [
+        {
+          "key": "ArrowDown",
+          "code": "ArrowDown",
+          "ctrlKey": false,
+          "metaKey": false,
+          "shiftKey": false,
+          "altKey": false,
+          "targetTag": "SELECT",
+          "targetRole": null,
+          "targetAriaLabel": null,
+          "targetId": "_r_8_-var-tone"
+        },
+        {
+          "key": "Control",
+          "code": "ControlLeft",
+          "ctrlKey": true,
+          "metaKey": false,
+          "shiftKey": false,
+          "altKey": false,
+          "targetTag": "MAIN",
+          "targetRole": null,
+          "targetAriaLabel": null,
+          "targetId": "main"
+        },
+        {
+          "key": "z",
+          "code": "KeyZ",
+          "ctrlKey": true,
+          "metaKey": false,
+          "shiftKey": false,
+          "altKey": false,
+          "targetTag": "MAIN",
+          "targetRole": null,
+          "targetAriaLabel": null,
+          "targetId": "main"
+        }
+      ],
+      "secondaryScreenshot": "pf21-kit-mobile-variant-secondary.png",
+      "status": "passed"
+    }
+  ],
+  "keyLog": [
+    {
+      "phase": "source-widths",
+      "kitId": "kit-saas",
+      "key": "2",
+      "code": "Digit2",
+      "ctrlKey": false,
+      "metaKey": false,
+      "shiftKey": false,
+      "altKey": false,
+      "targetTag": "DIV",
+      "targetRole": "application",
+      "targetAriaLabel": "Design canvas",
+      "targetId": null
+    },
+    {
+      "phase": "source-widths",
+      "kitId": "kit-saas",
+      "key": "3",
+      "code": "Digit3",
+      "ctrlKey": false,
+      "metaKey": false,
+      "shiftKey": false,
+      "altKey": false,
+      "targetTag": "DIV",
+      "targetRole": "application",
+      "targetAriaLabel": "Design canvas",
+      "targetId": null
+    },
+    {
+      "phase": "source-widths",
+      "kitId": "kit-saas",
+      "key": "4",
+      "code": "Digit4",
+      "ctrlKey": false,
+      "metaKey": false,
+      "shiftKey": false,
+      "altKey": false,
+      "targetTag": "DIV",
+      "targetRole": "application",
+      "targetAriaLabel": "Design canvas",
+      "targetId": null
+    },
+    {
+      "phase": "imported-widths",
+      "kitId": "kit-saas",
+      "key": "2",
+      "code": "Digit2",
+      "ctrlKey": false,
+      "metaKey": false,
+      "shiftKey": false,
+      "altKey": false,
+      "targetTag": "DIV",
+      "targetRole": "application",
+      "targetAriaLabel": "Design canvas",
+      "targetId": null
+    },
+    {
+      "phase": "imported-widths",
+      "kitId": "kit-saas",
+      "key": "3",
+      "code": "Digit3",
+      "ctrlKey": false,
+      "metaKey": false,
+      "shiftKey": false,
+      "altKey": false,
+      "targetTag": "DIV",
+      "targetRole": "application",
+      "targetAriaLabel": "Design canvas",
+      "targetId": null
+    },
+    {
+      "phase": "imported-widths",
+      "kitId": "kit-saas",
+      "key": "4",
+      "code": "Digit4",
+      "ctrlKey": false,
+      "metaKey": false,
+      "shiftKey": false,
+      "altKey": false,
+      "targetTag": "DIV",
+      "targetRole": "application",
+      "targetAriaLabel": "Design canvas",
+      "targetId": null
+    },
+    {
+      "phase": "variant-and-undo",
+      "kitId": "kit-saas",
+      "key": "ArrowDown",
+      "code": "ArrowDown",
+      "ctrlKey": false,
+      "metaKey": false,
+      "shiftKey": false,
+      "altKey": false,
+      "targetTag": "SELECT",
+      "targetRole": null,
+      "targetAriaLabel": null,
+      "targetId": "_r_8_-var-tone"
+    },
+    {
+      "phase": "variant-and-undo",
+      "kitId": "kit-saas",
+      "key": "Control",
+      "code": "ControlLeft",
+      "ctrlKey": true,
+      "metaKey": false,
+      "shiftKey": false,
+      "altKey": false,
+      "targetTag": "MAIN",
+      "targetRole": null,
+      "targetAriaLabel": null,
+      "targetId": "main"
+    },
+    {
+      "phase": "variant-and-undo",
+      "kitId": "kit-saas",
+      "key": "z",
+      "code": "KeyZ",
+      "ctrlKey": true,
+      "metaKey": false,
+      "shiftKey": false,
+      "altKey": false,
+      "targetTag": "MAIN",
+      "targetRole": null,
+      "targetAriaLabel": null,
+      "targetId": "main"
+    },
+    {
+      "phase": "source-widths",
+      "kitId": "kit-commerce",
+      "key": "2",
+      "code": "Digit2",
+      "ctrlKey": false,
+      "metaKey": false,
+      "shiftKey": false,
+      "altKey": false,
+      "targetTag": "DIV",
+      "targetRole": "application",
+      "targetAriaLabel": "Design canvas",
+      "targetId": null
+    },
+    {
+      "phase": "source-widths",
+      "kitId": "kit-commerce",
+      "key": "3",
+      "code": "Digit3",
+      "ctrlKey": false,
+      "metaKey": false,
+      "shiftKey": false,
+      "altKey": false,
+      "targetTag": "DIV",
+      "targetRole": "application",
+      "targetAriaLabel": "Design canvas",
+      "targetId": null
+    },
+    {
+      "phase": "source-widths",
+      "kitId": "kit-commerce",
+      "key": "4",
+      "code": "Digit4",
+      "ctrlKey": false,
+      "metaKey": false,
+      "shiftKey": false,
+      "altKey": false,
+      "targetTag": "DIV",
+      "targetRole": "application",
+      "targetAriaLabel": "Design canvas",
+      "targetId": null
+    },
+    {
+      "phase": "imported-widths",
+      "kitId": "kit-commerce",
+      "key": "2",
+      "code": "Digit2",
+      "ctrlKey": false,
+      "metaKey": false,
+      "shiftKey": false,
+      "altKey": false,
+      "targetTag": "DIV",
+      "targetRole": "application",
+      "targetAriaLabel": "Design canvas",
+      "targetId": null
+    },
+    {
+      "phase": "imported-widths",
+      "kitId": "kit-commerce",
+      "key": "3",
+      "code": "Digit3",
+      "ctrlKey": false,
+      "metaKey": false,
+      "shiftKey": false,
+      "altKey": false,
+      "targetTag": "DIV",
+      "targetRole": "application",
+      "targetAriaLabel": "Design canvas",
+      "targetId": null
+    },
+    {
+      "phase": "imported-widths",
+      "kitId": "kit-commerce",
+      "key": "4",
+      "code": "Digit4",
+      "ctrlKey": false,
+      "metaKey": false,
+      "shiftKey": false,
+      "altKey": false,
+      "targetTag": "DIV",
+      "targetRole": "application",
+      "targetAriaLabel": "Design canvas",
+      "targetId": null
+    },
+    {
+      "phase": "variant-and-undo",
+      "kitId": "kit-commerce",
+      "key": "ArrowDown",
+      "code": "ArrowDown",
+      "ctrlKey": false,
+      "metaKey": false,
+      "shiftKey": false,
+      "altKey": false,
+      "targetTag": "SELECT",
+      "targetRole": null,
+      "targetAriaLabel": null,
+      "targetId": "_r_8_-var-tone"
+    },
+    {
+      "phase": "variant-and-undo",
+      "kitId": "kit-commerce",
+      "key": "Control",
+      "code": "ControlLeft",
+      "ctrlKey": true,
+      "metaKey": false,
+      "shiftKey": false,
+      "altKey": false,
+      "targetTag": "MAIN",
+      "targetRole": null,
+      "targetAriaLabel": null,
+      "targetId": "main"
+    },
+    {
+      "phase": "variant-and-undo",
+      "kitId": "kit-commerce",
+      "key": "z",
+      "code": "KeyZ",
+      "ctrlKey": true,
+      "metaKey": false,
+      "shiftKey": false,
+      "altKey": false,
+      "targetTag": "MAIN",
+      "targetRole": null,
+      "targetAriaLabel": null,
+      "targetId": "main"
+    },
+    {
+      "phase": "source-widths",
+      "kitId": "kit-mobile",
+      "key": "2",
+      "code": "Digit2",
+      "ctrlKey": false,
+      "metaKey": false,
+      "shiftKey": false,
+      "altKey": false,
+      "targetTag": "DIV",
+      "targetRole": "application",
+      "targetAriaLabel": "Design canvas",
+      "targetId": null
+    },
+    {
+      "phase": "source-widths",
+      "kitId": "kit-mobile",
+      "key": "3",
+      "code": "Digit3",
+      "ctrlKey": false,
+      "metaKey": false,
+      "shiftKey": false,
+      "altKey": false,
+      "targetTag": "DIV",
+      "targetRole": "application",
+      "targetAriaLabel": "Design canvas",
+      "targetId": null
+    },
+    {
+      "phase": "source-widths",
+      "kitId": "kit-mobile",
+      "key": "4",
+      "code": "Digit4",
+      "ctrlKey": false,
+      "metaKey": false,
+      "shiftKey": false,
+      "altKey": false,
+      "targetTag": "DIV",
+      "targetRole": "application",
+      "targetAriaLabel": "Design canvas",
+      "targetId": null
+    },
+    {
+      "phase": "imported-widths",
+      "kitId": "kit-mobile",
+      "key": "2",
+      "code": "Digit2",
+      "ctrlKey": false,
+      "metaKey": false,
+      "shiftKey": false,
+      "altKey": false,
+      "targetTag": "DIV",
+      "targetRole": "application",
+      "targetAriaLabel": "Design canvas",
+      "targetId": null
+    },
+    {
+      "phase": "imported-widths",
+      "kitId": "kit-mobile",
+      "key": "3",
+      "code": "Digit3",
+      "ctrlKey": false,
+      "metaKey": false,
+      "shiftKey": false,
+      "altKey": false,
+      "targetTag": "DIV",
+      "targetRole": "application",
+      "targetAriaLabel": "Design canvas",
+      "targetId": null
+    },
+    {
+      "phase": "imported-widths",
+      "kitId": "kit-mobile",
+      "key": "4",
+      "code": "Digit4",
+      "ctrlKey": false,
+      "metaKey": false,
+      "shiftKey": false,
+      "altKey": false,
+      "targetTag": "DIV",
+      "targetRole": "application",
+      "targetAriaLabel": "Design canvas",
+      "targetId": null
+    },
+    {
+      "phase": "variant-and-undo",
+      "kitId": "kit-mobile",
+      "key": "ArrowDown",
+      "code": "ArrowDown",
+      "ctrlKey": false,
+      "metaKey": false,
+      "shiftKey": false,
+      "altKey": false,
+      "targetTag": "SELECT",
+      "targetRole": null,
+      "targetAriaLabel": null,
+      "targetId": "_r_8_-var-tone"
+    },
+    {
+      "phase": "variant-and-undo",
+      "kitId": "kit-mobile",
+      "key": "Control",
+      "code": "ControlLeft",
+      "ctrlKey": true,
+      "metaKey": false,
+      "shiftKey": false,
+      "altKey": false,
+      "targetTag": "MAIN",
+      "targetRole": null,
+      "targetAriaLabel": null,
+      "targetId": "main"
+    },
+    {
+      "phase": "variant-and-undo",
+      "kitId": "kit-mobile",
+      "key": "z",
+      "code": "KeyZ",
+      "ctrlKey": true,
+      "metaKey": false,
+      "shiftKey": false,
+      "altKey": false,
+      "targetTag": "MAIN",
+      "targetRole": null,
+      "targetAriaLabel": null,
+      "targetId": "main"
+    }
+  ],
+  "previewRevisionGate": {
+    "source": {
+      "ok": true,
+      "blocked": false,
+      "reason": null
+    },
+    "imported": {
+      "ok": true,
+      "blocked": false,
+      "reason": null
+    },
+    "observedUnchanged": true,
+    "negativeProbe": {
+      "id": "preview-changes-base-revision-blocks-acceptance",
+      "tamperedBefore": 1,
+      "tamperedAfter": 2,
+      "result": {
+        "ok": false,
+        "blocked": true,
+        "reason": "preview changed base revision: before 1, after 2"
+      },
+      "status": "passed"
+    }
+  },
+  "network": {
+    "consoleErrors": [],
+    "pageErrors": [],
+    "failedUrls": []
+  },
+  "error": null
+}

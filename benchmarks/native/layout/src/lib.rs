@@ -9,7 +9,7 @@
 
 mod flow;
 
-use lh_core::{Alignment, Geometry, Id, Layout, Node, NodeKind, SizeMode};
+use lh_core::{Alignment, Geometry, Id, Layout, Node, NodeKind, SizeMode, TextBody};
 use serde::{Deserialize, Serialize};
 use std::collections::{BTreeMap, HashMap, HashSet};
 
@@ -97,6 +97,7 @@ pub struct LayoutNode {
     pub min: (f32, f32),
     pub max: (f32, f32),
     pub children: Vec<Id>,
+    pub text: Option<TextBody>,
     pub resolved: Option<Box2d>,
     measure: Option<Measure>,
     last_input: Option<(f32, f32, Constraint)>,
@@ -133,6 +134,7 @@ impl LayoutEngine {
                 min: node.min,
                 max: node.max,
                 children: node.children.clone(),
+                text: node.text.clone(),
                 resolved: None,
                 measure: None,
                 last_input: None,
@@ -160,6 +162,7 @@ impl LayoutEngine {
                 min: node.min,
                 max: node.max,
                 children: node.children.clone(),
+                text: node.text.clone(),
                 resolved: existing_resolved,
                 measure: None,
                 last_input: None,
@@ -330,6 +333,12 @@ impl LayoutEngine {
             }
             Layout::Wrap { gap, .. } => self.wrap_measure_content(&node, *gap, available_outer),
             Layout::Grid { .. } => self.grid_measure_content(&node, available_outer),
+            Layout::None if node.kind == NodeKind::Text => {
+                match measure_text_node(&node, available_outer) {
+                    Some(metrics) => (metrics.width, metrics.height),
+                    None => (0.0, 0.0),
+                }
+            }
             Layout::None => (0.0, 0.0),
         };
 
@@ -775,6 +784,27 @@ fn distribute_fill(available: f32, is_fill: &[bool], bounds: &[(f32, f32)], out:
         }
         active = next_active;
     }
+}
+
+fn measure_text_node(
+    node: &LayoutNode,
+    available_outer: Option<f32>,
+) -> Option<lh_text::ParagraphMetrics> {
+    if node.kind != NodeKind::Text {
+        return None;
+    }
+    let body = node.text.as_ref()?;
+    let max_w = node.max.0.max(node.min.0);
+    let wrap_width = match available_outer {
+        Some(outer) => Some(clamp_f32(outer, node.min.0, max_w)),
+        None => match node.size_mode.0 {
+            SizeMode::Fixed => Some(clamp_f32(node.geometry.width, node.min.0, max_w)),
+            _ => None,
+        },
+    }
+    .unwrap_or(f32::INFINITY);
+    lh_text::measure_pinned_paragraph(&body.font_id, &body.characters, body.font_size, wrap_width)
+        .ok()
 }
 
 fn child_axis_constraint(mode: SizeMode, value: f32, force_stretch: bool) -> AxisConstraint {

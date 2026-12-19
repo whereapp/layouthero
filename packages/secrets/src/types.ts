@@ -91,6 +91,12 @@ export interface SecretStore {
   revoke(id: string, reason?: string): Promise<{ ok: true } | { ok: false; error: SecretError }>;
   /** Delete a secret permanently. */
   delete(id: string): Promise<{ ok: true } | { ok: false; error: SecretError }>;
+  /** Delete all secrets in a scope, limited to the given project/endpoint. */
+  deleteByScope(
+    scope: SecretScope,
+    projectId?: string,
+    endpoint?: string,
+  ): Promise<{ ok: true; deleted: number } | { ok: false; error: SecretError }>;
   /** Check if a secret exists and is not revoked. */
   exists(id: string): Promise<boolean>;
   /** Dispose of store resources. */

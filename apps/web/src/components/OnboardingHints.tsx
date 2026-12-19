@@ -3,6 +3,14 @@ import { Button } from "./Button";
 import { safeStorageGet, safeStorageRemove, safeStorageSet } from "../preferences";
 
 export const ONBOARDING_STORAGE_KEY = "layouthero:onboarding-dismissed-v1";
+export const ONBOARDING_CHANGED_EVENT = "layouthero:onboarding-changed";
+
+export function resetOnboardingHints(): void {
+  safeStorageRemove(ONBOARDING_STORAGE_KEY);
+  if (typeof window !== "undefined") {
+    window.dispatchEvent(new Event(ONBOARDING_CHANGED_EVENT));
+  }
+}
 
 export interface TutorialPanelProps {
   step: number;
@@ -28,19 +36,23 @@ export const OnboardingHints: React.FC<OnboardingHintsProps> = ({
   const [dismissed, setDismissed] = React.useState<boolean | null>(null);
 
   React.useEffect(() => {
-    const stored = safeStorageGet(ONBOARDING_STORAGE_KEY);
-    setDismissed(stored === "1");
+    const sync = () => {
+      setDismissed(safeStorageGet(ONBOARDING_STORAGE_KEY) === "1");
+    };
+    sync();
+    window.addEventListener(ONBOARDING_CHANGED_EVENT, sync);
+    window.addEventListener("storage", sync);
+    return () => {
+      window.removeEventListener(ONBOARDING_CHANGED_EVENT, sync);
+      window.removeEventListener("storage", sync);
+    };
   }, []);
 
   const dismissAll = () => {
     safeStorageSet(ONBOARDING_STORAGE_KEY, "1");
     setDismissed(true);
+    window.dispatchEvent(new Event(ONBOARDING_CHANGED_EVENT));
     onDismiss();
-  };
-
-  const reset = () => {
-    safeStorageRemove(ONBOARDING_STORAGE_KEY);
-    setDismissed(false);
   };
 
   if (tutorial) {
@@ -85,9 +97,6 @@ export const OnboardingHints: React.FC<OnboardingHintsProps> = ({
           <Button variant="ghost" size="compact" onClick={dismissAll}>
             Nie pokazuj ponownie
           </Button>
-          <Button variant="primary" size="compact" onClick={reset}>
-            Przywróć podpowiedzi
-          </Button>
         </div>
       </div>
 
@@ -102,7 +111,7 @@ export const OnboardingHints: React.FC<OnboardingHintsProps> = ({
       <div className="lh-onboarding-hint">
         <h3 className="lh-onboarding-title">Motyw i gęstość</h3>
         <p className="lh-onboarding-body">
-          Przełącz jasny/ciemny motyw w nagłówku. Gęstość kompaktowa/wygodna jest dostępna w ustawieniach.
+          Przełącz jasny/ciemny motyw w nagłówku otwartego projektu lub w ustawieniach (/settings/preferences). Gęstość kompaktowa/wygodna jest dostępna w ustawieniach.
         </p>
       </div>
     </div>

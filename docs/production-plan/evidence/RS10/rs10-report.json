@@ -1,0 +1,138 @@
+{
+  "schema": "layouthero-rs10-atomic-import-v1",
+  "task": "RS10",
+  "ok": true,
+  "startedAt": "2026-12-19T09:55:16.280Z",
+  "finishedAt": "2026-12-19T09:55:19.175Z",
+  "branch": "m2-01-layout-fill",
+  "commit": "19189f4c6f05c99c60069ba88882b9d0ac9f7777",
+  "chromium": "160.0.8195.19",
+  "archive": {
+    "file": "docs/production-plan/evidence/RS07/rs07-roundtrip.lhproj",
+    "sha256": "c7059b40f0892cf6c61d45fc1b8f75077b017aee31246b3abb761ef4f06c0346",
+    "byteSize": 12068
+  },
+  "checks": [
+    {
+      "id": "double-import-separate-projects",
+      "status": "passed",
+      "projects": [
+        {
+          "projectId": "926fd476-5674-49aa-8c62-225608f9872c",
+          "documentId": "43af001e-bbe5-4dca-82b2-bb190dd08551",
+          "title": "RS07 Roundtrip",
+          "storageRevision": 1,
+          "documentRevision": 1,
+          "documentJsonSha256": "261ff1e89dfdefb3c14a76bccddf9cb0256567f8f5b10636288d3d9a402ecefa",
+          "nodeCount": 11,
+          "tokenCount": 6,
+          "componentCount": 1,
+          "assetRefs": [
+            "1ec0647eef89c8d27c72390f32c2966fd504c06ede55de04af68247f42ea05be"
+          ]
+        },
+        {
+          "projectId": "e016e63a-a72a-4f2e-8494-e449ce6cec6e",
+          "documentId": "a3495e34-289b-49f7-884f-4842dc591f26",
+          "title": "RS07 Roundtrip",
+          "storageRevision": 1,
+          "documentRevision": 1,
+          "documentJsonSha256": "34f01b3ea6f5b9c732f66c90e2c5139409ea4c08f988ac7b8804e44c6711e021",
+          "nodeCount": 11,
+          "tokenCount": 6,
+          "componentCount": 1,
+          "assetRefs": [
+            "1ec0647eef89c8d27c72390f32c2966fd504c06ede55de04af68247f42ea05be"
+          ]
+        }
+      ],
+      "assets": [
+        {
+          "assetKey": "926fd476-5674-49aa-8c62-225608f9872c:1ec0647eef89c8d27c72390f32c2966fd504c06ede55de04af68247f42ea05be",
+          "projectId": "926fd476-5674-49aa-8c62-225608f9872c",
+          "sha256": "1ec0647eef89c8d27c72390f32c2966fd504c06ede55de04af68247f42ea05be",
+          "computedSha256": "1ec0647eef89c8d27c72390f32c2966fd504c06ede55de04af68247f42ea05be",
+          "byteSize": 247,
+          "mimeType": "image/svg+xml"
+        },
+        {
+          "assetKey": "e016e63a-a72a-4f2e-8494-e449ce6cec6e:1ec0647eef89c8d27c72390f32c2966fd504c06ede55de04af68247f42ea05be",
+          "projectId": "e016e63a-a72a-4f2e-8494-e449ce6cec6e",
+          "sha256": "1ec0647eef89c8d27c72390f32c2966fd504c06ede55de04af68247f42ea05be",
+          "computedSha256": "1ec0647eef89c8d27c72390f32c2966fd504c06ede55de04af68247f42ea05be",
+          "byteSize": 247,
+          "mimeType": "image/svg+xml"
+        }
+      ],
+      "screenshot": "rs10-01-double-import.png"
+    },
+    {
+      "id": "delete-first-keeps-second",
+      "status": "passed",
+      "remainingProjectId": "e016e63a-a72a-4f2e-8494-e449ce6cec6e",
+      "afterDelete": {
+        "projects": [
+          {
+            "projectId": "e016e63a-a72a-4f2e-8494-e449ce6cec6e",
+            "documentId": "a3495e34-289b-49f7-884f-4842dc591f26",
+            "title": "RS07 Roundtrip",
+            "storageRevision": 1,
+            "documentRevision": 1,
+            "documentJsonSha256": "34f01b3ea6f5b9c732f66c90e2c5139409ea4c08f988ac7b8804e44c6711e021",
+            "nodeCount": 11,
+            "tokenCount": 6,
+            "componentCount": 1,
+            "assetRefs": [
+              "1ec0647eef89c8d27c72390f32c2966fd504c06ede55de04af68247f42ea05be"
+            ]
+          }
+        ],
+        "assets": [
+          {
+            "assetKey": "e016e63a-a72a-4f2e-8494-e449ce6cec6e:1ec0647eef89c8d27c72390f32c2966fd504c06ede55de04af68247f42ea05be",
+            "projectId": "e016e63a-a72a-4f2e-8494-e449ce6cec6e",
+            "sha256": "1ec0647eef89c8d27c72390f32c2966fd504c06ede55de04af68247f42ea05be",
+            "computedSha256": "1ec0647eef89c8d27c72390f32c2966fd504c06ede55de04af68247f42ea05be",
+            "byteSize": 247,
+            "mimeType": "image/svg+xml"
+          }
+        ],
+        "trash": []
+      },
+      "layersBeforeReload": [
+        "Dashboard Shell, frame",
+        "Top Navigation, frame",
+        "Brand Logo, image",
+        "Workspace Title, text",
+        "KPI Row, frame",
+        "MRR Card, frame",
+        "MRR Value, text",
+        "Conversion Card, frame",
+        "Trial Conversion, text",
+        "Action Bar, frame",
+        "Export Report CTA, instance"
+      ],
+      "layersAfterReload": [
+        "Dashboard Shell, frame",
+        "Top Navigation, frame",
+        "Brand Logo, image",
+        "Workspace Title, text",
+        "KPI Row, frame",
+        "MRR Card, frame",
+        "MRR Value, text",
+        "Conversion Card, frame",
+        "Trial Conversion, text",
+        "Action Bar, frame",
+        "Export Report CTA, instance"
+      ],
+      "screenshot": "rs10-02-after-delete-first.png"
+    }
+  ],
+  "network": {
+    "consoleErrors": [],
+    "pageErrors": [],
+    "failedUrls": [],
+    "externalRequests": []
+  },
+  "error": null
+}

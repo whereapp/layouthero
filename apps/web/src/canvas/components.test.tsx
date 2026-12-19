@@ -278,6 +278,71 @@ describe("M2-04 UI: Screens 24, 47, 48 (Component Library, Variants, Instance In
     expect(layers.getByRole("treeitem", { name: /Button Label/i })).toBeInTheDocument();
   });
 
+  it("DS14: shows component matrix with size/mode/long-label examples, keyboard insertion, and explains disallowed combinations", async () => {
+    const { container } = render(<Harness initialDoc={makeUiComponentDoc()} />);
+    await act(async () => {});
+
+    fireEvent.click(within(container).getByRole("tab", { name: "Library" }));
+    const library = within(screen.getByTestId("library-panel"));
+    fireEvent.click(library.getByRole("tab", { name: "Components" }));
+
+    const section = within(screen.getByTestId("component-library-section"));
+    const matrix = within(section.getByTestId("component-matrix"));
+    expect(matrix.getByTestId("component-matrix-summary")).toHaveTextContent(
+      "ActionButton: 2 wspieranych kombinacji, 2 niedozwolonych",
+    );
+
+    const cells = matrix.getAllByTestId("component-matrix-cell");
+    expect(cells).toHaveLength(4);
+    const supportedCells = cells.filter((cell) => cell.getAttribute("data-supported") === "true");
+    const disallowedCells = cells.filter((cell) => cell.getAttribute("data-supported") === "false");
+    expect(supportedCells).toHaveLength(2);
+    expect(disallowedCells).toHaveLength(2);
+
+    // Disallowed combinations are explained instead of shown as empty examples.
+    for (const cell of disallowedCells) {
+      expect(cell).toHaveTextContent("Niedozwolona kombinacja");
+      expect(cell).toHaveTextContent(/state=disabled/);
+      expect(cell).toHaveTextContent(/is not defined/);
+      expect(within(cell).queryByRole("button")).not.toBeInTheDocument();
+    }
+
+    const primaryCell = supportedCells.find(
+      (cell) => cell.getAttribute("data-combination") === "state=default, tone=primary",
+    )!;
+    expect(primaryCell).toBeTruthy();
+    expect(within(primaryCell).getByTestId("component-matrix-sizes").children).toHaveLength(3);
+    expect(within(primaryCell).getByTestId("component-matrix-modes").children).toHaveLength(2);
+    expect(within(primaryCell).getByTestId("component-matrix-long-label")).toHaveTextContent(
+      "Potwierdź i wyślij formularz do zespołu",
+    );
+
+    // Keyboard Enter inserts the long-label example with the chosen variant.
+    const longButton = within(primaryCell).getByRole("button", {
+      name: /Wstaw długą etykietę dla state=default, tone=primary/,
+    });
+    fireEvent.keyDown(longButton, { key: "Enter" });
+    expect(matrix.getByTestId("component-matrix-status")).toHaveTextContent("klawiatura: tak");
+    expect(matrix.getByTestId("component-matrix-status")).toHaveTextContent("długa etykieta");
+    const inspector = within(container.querySelector<HTMLElement>('aside[aria-label="Inspector"]')!);
+    expect(inspector.getByTestId("instance-source-info")).toHaveTextContent("ActionButton");
+    expect(inspector.getByLabelText(/tpl-btn-label\.text\.characters/)).toHaveValue(
+      "Potwierdź i wyślij formularz do zespołu",
+    );
+
+    // Keyboard Space inserts the standard example for the secondary variant.
+    const secondaryCell = supportedCells.find(
+      (cell) => cell.getAttribute("data-combination") === "state=default, tone=secondary",
+    )!;
+    const standardButton = within(secondaryCell).getByRole("button", {
+      name: /Wstaw standard dla state=default, tone=secondary/,
+    });
+    fireEvent.keyDown(standardButton, { key: " " });
+    expect(matrix.getByTestId("component-matrix-status")).toHaveTextContent("standard");
+    expect(inspector.getByLabelText("tone")).toHaveValue("secondary");
+    expect(inspector.getByLabelText(/tpl-btn-label\.text\.characters/)).toHaveValue("");
+  });
+
   it("preserves resolved instance propagation across master/token edits", () => {
     const doc = makeUiComponentDoc();
     const resolvedBefore = resolveInstance(

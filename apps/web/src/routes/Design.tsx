@@ -7,13 +7,14 @@ import {
   type Node,
   type PreviewResult,
   createId,
+  MAX_ASSET_BYTES,
   MAX_COORDINATE,
   parseId,
   sanitizeSvg,
   sha256Hex,
   validateImage,
   packArchive,
-  unpackArchive,
+  unpackArchiveBytes,
   validateStrict,
   type AssetManifest,
 } from "@layouthero/core";
@@ -26,6 +27,7 @@ import { LayerTree } from "../canvas/LayerTree.tsx";
 import { LibraryPanel } from "../canvas/LibraryPanel.tsx";
 import { InspectorPanel } from "../canvas/InspectorPanel.tsx";
 import { setArtworkThemeCommand } from "../canvas/tokenCommand.ts";
+import { updateNodeCommand } from "../canvas/nodeCommand.ts";
 import type { CanvasBatch, CanvasTool, SceneBox } from "../canvas/types.ts";
 import type { RustRenderer } from "@layouthero/renderer";
 import { EditorChrome } from "../editor/EditorChrome.tsx";
@@ -53,6 +55,13 @@ export interface DesignAssetPersistence {
   remove: (sha256: string) => Promise<StorageResult<{ sha256: string }>>;
 }
 
+export interface LhprojImportSummary {
+  archiveBytes: Uint8Array;
+  title: string;
+  assetCount: number;
+  document: Document;
+}
+
 export interface DesignProps {
   document?: Document;
   pageId?: string;
@@ -62,7 +71,7 @@ export interface DesignProps {
   editor?: EditorSession;
   previewWidth?: number;
   assetPersistence?: DesignAssetPersistence;
-  onImportLhproj?: (document: Document, assets: LoadedAsset[]) => void;
+  onImportLhproj?: (summary: LhprojImportSummary) => Promise<void> | void;
   onOpenCopyProject?: (projectId: string, pageId: string) => void;
 }
 
@@ -87,6 +96,7 @@ export const Design: React.FC<DesignProps> = ({
   const [previewWidthState, setPreviewWidthState] = React.useState(previewWidth);
   const [assets, setAssets] = React.useState<Asset[]>([]);
   const [assetBytes, setAssetBytes] = React.useState<Record<string, Uint8Array>>({});
+  const [assetsLoaded, setAssetsLoaded] = React.useState(assetPersistence === undefined);
   const [projectedNodes, setProjectedNodes] = React.useState<readonly SceneBox[] | null>(null);
   const assetEpoch = React.useRef(0);
   const notifyAsset = React.useRef(editor?.notify);
@@ -168,6 +178,93 @@ export const Design: React.FC<DesignProps> = ({
     }
   };
 
+  const assetUrls = React.useMemo(() => {
+    const urls: Record<string, string> = {};
+    for (const asset of assets) urls[asset.sha256] = asset.url;
+    return urls;
+  }, [assets]);
+
+  const handleReattachAsset = async (
+    nodeId: string,
+    file: File,
+  ): Promise<{ ok: boolean; error?: string }> => {
+    if (!document || !pageId) return { ok: false, error: "Brak aktywnej strony." };
+    const lower = file.name.toLowerCase();
+    const kind: ImportFileKind = lower.endsWith(".svg")
+      ? "svg"
+      : lower.endsWith(".png")
+        ? "png"
+        : lower.endsWith(".jpg") || lower.endsWith(".jpeg")
+          ? "jpeg"
+          : "unknown";
+    if (kind === "unknown") {
+      return { ok: false, error: "Obsługiwane są pliki SVG, PNG i JPEG." };
+    }
+    let data = new Uint8Array(await file.arrayBuffer());
+    if (data.length > MAX_ASSET_BYTES) {
+      return { ok: false, error: `Plik jest zbyt duży (limit ${MAX_ASSET_BYTES} B).` };
+    }
+    let width: number | undefined;
+    let height: number | undefined;
+    if (kind === "svg") {
+      const text = new TextDecoder().decode(data);
+      if (!/<svg[\s>]/i.test(text)) {
+        return { ok: false, error: "Nieprawidłowy SVG: brak elementu <svg>." };
+      }
+      const sanitized = sanitizeSvg(text);
+      const unsupported = sanitized.diagnostics.find((item) => item.severity === "unsupported");
+      if (unsupported) return { ok: false, error: unsupported.message };
+      if (!sanitized.svg) return { ok: false, error: "Nie udało się zabezpieczyć SVG." };
+      data = new TextEncoder().encode(sanitized.svg);
+    } else {
+      const checked = validateImage(data);
+      if (!checked.ok) {
+        return { ok: false, error: checked.errors.join(" ") || "Nieprawidłowy obraz." };
+      }
+      width = checked.info?.width;
+      height = checked.info?.height;
+    }
+    const sha256 = await sha256Hex(data);
+    const mimeType = kind === "svg" ? "image/svg+xml" : kind === "png" ? "image/png" : "image/jpeg";
+    let entry: Asset;
+    if (assetPersistence) {
+      assetEpoch.current += 1;
+      const saved = await assetPersistence.save({ bytes: data, sha256, mimeType });
+      if (!saved.ok) return { ok: false, error: assetErrorText(saved.error) };
+      entry = panelAsset(saved.value);
+      rememberAsset(entry, saved.value.bytes);
+    } else {
+      entry = {
+        id: `asset-${sha256.slice(0, 8)}`,
+        sha256,
+        mime_type: mimeType,
+        byte_size: data.length,
+        width,
+        height,
+        url: dataUrlFor(kind, data),
+      };
+      setAssetBytes((prev) => ({ ...prev, [sha256]: data }));
+      setAssets((prev) =>
+        prev.some((item) => item.sha256 === sha256) ? prev : [...prev, entry],
+      );
+    }
+    const built = updateNodeCommand({
+      document,
+      pageId,
+      id: nodeId,
+      patch: { asset_ref: sha256 },
+    });
+    if (!built.ok) return { ok: false, error: built.message };
+    if (onPreview) {
+      const preview = onPreview(built.batch);
+      if (!preview.ok) return { ok: false, error: preview.error.message };
+    }
+    if (!onCommand) return { ok: false, error: "Brak połączenia z edytorem dokumentu." };
+    const applied = onCommand(built.batch);
+    if (!applied.ok) return { ok: false, error: applied.error.message };
+    return { ok: true };
+  };
+
   const handleImport = async (
     kind: ImportFileKind,
     rawData: Uint8Array,
@@ -182,66 +279,31 @@ export const Design: React.FC<DesignProps> = ({
     }
     if (kind !== "svg" && kind !== "png" && kind !== "jpeg") {
       if (kind !== "lhproj") return;
-      // Parse .lhproj archive: simple length-prefixed format created by handleExportLhproj
-      let offset = 0;
-      const readName = (): string | null => {
-        if (offset + 4 > rawData.length) return null;
-        const nameLen = new DataView(rawData.buffer, rawData.byteOffset + offset, 4).getUint32(0, true);
-        offset += 4;
-        if (offset + nameLen > rawData.length) return null;
-        const name = new TextDecoder().decode(rawData.subarray(offset, offset + nameLen));
-        offset += nameLen;
-        return name;
-      };
-      const readData = (): Uint8Array | null => {
-        if (offset + 4 > rawData.length) return null;
-        const dataLen = new DataView(rawData.buffer, rawData.byteOffset + offset, 4).getUint32(0, true);
-        offset += 4;
-        if (offset + dataLen > rawData.length) return null;
-        const data = rawData.subarray(offset, offset + dataLen);
-        offset += dataLen;
-        return data;
-      };
-      const entries: { name: string; data: Uint8Array }[] = [];
-      while (true) {
-        const name = readName();
-        if (name === null) break;
-        const data = readData();
-        if (data === null) break;
-        entries.push({ name, data });
-      }
-      const unpacked = await unpackArchive(entries);
+      const unpacked = await unpackArchiveBytes(rawData);
       if (!unpacked.ok || !unpacked.archive) {
         editor?.notify?.(`Import failed: ${unpacked.errors.join(", ")}`);
         return;
       }
-      const { manifest, document: importedDocument, assets: importedAssets } = unpacked.archive;
-      if (!importedDocument || typeof importedDocument !== "object") {
+      if (!unpacked.archive.document || typeof unpacked.archive.document !== "object") {
         editor?.notify?.("Import failed: missing document.json");
         return;
       }
-      const doc = importedDocument as Document;
+      const doc = unpacked.archive.document as Document;
       const valid = validateStrict(doc);
       if (!valid.ok) {
         editor?.notify?.(`Import failed: invalid document (${valid.error.message})`);
         return;
       }
-      if (!assetPersistence) {
-        editor?.notify?.("Asset persistence unavailable; cannot store imported assets.");
+      if (!onImportLhproj) {
+        editor?.notify?.("Import .lhproj requires a project target.");
         return;
       }
-      const savedAssets: LoadedAsset[] = [];
-      for (const [sha256, bytes] of Object.entries(importedAssets)) {
-        const manifestEntry = manifest.assets[sha256];
-        const mimeType = manifestEntry?.mime_type ?? "image/svg+xml";
-        const width = manifestEntry?.dimensions?.width ?? null;
-        const height = manifestEntry?.dimensions?.height ?? null;
-        const saved = await assetPersistence.save({ bytes, sha256, mimeType, width, height });
-        if (saved.ok) savedAssets.push(saved.value);
-        else editor?.notify?.(`Failed to store asset ${sha256.slice(0, 8)}: ${assetErrorText(saved.error)}`);
-      }
-      onImportLhproj?.(doc, savedAssets);
-      editor?.notify?.(`Imported .lhproj: ${doc.manifest.title} (${savedAssets.length} assets)`);
+      await onImportLhproj({
+        archiveBytes: rawData,
+        title: valid.value.manifest.title,
+        assetCount: Object.keys(unpacked.archive.assets).length,
+        document: valid.value,
+      });
       return;
     }
     const sha256 = await sha256Hex(data);
@@ -315,45 +377,17 @@ export const Design: React.FC<DesignProps> = ({
         source: asset.source ?? undefined,
       };
     }
-    const packed = packArchive({
+    const packed = await packArchive({
       document,
       assets: assetBytesMap,
       manifest,
     });
-    if (!packed.ok || !packed.archive) {
+    if (!packed.ok || !packed.archive || !packed.bytes) {
       editor?.notify?.(`Export failed: ${packed.errors.join(", ")}`);
       return;
     }
-    const encoder = new TextEncoder();
-    const entries: { name: string; data: Uint8Array }[] = [
-      { name: "manifest.json", data: encoder.encode(JSON.stringify(manifest, null, 2)) },
-      { name: "document.json", data: encoder.encode(JSON.stringify(document)) },
-      ...Object.entries(assetBytesMap).map(([sha, data]) => ({
-        name: `assets/${sha}`,
-        data,
-      })),
-    ];
-    // Create a simple archive format (concatenated entries with length prefixes)
-    // For a real .lhproj, we'd use a proper zip library, but this matches the unpackArchive format
-    let totalSize = 0;
-    for (const entry of entries) totalSize += entry.data.length + entry.name.length + 8;
-    const archiveBytes = new Uint8Array(totalSize);
-    let offset = 0;
-    for (const entry of entries) {
-      const nameBytes = encoder.encode(entry.name);
-      const nameLen = new DataView(new ArrayBuffer(4));
-      nameLen.setUint32(0, nameBytes.length, true);
-      archiveBytes.set(new Uint8Array(nameLen.buffer), offset);
-      offset += 4;
-      archiveBytes.set(nameBytes, offset);
-      offset += nameBytes.length;
-      const dataLen = new DataView(new ArrayBuffer(4));
-      dataLen.setUint32(0, entry.data.length, true);
-      archiveBytes.set(new Uint8Array(dataLen.buffer), offset);
-      offset += 4;
-      archiveBytes.set(entry.data, offset);
-      offset += entry.data.length;
-    }
+    const archiveBytes = new Uint8Array(packed.bytes.byteLength);
+    archiveBytes.set(packed.bytes);
     const url = URL.createObjectURL(new Blob([archiveBytes], { type: "application/octet-stream" }));
     const link = window.document.createElement("a");
     link.href = url;
@@ -383,11 +417,16 @@ export const Design: React.FC<DesignProps> = ({
   const artworkTheme = document ? effectiveArtworkTheme(document) : "light";
 
   React.useEffect(() => {
-    if (!assetPersistence) return;
+    if (!assetPersistence) {
+      setAssetsLoaded(true);
+      return;
+    }
+    setAssetsLoaded(false);
     const ticket = ++assetEpoch.current;
     let cancelled = false;
     void assetPersistence.load().then((result) => {
       if (cancelled || ticket !== assetEpoch.current) return;
+      setAssetsLoaded(true);
       if (!result.ok) {
         notifyAsset.current?.(assetErrorText(result.error));
         return;
@@ -705,6 +744,9 @@ export const Design: React.FC<DesignProps> = ({
         onSceneChange={setProjectedNodes}
         previewWidth={previewWidthState}
         onPreviewWidthChange={setPreviewWidthState}
+        assetUrls={assetUrls}
+        assetsLoading={!assetsLoaded}
+        onReattachAsset={handleReattachAsset}
       />
           )}
         </section>

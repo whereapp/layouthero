@@ -1,5 +1,5 @@
 import * as React from "react";
-import type { ArtworkTheme, Document } from "@layouthero/core";
+import { MAX_ARCHIVE_BYTES, type ArtworkTheme, type Document } from "@layouthero/core";
 import {
   MAX_RECOVERY_BUNDLE_BYTES,
   StorageError,
@@ -47,6 +47,7 @@ export interface ProjectsActions {
   ) => Promise<RestoreProjectResult | null>;
   deleteTrashedProject: (projectId: string, expectedTrashRevision: number) => Promise<boolean>;
   restoreCopy: (file: File) => Promise<void>;
+  importArchive: (file: File) => Promise<{ projectId: string; title: string } | null>;
   exportRecoveryJson: (projectId: string) => Promise<string | null>;
   refresh: () => Promise<void>;
 }
@@ -367,6 +368,33 @@ export function useProjects({
     }
   }, [repo, load]);
 
+  const importArchive = React.useCallback(
+    async (file: File): Promise<{ projectId: string; title: string } | null> => {
+      setStatus("saving");
+      setError(null);
+      try {
+        if (file.size > MAX_ARCHIVE_BYTES) {
+          setError("Plik archiwum .lhproj jest za duży.");
+          return null;
+        }
+        const bytes = new Uint8Array(await file.arrayBuffer());
+        const result = await repo.importProjectArchive({ bytes });
+        if (!result.ok) {
+          setError(userMessage(result.error));
+          return null;
+        }
+        await load();
+        return { projectId: result.value.projectId, title: result.value.title };
+      } catch (err) {
+        setError(userMessage(err));
+        return null;
+      } finally {
+        setStatus("idle");
+      }
+    },
+    [repo, load],
+  );
+
   const exportRecoveryJson = React.useCallback(
     async (projectId: string): Promise<string | null> => {
       setError(null);
@@ -401,6 +429,7 @@ export function useProjects({
     restoreFromTrash,
     deleteTrashedProject,
     restoreCopy,
+    importArchive,
     exportRecoveryJson,
     refresh: load,
   };

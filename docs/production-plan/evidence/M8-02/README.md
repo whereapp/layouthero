@@ -1,31 +1,30 @@
 # M8-02 — Tablet precision editing and mobile simple edits
 
 ## Status
-Prepared. Awaiting maintainer review. No tag/release implied.
+**Automated model tests passed; no native touch/pen device run.** Hardware and manual gates pending; no release implied.
 
 ## Acceptance (BACKLOG.md: M8-02)
-"Touch/pen gesture and recovery tests; platform-specific limitations." Dependencies: M8-01 (done), M7-02 (done).
+"Touch/pen gesture and recovery tests; platform-specific limitations." Dependencies: M8-01, M7-02.
 
-## Deliverable
-- `docs/production-plan/M8-02-tablet-editing.md` — tablet/mobile editing spec with:
-  - Touch/pen gestures: pan, pinch-to-zoom, tap select, long press context menu, stylus anchor point/handle editing; gestures mapped to validated commands (M1-03)
-  - Precision editing (tablet): anchor point add/delete/move, Bézier handle, point type convert, path open/close; alignment/snapping; numeric input; keyboard alternative
-  - Simple edits (mobile): text, color/fill/stroke, move, resize, undo/redo; unsupported actions hidden or "open on desktop" prompt
-  - Recovery tests: two-tab/device conflict via revision-based conflict, save/reopen/export recovery, recovery bundle, invalid batch leaves original unchanged
-  - Platform-specific limitations: iOS requires Mac (not built), Android not in scope, touch precision lower than mouse/keyboard, simplified mobile inspector
-  - Dependencies satisfied (M8-01, M7-02), known limitations, signoff
+## Implementation
+- `packages/platform/src/tablet.ts` — `detectGesture` (tap, long-press, swipe, pen-tap, pen-drag, pinch, two-finger pan, disable option), `applyCanvasGesture` (V4 M8-02.01: pinch/two-finger pan change camera viewport only and never touch node geometry, unrecognised gestures return diagnostics), `applyPenAction` / `applyNumericPenInput` (path anchors/handles/snap, numeric parity), mobile simple-edit allow-list with `OPEN_ON_DESKTOP` for unsupported actions, IME commit/cancel session, `createSuspendableEditSession` / `resumeSuspendableEditSession` (V4 M8-02.01: checkpoint with document + undo/redo cursor, resume, undo, redo, rejected invalid checkpoint).
+- Spec: `docs/production-plan/M8-02-tablet-editing.md`.
+- Tests: `packages/platform/src/c7-02.test.ts` (7 tests), `packages/platform/src/m8.test.ts` (M8-02.01). Evidence: `v4-evidence.json` and `docs/competitive/evidence/C7-02/device-test-report.json`.
 
-## Source of truth
-SCREENS.md view 90; builds on M1-08, M1-09, M6-10. No dedicated V3 screen views.
+## Automated results (Linux x64, node v22.23.5)
+- Pinch (two touch pointers, distance 100 → 150) was recognised with scale `1.5`; viewport zoom changed `1 → 1.5` with `documentTouched: false` and node geometry unchanged. Two-finger pan `dx: 20, dy: 0` moved only the camera and left node geometry unchanged. Empty input produced `GESTURE_NOT_RECOGNISED`.
+- Pen drag was distinguished from touch swipe (`pen-drag` vs `swipe`).
+- Touch/pen drag moved the layer by `(24, 8)` through a validated `UpdateNode` command (20,24 → 44,32, width 120); after suspend the checkpoint (revision 2) was resumed with geometry restored, undo restored (20,24), redo restored (44,32), and numeric input `(44, 32)` on a fresh session produced the same canonical geometry/nodes without manifest-cursor fields.
+- Invalid checkpoint JSON was rejected with `INVALID_CHECKPOINT`.
+- Earlier C7-02 cases still cover pen pixel/node snap, numeric parity, mobile simple edits with undo/redo, IME commit/cancel and offline conflict recovery.
 
-## Validation
-- Reviewed against SCREENS.md, M1-08, M1-09, M6-10, PRODUCT.md, QUALITY.md, BACKLOG.md
-- No code changes; no build/test impact
-- No secrets, credentials, or real endpoints
+## Pending / not claimed
+- No real iPad/iPhone touch or Apple Pencil hardware run, no OS sleep/process-kill recovery test, no real-device IME or manual keyboard-alternative audit.
+- Platform limitations: iOS requires macOS/Xcode (not available here); Android is out of alpha scope.
+- Maintainer C6-08/C7 gates and release approval remain open.
 
-## Gate
-Maintainer review required before M8-02 signoff (HANDOFF.md). Link one focused PR with task ID M8-02.
-
-## Next (M8+)
-- M8 complete after M8-02 signoff
-- M9-01 Extension SDK and ecosystem (depends M6-12 — done)
+## Reproduce
+```sh
+pnpm --filter @layouthero/platform run test
+pnpm --filter @layouthero/platform run lint
+```

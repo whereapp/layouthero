@@ -88,6 +88,47 @@ pub struct MeasuredParagraph {
     pub descender: f32,
 }
 
+/// One line of a pinned paragraph measurement.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct ParagraphLineMetrics {
+    pub start: usize,
+    pub end: usize,
+    pub width: f32,
+    pub height: f32,
+    pub baseline_y: f32,
+}
+
+/// Layout-facing paragraph metrics using the same pinned-font line height and
+/// line-break plan as [`shape_pinned_ink`].
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct ParagraphMetrics {
+    pub lines: Vec<ParagraphLineMetrics>,
+    pub width: f32,
+    pub height: f32,
+    pub ascender: f32,
+    pub descender: f32,
+    pub line_height: f32,
+    pub font_size: f32,
+    pub font_id: String,
+}
+
+/// Metrics of the primary face in a registered pinned font chain.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct PinnedFontMetrics {
+    pub font_id: String,
+    pub font_name: String,
+    pub data_hash: String,
+    pub license: String,
+    pub units_per_em: u16,
+    pub hhea_ascent_units: i16,
+    pub hhea_descent_units: i16,
+    pub hhea_line_gap_units: i16,
+    pub ascent_ratio: f32,
+    pub descender_ratio: f32,
+    pub line_gap_ratio: f32,
+    pub line_height_ratio: f32,
+}
+
 /// Missing-font diagnostic (not silently substituted).
 #[derive(Debug, Clone, Serialize, Deserialize)]
 pub enum FontDiagnostic {
@@ -340,6 +381,58 @@ pub struct ShapedInkReport {
 
 const FLATTEN_STEPS: u16 = 8;
 
+/// Measure `text` with a registered pinned font ID and its fallback chain.
+///
+/// The line height, ascent, baseline step and line breaks match [`shape_pinned_ink`],
+/// so layout boxes and rendered ink use the same paragraph flow. Tokens wider than
+/// `max_width` are broken between clusters instead of overflowing the paragraph.
+///
+/// # Errors
+/// Returns [`TextError::MissingFont`] for an unregistered font, or [`TextError`]
+/// when shaping fails.
+pub fn measure_pinned_paragraph(
+    font_id: &str,
+    text: &str,
+    font_size: f32,
+    max_width: f32,
+) -> Result<ParagraphMetrics, TextError> {
+    let chain = pinned_font_chain(font_id).ok_or_else(|| {
+        let id = Id::parse(font_id)
+            .unwrap_or_else(|_| Id::parse("unknown-font").expect("static font id"));
+        TextError::MissingFont(id)
+    })?;
+    measure_paragraph_with_chain(&chain, font_id, text, font_size, max_width)
+}
+
+/// Metrics of the primary face in the pinned chain for `font_id`.
+///
+/// # Errors
+/// Returns [`TextError::MissingFont`] for an unregistered font, or [`TextError`]
+/// when the pinned face cannot be parsed.
+pub fn pinned_font_metrics(font_id: &str) -> Result<PinnedFontMetrics, TextError> {
+    let chain = pinned_font_chain(font_id).ok_or_else(|| {
+        let id = Id::parse(font_id)
+            .unwrap_or_else(|_| Id::parse("unknown-font").expect("static font id"));
+        TextError::MissingFont(id)
+    })?;
+    let (face, bytes) = &chain[0];
+    let entry = FontEntry::from_bytes(face.clone(), bytes, 1.0)?;
+    Ok(PinnedFontMetrics {
+        font_id: face.id.as_str().to_string(),
+        font_name: face.name.clone(),
+        data_hash: face.data_hash.clone(),
+        license: face.license.clone(),
+        units_per_em: entry.units_per_em,
+        hhea_ascent_units: entry.hhea_ascent,
+        hhea_descent_units: entry.hhea_descent,
+        hhea_line_gap_units: entry.hhea_line_gap,
+        ascent_ratio: entry.ascent,
+        descender_ratio: entry.descent,
+        line_gap_ratio: entry.line_height - entry.ascent - entry.descent,
+        line_height_ratio: entry.line_height,
+    })
+}
+
 /// Shape `text` using a registered pinned OFL font ID and its pinned OFL fallback chain.
 ///
 /// # Errors
@@ -387,7 +480,12 @@ struct FontEntry<'a> {
     font: Font<'a>,
     scale: f32,
     ascent: f32,
+    descent: f32,
     line_height: f32,
+    units_per_em: u16,
+    hhea_ascent: i16,
+    hhea_descent: i16,
+    hhea_line_gap: i16,
 }
 
 impl<'a> FontEntry<'a> {
@@ -415,15 +513,24 @@ impl<'a> FontEntry<'a> {
             .hhea()
             .map_err(|err| TextError::Shape(face.id.clone(), err.to_string()))?;
         let ascent = f32::from(hhea.ascent) * scale;
+        let descent = -f32::from(hhea.descent) * scale;
         let line_units =
             i32::from(hhea.ascent) - i32::from(hhea.descent) + i32::from(hhea.line_gap);
         let line_height = line_units as f32 * scale;
+        let units_per_em = u16::try_from(upem as u32).map_err(|_| {
+            TextError::Shape(face.id.clone(), format!("units per em {upem} out of range"))
+        })?;
         Ok(Self {
             face,
             font: font.clone(),
             scale,
             ascent,
+            descent,
             line_height,
+            units_per_em,
+            hhea_ascent: hhea.ascent,
+            hhea_descent: hhea.descent,
+            hhea_line_gap: hhea.line_gap,
         })
     }
 
@@ -824,6 +931,46 @@ fn plan_paragraph_lines(
                 continue;
             }
 
+            if wrap_enabled && tok.width > max_width {
+                let chunks = split_overlong_token(bidi, fonts, &tok, max_width)?;
+                if has_non_ws {
+                    if let Some((ls, le, _)) = cur_line.take() {
+                        plans.push(LinePlan {
+                            range: ls..le,
+                            is_rtl: para.is_rtl(),
+                            hard_break: false,
+                        });
+                    }
+                    pending_ws_width = 0.0;
+                    has_non_ws = false;
+                }
+                for (idx, chunk) in chunks.into_iter().enumerate() {
+                    if idx == 0 {
+                        if let Some((ls, _le, lw)) = cur_line {
+                            if lw + chunk.width <= max_width {
+                                cur_line = Some((ls, chunk.range.end, lw + chunk.width));
+                            } else {
+                                cur_line = Some((chunk.range.start, chunk.range.end, chunk.width));
+                            }
+                        } else {
+                            cur_line = Some((chunk.range.start, chunk.range.end, chunk.width));
+                        }
+                    } else {
+                        if let Some((ls, le, _)) = cur_line.take() {
+                            plans.push(LinePlan {
+                                range: ls..le,
+                                is_rtl: para.is_rtl(),
+                                hard_break: false,
+                            });
+                        }
+                        cur_line = Some((chunk.range.start, chunk.range.end, chunk.width));
+                    }
+                    pending_ws_width = 0.0;
+                    has_non_ws = true;
+                }
+                continue;
+            }
+
             if let Some((ls, le, lw)) = cur_line {
                 if has_non_ws && wrap_enabled && lw + pending_ws_width + tok.width > max_width {
                     plans.push(LinePlan {
@@ -854,7 +1001,168 @@ fn plan_paragraph_lines(
         }
     }
 
+    if plans.is_empty() {
+        plans.push(LinePlan {
+            range: 0..0,
+            is_rtl: false,
+            hard_break: false,
+        });
+    }
+
     Ok(plans)
+}
+
+fn split_overlong_token(
+    bidi: &BidiParagraph,
+    fonts: &[FontEntry<'_>],
+    token: &WordToken,
+    max_width: f32,
+) -> Result<Vec<WordToken>, TextError> {
+    let text = bidi.text();
+    let mut chunks = Vec::new();
+    let mut chunk_start = token.range.start;
+    let mut scan = token.range.start;
+    let mut fit_end = chunk_start;
+    let mut fit_width = 0.0;
+
+    while scan < token.range.end {
+        let next = next_cluster_end(text, scan, token.range.end);
+        let width = measure_logical_slice(bidi, fonts, chunk_start..next)?;
+        if width <= max_width {
+            fit_end = next;
+            fit_width = width;
+            scan = next;
+        } else if fit_end > chunk_start {
+            chunks.push(WordToken {
+                range: chunk_start..fit_end,
+                is_ws: false,
+                width: fit_width,
+            });
+            chunk_start = fit_end;
+            scan = fit_end;
+            fit_end = chunk_start;
+            fit_width = 0.0;
+        } else {
+            chunks.push(WordToken {
+                range: chunk_start..next,
+                is_ws: false,
+                width,
+            });
+            chunk_start = next;
+            scan = next;
+            fit_end = chunk_start;
+            fit_width = 0.0;
+        }
+    }
+
+    if fit_end > chunk_start {
+        let width = measure_logical_slice(bidi, fonts, chunk_start..fit_end)?;
+        chunks.push(WordToken {
+            range: chunk_start..fit_end,
+            is_ws: false,
+            width,
+        });
+    }
+
+    Ok(chunks)
+}
+
+fn next_cluster_end(text: &str, start: usize, limit: usize) -> usize {
+    let Some(first) = text[start..limit].chars().next() else {
+        return limit;
+    };
+    let mut end = start + first.len_utf8();
+    let mut after_zwj = first == '\u{200D}';
+    while end < limit {
+        let Some(ch) = text[end..limit].chars().next() else {
+            break;
+        };
+        if after_zwj || is_cluster_extension(ch) {
+            end += ch.len_utf8();
+            after_zwj = ch == '\u{200D}';
+        } else {
+            break;
+        }
+    }
+    end
+}
+
+fn is_cluster_extension(ch: char) -> bool {
+    matches!(
+        u32::from(ch),
+        0x0300..=0x036F
+            | 0x0483..=0x0489
+            | 0x0591..=0x05BD
+            | 0x05BF
+            | 0x05C1..=0x05C2
+            | 0x05C4..=0x05C5
+            | 0x05C7
+            | 0x0610..=0x061A
+            | 0x064B..=0x065F
+            | 0x0670
+            | 0x06D6..=0x06ED
+            | 0x1AB0..=0x1AFF
+            | 0x1DC0..=0x1DFF
+            | 0x200C..=0x200D
+            | 0x2060
+            | 0x20D0..=0x20FF
+            | 0xFE00..=0xFE0F
+            | 0xFE20..=0xFE2F
+            | 0x1F3FB..=0x1F3FF
+            | 0xE0100..=0xE01EF
+    )
+}
+
+fn measure_paragraph_with_chain(
+    chain: &[(FontFace, &[u8])],
+    font_id: &str,
+    text: &str,
+    font_size: f32,
+    max_width: f32,
+) -> Result<ParagraphMetrics, TextError> {
+    let mut fonts = Vec::with_capacity(chain.len());
+    for (face, bytes) in chain {
+        fonts.push(FontEntry::from_bytes(face.clone(), bytes, font_size)?);
+    }
+    let primary = &fonts[0];
+    let bidi = BidiParagraph::new(text, None);
+    let line_plans = plan_paragraph_lines(&bidi, &fonts, max_width)?;
+    let mut lines = Vec::with_capacity(line_plans.len());
+    let mut cursor_y = 0.0_f32;
+    let mut max_width_used = 0.0_f32;
+
+    for plan in line_plans {
+        let width = if plan.range.is_empty() {
+            0.0
+        } else {
+            let (_, width) = shape_visual_line(&bidi, &fonts, plan.range.clone(), None)?;
+            width
+        };
+        max_width_used = f32::max(max_width_used, width);
+        lines.push(ParagraphLineMetrics {
+            start: plan.range.start,
+            end: plan.range.end,
+            width,
+            height: primary.line_height,
+            baseline_y: cursor_y + primary.ascent,
+        });
+        cursor_y += primary.line_height;
+    }
+
+    Ok(ParagraphMetrics {
+        lines,
+        width: max_width_used,
+        height: cursor_y,
+        ascender: primary.ascent,
+        descender: primary.descent,
+        line_height: primary.line_height,
+        font_size,
+        font_id: if font_id.is_empty() {
+            primary.face.id.as_str().to_string()
+        } else {
+            font_id.to_string()
+        },
+    })
 }
 
 fn shape_ink_with_chain(
@@ -1193,5 +1501,80 @@ mod tests {
             rw_max_y > rs_max_y + 10.0,
             "expected rtl second line y: {rw_max_y} vs {rs_max_y}"
         );
+    }
+
+    #[test]
+    fn pinned_paragraph_metrics_use_hhea_and_break_unbroken_tokens() {
+        let font = pinned_font_metrics(PINNED_FONT_ID).unwrap();
+        assert_eq!(font.font_id, PINNED_FONT_ID);
+        assert_eq!(
+            font.data_hash,
+            "sha256:64f8be6e55c37e32ef03da99714bf3aa58b8f2099bfe4f759a7578e3b8291123"
+        );
+        assert_eq!(font.units_per_em, 2048);
+        assert_eq!(font.hhea_ascent_units, 1984);
+        assert_eq!(font.hhea_descent_units, -494);
+        assert_eq!(font.hhea_line_gap_units, 0);
+        assert!((font.line_height_ratio - 2478.0 / 2048.0).abs() < 1e-6);
+
+        let one = measure_pinned_paragraph(PINNED_FONT_ID, "Forma", 32.0, f32::INFINITY).unwrap();
+        assert_eq!(one.lines.len(), 1);
+        assert!((one.ascender - 31.0).abs() < 1e-4);
+        assert!((one.descender - 7.71875).abs() < 1e-4);
+        assert!((one.line_height - 38.71875).abs() < 1e-4);
+        assert!((one.height - 38.71875).abs() < 1e-4);
+
+        let title_390 = measure_pinned_paragraph(
+            PINNED_FONT_ID,
+            "Przedmioty, które zmieniają przestrzeń",
+            32.0,
+            342.0,
+        )
+        .unwrap();
+        assert_eq!(title_390.lines.len(), 2);
+        assert!((title_390.height - 77.4375).abs() < 1e-4);
+        let title_320 = measure_pinned_paragraph(
+            PINNED_FONT_ID,
+            "Przedmioty, które zmieniają przestrzeń",
+            32.0,
+            272.0,
+        )
+        .unwrap();
+        assert_eq!(title_320.lines.len(), 3);
+        assert!((title_320.height - 116.15625).abs() < 1e-4);
+        for (width, titled) in [(272.0, &title_320), (342.0, &title_390)] {
+            let no_space = measure_pinned_paragraph(
+                PINNED_FONT_ID,
+                "Przedmioty,którezmieniająprzestrzeń",
+                32.0,
+                width,
+            )
+            .unwrap();
+            assert_eq!(no_space.lines.len(), titled.lines.len());
+            assert!((no_space.height - titled.height).abs() < 1e-4);
+        }
+
+        let unbroken = "AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA";
+        let broken = measure_pinned_paragraph(PINNED_FONT_ID, unbroken, 32.0, 80.0).unwrap();
+        assert!(broken.lines.len() > 1);
+        assert!(broken.lines.iter().all(|line| line.width <= 80.001));
+        let joined: String = broken
+            .lines
+            .iter()
+            .map(|line| &unbroken[line.start..line.end])
+            .collect();
+        assert_eq!(joined, unbroken);
+
+        let ink = shape_pinned_ink(
+            PINNED_FONT_ID,
+            "Przedmioty, które zmieniają przestrzeń",
+            32.0,
+            342.0,
+            0.0,
+            0.0,
+        )
+        .unwrap();
+        let (_, _, _, max_y) = contour_bbox(&ink.contours).unwrap();
+        assert!(max_y > one.height && max_y <= title_390.height + 0.5);
     }
 }

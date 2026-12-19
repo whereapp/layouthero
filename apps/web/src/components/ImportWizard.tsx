@@ -8,6 +8,7 @@ import { Drawer } from "./Drawer";
 import {
   sanitizeSvg,
   validateImage,
+  MAX_ARCHIVE_BYTES,
   MAX_ASSET_BYTES,
 } from "@layouthero/core";
 
@@ -70,11 +71,12 @@ export const ImportWizard: React.FC<ImportWizardProps> = ({
     setData(bytes);
 
     // Size cap check.
-    if (bytes.length > MAX_ASSET_BYTES) {
+    const maxBytes = detectedKind === "lhproj" ? MAX_ARCHIVE_BYTES : MAX_ASSET_BYTES;
+    if (bytes.length > maxBytes) {
       setDiagnostics([
         {
           kind: "error",
-          message: `File too large (${bytes.length} bytes > ${MAX_ASSET_BYTES} bytes).`,
+          message: `File too large (${bytes.length} bytes > ${maxBytes} bytes).`,
         },
       ]);
       return;
@@ -143,7 +145,7 @@ export const ImportWizard: React.FC<ImportWizardProps> = ({
 
   return (
     <Drawer isOpen={isOpen} onClose={onClose} title="Import file">
-      <div style={{ display: "flex", flexDirection: "column", gap: 16, minWidth: 320 }}>
+      <div style={{ display: "flex", flexDirection: "column", gap: 16, width: "100%", maxWidth: "100%" }}>
         {stage === "picking" && (
           <>
             <label htmlFor={fileInputId} style={{ fontSize: 14, color: "var(--muted)" }}>
@@ -165,6 +167,7 @@ export const ImportWizard: React.FC<ImportWizardProps> = ({
             {diagnostics.map((d, i) => (
               <div
                 key={i}
+                role={d.kind === "error" ? "alert" : "status"}
                 style={{
                   padding: 8,
                   borderRadius: 6,

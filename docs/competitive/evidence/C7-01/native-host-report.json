@@ -1,0 +1,271 @@
+{
+  "gate": "C7-01",
+  "requirement": "M7-01/M7-02 — native host SDK, signed update/recovery, per-OS release gates",
+  "generatedAt": "2026-12-19T15:38:21.216Z",
+  "host": {
+    "node": "v22.23.5",
+    "platform": "linux",
+    "arch": "x64"
+  },
+  "status": "AUTOMATED CONTRACT EVIDENCE ONLY — NATIVE BINARIES NOT BUILT",
+  "dependencyGate": {
+    "C6_08": "NO-GO TODAY — PENDING MAINTAINER (C7-01 remains gated; no beta or desktop release)"
+  },
+  "deliverable": "native host build/test records (contract tests on Linux; per-OS builds pending)",
+  "nativeTargets": [
+    {
+      "target": "macos-arm64",
+      "firstHost": true,
+      "order": 1,
+      "buildStatus": "NOT BUILT",
+      "nativeUiBuilt": false,
+      "signed": false,
+      "testedOnThisHost": false,
+      "reason": "requires macOS/Xcode/Swift toolchain and signed Apple artifact; not available in this Linux environment"
+    },
+    {
+      "target": "macos-x64",
+      "firstHost": false,
+      "order": 2,
+      "buildStatus": "NOT BUILT",
+      "nativeUiBuilt": false,
+      "signed": false,
+      "testedOnThisHost": false,
+      "reason": "requires macOS/Xcode/Swift toolchain and signed Apple artifact; not available in this Linux environment"
+    },
+    {
+      "target": "windows-x64",
+      "firstHost": false,
+      "order": 3,
+      "buildStatus": "NOT BUILT",
+      "nativeUiBuilt": false,
+      "signed": false,
+      "testedOnThisHost": false,
+      "reason": "requires Windows toolchain and Authenticode signing; not available in this Linux environment"
+    },
+    {
+      "target": "linux-x64",
+      "firstHost": false,
+      "order": 4,
+      "buildStatus": "NOT BUILT",
+      "nativeUiBuilt": false,
+      "signed": false,
+      "testedOnThisHost": false,
+      "reason": "Linux contract logic is tested, but no native UI binary or signed package is built"
+    }
+  ],
+  "macosFirst": true,
+  "sketchLaneAppleSilicon": {
+    "status": "PENDING HARDWARE",
+    "measured": null,
+    "reason": "Apple Silicon macOS runner with Sketch comparison lane is not available"
+  },
+  "sdk": {
+    "version": "1.0.0",
+    "capabilityMatrix": {
+      "firstHost": "macos-arm64",
+      "targetOrder": [
+        "macos-arm64",
+        "macos-x64",
+        "windows-x64",
+        "linux-x64"
+      ],
+      "requirements": {
+        "nativeUi": "actual native UI; WebView-based UI is rejected by validateHostAdapter",
+        "accessibility": [
+          "semanticRoles",
+          "keyboardReachable",
+          "focusVisible",
+          "announcesStateChanges",
+          "reducedMotion",
+          "zoom200",
+          "screenReaderLabels"
+        ],
+        "offline": "local project storage, undo/redo and reopen without network",
+        "mcp": "local proposal -> explicit approval -> apply loop",
+        "keychain": "OS keychain access requires explicit permission; secrets never enter project JSON or logs",
+        "release": "signed artifact, optional notarization for macOS, update/rollback with data preserved"
+      }
+    }
+  },
+  "adapterCases": [
+    {
+      "id": "valid-macos-arm64",
+      "ok": true,
+      "codes": []
+    },
+    {
+      "id": "valid-linux-x64",
+      "ok": true,
+      "codes": []
+    },
+    {
+      "id": "webview-rejected",
+      "ok": false,
+      "codes": [
+        "WEBVIEW_NOT_ALLOWED"
+      ]
+    },
+    {
+      "id": "not-native-ui-rejected",
+      "ok": false,
+      "codes": [
+        "NATIVE_UI_REQUIRED"
+      ]
+    },
+    {
+      "id": "accessibility-gap",
+      "ok": false,
+      "codes": [
+        "ACCESSIBILITY_GAP:keyboardReachable"
+      ]
+    },
+    {
+      "id": "unsigned-linux-rejected",
+      "ok": false,
+      "codes": [
+        "SIGNING_PENDING"
+      ]
+    },
+    {
+      "id": "macos-unsigned-not-notarized",
+      "ok": false,
+      "codes": [
+        "SIGNING_PENDING",
+        "NOTARIZATION_PENDING"
+      ]
+    },
+    {
+      "id": "keychain-permission-missing",
+      "ok": false,
+      "codes": [
+        "KEYCHAIN_CONTRACT"
+      ]
+    }
+  ],
+  "offlineEdit": {
+    "editApplied": true,
+    "revisionAfterEdit": 2,
+    "persistedToStorage": true,
+    "reopenedRevision": 2,
+    "reopenedGeometryPreserved": true,
+    "undoRestoredOriginal": true,
+    "redoRestoredEdit": true
+  },
+  "mcpLocalLoop": {
+    "readToolsWorked": true,
+    "proposalCreated": true,
+    "documentUnchangedBeforeApproval": true,
+    "unapprovedApplyBlocked": true,
+    "nonOwnerApprovalBlocked": true,
+    "ownerApprovalAccepted": true,
+    "approvedApplyWorked": true,
+    "revisionAfterApply": 5,
+    "persistedAfterApply": true
+  },
+  "keychain": {
+    "deniedWithoutPermission": true,
+    "deniedCode": "KEYCHAIN_PERMISSION_REQUIRED",
+    "allowedWithPermission": true,
+    "secretRoundTripped": true,
+    "auditEntries": 4,
+    "secretInAuditLog": false,
+    "secretInProjectJson": false
+  },
+  "updateAndRecovery": {
+    "updateCheckPolicy": {
+      "autoCheck": false,
+      "networkCalled": false,
+      "status": "disabled-by-default",
+      "reason": "automatic update checks are disabled; a user-initiated opt-in is required"
+    },
+    "validUpdate": {
+      "ok": true,
+      "code": "OK",
+      "state": {
+        "version": "0.2.0",
+        "projects": {
+          "proj-c701": "{\"components\":[],\"manifest\":{\"active_branch\":null,\"created_at\":\"2026-12-19T00:00:00.000Z\",\"document_id\":\"doc-c701\",\"format_version\":1,\"pages\":[{\"id\":\"page-1\",\"name\":\"Page 1\",\"nodes\":[{\"asset_ref\":null,\"children\":[\"box-1\"],\"component_ref\":null,\"geometry\":{\"height\":300,\"rotation\":0,\"width\":400,\"x\":0,\"y\":0},\"id\":\"root\",\"kind\":\"frame\",\"layout\":\"none\",\"locked\":false,\"max\":[10000,10000],\"min\":[0,0],\"name\":\"root\",\"overrides\":{},\"paint\":{\"solid\":{\"a\":255,\"b\":245,\"g\":245,\"r\":245}},\"parent_id\":null,\"semantic_role\":null,\"size_mode\":[\"fixed\",\"fixed\"],\"visible\":true},{\"asset_ref\":null,\"children\":[],\"component_ref\":null,\"geometry\":{\"height\":64,\"rotation\":0,\"width\":120,\"x\":20,\"y\":24},\"id\":\"box-1\",\"kind\":\"rect\",\"layout\":\"none\",\"locked\":false,\"max\":[10000,10000],\"min\":[0,0],\"name\":\"box-1\",\"overrides\":{},\"paint\":{\"solid\":{\"a\":255,\"b\":216,\"g\":78,\"r\":29}},\"parent_id\":\"root\",\"semantic_role\":null,\"size_mode\":[\"fixed\",\"fixed\"],\"visible\":true}],\"ordered_root_ids\":[\"root\"]}],\"project_id\":\"proj-c701\",\"revision\":1,\"title\":\"C7-01 host fixture\",\"updated_at\":\"2026-12-19T00:00:00.000Z\"},\"tokens\":[]}"
+        }
+      },
+      "backup": {
+        "version": "0.1.0",
+        "projects": {
+          "proj-c701": "{\"components\":[],\"manifest\":{\"active_branch\":null,\"created_at\":\"2026-12-19T00:00:00.000Z\",\"document_id\":\"doc-c701\",\"format_version\":1,\"pages\":[{\"id\":\"page-1\",\"name\":\"Page 1\",\"nodes\":[{\"asset_ref\":null,\"children\":[\"box-1\"],\"component_ref\":null,\"geometry\":{\"height\":300,\"rotation\":0,\"width\":400,\"x\":0,\"y\":0},\"id\":\"root\",\"kind\":\"frame\",\"layout\":\"none\",\"locked\":false,\"max\":[10000,10000],\"min\":[0,0],\"name\":\"root\",\"overrides\":{},\"paint\":{\"solid\":{\"a\":255,\"b\":245,\"g\":245,\"r\":245}},\"parent_id\":null,\"semantic_role\":null,\"size_mode\":[\"fixed\",\"fixed\"],\"visible\":true},{\"asset_ref\":null,\"children\":[],\"component_ref\":null,\"geometry\":{\"height\":64,\"rotation\":0,\"width\":120,\"x\":20,\"y\":24},\"id\":\"box-1\",\"kind\":\"rect\",\"layout\":\"none\",\"locked\":false,\"max\":[10000,10000],\"min\":[0,0],\"name\":\"box-1\",\"overrides\":{},\"paint\":{\"solid\":{\"a\":255,\"b\":216,\"g\":78,\"r\":29}},\"parent_id\":\"root\",\"semantic_role\":null,\"size_mode\":[\"fixed\",\"fixed\"],\"visible\":true}],\"ordered_root_ids\":[\"root\"]}],\"project_id\":\"proj-c701\",\"revision\":1,\"title\":\"C7-01 host fixture\",\"updated_at\":\"2026-12-19T00:00:00.000Z\"},\"tokens\":[]}"
+        }
+      },
+      "migratedProjects": 0,
+      "rolledBack": false,
+      "log": [
+        "verify:ok",
+        "migrate:proj-c701:unchanged",
+        "install:ok"
+      ]
+    },
+    "tamperedPayload": {
+      "verifyCode": "DIGEST_MISMATCH",
+      "outcomeCode": "VERIFY_FAILED",
+      "stateUnchanged": true
+    },
+    "wrongKeyId": {
+      "verifyCode": "KEY_MISMATCH",
+      "outcomeCode": "VERIFY_FAILED"
+    },
+    "wrongTarget": {
+      "outcomeCode": "TARGET_MISMATCH",
+      "stateUnchanged": true
+    },
+    "downgrade": {
+      "outcomeCode": "DOWNGRADE_REJECTED",
+      "stateUnchanged": true
+    },
+    "migrationFailure": {
+      "outcomeCode": "MIGRATION_FAILED",
+      "rolledBack": true,
+      "originalPreserved": true
+    },
+    "simulatedInstallFailure": {
+      "outcomeCode": "INSTALL_FAILED",
+      "rolledBack": true,
+      "originalPreserved": true
+    },
+    "legacyV0Migration": {
+      "migratedProjects": 1,
+      "migrated": true,
+      "stateVersion": "0.3.0"
+    },
+    "rollbackRestoresBackup": true
+  },
+  "osReleaseGates": {
+    "macos-arm64-open": {
+      "gate": "OPEN",
+      "missing": []
+    },
+    "macos-arm64-notarization-missing": {
+      "gate": "BLOCKED",
+      "missing": [
+        "notarization"
+      ]
+    },
+    "windows-x64-unsigned": {
+      "gate": "BLOCKED",
+      "missing": [
+        "code-signing"
+      ]
+    },
+    "linux-x64-accessibility-missing": {
+      "gate": "BLOCKED",
+      "missing": [
+        "manual-accessibility"
+      ]
+    }
+  },
+  "pendingGates": [
+    "macOS arm64/Xcode native UI build, accessibility manual pass and notarized signed artifact",
+    "Apple Silicon Sketch comparison lane measurement",
+    "Windows x64 native host build and Authenticode signing",
+    "Linux native host build and distribution signing",
+    "independent clean install of signed artifacts on each OS",
+    "maintainer C6-08 decision and release approval"
+  ]
+}

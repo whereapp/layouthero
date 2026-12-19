@@ -1,0 +1,49 @@
+PF02 diff evidence — independent 24-node wrap/grid geometry
+
+Expected file: docs/production-plan/evidence/M2-01-PF02/gap-change.expected.json
+Baseline file: docs/competitive/evidence/C2-01/layout-oracle.expected.json
+Tolerance: 0.01 css px
+
+Actual vs expected geometry:
+- gap edit (wrap gap 12 -> 40, grid gap 16 -> 20): 96/96 rectangles match, 0 mismatches
+- after undo: 96/96 rectangles match baseline, 0 mismatches
+- after redo: 96/96 rectangles match gap-edit expectation, 0 mismatches
+- IDs: all 24 node IDs present at 320, 390, 768 and 1440 px in every state
+
+Negative probe (deliberately corrupt one expected value in memory):
+  negative width 768: first mismatch node wrap-chip-4 field y: got 250, expected 251, diff -1
+
+Baseline -> gap-edit expected rectangle changes (x,y,width,height):
+W 320
+  grid-card-1          (8,388,144,70) -> (8,388,142,70)
+  grid-card-1-tags     (16,396,128,54) -> (16,396,126,54)
+  grid-card-2          (168,388,144,44) -> (170,388,142,44)
+  grid-card-3          (8,470,144,36) -> (8,470,142,36)
+W 390
+  wrap-chip-2          (184,208,160,32) -> (212,208,160,32)
+  wrap-chip-4          (184,250,194,28) -> (212,250,166,28)
+  grid-card-1          (8,312,179,44) -> (8,312,177,44)
+  grid-card-1-tags     (16,320,163,28) -> (16,320,161,28)
+  grid-card-2          (203,312,179,44) -> (205,312,177,44)
+  grid-card-3          (8,368,179,36) -> (8,368,177,36)
+W 768
+  root                 (0,0,768,376) -> (0,0,768,414)
+  wrap-section         (0,200,768,48) -> (0,200,768,86)
+  wrap-chip-2          (184,208,160,32) -> (212,208,160,32)
+  wrap-chip-3          (356,208,160,28) -> (412,208,160,28)
+  wrap-chip-4          (528,208,228,28) -> (12,250,300,28)
+  grid-section         (0,264,768,112) -> (0,302,768,112)
+  grid-card-1          (8,274,368,44) -> (8,312,366,44)
+  grid-card-1-tags     (16,282,352,28) -> (16,320,350,28)
+  tag-a                (20,286,70,20) -> (20,324,70,20)
+  tag-b                (98,286,70,20) -> (98,324,70,20)
+  grid-card-2          (392,274,250,44) -> (394,312,250,44)
+  grid-card-3          (8,330,368,36) -> (8,368,366,36)
+W 1440
+  wrap-chip-2          (184,208,160,32) -> (212,208,160,32)
+  wrap-chip-3          (356,208,160,28) -> (412,208,160,28)
+  wrap-chip-4          (528,208,300,28) -> (612,208,300,28)
+  grid-card-1          (8,274,704,44) -> (8,274,702,44)
+  grid-card-1-tags     (16,282,688,28) -> (16,282,686,28)
+  grid-card-2          (728,274,250,44) -> (730,274,250,44)
+  grid-card-3          (8,330,704,36) -> (8,330,702,36)

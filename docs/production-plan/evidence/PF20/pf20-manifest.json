@@ -1,0 +1,144 @@
+{
+  "schema": "layouthero-pf20-asset-manifest-v1",
+  "task": "PF20",
+  "generatedAt": "2026-12-19T10:57:21.105Z",
+  "templates": [
+    {
+      "projectId": "edb81e1e-4f5d-463d-8e66-a464217dca69",
+      "documentId": "25a61d1a-fbe6-4763-8c69-97c3be51f661",
+      "title": "PF20 SaaS",
+      "assets": [
+        {
+          "sha256": "1ec0647eef89c8d27c72390f32c2966fd504c06ede55de04af68247f42ea05be",
+          "computedSha256": "1ec0647eef89c8d27c72390f32c2966fd504c06ede55de04af68247f42ea05be",
+          "mimeType": "image/svg+xml",
+          "byteSize": 247,
+          "width": 96,
+          "height": 32,
+          "assetKey": "edb81e1e-4f5d-463d-8e66-a464217dca69:1ec0647eef89c8d27c72390f32c2966fd504c06ede55de04af68247f42ea05be",
+          "usageCount": 1
+        }
+      ],
+      "imageNodes": [
+        {
+          "nodeId": "46cd22a9-718f-41cb-8c48-3a29b176065b",
+          "name": "Brand Logo",
+          "assetRef": "1ec0647eef89c8d27c72390f32c2966fd504c06ede55de04af68247f42ea05be",
+          "geometry": {
+            "height": 32,
+            "rotation": 0,
+            "width": 96,
+            "x": 0,
+            "y": 0
+          }
+        }
+      ],
+      "screenshots": [
+        "pf20-kit-saas.png"
+      ]
+    },
+    {
+      "projectId": "8c36ab35-3388-4ccd-8103-831566edfa43",
+      "documentId": "e29a8e5b-906d-4793-8795-0ecadbf19eb7",
+      "title": "PF20 Commerce",
+      "assets": [
+        {
+          "sha256": "917aafeae5b57bf16994732f68a4ff3afe77b1261412b27c6ae6b76c0e4d5ed0",
+          "computedSha256": "917aafeae5b57bf16994732f68a4ff3afe77b1261412b27c6ae6b76c0e4d5ed0",
+          "mimeType": "image/svg+xml",
+          "byteSize": 254,
+          "width": 64,
+          "height": 64,
+          "assetKey": "8c36ab35-3388-4ccd-8103-831566edfa43:917aafeae5b57bf16994732f68a4ff3afe77b1261412b27c6ae6b76c0e4d5ed0",
+          "usageCount": 1
+        }
+      ],
+      "imageNodes": [
+        {
+          "nodeId": "ae587103-47cc-4398-80c4-68420c8a4014",
+          "name": "Product Emblem",
+          "assetRef": "917aafeae5b57bf16994732f68a4ff3afe77b1261412b27c6ae6b76c0e4d5ed0",
+          "geometry": {
+            "height": 64,
+            "rotation": 0,
+            "width": 64,
+            "x": 0,
+            "y": 0
+          }
+        }
+      ],
+      "screenshots": [
+        "pf20-kit-commerce.png"
+      ]
+    },
+    {
+      "projectId": "9c0a8819-2c81-4049-88ac-e27c9edbdf1b",
+      "documentId": "b9321019-d476-435c-852e-5e6f96195e1f",
+      "title": "PF20 Mobile",
+      "assets": [
+        {
+          "sha256": "c3e56b57c195e50341b7843b0d62f1bb1090de9ac5280ef2fa8289dae74a118d",
+          "computedSha256": "c3e56b57c195e50341b7843b0d62f1bb1090de9ac5280ef2fa8289dae74a118d",
+          "mimeType": "image/svg+xml",
+          "byteSize": 256,
+          "width": 64,
+          "height": 64,
+          "assetKey": "9c0a8819-2c81-4049-88ac-e27c9edbdf1b:c3e56b57c195e50341b7843b0d62f1bb1090de9ac5280ef2fa8289dae74a118d",
+          "usageCount": 1
+        }
+      ],
+      "imageNodes": [
+        {
+          "nodeId": "8b0feeba-f2a2-4285-8b89-658b6b94868e",
+          "name": "Device Illustration",
+          "assetRef": "c3e56b57c195e50341b7843b0d62f1bb1090de9ac5280ef2fa8289dae74a118d",
+          "geometry": {
+            "height": 64,
+            "rotation": 0,
+            "width": 64,
+            "x": 0,
+            "y": 0
+          }
+        }
+      ],
+      "screenshots": [
+        "pf20-kit-mobile.png"
+      ]
+    }
+  ],
+  "negative": {
+    "projectId": "8c36ab35-3388-4ccd-8103-831566edfa43",
+    "documentId": "e29a8e5b-906d-4793-8795-0ecadbf19eb7",
+    "title": "PF20 Commerce",
+    "assets": [
+      {
+        "sha256": "e2c47999e900507cdbef58b5fd76783d25864d8340bcce27fd56c8355cfad816",
+        "computedSha256": "e2c47999e900507cdbef58b5fd76783d25864d8340bcce27fd56c8355cfad816",
+        "mimeType": "image/svg+xml",
+        "byteSize": 190,
+        "width": null,
+        "height": null,
+        "assetKey": "8c36ab35-3388-4ccd-8103-831566edfa43:e2c47999e900507cdbef58b5fd76783d25864d8340bcce27fd56c8355cfad816",
+        "usageCount": 1
+      }
+    ],
+    "imageNodes": [
+      {
+        "nodeId": "ae587103-47cc-4398-80c4-68420c8a4014",
+        "name": "Product Emblem",
+        "assetRef": "e2c47999e900507cdbef58b5fd76783d25864d8340bcce27fd56c8355cfad816",
+        "geometry": {
+          "height": 64,
+          "rotation": 0,
+          "width": 64,
+          "x": 0,
+          "y": 0
+        }
+      }
+    ],
+    "screenshots": [
+      "pf20-missing-asset.png",
+      "pf20-reattached.png"
+    ]
+  }
+}

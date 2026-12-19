@@ -1,0 +1,48 @@
+{
+  "gate": "C6-01",
+  "ok": true,
+  "generatedAt": "2026-12-19T13:23:50.355Z",
+  "mode": "offline Chromium against built apps/web/dist",
+  "flows": {
+    "requirements": {
+      "idBefore": "req-1",
+      "idAfter": "req-1",
+      "versionBefore": "Wersja briefu: 1 · C6-01 Brief Project",
+      "versionAfterRename": "Wersja briefu: 2 · C6-01 Brief Project",
+      "emptyState": {
+        "inlineError": "Puste kryteria akceptacji dla req-1. Uzupełnij je, aby wymaganie było mapowalne.",
+        "issueList": "EMPTY_ACCEPTANCE Wymaganie req-1 ma puste kryteria akceptacji.",
+        "ok": "false"
+      },
+      "restoredOk": "true",
+      "passed": true
+    },
+    "decisions": {
+      "oldStatus": "superseded",
+      "newStatus": "accepted",
+      "req1Resolved": true,
+      "req2StillNeedsReview": true,
+      "passed": true
+    },
+    "frameRepair": {
+      "issueDetected": true,
+      "repairedFrame": "b3b6da4b-898d-46d1-82bb-3d701780f1aa",
+      "passed": true
+    },
+    "cycleCheck": {
+      "detected": true,
+      "okAttr": "false",
+      "passed": true
+    },
+    "persistence": {
+      "titleAfterReload": "Utwórz projekt z listy",
+      "versionAfterReload": "Wersja briefu: 8 · C6-01 Brief Project",
+      "passed": true
+    }
+  },
+  "network": {
+    "externalRequestsBlocked": [],
+    "pageErrors": [],
+    "consoleErrors": []
+  }
+}

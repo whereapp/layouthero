@@ -23,12 +23,19 @@ export interface ExportDiagnostic {
   suggestion?: string;
 }
 
+export interface ExportProvenance {
+  assetRef: string;
+  nodeIds: string[];
+  source: "document.asset_ref";
+}
+
 export interface ExportResult {
   format: ExportFormat;
   revision: number;
   documentId: Id;
   files: Array<{ path: string; content: string }>;
   diagnostics: ExportDiagnostic[];
+  provenance: ExportProvenance[];
   supported: boolean;
   generatedAt: string;
 }

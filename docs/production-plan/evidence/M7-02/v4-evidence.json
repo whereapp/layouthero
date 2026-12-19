@@ -1,0 +1,55 @@
+{
+  "task": "M7-02",
+  "card": "M7-02.01",
+  "generatedAt": "2026-12-19T15:38:20.218Z",
+  "host": {
+    "node": "v22.23.5",
+    "platform": "linux",
+    "arch": "x64"
+  },
+  "status": "AUTOMATED CONTRACT EVIDENCE ONLY — NO INSTALLER, SIGNED BUILD OR RELEASE",
+  "perTarget": [
+    {
+      "target": "macos-arm64",
+      "signedUpdateAccepted": true,
+      "tamperedRejected": true,
+      "wrongTargetRejected": true
+    },
+    {
+      "target": "macos-x64",
+      "signedUpdateAccepted": true,
+      "tamperedRejected": true,
+      "wrongTargetRejected": true
+    },
+    {
+      "target": "windows-x64",
+      "signedUpdateAccepted": true,
+      "tamperedRejected": true,
+      "wrongTargetRejected": true
+    },
+    {
+      "target": "linux-x64",
+      "signedUpdateAccepted": true,
+      "tamperedRejected": true,
+      "wrongTargetRejected": true
+    }
+  ],
+  "interruptedMigration": {
+    "code": "MIGRATION_FAILED",
+    "rolledBack": true,
+    "migratedBeforeInterrupt": 1,
+    "previousProjectUnchanged": true,
+    "backupPreserved": true,
+    "stateEqualsBackup": true
+  },
+  "successfulMigration": {
+    "ok": true,
+    "migratedProjects": 2,
+    "restoredOnRollback": true
+  },
+  "pendingGates": [
+    "real installer/updater binaries and OS signing on supported targets",
+    "independent clean install and update on macOS/Windows/Linux",
+    "maintainer release approval"
+  ]
+}

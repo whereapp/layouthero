@@ -23,6 +23,10 @@ RUN pnpm install --frozen-lockfile
 COPY apps/web ./apps/web
 COPY packages ./packages
 
+# Install workspace dependencies: the install above only sees the root
+# manifest, so workspace node_modules (tsc, vite, ...) are linked here.
+RUN pnpm install --frozen-lockfile
+
 # Build web app
 WORKDIR /app/apps/web
 RUN pnpm run build
@@ -41,8 +45,10 @@ COPY --from=builder /app/apps/web/dist ./
 COPY docker/nginx.conf /etc/nginx/conf.d/default.conf
 
 # Healthcheck endpoint
+# 127.0.0.1 (not localhost): busybox wget resolves localhost to ::1 first,
+# and nginx listens on IPv4 only.
 HEALTHCHECK --interval=30s --timeout=3s --start-period=5s --retries=3 \
-  CMD wget -qO- http://localhost:80/healthz || exit 1
+  CMD wget -qO- http://127.0.0.1:80/healthz || exit 1
 
 EXPOSE 80
 

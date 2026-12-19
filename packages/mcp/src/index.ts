@@ -7,5 +7,6 @@ export type {
   McpSession,
   McpServerOptions,
   McpServer,
+  McpStdioIo,
 } from "./types";
-export { McpServerImpl, createMcpServer, buildDefaultTools } from "./server";
+export { McpServerImpl, createMcpServer, buildDefaultTools, serveStdio } from "./server";

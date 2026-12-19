@@ -205,6 +205,15 @@ impl ProjectionSession {
                 } else if profile == ProjectionProfile::Shapes {
                     let mut node_for_layout = node.clone();
                     node_for_layout.layout = resolve_node_layout(&document, node, artwork_theme);
+                    if let Some(typography) =
+                        resolve_node_typography(&document, node, artwork_theme)
+                        && let Some(body) = node_for_layout.text.as_mut()
+                    {
+                        body.font_size = typography.font_size;
+                        body.font_id =
+                            map_typography_font_id(&typography.font_family, &body.font_id)
+                                .to_string();
+                    }
                     engine.add_node(&node_for_layout, node.parent_id.clone());
                 } else {
                     engine.add_node(node, node.parent_id.clone());

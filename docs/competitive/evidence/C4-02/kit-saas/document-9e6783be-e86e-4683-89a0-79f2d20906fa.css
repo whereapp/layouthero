@@ -1,0 +1,187 @@
+:root {
+  --lh-token-tok-surface-canvas: rgb(248,249,252);
+  --lh-token-tok-surface-card: rgb(255,255,255);
+  --lh-token-tok-accent-primary: rgb(88,73,213);
+  --lh-token-tok-space-md: 16px;
+  --lh-token-tok-radius-card: 12px;
+  --lh-token-tok-space-md: 16px;
+}
+.lh-document { position: relative; max-width: 100%; }
+@media (max-width: 768px) {
+  .lh-document > * { max-width: 100%; }
+  .lh-document img { max-width: 100%; height: auto; }
+}
+.lh-e66518df-5c83-453e-8abb-08c537a9155d {
+  width: 100%;
+  minWidth: 0px;
+  maxWidth: 1000000000px;
+  minHeight: 0px;
+  maxHeight: 1000000000px;
+  padding: 16px 16px 16px 16px;
+  flexDirection: column;
+  gap: 16px;
+  alignItems: flex-start;
+  justifyContent: flex-start;
+  background-color: rgb(248,249,252);
+  background-color: var(--lh-token-tok-surface-canvas);
+  gap: var(--lh-token-tok-space-md);
+  position: absolute;
+  left: 0px;
+  top: 0px;
+  transform: rotate(0rad);
+}
+.lh-cca62bed-a647-4eb6-8001-d18c804ab310 {
+  width: 100%;
+  minWidth: 0px;
+  maxWidth: 1000000000px;
+  height: 56px;
+  minHeight: 0px;
+  maxHeight: 1000000000px;
+  padding: 12px 16px 12px 16px;
+  flexDirection: row;
+  gap: 12px;
+  alignItems: center;
+  justifyContent: flex-start;
+  background-color: rgb(255,255,255);
+  background-color: var(--lh-token-tok-surface-card);
+  position: absolute;
+  left: 0px;
+  top: 0px;
+  transform: rotate(0rad);
+}
+.lh-06aed5af-b82d-4ca1-8ff9-d559e671400d {
+  width: 96px;
+  minWidth: 0px;
+  maxWidth: 1000000000px;
+  height: 32px;
+  minHeight: 0px;
+  maxHeight: 1000000000px;
+  background-color: rgb(88,73,213);
+  position: absolute;
+  left: 0px;
+  top: 0px;
+  transform: rotate(0rad);
+}
+.lh-319aa316-3211-4b52-86f7-b612d569d142 {
+  width: 100%;
+  minWidth: 0px;
+  maxWidth: 1000000000px;
+  height: 28px;
+  minHeight: 0px;
+  maxHeight: 1000000000px;
+  background-color: rgb(24,27,37);
+  position: absolute;
+  left: 0px;
+  top: 0px;
+  transform: rotate(0rad);
+}
+.lh-4d285989-6e37-4015-83a9-b1fdacdf05e4 {
+  width: 100%;
+  minWidth: 0px;
+  maxWidth: 1000000000px;
+  minHeight: 0px;
+  maxHeight: 1000000000px;
+  padding: 0px 0px 0px 0px;
+  flexDirection: row;
+  gap: 12px;
+  alignItems: flex-start;
+  justifyContent: flex-start;
+  position: absolute;
+  left: 0px;
+  top: 0px;
+  transform: rotate(0rad);
+}
+.lh-72164630-d50b-4d36-84c8-468cdcf0c14d {
+  width: 100%;
+  minWidth: 0px;
+  maxWidth: 1000000000px;
+  height: 96px;
+  minHeight: 0px;
+  maxHeight: 1000000000px;
+  padding: 12px 12px 12px 12px;
+  flexDirection: column;
+  gap: 4px;
+  alignItems: flex-start;
+  justifyContent: flex-start;
+  background-color: rgb(255,255,255);
+  background-color: var(--lh-token-tok-surface-card);
+  position: absolute;
+  left: 0px;
+  top: 0px;
+  transform: rotate(0rad);
+}
+.lh-62813ac5-ce90-4853-800a-fd1b1c0b877b {
+  width: 100%;
+  minWidth: 0px;
+  maxWidth: 1000000000px;
+  height: 24px;
+  minHeight: 0px;
+  maxHeight: 1000000000px;
+  background-color: rgb(15,23,42);
+  position: absolute;
+  left: 0px;
+  top: 0px;
+  transform: rotate(0rad);
+}
+.lh-82f7e3fa-7fc4-4b87-8cd7-8ae6cc103617 {
+  width: 100%;
+  minWidth: 0px;
+  maxWidth: 1000000000px;
+  height: 96px;
+  minHeight: 0px;
+  maxHeight: 1000000000px;
+  padding: 12px 12px 12px 12px;
+  flexDirection: column;
+  gap: 4px;
+  alignItems: flex-start;
+  justifyContent: flex-start;
+  background-color: rgb(255,255,255);
+  background-color: var(--lh-token-tok-surface-card);
+  position: absolute;
+  left: 0px;
+  top: 0px;
+  transform: rotate(0rad);
+}
+.lh-3d13a5fb-b417-4e0a-8b0e-a110f7356152 {
+  width: 100%;
+  minWidth: 0px;
+  maxWidth: 1000000000px;
+  height: 24px;
+  minHeight: 0px;
+  maxHeight: 1000000000px;
+  background-color: rgb(15,23,42);
+  position: absolute;
+  left: 0px;
+  top: 0px;
+  transform: rotate(0rad);
+}
+.lh-43905dc9-cbe1-4a45-868d-0115f25a42b6 {
+  width: 100%;
+  minWidth: 0px;
+  maxWidth: 1000000000px;
+  minHeight: 0px;
+  maxHeight: 1000000000px;
+  padding: 12px 12px 12px 12px;
+  flexDirection: row;
+  gap: 12px;
+  alignItems: flex-end;
+  justifyContent: flex-start;
+  background-color: rgb(255,255,255);
+  background-color: var(--lh-token-tok-surface-card);
+  position: absolute;
+  left: 0px;
+  top: 0px;
+  transform: rotate(0rad);
+}
+.lh-76712084-4138-4882-81aa-d662fddb1a2b {
+  width: 128px;
+  minWidth: 0px;
+  maxWidth: 1000000000px;
+  height: 40px;
+  minHeight: 0px;
+  maxHeight: 1000000000px;
+  position: absolute;
+  left: 0px;
+  top: 0px;
+  transform: rotate(0rad);
+}

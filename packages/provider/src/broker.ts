@@ -22,6 +22,8 @@ import { ProviderError, ProviderErrorCode } from "./errors";
 import { ProviderRegistry } from "./registry";
 import type { CancelToken } from "./cancel";
 import { isOffline } from "./connection";
+import { redactSecrets } from "./redact";
+import { JobCostMeter, estimatePayloadBytes, type CostToolName, type JobCostSnapshot } from "./cost";
 
 export type EndpointConsentState = "pending" | "granted" | "revoked";
 
@@ -106,6 +108,7 @@ export class ProviderBroker {
   private consents = new Map<string, ProviderEndpointConsent>();
   private defaultRateLimitPerMinute: number;
   private enableOfflineHandling: boolean;
+  private costMeter = new JobCostMeter();
 
   constructor(options: ProviderBrokerOptions = {}) {
     this.registry = new ProviderRegistry({ strict: true });
@@ -268,80 +271,92 @@ export class ProviderBroker {
     return entry.rateLimiter.allow();
   }
 
-  /** Read with consent, offline, and rate-limit checks. */
-  async read(id: string, input: ProviderReadInput): Promise<BrokerCallResult<ProviderReadOutput>> {
+  /** Shared call path: consent/offline/rate-limit checks plus redacted job cost metering. */
+  private async invoke<T>(
+    id: string,
+    tool: CostToolName,
+    input: unknown,
+    call: (provider: Provider) => Promise<T>,
+  ): Promise<BrokerCallResult<T>> {
+    const startedAt = new Date().toISOString();
+    const start = Date.now();
+    const requestBytes = estimatePayloadBytes(input);
     try {
       const provider = this.getProvider(id);
       this.enforceOffline(id);
       if (!this.enforceRateLimit(id)) {
-        return createBrokerError({
+        const error: ProviderErrorInfo = {
           code: ProviderErrorCode.REQUEST_TIMEOUT,
           message: `Provider "${id}" is rate-limited.`,
           retryable: true,
+        };
+        this.costMeter.record({
+          provider_id: id,
+          tool,
+          ok: false,
+          error_code: error.code,
+          message: error.message,
+          started_at: startedAt,
+          duration_ms: Date.now() - start,
+          request_bytes: requestBytes,
         });
+        return createBrokerError(error);
       }
-      const data = await provider.read(input, undefined);
+      const data = await call(provider);
+      this.costMeter.record({
+        provider_id: id,
+        tool,
+        ok: true,
+        started_at: startedAt,
+        duration_ms: Date.now() - start,
+        request_bytes: requestBytes,
+        response_bytes: estimatePayloadBytes(data),
+      });
       return createBrokerCallResult(data);
     } catch (cause) {
-      return createBrokerError(normalizeProviderError(cause));
+      const error = normalizeProviderError(cause);
+      this.costMeter.record({
+        provider_id: id,
+        tool,
+        ok: false,
+        error_code: error.code,
+        message: error.message,
+        started_at: startedAt,
+        duration_ms: Date.now() - start,
+        request_bytes: requestBytes,
+      });
+      return createBrokerError(error);
     }
+  }
+
+  /** Read with consent, offline, and rate-limit checks. */
+  async read(id: string, input: ProviderReadInput): Promise<BrokerCallResult<ProviderReadOutput>> {
+    return this.invoke(id, "read", input, (provider) => provider.read(input, undefined));
   }
 
   /** Propose with consent, offline, and rate-limit checks. */
   async propose(id: string, input: ProviderProposeInput): Promise<BrokerCallResult<ProviderProposeOutput>> {
-    try {
-      const provider = this.getProvider(id);
-      this.enforceOffline(id);
-      if (!this.enforceRateLimit(id)) {
-        return createBrokerError({
-          code: ProviderErrorCode.REQUEST_TIMEOUT,
-          message: `Provider "${id}" is rate-limited.`,
-          retryable: true,
-        });
-      }
-      const data = await provider.propose(input, undefined);
-      return createBrokerCallResult(data);
-    } catch (cause) {
-      return createBrokerError(normalizeProviderError(cause));
-    }
+    return this.invoke(id, "propose", input, (provider) => provider.propose(input, undefined));
   }
 
   /** Apply with consent, offline, and rate-limit checks. */
   async apply(id: string, input: ProviderApplyInput): Promise<BrokerCallResult<ProviderApplyOutput>> {
-    try {
-      const provider = this.getProvider(id);
-      this.enforceOffline(id);
-      if (!this.enforceRateLimit(id)) {
-        return createBrokerError({
-          code: ProviderErrorCode.REQUEST_TIMEOUT,
-          message: `Provider "${id}" is rate-limited.`,
-          retryable: true,
-        });
-      }
-      const data = await provider.apply(input, undefined);
-      return createBrokerCallResult(data);
-    } catch (cause) {
-      return createBrokerError(normalizeProviderError(cause));
-    }
+    return this.invoke(id, "apply", input, (provider) => provider.apply(input, undefined));
   }
 
   /** Render with consent, offline, and rate-limit checks. */
   async render(id: string, input: ProviderRenderInput): Promise<BrokerCallResult<ProviderRenderOutput>> {
-    try {
-      const provider = this.getProvider(id);
-      this.enforceOffline(id);
-      if (!this.enforceRateLimit(id)) {
-        return createBrokerError({
-          code: ProviderErrorCode.REQUEST_TIMEOUT,
-          message: `Provider "${id}" is rate-limited.`,
-          retryable: true,
-        });
-      }
-      const data = await provider.render(input, undefined);
-      return createBrokerCallResult(data);
-    } catch (cause) {
-      return createBrokerError(normalizeProviderError(cause));
-    }
+    return this.invoke(id, "render", input, (provider) => provider.render(input, undefined));
+  }
+
+  /** Redacted local job cost counters (usage only, never billing). */
+  getJobCostSnapshot(): JobCostSnapshot {
+    return this.costMeter.snapshot();
+  }
+
+  /** Clear the local job cost counters. */
+  resetJobCosts(): void {
+    this.costMeter.reset();
   }
 
   /** Cancel an in-flight operation for a provider. */
@@ -360,25 +375,7 @@ export class ProviderBroker {
 
   /** Redact secret-like values from an object for safe logging/diagnostics. */
   static redactSecrets(value: unknown): unknown {
-    if (value === null || value === undefined) return value;
-    if (typeof value === "string") {
-      return redactSecretString(value);
-    }
-    if (Array.isArray(value)) {
-      return value.map((v) => ProviderBroker.redactSecrets(v));
-    }
-    if (typeof value === "object") {
-      const result: Record<string, unknown> = {};
-      for (const [key, val] of Object.entries(value as Record<string, unknown>)) {
-        if (isSecretKey(key)) {
-          result[key] = "[REDACTED]";
-        } else {
-          result[key] = ProviderBroker.redactSecrets(val);
-        }
-      }
-      return result;
-    }
-    return value;
+    return redactSecrets(value);
   }
 
   /** Create a broker with sensible defaults. */
@@ -387,49 +384,28 @@ export class ProviderBroker {
   }
 }
 
-function isSecretKey(key: string): boolean {
-  const lower = key.toLowerCase();
-  return (
-    lower.includes("secret") ||
-    lower.includes("token") ||
-    lower.includes("api_key") ||
-    lower.includes("apikey") ||
-    lower.includes("password") ||
-    lower.includes("credential") ||
-    lower.includes("private_key") ||
-    lower.includes("auth")
-  );
-}
-
-function redactSecretString(value: string): string {
-  const secretPatterns = [
-    /\bsk-[A-Za-z0-9_-]{12,}\b/g,
-    /\bAIza[0-9A-Za-z_-]{20,}\b/g,
-    /\bghp_[0-9A-Za-z]{20,}\b/g,
-    /\bBearer\s+[A-Za-z0-9._-]{16,}\b/gi,
-  ];
-  let redacted = value;
-  for (const pattern of secretPatterns) {
-    redacted = redacted.replace(pattern, "[REDACTED]");
-  }
-  return redacted;
-}
-
 function normalizeProviderError(cause: unknown): ProviderErrorInfo {
   if (cause instanceof ProviderError) {
-    return cause.toInfo();
+    const info = cause.toInfo();
+    return {
+      ...info,
+      message: String(redactSecrets(info.message)),
+      details: info.details
+        ? (redactSecrets(info.details) as Record<string, unknown>)
+        : undefined,
+    };
   }
   if (cause instanceof Error) {
     return {
       code: ProviderErrorCode.UNKNOWN_ERROR,
-      message: cause.message,
+      message: String(redactSecrets(cause.message)),
       retryable: true,
       details: { original: cause.constructor.name },
     };
   }
   return {
     code: ProviderErrorCode.UNKNOWN_ERROR,
-    message: String(cause),
+    message: String(redactSecrets(String(cause))),
     retryable: true,
   };
 }

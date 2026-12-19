@@ -1,0 +1,70 @@
+{
+  "schema": "layouthero-c4-03-bundle-v1",
+  "command": "layouthero bundle <fixture> --out <dir> --requirements <json> --screenshot n-1=<png>",
+  "fixture": "/home/daniel/.t3/scratch/2026-12-16-utworz-layouthero-i-pobierz-repo-a91e4477/layouthero/docs/competitive/evidence/C3-05/fixture-document.json",
+  "status": "complete",
+  "files": [
+    {
+      "path": "tokens.json",
+      "bytes": 72
+    },
+    {
+      "path": "issues.json",
+      "bytes": 79
+    },
+    {
+      "path": "archive.lhproj",
+      "bytes": 1398
+    },
+    {
+      "path": "source/document-doc-c305.html",
+      "bytes": 699
+    },
+    {
+      "path": "source/document-doc-c305.css",
+      "bytes": 379
+    },
+    {
+      "path": "source/Document-doc-c305.tsx",
+      "bytes": 396
+    },
+    {
+      "path": "screenshots/n-1.png",
+      "bytes": 68
+    }
+  ],
+  "requirementMapping": [
+    {
+      "requirementId": "REQ-1",
+      "requirement": "Render fixture frame in green",
+      "pageId": "page-1",
+      "screenId": "page-1:n-1",
+      "frameId": "n-1",
+      "sourceNodeIds": [
+        "n-1"
+      ],
+      "status": "mapped"
+    }
+  ],
+  "screenshots": [
+    {
+      "frameId": "n-1",
+      "path": "screenshots/n-1.png",
+      "bytes": 68,
+      "sha256": "431ced6916a2a21a156e38701afe55bbd7f88969fbbfc56d7fe099d47f265460"
+    }
+  ],
+  "sourceArchive": {
+    "path": "archive.lhproj",
+    "bytes": 1398,
+    "sha256": "5356bcd7c66d8c809a11250d0637900d6032677ea5a4b8b49d734f908eba45b2"
+  },
+  "manualReview": {
+    "keyboard": {
+      "status": "pending",
+      "required": true,
+      "note": "Keyboard path review is a human gate; see evidence README/checklist."
+    }
+  },
+  "verifiedHashes": true
+}

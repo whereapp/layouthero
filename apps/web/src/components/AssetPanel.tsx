@@ -54,6 +54,7 @@ export const AssetPanel: React.FC<AssetPanelProps> = ({
         <div style={{ display: "flex", gap: 8, alignItems: "center" }}>
           <input
             type="text"
+            aria-label="Search assets"
             placeholder="Search assets…"
             value={search}
             onChange={(e) => setSearch(e.target.value)}
@@ -76,6 +77,7 @@ export const AssetPanel: React.FC<AssetPanelProps> = ({
           <Button
             variant={view === "grid" ? "primary" : "ghost"}
             size="compact"
+            aria-pressed={view === "grid"}
             onClick={() => setView("grid")}
           >
             Grid
@@ -83,6 +85,7 @@ export const AssetPanel: React.FC<AssetPanelProps> = ({
           <Button
             variant={view === "list" ? "primary" : "ghost"}
             size="compact"
+            aria-pressed={view === "list"}
             onClick={() => setView("list")}
           >
             List
@@ -199,14 +202,23 @@ export const AssetPanel: React.FC<AssetPanelProps> = ({
                       {asset.width && asset.height ? `${asset.width}×${asset.height}` : "—"}
                     </td>
                     <td style={{ padding: 6, color: "var(--muted)" }}>{asset.license ?? "—"}</td>
-                    <td style={{ padding: 6, textAlign: "right" }}>
-                      <Button
-                        variant="ghost"
-                        size="compact"
-                        onClick={() => onPlace(asset)}
-                      >
-                        Place
-                      </Button>
+                    <td style={{ padding: 6, textAlign: "right", whiteSpace: "nowrap" }}>
+                      <div style={{ display: "inline-flex", gap: 6 }}>
+                        <Button
+                          variant="ghost"
+                          size="compact"
+                          onClick={() => onPlace(asset)}
+                        >
+                          Place
+                        </Button>
+                        <Button
+                          variant="danger"
+                          size="compact"
+                          onClick={() => onRemove(asset.sha256)}
+                        >
+                          Remove
+                        </Button>
+                      </div>
                     </td>
                   </tr>
                 ))}

@@ -139,14 +139,19 @@ describe("Projects route (M1-07)", () => {
     expect(summaries.value[0].projectId).not.toBe("Projekt alfa");
   });
 
-  it("disables create when the title is empty", () => {
+  it("disables create when the title is empty and exposes an accessible reason", () => {
     const repository = createTestRepository();
     renderApp(repository);
     fireEvent.click(screen.getByRole("link", { name: /Utwórz projekt/i }));
     const button = screen.getByRole("button", { name: /Utwórz projekt/i });
     expect(button).toBeDisabled();
+    expect(button).toHaveAccessibleDescription("Wpisz nazwę projektu, aby utworzyć projekt.");
     fireEvent.click(button);
     expect(screen.queryByTestId("project-card")).not.toBeInTheDocument();
+
+    fireEvent.change(screen.getByLabelText(/Nazwa projektu/i), { target: { value: "Nazwa" } });
+    expect(button).toBeEnabled();
+    expect(button).not.toHaveAttribute("aria-describedby");
   });
 
   it("lists seeded projects after reload (new repository, same database)", async () => {
@@ -215,6 +220,7 @@ describe("Projects route (M1-07)", () => {
     });
 
     fireEvent.click(screen.getByRole("button", { name: /Zmień nazwę/i }));
+    expect(screen.queryByTestId("rename-input")).not.toBeInTheDocument();
     const dialogInput = screen.getByTestId("rename-dialog-input");
     expect(dialogInput).toHaveFocus();
     fireEvent.change(dialogInput, { target: { value: "Zmieniona nazwa" } });

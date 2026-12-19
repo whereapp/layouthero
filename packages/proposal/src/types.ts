@@ -2,6 +2,7 @@
 // Isolated render diff, dependency-safe apply/reject, stale conflict and undo.
 // Never mutates the document directly; applies through @layouthero/core DocumentStore.
 import type {
+  Document,
   Id,
   Operation,
   Revision,
@@ -13,6 +14,7 @@ export type ProposalStatus =
   | "review"
   | "approved"
   | "rejected"
+  | "revoked"
   | "superseded"
   | "applied";
 
@@ -22,6 +24,15 @@ export interface ProposalDiff {
   modified_ids: Id[];
   affected_instance_ids?: Id[];
   dependency_counts?: Record<string, number>;
+  /** Pages containing any changed node, affected instance or changed document state. */
+  affected_page_ids: Id[];
+  /** Root frame ids whose subtree changes (directly or through a shared component). */
+  affected_frame_ids: Id[];
+}
+
+export interface ProposalPreview {
+  document: Document;
+  diff: ProposalDiff;
 }
 
 export interface StaleConflict {

@@ -1,0 +1,190 @@
+{
+  "schema": "layouthero-rs07-lhproj-roundtrip-v1",
+  "task": "RS07",
+  "ok": true,
+  "startedAt": "2026-12-19T09:50:57.780Z",
+  "finishedAt": "2026-12-19T09:51:01.586Z",
+  "branch": "m2-01-layout-fill",
+  "commit": "19189f4c6f05c99c60069ba88882b9d0ac9f7777",
+  "chromium": "160.0.8195.19",
+  "route": "/projects/new (kit-saas) -> /p/:id/plan -> /p/:id/design/overview -> export .lhproj -> trash permanently -> import truncated -> import .lhproj -> reload design",
+  "archive": {
+    "file": "rs07-roundtrip.lhproj",
+    "suggestedFilename": "RS07_Roundtrip.lhproj",
+    "byteSize": 12068,
+    "sha256": "c7059b40f0892cf6c61d45fc1b8f75077b017aee31246b3abb761ef4f06c0346",
+    "entries": [
+      "manifest.json",
+      "document.json",
+      "assets/1ec0647eef89c8d27c72390f32c2966fd504c06ede55de04af68247f42ea05be"
+    ],
+    "manifest": {
+      "archive_version": 1,
+      "format_version": 1,
+      "document": {
+        "entry": "document.json",
+        "sha256": "ee2fe30b506f3447187e80adb63af68a8e2eb8081509a7b0458daad7c03e22a6",
+        "byte_size": 10359,
+        "format_version": 1,
+        "document_id": "af5c9f38-ed9c-481e-8346-838478e5860a",
+        "project_id": "01d6fd15-85ed-4329-88f7-318211222931",
+        "title": "RS07 Roundtrip",
+        "revision": 1
+      },
+      "tokens": {
+        "count": 6,
+        "sha256": "2b2018934131bae4453c5e1bdc2db8a38e97d62bdc5c453da3e98f5325e13282"
+      },
+      "dependencies": {
+        "assets": [
+          "1ec0647eef89c8d27c72390f32c2966fd504c06ede55de04af68247f42ea05be"
+        ],
+        "components": [
+          "comp-saas-btn"
+        ],
+        "tokens": [
+          "tok-accent-primary",
+          "tok-radius-card",
+          "tok-space-md",
+          "tok-surface-canvas",
+          "tok-surface-card",
+          "tok-type-heading"
+        ],
+        "sha256": "20fdf92df1dfe94bcbf6b5b8fc2ecb5f6aa528aade8661efbbfe2bacb0f998cd"
+      },
+      "assetKeys": [
+        "1ec0647eef89c8d27c72390f32c2966fd504c06ede55de04af68247f42ea05be"
+      ]
+    }
+  },
+  "checks": [
+    {
+      "id": "export-and-clear",
+      "status": "passed",
+      "exported": {
+        "archiveSha256": "c7059b40f0892cf6c61d45fc1b8f75077b017aee31246b3abb761ef4f06c0346",
+        "entries": [
+          "manifest.json",
+          "document.json",
+          "assets/1ec0647eef89c8d27c72390f32c2966fd504c06ede55de04af68247f42ea05be"
+        ],
+        "manifestDocument": {
+          "entry": "document.json",
+          "sha256": "ee2fe30b506f3447187e80adb63af68a8e2eb8081509a7b0458daad7c03e22a6",
+          "byte_size": 10359,
+          "format_version": 1,
+          "document_id": "af5c9f38-ed9c-481e-8346-838478e5860a",
+          "project_id": "01d6fd15-85ed-4329-88f7-318211222931",
+          "title": "RS07 Roundtrip",
+          "revision": 1
+        },
+        "manifestTokens": {
+          "count": 6,
+          "sha256": "2b2018934131bae4453c5e1bdc2db8a38e97d62bdc5c453da3e98f5325e13282"
+        },
+        "manifestDependencies": {
+          "assets": [
+            "1ec0647eef89c8d27c72390f32c2966fd504c06ede55de04af68247f42ea05be"
+          ],
+          "components": [
+            "comp-saas-btn"
+          ],
+          "tokens": [
+            "tok-accent-primary",
+            "tok-radius-card",
+            "tok-space-md",
+            "tok-surface-canvas",
+            "tok-surface-card",
+            "tok-type-heading"
+          ],
+          "sha256": "20fdf92df1dfe94bcbf6b5b8fc2ecb5f6aa528aade8661efbbfe2bacb0f998cd"
+        }
+      },
+      "cleared": {
+        "projects": 0,
+        "assets": 0
+      },
+      "evidence": [
+        "rs07-01-cleared.png"
+      ]
+    },
+    {
+      "id": "incomplete-package-rejected",
+      "status": "passed",
+      "input": {
+        "kind": "truncated .lhproj",
+        "removedBytes": 9,
+        "bytes": 12059
+      },
+      "errorText": "Nieprawidłowe dane projektu.",
+      "projectsAfter": 0,
+      "assetsAfter": 0,
+      "evidence": [
+        "rs07-02-incomplete-rejected.png"
+      ]
+    },
+    {
+      "id": "atomic-import-roundtrip",
+      "status": "passed",
+      "importedProject": {
+        "projectId": "03515d4a-353b-4ca5-8d06-fdb571cf9c47",
+        "documentId": "ed8e883e-9356-48d9-82f9-395b608a713d",
+        "title": "RS07 Roundtrip",
+        "storageRevision": 1,
+        "documentRevision": 1
+      },
+      "changedPaths": [
+        "document.manifest.document_id",
+        "document.manifest.project_id"
+      ],
+      "normalizedDocumentEqual": true,
+      "assets": 1,
+      "evidence": [
+        "rs07-03-imported-projects.png",
+        "rs07-diff.json"
+      ]
+    },
+    {
+      "id": "reload-persistence",
+      "status": "passed",
+      "designUrl": "/p/03515d4a-353b-4ca5-8d06-fdb571cf9c47/design/overview",
+      "layersBeforeReload": [
+        "Dashboard Shell, frame",
+        "Top Navigation, frame",
+        "Brand Logo, image",
+        "Workspace Title, text",
+        "KPI Row, frame",
+        "MRR Card, frame",
+        "MRR Value, text",
+        "Conversion Card, frame",
+        "Trial Conversion, text",
+        "Action Bar, frame",
+        "Export Report CTA, instance"
+      ],
+      "layersAfterReload": [
+        "Dashboard Shell, frame",
+        "Top Navigation, frame",
+        "Brand Logo, image",
+        "Workspace Title, text",
+        "KPI Row, frame",
+        "MRR Card, frame",
+        "MRR Value, text",
+        "Conversion Card, frame",
+        "Trial Conversion, text",
+        "Action Bar, frame",
+        "Export Report CTA, instance"
+      ],
+      "evidence": [
+        "rs07-04-imported-design.png"
+      ]
+    }
+  ],
+  "network": {
+    "consoleErrors": [],
+    "pageErrors": [],
+    "failedUrls": [],
+    "externalRequests": []
+  },
+  "serverMisses": [],
+  "error": null
+}

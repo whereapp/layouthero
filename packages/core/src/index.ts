@@ -2485,6 +2485,9 @@ export type {
   AssetDimensions,
   AssetEntry,
   AssetManifest,
+  ArchiveDocumentSummary,
+  ArchiveTokensSummary,
+  ArchiveDependencySummary,
   SanitizeDiagnostic,
   SanitizedSvg,
   ImportArchive,
@@ -2492,6 +2495,7 @@ export type {
 } from "./types";
 
 export {
+  LHPROJ_ARCHIVE_VERSION,
   MAX_ASSET_BYTES,
   MAX_ARCHIVE_BYTES,
   MAX_ARCHIVE_DEPTH,
@@ -2505,7 +2509,47 @@ export { sanitizeSvg } from "./svg";
 export type { ImageInfo, ImageValidationResult } from "./image";
 export { validateImage, validateSvgXml, MAX_IMAGE_BYTES } from "./image";
 
-export type { ArchiveEntry, ArchiveResult } from "./archive";
-export { packArchive, unpackArchive, hashBytes } from "./archive";
+export type { ArchiveDecodeResult, ArchiveEntry, ArchiveResult } from "./archive";
+export {
+  decodeArchiveBytes,
+  encodeArchiveBytes,
+  packArchive,
+  unpackArchive,
+  unpackArchiveBytes,
+  hashBytes,
+} from "./archive";
 
 export { sha256Hex } from "./hash";
+
+export type {
+  AddActionInput,
+  BriefAction,
+  BriefAudience,
+  BriefCoverage,
+  BriefDecision,
+  BriefDocument,
+  BriefFlow,
+  BriefIssue,
+  BriefIssueCode,
+  BriefPriority,
+  BriefRequirement,
+  BriefScenario,
+  BriefScreen,
+  BriefState,
+  BriefValidationOptions,
+  BriefValidationResult,
+  SupersedeDecisionInput,
+} from "./brief";
+export {
+  BRIEF_SCHEMA,
+  addAction,
+  createStarterBrief,
+  currentAcceptedDecisions,
+  isBriefDocument,
+  linkScreenFrame,
+  renameRequirement,
+  resolveRequirementReview,
+  supersedeDecision,
+  updateRequirementAcceptance,
+  validateBriefGraph,
+} from "./brief";

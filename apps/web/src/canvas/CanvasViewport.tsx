@@ -38,12 +38,14 @@ import {
   type SnapHandle,
 } from "./snap.ts";
 import { surfaceForPage } from "./surface.ts";
+import { collectImageLayers, drawImageLayers } from "./assetLayers.ts";
 import type { Camera, CanvasBatch, CanvasTool, Rect, SceneBox } from "./types.ts";
 import { loadCanvasRenderer } from "./wasmArtifact.ts";
 
 const HANDLES: readonly SnapHandle[] = ["nw", "n", "ne", "e", "se", "s", "sw", "w"];
 const DRAG_THRESHOLD_PX = 3;
 const HANDLE_HIT_RADIUS_PX = 7;
+const EMPTY_ASSET_URLS: Readonly<Record<string, string>> = {};
 
 interface Draft {
   x0: number;
@@ -115,6 +117,15 @@ export interface CanvasViewportProps {
   onSceneChange?: (nodes: readonly SceneBox[] | null) => void;
   previewWidth?: number;
   onPreviewWidthChange?: (width: number) => void;
+  /** SHA-256 -> data URL for project assets. Used to paint image layers over the renderer pass. */
+  assetUrls?: Readonly<Record<string, string>>;
+  /** True while the project asset list is still loading; suppresses missing-asset placeholders. */
+  assetsLoading?: boolean;
+  /** Save/validate a replacement image for a missing asset layer and update its asset_ref. */
+  onReattachAsset?: (
+    nodeId: string,
+    file: File,
+  ) => Promise<{ ok: boolean; error?: string }> | { ok: boolean; error?: string };
 }
 
 function roundCoord(value: number): number {
@@ -193,10 +204,15 @@ export const CanvasViewport: React.FC<CanvasViewportProps> = ({
   onSceneChange,
   previewWidth,
   onPreviewWidthChange,
+  assetUrls = EMPTY_ASSET_URLS,
+  assetsLoading = false,
+  onReattachAsset,
 }) => {
   const page = document.manifest.pages.find((item) => item.id.value === pageId) ?? null;
   const viewRef = React.useRef<HTMLDivElement>(null);
   const bitmapRef = React.useRef<HTMLCanvasElement>(null);
+  const reattachInputRef = React.useRef<HTMLInputElement>(null);
+  const reattachNodeIdRef = React.useRef<string | null>(null);
   const userMovedRef = React.useRef(false);
   const spaceRef = React.useRef(false);
   const panRef = React.useRef<{ pointerId: number; x: number; y: number; camera: Camera } | null>(null);
@@ -236,6 +252,11 @@ export const CanvasViewport: React.FC<CanvasViewportProps> = ({
   const [inlineEditNodeId, setInlineEditNodeId] = React.useState<string | null>(null);
   const inlineEditNodeIdRef = React.useRef<string | null>(null);
   const statusId = React.useId();
+  const fitSelectionReasonId = React.useId();
+  const fitSelectionDisabled = selection.length === 0;
+  const fitSelectionDisabledReason = fitSelectionDisabled
+    ? "Select at least one layer to fit the selection."
+    : undefined;
 
   const wire = React.useMemo(() => toJson(document), [document]);
   const surface = React.useMemo(() => (page ? surfaceForPage(page) : null), [page]);
@@ -251,6 +272,27 @@ export const CanvasViewport: React.FC<CanvasViewportProps> = ({
   // Guard against stale bounds: only expose scene when it matches the current document wire and page.
   const activeScene =
     sceneState && sceneState.wire === wire && sceneState.pageId === pageId ? sceneState.scene : null;
+  const imageLayers = React.useMemo(
+    () => (page && activeScene ? collectImageLayers(page, activeScene.nodes) : []),
+    [activeScene, page],
+  );
+  const missingImageLayers = React.useMemo(
+    () =>
+      assetsLoading
+        ? []
+        : imageLayers.filter((layer) => !assetUrls[layer.sha256]),
+    [assetUrls, assetsLoading, imageLayers],
+  );
+  // Image layers are projected by Rust but marked unpainted (UNSUPPORTED_ASSET).
+  // Expose visible image boxes to hit-selection so they behave like normal layers.
+  const hitSceneNodes = React.useMemo(() => {
+    if (!activeScene) return [];
+    if (imageLayers.length === 0) return activeScene.nodes;
+    const imageIds = new Set(imageLayers.map((layer) => layer.nodeId));
+    return activeScene.nodes.map((node) =>
+      imageIds.has(node.id) ? { ...node, painted: true } : node,
+    );
+  }, [activeScene, imageLayers]);
 
   React.useEffect(() => {
     onSceneChange?.(activeScene?.nodes ?? null);
@@ -532,7 +574,12 @@ export const CanvasViewport: React.FC<CanvasViewportProps> = ({
     const image = context.createImageData(activeScene.width, activeScene.height);
     image.data.set(activeScene.rgba);
     context.putImageData(image, 0, 0);
-  }, [activeScene]);
+    let cancelled = false;
+    void drawImageLayers(context, imageLayers, assetUrls, () => cancelled);
+    return () => {
+      cancelled = true;
+    };
+  }, [activeScene, assetUrls, imageLayers]);
 
   React.useEffect(() => {
     if (initialCamera || userMovedRef.current || !page) return;
@@ -790,7 +837,7 @@ export const CanvasViewport: React.FC<CanvasViewportProps> = ({
       return;
     }
 
-    const hit = topmostSelectable(page, activeScene.nodes, world.x, world.y);
+    const hit = topmostSelectable(page, hitSceneNodes, world.x, world.y);
     if (hit.id) {
       const nextSelection = event.shiftKey ? toggleSelection(selection, hit.id) : [hit.id];
       onSelectionChange(nextSelection);
@@ -1005,7 +1052,7 @@ export const CanvasViewport: React.FC<CanvasViewportProps> = ({
     if (gesture.kind === "marquee" && activeScene) {
       const rect = normalizeRect(gesture.startWorld.x, gesture.startWorld.y, world.x, world.y);
       if (!rect) return;
-      const hits = marqueeSelectable(page, activeScene.nodes, rect);
+      const hits = marqueeSelectable(page, hitSceneNodes, rect);
       onSelectionChange(hits);
       report(hits.length > 0 ? `Selected ${hits.length} layers.` : "Selection cleared.");
     }
@@ -1192,7 +1239,7 @@ export const CanvasViewport: React.FC<CanvasViewportProps> = ({
     }
     const rect = event.currentTarget.getBoundingClientRect();
     const world = screenToWorld(camera, event.clientX - rect.left, event.clientY - rect.top);
-    const hit = topmostSelectable(page, activeScene.nodes, world.x, world.y);
+    const hit = topmostSelectable(page, hitSceneNodes, world.x, world.y);
     if (hit.id) {
       const node = page.nodes.find((item) => item.id.value === hit.id);
       if (node?.kind === "text") {
@@ -1291,10 +1338,79 @@ export const CanvasViewport: React.FC<CanvasViewportProps> = ({
               className="lh-canvas-bitmap"
               width={activeScene?.width ?? surface.width}
               height={activeScene?.height ?? surface.height}
+              data-image-layers={imageLayers
+                .map(
+                  (layer) =>
+                    `${layer.nodeId},${layer.sha256},${layer.x},${layer.y},${layer.width},${layer.height}`,
+                )
+                .join(";")}
               aria-hidden="true"
             />
+            {missingImageLayers.map((layer) => (
+              <div
+                key={`missing-${layer.nodeId}`}
+                className="lh-canvas-missing-asset"
+                data-missing-asset={layer.sha256}
+                data-node-id={layer.nodeId}
+                role="group"
+                aria-label={`Brak zasobu dla warstwy ${layer.name}`}
+                style={{
+                  left: layer.x,
+                  top: layer.y,
+                  width: Math.max(24, layer.width),
+                  height: Math.max(24, layer.height),
+                }}
+              >
+                <span className="lh-canvas-missing-asset__label">Brak zasobu</span>
+                <span className="lh-canvas-missing-asset__hash">{layer.sha256.slice(0, 12)}…</span>
+                <button
+                  type="button"
+                  className="lh-button lh-button--compact lh-canvas-missing-asset__action"
+                  data-testid="reattach-asset-button"
+                  onPointerDown={(event) => event.stopPropagation()}
+                  onClick={(event) => {
+                    event.stopPropagation();
+                    reattachNodeIdRef.current = layer.nodeId;
+                    reattachInputRef.current?.click();
+                  }}
+                >
+                  Podepnij zasób
+                </button>
+              </div>
+            ))}
           </div>
         ) : null}
+        <input
+          ref={reattachInputRef}
+          type="file"
+          accept=".svg,.png,.jpg,.jpeg"
+          aria-label="Plik zasobu do ponownego podpięcia"
+          data-testid="reattach-asset-input"
+          style={{ display: "none" }}
+          onChange={async (event) => {
+            const input = event.currentTarget;
+            const file = input.files?.[0] ?? null;
+            input.value = "";
+            const nodeId = reattachNodeIdRef.current;
+            reattachNodeIdRef.current = null;
+            if (!file || !nodeId) return;
+            if (!onReattachAsset) {
+              report("Ponowne podpięcie zasobu nie jest dostępne.");
+              return;
+            }
+            try {
+              const result = await onReattachAsset(nodeId, file);
+              if (!result.ok) {
+                report(result.error ?? "Nie udało się ponownie podpiąć zasobu.");
+                return;
+              }
+              const nodeName = page?.nodes.find((item) => item.id.value === nodeId)?.name ?? nodeId;
+              report(`Ponownie podpięto zasób do ${nodeName}.`);
+            } catch (error) {
+              report(error instanceof Error ? error.message : String(error));
+            }
+          }}
+        />
         <div className="lh-canvas-overlay">
           {snapGuides.map((guide, index) => {
             if (guide.axis === "x") {
@@ -1412,10 +1528,17 @@ export const CanvasViewport: React.FC<CanvasViewportProps> = ({
           type="button"
           className="lh-button lh-button--ghost lh-button--compact"
           onClick={fitSelection}
-          disabled={selection.length === 0}
+          disabled={fitSelectionDisabled}
+          aria-describedby={fitSelectionDisabledReason ? fitSelectionReasonId : undefined}
+          title={fitSelectionDisabledReason}
         >
           Fit selection
         </button>
+        {fitSelectionDisabledReason ? (
+          <span id={fitSelectionReasonId} className="lh-sr-only">
+            {fitSelectionDisabledReason}
+          </span>
+        ) : null}
         <button
           type="button"
           className="lh-button lh-button--ghost lh-button--compact"

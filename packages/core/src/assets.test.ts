@@ -3,6 +3,8 @@ import {
   sanitizeSvg,
   validateImage,
   validateSvgXml,
+  decodeArchiveBytes,
+  encodeArchiveBytes,
   packArchive,
   unpackArchive,
   sha256Hex,
@@ -304,18 +306,16 @@ describe("archive pack/unpack", () => {
     };
     const document = { format_version: 1, document_id: "doc-1", title: "T" };
 
-    const packed = packArchive({ document, assets: { [sha256]: assetBytes }, manifest });
+    const packed = await packArchive({ document, assets: { [sha256]: assetBytes }, manifest });
     expect(packed.ok).toBe(true);
     expect(packed.archive?.assets[sha256]).toEqual(assetBytes);
     expect(packed.archive?.manifest.assets[sha256].sha256).toBe(sha256);
+    expect(packed.archive?.manifest.archive_version).toBe(1);
+    expect(packed.archive?.manifest.document?.sha256).toMatch(/^[0-9a-f]{64}$/);
+    expect(packed.entries).toBeDefined();
+    expect(packed.bytes).toBeInstanceOf(Uint8Array);
 
-    const entries = [
-      { name: "manifest.json", data: new TextEncoder().encode(JSON.stringify(manifest)) },
-      { name: "document.json", data: new TextEncoder().encode(JSON.stringify(document)) },
-      { name: `assets/${sha256}`, data: assetBytes },
-    ];
-
-    const unpacked = await unpackArchive(entries);
+    const unpacked = await unpackArchive(packed.entries!);
     expect(unpacked.ok).toBe(true);
     expect(unpacked.archive?.assets[sha256]).toEqual(assetBytes);
     expect(unpacked.archive?.manifest.assets[sha256].sha256).toBe(sha256);
@@ -335,20 +335,18 @@ describe("archive pack/unpack", () => {
         },
       },
     };
-    const packed = packArchive({
+    const packed = await packArchive({
       document: {},
       assets: { [sha256]: png },
       manifest,
     });
     expect(packed.ok).toBe(true);
-    const entries = [
-      { name: "manifest.json", data: new TextEncoder().encode(JSON.stringify(manifest)) },
-      { name: "document.json", data: new TextEncoder().encode("{}") },
-      { name: `assets/${sha256}`, data: png },
-    ];
-    const unpacked = await unpackArchive(entries);
+    const unpacked = await unpackArchive(packed.entries!);
     expect(unpacked.ok).toBe(true);
     expect(unpacked.archive?.assets[sha256]).toEqual(png);
+    expect(unpacked.archive?.manifest.document?.sha256).toBe(
+      await sha256Hex(new TextEncoder().encode("{}")),
+    );
   });
 
   it("rejects path traversal with ..", async () => {
@@ -468,14 +466,106 @@ describe("archive pack/unpack", () => {
     expect(result.errors.some((e) => e.includes("Unknown archive entry"))).toBe(true);
   });
 
-  it("packArchive rejects unsafe asset paths", () => {
-    const result = packArchive({
+  it("packArchive rejects unsafe asset paths", async () => {
+    const result = await packArchive({
       document: {},
       assets: { "../../../evil": new Uint8Array(1) },
       manifest: { assets: {} },
     });
     expect(result.ok).toBe(false);
     expect(result.errors.some((e) => e.includes("Unsafe asset path"))).toBe(true);
+  });
+
+  it("requires a complete versioned manifest and rejects incomplete archives", async () => {
+    const document = {
+      manifest: {
+        format_version: 1,
+        project_id: { value: "proj-archive" },
+        document_id: { value: "doc-archive" },
+        title: "Archive",
+        revision: 3,
+        pages: [],
+      },
+      tokens: [{ id: { value: "token-color" }, name: "Primary", kind: { kind: "color" }, value: "#336699", alias: null }],
+      components: [],
+    };
+    const assetBytes = new TextEncoder().encode("archive asset");
+    const sha256 = await sha(assetBytes);
+    const manifest = {
+      assets: {
+        [sha256]: {
+          sha256,
+          mime_type: "image/png",
+          byte_size: assetBytes.length,
+          dimensions: { width: 4, height: 4 },
+        },
+      },
+    };
+
+    const packed = await packArchive({ document, assets: { [sha256]: assetBytes }, manifest });
+    expect(packed.ok).toBe(true);
+    const completeManifest = packed.archive!.manifest;
+    expect(completeManifest.archive_version).toBe(1);
+    expect(completeManifest.format_version).toBe(1);
+    expect(completeManifest.document).toMatchObject({
+      entry: "document.json",
+      document_id: "doc-archive",
+      project_id: "proj-archive",
+      title: "Archive",
+      revision: 3,
+    });
+    expect(completeManifest.tokens).toEqual({
+      count: 1,
+      sha256: await sha(new TextEncoder().encode(JSON.stringify(document.tokens))),
+    });
+    expect(completeManifest.dependencies?.tokens).toEqual(["token-color"]);
+    expect(completeManifest.dependencies?.sha256).toMatch(/^[0-9a-f]{64}$/);
+
+    const legacyManifest = { ...completeManifest } as Record<string, unknown>;
+    delete legacyManifest.archive_version;
+    const incomplete = await unpackArchive([
+      { name: "manifest.json", data: new TextEncoder().encode(JSON.stringify(legacyManifest)) },
+      { name: "document.json", data: new TextEncoder().encode(JSON.stringify(document)) },
+      { name: `assets/${sha256}`, data: assetBytes },
+    ]);
+    expect(incomplete.ok).toBe(false);
+    expect(incomplete.errors.some((e) => e.includes("archive_version"))).toBe(true);
+
+    const future = await unpackArchive([
+      {
+        name: "manifest.json",
+        data: new TextEncoder().encode(JSON.stringify({ ...completeManifest, archive_version: 2 })),
+      },
+      { name: "document.json", data: new TextEncoder().encode(JSON.stringify(document)) },
+      { name: `assets/${sha256}`, data: assetBytes },
+    ]);
+    expect(future.ok).toBe(false);
+    expect(future.errors.some((e) => e.includes("Unsupported archive_version 2"))).toBe(true);
+
+    const tamperedDocument = { ...document, tokens: [] };
+    const tampered = await unpackArchive([
+      { name: "manifest.json", data: new TextEncoder().encode(JSON.stringify(completeManifest)) },
+      { name: "document.json", data: new TextEncoder().encode(JSON.stringify(tamperedDocument)) },
+      { name: `assets/${sha256}`, data: assetBytes },
+    ]);
+    expect(tampered.ok).toBe(false);
+    expect(tampered.errors.some((e) => e.includes("document.sha256"))).toBe(true);
+  });
+
+  it("encodes and decodes the .lhproj container and rejects truncation", async () => {
+    const entries = [
+      { name: "manifest.json", data: new TextEncoder().encode("{\"assets\":{}}") },
+      { name: "document.json", data: new TextEncoder().encode("{}") },
+    ];
+    const bytes = encodeArchiveBytes(entries);
+    const decoded = decodeArchiveBytes(bytes);
+    expect(decoded.ok).toBe(true);
+    expect(decoded.entries.map((e) => e.name)).toEqual(["manifest.json", "document.json"]);
+    expect(decoded.entries[1]!.data).toEqual(entries[1]!.data);
+
+    const truncated = decodeArchiveBytes(bytes.slice(0, bytes.length - 2));
+    expect(truncated.ok).toBe(false);
+    expect(truncated.errors.some((e) => e.includes("Truncated"))).toBe(true);
   });
 });
 

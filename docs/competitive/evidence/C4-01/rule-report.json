@@ -1,0 +1,66 @@
+{
+  "schema": "layouthero-c4-01-quality-v1",
+  "deterministic": true,
+  "ruleVersion": "1.0.0",
+  "defaultOptions": {
+    "contrastMinRatio": 4.5,
+    "maxContrastFailures": 0,
+    "includeContrast": true,
+    "includeTokens": true,
+    "includeLayout": true,
+    "includeDimensions": true,
+    "includeAssets": true,
+    "includeTextChecks": true,
+    "includeStates": true,
+    "includeKeyboard": true
+  },
+  "ruleCatalog": [
+    "OVERFLOW_HORIZONTAL",
+    "OVERFLOW_VERTICAL",
+    "OVERFLOW_BOTH",
+    "FILL_IN_HUG_PARENT",
+    "INVALID_CONSTRAINT",
+    "CHILD_MIN_EXCEEDS_CONTAINER",
+    "PADDING_EXCEEDS_SIZE",
+    "CONTRAST_LOW",
+    "TOKEN_ALIAS_CYCLE",
+    "TOKEN_UNKNOWN_ALIAS",
+    "TOKEN_UNRESOLVED",
+    "MISSING_ASSET",
+    "TEXT_OVERLAP",
+    "TEXT_CLIPPED",
+    "COMPONENT_MISSING_STATES",
+    "KEYBOARD_PATH_MISSING",
+    "WIDTH_INVALID",
+    "COORDINATE_OUT_OF_BOUNDS"
+  ],
+  "evidence": {
+    "revision": 1,
+    "snapshotHash": "sha1:40e637cb"
+  },
+  "sampleIssue": {
+    "ruleId": "MISSING_ASSET",
+    "severity": "error",
+    "fix": {
+      "description": "Restore asset sha256:deadbeef or replace the reference.",
+      "safe": true,
+      "kind": "manual"
+    }
+  },
+  "dismissalTracking": {
+    "key": "ruleId + nodeKey",
+    "snapshotScoped": true,
+    "fields": [
+      "ruleId",
+      "nodeKey",
+      "reason",
+      "actor",
+      "dismissedAt",
+      "snapshotHash",
+      "revision"
+    ]
+  },
+  "limitations": [
+    "Text overlap uses node geometry, not rendered glyph metrics."
+  ]
+}

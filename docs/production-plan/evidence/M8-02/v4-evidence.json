@@ -1,0 +1,51 @@
+{
+  "task": "M8-02",
+  "card": "M8-02.01",
+  "generatedAt": "2026-12-19T15:38:21.957Z",
+  "host": {
+    "node": "v22.23.5",
+    "platform": "linux",
+    "arch": "x64"
+  },
+  "status": "AUTOMATED MODEL EVIDENCE ONLY — NO NATIVE TOUCH/PEN DEVICE RUN",
+  "gestureSeparation": {
+    "pinchGesture": {
+      "kind": "pinch",
+      "scale": 1.5
+    },
+    "zoomBefore": 1,
+    "zoomAfter": 1.5,
+    "pinchTouchedDocument": false,
+    "nodeGeometryUnchangedAfterPinch": true,
+    "twoFingerPanDelta": {
+      "dx": 20,
+      "dy": 0
+    },
+    "panTouchedDocument": false,
+    "nodeGeometryUnchangedAfterPan": true,
+    "diagnostics": [
+      "GESTURE_NOT_RECOGNISED"
+    ],
+    "penGestureKind": "pen-drag",
+    "touchGestureKind": "swipe"
+  },
+  "sleepRecovery": {
+    "suspended": true,
+    "checkpointRevision": 2,
+    "resumed": true,
+    "restoredGeometry": {
+      "x": 44,
+      "y": 32
+    },
+    "undoRestoredOriginal": true,
+    "redoRestoredEdit": true,
+    "numericAlternativeMatchesGesture": true,
+    "invalidCheckpointRejected": true
+  },
+  "pendingGates": [
+    "real iPad/iPhone touch and Apple Pencil hardware run",
+    "suspend/resume on a physical device and OS process kill",
+    "manual accessibility keyboard alternative review",
+    "maintainer C6-08/C7 gates and release approval"
+  ]
+}

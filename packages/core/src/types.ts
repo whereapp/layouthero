@@ -35,6 +35,32 @@ export interface SanitizedSvg {
   diagnostics: SanitizeDiagnostic[];
 }
 
+export const LHPROJ_ARCHIVE_VERSION = 1 as const;
+
+export interface ArchiveDocumentSummary {
+  /** Archive entry that holds the document JSON. */
+  entry: "document.json";
+  sha256: string;
+  byte_size: number;
+  format_version: number;
+  document_id: string;
+  project_id: string;
+  title: string;
+  revision: number;
+}
+
+export interface ArchiveTokensSummary {
+  count: number;
+  sha256: string;
+}
+
+export interface ArchiveDependencySummary {
+  assets: string[];
+  components: string[];
+  tokens: string[];
+  sha256: string;
+}
+
 export interface ImportArchive {
   manifest: AssetManifest;
   document: unknown; // Document v1 JSON
@@ -48,6 +74,12 @@ export interface ExportArchiveOptions {
 }
 
 export interface AssetManifest {
+  /** Present in every full .lhproj manifest written by packArchive. */
+  archive_version?: number;
+  format_version?: number;
+  document?: ArchiveDocumentSummary;
+  tokens?: ArchiveTokensSummary;
+  dependencies?: ArchiveDependencySummary;
   assets: Record<string, AssetEntry>;
 }
 

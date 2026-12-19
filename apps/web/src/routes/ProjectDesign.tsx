@@ -1,5 +1,5 @@
 import * as React from "react";
-import { useNavigate, useParams } from "react-router-dom";
+import { useLocation, useNavigate, useParams } from "react-router-dom";
 import { previewCanvasCommand } from "../canvas/connectCanvas";
 import { LocalProjectContext, type LocalProject } from "../components/LocalProjectContext";
 import { Button } from "../components/Button";
@@ -21,6 +21,7 @@ export function ProjectDesign() {
 
 function ProjectCanvas({ project }: { project: LocalProject }) {
   const { pageId: routePage } = useParams();
+  const location = useLocation();
   const navigate = useNavigate();
   const { commands, session } = project;
   const [document, setDocument] = React.useState(() => commands.getDocument());
@@ -28,6 +29,7 @@ function ProjectCanvas({ project }: { project: LocalProject }) {
   const storageState = editor.storage;
   const durableRevision = storageState?.revision ?? null;
   const [recoveryError, setRecoveryError] = React.useState(false);
+  const saveReasonId = React.useId();
   const [storageEstimate, setStorageEstimate] = React.useState<StorageEstimateSnapshot>({
     status: "loading",
   });
@@ -49,6 +51,15 @@ function ProjectCanvas({ project }: { project: LocalProject }) {
     remove: (sha256) => session.deleteAsset(sha256),
   }), [session]);
 
+  const shownNotice = React.useRef<string | null>(null);
+  React.useEffect(() => {
+    const stateNotice = (location.state as { notice?: string } | null)?.notice;
+    if (!stateNotice || shownNotice.current === stateNotice) return;
+    shownNotice.current = stateNotice;
+    editor.notify(stateNotice);
+    navigate(location.pathname, { replace: true, state: null });
+  }, [editor, location.pathname, location.state, navigate]);
+
   const pages = document.manifest.pages;
   const page = routePage === "overview"
     ? pages[0]
@@ -64,6 +75,12 @@ function ProjectCanvas({ project }: { project: LocalProject }) {
 
   const dirty = storageState?.dirty === true;
   const saving = storageState?.status === "saving";
+  const saveDisabled = !dirty || saving;
+  const saveDisabledReason = saving
+    ? "Trwa zapisywanie zmian."
+    : !dirty
+      ? "Brak niezapisanych zmian do zapisania."
+      : undefined;
   const failed = storageState?.status === "error" || storageState?.status === "conflict";
   const status = storageStatusText(storageState);
   const storageEstimateLabel = storageEstimateText(storageEstimate);
@@ -74,9 +91,21 @@ function ProjectCanvas({ project }: { project: LocalProject }) {
     <>
       <div className="lh-project-save">
         <span role={status.alert || failed ? "alert" : "status"}>{status.text}</span>
-        <Button size="compact" variant="ghost" disabled={!dirty || saving} onClick={() => editor.save()}>
+        <Button
+          size="compact"
+          variant="ghost"
+          disabled={saveDisabled}
+          aria-describedby={saveDisabledReason ? saveReasonId : undefined}
+          title={saveDisabledReason}
+          onClick={() => editor.save()}
+        >
           Zapisz
         </Button>
+        {saveDisabledReason && (
+          <span id={saveReasonId} className="lh-sr-only">
+            {saveDisabledReason}
+          </span>
+        )}
         {storageState?.status === "error" && dirty && (
           <Button size="compact" variant="primary" disabled={saving} onClick={() => editor.save()}>
             Ponów zapis
@@ -143,22 +172,26 @@ function ProjectCanvas({ project }: { project: LocalProject }) {
         editor={editor}
         assetPersistence={assetPersistence}
         onOpenCopyProject={(projectId, pageId) => navigate(`/p/${projectId}/design/${pageId}`)}
-        onImportLhproj={async (importedDocument, importedAssets) => {
-          setDocument(importedDocument);
-          for (const asset of importedAssets) {
-            const saved = await session.putAsset({
-              bytes: asset.bytes,
-              sha256: asset.sha256,
-              mimeType: asset.mimeType,
-              width: asset.width ?? null,
-              height: asset.height ?? null,
-              license: asset.license,
-              source: asset.source,
-            });
-            if (!saved.ok) {
-              editor.notify?.(`Failed to store asset ${asset.sha256.slice(0, 8)}`);
-            }
+        onImportLhproj={async (summary) => {
+          if (!summary.document.manifest.pages[0]) {
+            editor.notify?.("Import failed: archive has no pages");
+            return;
           }
+          const imported = await session.importArchiveAsNewProject(summary.archiveBytes);
+          if (!imported.ok) {
+            editor.notify?.(`Import failed: ${imported.error.message}`);
+            return;
+          }
+          const targetPageId = imported.value.document.manifest.pages[0]?.id.value;
+          if (!targetPageId) {
+            editor.notify?.("Import failed: archive has no pages");
+            return;
+          }
+          navigate(`/p/${imported.value.projectId}/design/${targetPageId}`, {
+            state: {
+              notice: `Imported .lhproj: ${summary.title} (${summary.assetCount} assets)`,
+            },
+          });
         }}
       />
     </>

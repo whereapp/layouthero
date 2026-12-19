@@ -424,6 +424,9 @@ describe("Design canvas on the fixture", () => {
     expect(screen.getByRole("button", { name: "Elipsa (O)" })).toBeEnabled();
     expect(screen.getByRole("button", { name: "Text (T)" })).toBeEnabled();
     expect(screen.getByRole("button", { name: "Frame (F)" })).toBeEnabled();
+    const fitSelectionBtn = screen.getByRole("button", { name: "Fit selection" });
+    expect(fitSelectionBtn).toBeDisabled();
+    expect(fitSelectionBtn).toHaveAccessibleDescription("Select at least one layer to fit the selection.");
 
     const tree = screen.getByRole("tree", { name: "Layers" });
     tree.focus();
@@ -449,7 +452,10 @@ describe("Design canvas on the fixture", () => {
     expect(screen.getByRole("treeitem", { name: /Ghost/ })).toHaveAttribute("aria-selected", "false");
 
     const fitZoom = screen.getByText(/Zoom \d+%/).textContent;
-    fireEvent.click(screen.getByRole("button", { name: "Fit selection" }));
+    const enabledFitSelection = screen.getByRole("button", { name: "Fit selection" });
+    expect(enabledFitSelection).toBeEnabled();
+    expect(enabledFitSelection).not.toHaveAttribute("aria-describedby");
+    fireEvent.click(enabledFitSelection);
     expect(screen.getByText(/Zoom \d+%/).textContent).not.toBe(fitZoom);
 
     fireEvent.click(screen.getByRole("button", { name: "Frame (F)" }));

@@ -469,6 +469,15 @@ export interface ImportRecoveryInput {
   newTitle?: string;
 }
 
+export interface ImportArchiveProjectInput {
+  /** Length-prefixed .lhproj container bytes. */
+  bytes: Uint8Array;
+  /** Optional explicit IDs; when omitted fresh IDs are allocated. */
+  newProjectId?: string;
+  newDocumentId?: string;
+  newTitle?: string;
+}
+
 export interface ConflictNotification {
   type: "checkpoint-committed" | "project-deleted";
   projectId: string;

@@ -1,0 +1,2843 @@
+{
+  "schema": "layouthero-c5-01-a11y-smoke-v1",
+  "task": "C5-01",
+  "ok": true,
+  "startedAt": "2026-12-19T13:26:47.968Z",
+  "finishedAt": "2026-12-19T13:27:32.174Z",
+  "branch": "m2-01-layout-fill",
+  "commit": "19189f4c6f05c99c60069ba88882b9d0ac9f7777",
+  "chromium": "160.0.8195.19",
+  "viewports": [
+    {
+      "width": 320,
+      "height": 640
+    },
+    {
+      "width": 390,
+      "height": 844
+    },
+    {
+      "width": 768,
+      "height": 1024
+    },
+    {
+      "width": 1440,
+      "height": 900
+    }
+  ],
+  "offline": {
+    "externalRequestsBlocked": []
+  },
+  "network": {
+    "consoleErrors": [],
+    "pageErrors": [],
+    "failedUrls": []
+  },
+  "emptyProjectsState": {
+    "overflowPx": 0,
+    "scrollWidth": 1440,
+    "innerWidth": 1440,
+    "overflowingElements": [],
+    "mainCount": 1,
+    "h1Count": 1,
+    "h1s": [
+      "Projekty"
+    ],
+    "navLabels": [],
+    "visibleControlCount": 4,
+    "unlabeledControls": [],
+    "disabledWithoutReason": [],
+    "imagesMissingAlt": 0,
+    "collapsedTitles": [],
+    "theme": "light",
+    "density": "comfortable"
+  },
+  "routeMatrix": [
+    {
+      "routeKey": "projects",
+      "path": "/projects",
+      "width": 320,
+      "height": 640,
+      "screenshot": "screenshots/projects-320.png",
+      "overflowPx": 0,
+      "scrollWidth": 320,
+      "innerWidth": 320,
+      "overflowingElements": [],
+      "mainCount": 1,
+      "h1Count": 1,
+      "h1s": [
+        "Projekty"
+      ],
+      "navLabels": [],
+      "visibleControlCount": 12,
+      "unlabeledControls": [],
+      "disabledWithoutReason": [],
+      "imagesMissingAlt": 0,
+      "collapsedTitles": [],
+      "theme": "light",
+      "density": "comfortable",
+      "focusSample": [
+        {
+          "tag": "a",
+          "role": null,
+          "label": "Utwórz projekt",
+          "hasFocusIndicator": true,
+          "outline": "solid 2px"
+        },
+        {
+          "tag": "button",
+          "role": null,
+          "label": "Odtwórz kopię jako nowy projekt",
+          "hasFocusIndicator": true,
+          "outline": "solid 2px"
+        },
+        {
+          "tag": "button",
+          "role": null,
+          "label": "Importuj .lhproj",
+          "hasFocusIndicator": true,
+          "outline": "solid 2px"
+        },
+        {
+          "tag": "input",
+          "role": null,
+          "label": "Nazwa projektu",
+          "hasFocusIndicator": true,
+          "outline": "solid 2px"
+        },
+        {
+          "tag": "select",
+          "role": null,
+          "label": "Ostatnio zmienioneNazwa: A–ZNazwa: Z–A",
+          "hasFocusIndicator": true,
+          "outline": "solid 2px"
+        },
+        {
+          "tag": "a",
+          "role": null,
+          "label": "Otwórz projekt",
+          "hasFocusIndicator": true,
+          "outline": "solid 2px"
+        }
+      ]
+    },
+    {
+      "routeKey": "projects-new",
+      "path": "/projects/new",
+      "width": 320,
+      "height": 640,
+      "screenshot": null,
+      "overflowPx": 0,
+      "scrollWidth": 320,
+      "innerWidth": 320,
+      "overflowingElements": [],
+      "mainCount": 1,
+      "h1Count": 1,
+      "h1s": [
+        "Nowy projekt"
+      ],
+      "navLabels": [],
+      "visibleControlCount": 7,
+      "unlabeledControls": [],
+      "disabledWithoutReason": [],
+      "imagesMissingAlt": 0,
+      "collapsedTitles": [],
+      "theme": "light",
+      "density": "comfortable",
+      "focusSample": [
+        {
+          "tag": "input",
+          "role": null,
+          "label": "",
+          "hasFocusIndicator": true,
+          "outline": "solid 2px"
+        },
+        {
+          "tag": "button",
+          "role": "radio",
+          "label": "Pusty projektDomyślny · Bez konta i bez AICzysta",
+          "hasFocusIndicator": true,
+          "outline": "solid 2px"
+        },
+        {
+          "tag": "button",
+          "role": "radio",
+          "label": "SaaS Analytics StudioSaaS · Web SaaSPanel metryk",
+          "hasFocusIndicator": true,
+          "outline": "solid 2px"
+        },
+        {
+          "tag": "button",
+          "role": "radio",
+          "label": "Storefront ShowcaseCommerce · Web CommerceKarta ",
+          "hasFocusIndicator": true,
+          "outline": "solid 2px"
+        },
+        {
+          "tag": "button",
+          "role": "radio",
+          "label": "Mobile Companion FlowMobile · iOS & Android Mobi",
+          "hasFocusIndicator": true,
+          "outline": "solid 2px"
+        },
+        {
+          "tag": "a",
+          "role": null,
+          "label": "Anuluj",
+          "hasFocusIndicator": true,
+          "outline": "solid 2px"
+        }
+      ]
+    },
+    {
+      "routeKey": "plan",
+      "path": "/p/66d1fcaa-5624-4be1-844d-99303073a347/plan",
+      "width": 320,
+      "height": 640,
+      "screenshot": null,
+      "overflowPx": 0,
+      "scrollWidth": 320,
+      "innerWidth": 320,
+      "overflowingElements": [],
+      "mainCount": 1,
+      "h1Count": 1,
+      "h1s": [
+        "Plan"
+      ],
+      "navLabels": [
+        "Workspace stages"
+      ],
+      "visibleControlCount": 27,
+      "unlabeledControls": [],
+      "disabledWithoutReason": [],
+      "imagesMissingAlt": 0,
+      "collapsedTitles": [
+        {
+          "tag": "h2",
+          "text": "Projects",
+          "width": 0,
+          "height": 0
+        }
+      ],
+      "theme": "light",
+      "density": "comfortable",
+      "focusSample": [
+        {
+          "tag": "a",
+          "role": null,
+          "label": "LayoutHero home",
+          "hasFocusIndicator": true,
+          "outline": "solid 2px"
+        },
+        {
+          "tag": "a",
+          "role": null,
+          "label": "Plan",
+          "hasFocusIndicator": true,
+          "outline": "solid 2px"
+        },
+        {
+          "tag": "a",
+          "role": null,
+          "label": "Explore",
+          "hasFocusIndicator": true,
+          "outline": "solid 2px"
+        },
+        {
+          "tag": "a",
+          "role": null,
+          "label": "Design",
+          "hasFocusIndicator": true,
+          "outline": "solid 2px"
+        },
+        {
+          "tag": "a",
+          "role": null,
+          "label": "Review",
+          "hasFocusIndicator": true,
+          "outline": "solid 2px"
+        },
+        {
+          "tag": "a",
+          "role": null,
+          "label": "Deliver",
+          "hasFocusIndicator": true,
+          "outline": "solid 2px"
+        }
+      ]
+    },
+    {
+      "routeKey": "explore",
+      "path": "/p/66d1fcaa-5624-4be1-844d-99303073a347/explore",
+      "width": 320,
+      "height": 640,
+      "screenshot": null,
+      "overflowPx": 0,
+      "scrollWidth": 320,
+      "innerWidth": 320,
+      "overflowingElements": [],
+      "mainCount": 1,
+      "h1Count": 1,
+      "h1s": [
+        "Explore"
+      ],
+      "navLabels": [
+        "Workspace stages"
+      ],
+      "visibleControlCount": 13,
+      "unlabeledControls": [],
+      "disabledWithoutReason": [],
+      "imagesMissingAlt": 0,
+      "collapsedTitles": [
+        {
+          "tag": "h2",
+          "text": "Projects",
+          "width": 0,
+          "height": 0
+        }
+      ],
+      "theme": "light",
+      "density": "comfortable",
+      "focusSample": [
+        {
+          "tag": "a",
+          "role": null,
+          "label": "LayoutHero home",
+          "hasFocusIndicator": true,
+          "outline": "solid 2px"
+        },
+        {
+          "tag": "a",
+          "role": null,
+          "label": "Plan",
+          "hasFocusIndicator": true,
+          "outline": "solid 2px"
+        },
+        {
+          "tag": "a",
+          "role": null,
+          "label": "Explore",
+          "hasFocusIndicator": true,
+          "outline": "solid 2px"
+        },
+        {
+          "tag": "a",
+          "role": null,
+          "label": "Design",
+          "hasFocusIndicator": true,
+          "outline": "solid 2px"
+        },
+        {
+          "tag": "a",
+          "role": null,
+          "label": "Review",
+          "hasFocusIndicator": true,
+          "outline": "solid 2px"
+        },
+        {
+          "tag": "a",
+          "role": null,
+          "label": "Deliver",
+          "hasFocusIndicator": true,
+          "outline": "solid 2px"
+        }
+      ]
+    },
+    {
+      "routeKey": "design",
+      "path": "/p/66d1fcaa-5624-4be1-844d-99303073a347/design/overview",
+      "width": 320,
+      "height": 640,
+      "screenshot": "screenshots/design-320.png",
+      "overflowPx": 0,
+      "scrollWidth": 320,
+      "innerWidth": 320,
+      "overflowingElements": [],
+      "mainCount": 1,
+      "h1Count": 1,
+      "h1s": [
+        "Design"
+      ],
+      "navLabels": [
+        "Workspace stages"
+      ],
+      "visibleControlCount": 44,
+      "unlabeledControls": [],
+      "disabledWithoutReason": [],
+      "imagesMissingAlt": 0,
+      "collapsedTitles": [
+        {
+          "tag": "h2",
+          "text": "Projects",
+          "width": 0,
+          "height": 0
+        },
+        {
+          "tag": "h2",
+          "text": "Layers",
+          "width": 0,
+          "height": 0
+        },
+        {
+          "tag": "h2",
+          "text": "Inspector",
+          "width": 0,
+          "height": 0
+        }
+      ],
+      "theme": "light",
+      "density": "comfortable",
+      "focusSample": [
+        {
+          "tag": "a",
+          "role": null,
+          "label": "LayoutHero home",
+          "hasFocusIndicator": true,
+          "outline": "solid 2px"
+        },
+        {
+          "tag": "a",
+          "role": null,
+          "label": "Plan",
+          "hasFocusIndicator": true,
+          "outline": "solid 2px"
+        },
+        {
+          "tag": "a",
+          "role": null,
+          "label": "Explore",
+          "hasFocusIndicator": true,
+          "outline": "solid 2px"
+        },
+        {
+          "tag": "a",
+          "role": null,
+          "label": "Design",
+          "hasFocusIndicator": true,
+          "outline": "solid 2px"
+        },
+        {
+          "tag": "a",
+          "role": null,
+          "label": "Review",
+          "hasFocusIndicator": true,
+          "outline": "solid 2px"
+        },
+        {
+          "tag": "a",
+          "role": null,
+          "label": "Deliver",
+          "hasFocusIndicator": true,
+          "outline": "solid 2px"
+        }
+      ]
+    },
+    {
+      "routeKey": "review",
+      "path": "/p/66d1fcaa-5624-4be1-844d-99303073a347/review",
+      "width": 320,
+      "height": 640,
+      "screenshot": "screenshots/review-320.png",
+      "overflowPx": 0,
+      "scrollWidth": 320,
+      "innerWidth": 320,
+      "overflowingElements": [],
+      "mainCount": 1,
+      "h1Count": 1,
+      "h1s": [
+        "Review"
+      ],
+      "navLabels": [
+        "Workspace stages"
+      ],
+      "visibleControlCount": 16,
+      "unlabeledControls": [],
+      "disabledWithoutReason": [],
+      "imagesMissingAlt": 0,
+      "collapsedTitles": [
+        {
+          "tag": "h2",
+          "text": "Projects",
+          "width": 0,
+          "height": 0
+        }
+      ],
+      "theme": "light",
+      "density": "comfortable",
+      "focusSample": [
+        {
+          "tag": "a",
+          "role": null,
+          "label": "LayoutHero home",
+          "hasFocusIndicator": true,
+          "outline": "solid 2px"
+        },
+        {
+          "tag": "a",
+          "role": null,
+          "label": "Plan",
+          "hasFocusIndicator": true,
+          "outline": "solid 2px"
+        },
+        {
+          "tag": "a",
+          "role": null,
+          "label": "Explore",
+          "hasFocusIndicator": true,
+          "outline": "solid 2px"
+        },
+        {
+          "tag": "a",
+          "role": null,
+          "label": "Design",
+          "hasFocusIndicator": true,
+          "outline": "solid 2px"
+        },
+        {
+          "tag": "a",
+          "role": null,
+          "label": "Review",
+          "hasFocusIndicator": true,
+          "outline": "solid 2px"
+        },
+        {
+          "tag": "a",
+          "role": null,
+          "label": "Deliver",
+          "hasFocusIndicator": true,
+          "outline": "solid 2px"
+        }
+      ]
+    },
+    {
+      "routeKey": "deliver",
+      "path": "/p/66d1fcaa-5624-4be1-844d-99303073a347/deliver",
+      "width": 320,
+      "height": 640,
+      "screenshot": null,
+      "overflowPx": 0,
+      "scrollWidth": 320,
+      "innerWidth": 320,
+      "overflowingElements": [],
+      "mainCount": 1,
+      "h1Count": 1,
+      "h1s": [
+        "Deliver"
+      ],
+      "navLabels": [
+        "Workspace stages"
+      ],
+      "visibleControlCount": 13,
+      "unlabeledControls": [],
+      "disabledWithoutReason": [],
+      "imagesMissingAlt": 0,
+      "collapsedTitles": [
+        {
+          "tag": "h2",
+          "text": "Projects",
+          "width": 0,
+          "height": 0
+        }
+      ],
+      "theme": "light",
+      "density": "comfortable",
+      "focusSample": [
+        {
+          "tag": "a",
+          "role": null,
+          "label": "LayoutHero home",
+          "hasFocusIndicator": true,
+          "outline": "solid 2px"
+        },
+        {
+          "tag": "a",
+          "role": null,
+          "label": "Plan",
+          "hasFocusIndicator": true,
+          "outline": "solid 2px"
+        },
+        {
+          "tag": "a",
+          "role": null,
+          "label": "Explore",
+          "hasFocusIndicator": true,
+          "outline": "solid 2px"
+        },
+        {
+          "tag": "a",
+          "role": null,
+          "label": "Design",
+          "hasFocusIndicator": true,
+          "outline": "solid 2px"
+        },
+        {
+          "tag": "a",
+          "role": null,
+          "label": "Review",
+          "hasFocusIndicator": true,
+          "outline": "solid 2px"
+        },
+        {
+          "tag": "a",
+          "role": null,
+          "label": "Deliver",
+          "hasFocusIndicator": true,
+          "outline": "solid 2px"
+        }
+      ]
+    },
+    {
+      "routeKey": "settings-connections",
+      "path": "/settings/connections",
+      "width": 320,
+      "height": 640,
+      "screenshot": "screenshots/settings-connections-320.png",
+      "overflowPx": 0,
+      "scrollWidth": 320,
+      "innerWidth": 320,
+      "overflowingElements": [],
+      "mainCount": 1,
+      "h1Count": 1,
+      "h1s": [
+        "Connections"
+      ],
+      "navLabels": [
+        "Workspace stages"
+      ],
+      "visibleControlCount": 12,
+      "unlabeledControls": [],
+      "disabledWithoutReason": [],
+      "imagesMissingAlt": 0,
+      "collapsedTitles": [
+        {
+          "tag": "h2",
+          "text": "Projects",
+          "width": 0,
+          "height": 0
+        }
+      ],
+      "theme": "light",
+      "density": "comfortable",
+      "focusSample": [
+        {
+          "tag": "a",
+          "role": null,
+          "label": "LayoutHero home",
+          "hasFocusIndicator": true,
+          "outline": "solid 2px"
+        },
+        {
+          "tag": "a",
+          "role": null,
+          "label": "Plan",
+          "hasFocusIndicator": true,
+          "outline": "solid 2px"
+        },
+        {
+          "tag": "a",
+          "role": null,
+          "label": "Explore",
+          "hasFocusIndicator": true,
+          "outline": "solid 2px"
+        },
+        {
+          "tag": "a",
+          "role": null,
+          "label": "Design",
+          "hasFocusIndicator": true,
+          "outline": "solid 2px"
+        },
+        {
+          "tag": "a",
+          "role": null,
+          "label": "Review",
+          "hasFocusIndicator": true,
+          "outline": "solid 2px"
+        },
+        {
+          "tag": "a",
+          "role": null,
+          "label": "Deliver",
+          "hasFocusIndicator": true,
+          "outline": "solid 2px"
+        }
+      ]
+    },
+    {
+      "routeKey": "settings-preferences",
+      "path": "/settings/preferences",
+      "width": 320,
+      "height": 640,
+      "screenshot": "screenshots/settings-preferences-320.png",
+      "overflowPx": 0,
+      "scrollWidth": 320,
+      "innerWidth": 320,
+      "overflowingElements": [],
+      "mainCount": 1,
+      "h1Count": 1,
+      "h1s": [
+        "Preferences"
+      ],
+      "navLabels": [
+        "Workspace stages"
+      ],
+      "visibleControlCount": 13,
+      "unlabeledControls": [],
+      "disabledWithoutReason": [],
+      "imagesMissingAlt": 0,
+      "collapsedTitles": [
+        {
+          "tag": "h2",
+          "text": "Projects",
+          "width": 0,
+          "height": 0
+        }
+      ],
+      "theme": "light",
+      "density": "comfortable",
+      "focusSample": [
+        {
+          "tag": "a",
+          "role": null,
+          "label": "LayoutHero home",
+          "hasFocusIndicator": true,
+          "outline": "solid 2px"
+        },
+        {
+          "tag": "a",
+          "role": null,
+          "label": "Plan",
+          "hasFocusIndicator": true,
+          "outline": "solid 2px"
+        },
+        {
+          "tag": "a",
+          "role": null,
+          "label": "Explore",
+          "hasFocusIndicator": true,
+          "outline": "solid 2px"
+        },
+        {
+          "tag": "a",
+          "role": null,
+          "label": "Design",
+          "hasFocusIndicator": true,
+          "outline": "solid 2px"
+        },
+        {
+          "tag": "a",
+          "role": null,
+          "label": "Review",
+          "hasFocusIndicator": true,
+          "outline": "solid 2px"
+        },
+        {
+          "tag": "a",
+          "role": null,
+          "label": "Deliver",
+          "hasFocusIndicator": true,
+          "outline": "solid 2px"
+        }
+      ]
+    },
+    {
+      "routeKey": "projects",
+      "path": "/projects",
+      "width": 390,
+      "height": 844,
+      "screenshot": "screenshots/projects-390.png",
+      "overflowPx": 0,
+      "scrollWidth": 390,
+      "innerWidth": 390,
+      "overflowingElements": [],
+      "mainCount": 1,
+      "h1Count": 1,
+      "h1s": [
+        "Projekty"
+      ],
+      "navLabels": [],
+      "visibleControlCount": 12,
+      "unlabeledControls": [],
+      "disabledWithoutReason": [],
+      "imagesMissingAlt": 0,
+      "collapsedTitles": [],
+      "theme": "light",
+      "density": "comfortable",
+      "focusSample": [
+        {
+          "tag": "a",
+          "role": null,
+          "label": "Utwórz projekt",
+          "hasFocusIndicator": true,
+          "outline": "solid 2px"
+        },
+        {
+          "tag": "button",
+          "role": null,
+          "label": "Odtwórz kopię jako nowy projekt",
+          "hasFocusIndicator": true,
+          "outline": "solid 2px"
+        },
+        {
+          "tag": "button",
+          "role": null,
+          "label": "Importuj .lhproj",
+          "hasFocusIndicator": true,
+          "outline": "solid 2px"
+        },
+        {
+          "tag": "input",
+          "role": null,
+          "label": "Nazwa projektu",
+          "hasFocusIndicator": true,
+          "outline": "solid 2px"
+        },
+        {
+          "tag": "select",
+          "role": null,
+          "label": "Ostatnio zmienioneNazwa: A–ZNazwa: Z–A",
+          "hasFocusIndicator": true,
+          "outline": "solid 2px"
+        },
+        {
+          "tag": "a",
+          "role": null,
+          "label": "Otwórz projekt",
+          "hasFocusIndicator": true,
+          "outline": "solid 2px"
+        }
+      ]
+    },
+    {
+      "routeKey": "projects-new",
+      "path": "/projects/new",
+      "width": 390,
+      "height": 844,
+      "screenshot": null,
+      "overflowPx": 0,
+      "scrollWidth": 390,
+      "innerWidth": 390,
+      "overflowingElements": [],
+      "mainCount": 1,
+      "h1Count": 1,
+      "h1s": [
+        "Nowy projekt"
+      ],
+      "navLabels": [],
+      "visibleControlCount": 7,
+      "unlabeledControls": [],
+      "disabledWithoutReason": [],
+      "imagesMissingAlt": 0,
+      "collapsedTitles": [],
+      "theme": "light",
+      "density": "comfortable",
+      "focusSample": [
+        {
+          "tag": "input",
+          "role": null,
+          "label": "",
+          "hasFocusIndicator": true,
+          "outline": "solid 2px"
+        },
+        {
+          "tag": "button",
+          "role": "radio",
+          "label": "Pusty projektDomyślny · Bez konta i bez AICzysta",
+          "hasFocusIndicator": true,
+          "outline": "solid 2px"
+        },
+        {
+          "tag": "button",
+          "role": "radio",
+          "label": "SaaS Analytics StudioSaaS · Web SaaSPanel metryk",
+          "hasFocusIndicator": true,
+          "outline": "solid 2px"
+        },
+        {
+          "tag": "button",
+          "role": "radio",
+          "label": "Storefront ShowcaseCommerce · Web CommerceKarta ",
+          "hasFocusIndicator": true,
+          "outline": "solid 2px"
+        },
+        {
+          "tag": "button",
+          "role": "radio",
+          "label": "Mobile Companion FlowMobile · iOS & Android Mobi",
+          "hasFocusIndicator": true,
+          "outline": "solid 2px"
+        },
+        {
+          "tag": "a",
+          "role": null,
+          "label": "Anuluj",
+          "hasFocusIndicator": true,
+          "outline": "solid 2px"
+        }
+      ]
+    },
+    {
+      "routeKey": "plan",
+      "path": "/p/66d1fcaa-5624-4be1-844d-99303073a347/plan",
+      "width": 390,
+      "height": 844,
+      "screenshot": null,
+      "overflowPx": 0,
+      "scrollWidth": 390,
+      "innerWidth": 390,
+      "overflowingElements": [],
+      "mainCount": 1,
+      "h1Count": 1,
+      "h1s": [
+        "Plan"
+      ],
+      "navLabels": [
+        "Workspace stages"
+      ],
+      "visibleControlCount": 27,
+      "unlabeledControls": [],
+      "disabledWithoutReason": [],
+      "imagesMissingAlt": 0,
+      "collapsedTitles": [
+        {
+          "tag": "h2",
+          "text": "Projects",
+          "width": 0,
+          "height": 0
+        }
+      ],
+      "theme": "light",
+      "density": "comfortable",
+      "focusSample": [
+        {
+          "tag": "a",
+          "role": null,
+          "label": "LayoutHero home",
+          "hasFocusIndicator": true,
+          "outline": "solid 2px"
+        },
+        {
+          "tag": "a",
+          "role": null,
+          "label": "Plan",
+          "hasFocusIndicator": true,
+          "outline": "solid 2px"
+        },
+        {
+          "tag": "a",
+          "role": null,
+          "label": "Explore",
+          "hasFocusIndicator": true,
+          "outline": "solid 2px"
+        },
+        {
+          "tag": "a",
+          "role": null,
+          "label": "Design",
+          "hasFocusIndicator": true,
+          "outline": "solid 2px"
+        },
+        {
+          "tag": "a",
+          "role": null,
+          "label": "Review",
+          "hasFocusIndicator": true,
+          "outline": "solid 2px"
+        },
+        {
+          "tag": "a",
+          "role": null,
+          "label": "Deliver",
+          "hasFocusIndicator": true,
+          "outline": "solid 2px"
+        }
+      ]
+    },
+    {
+      "routeKey": "explore",
+      "path": "/p/66d1fcaa-5624-4be1-844d-99303073a347/explore",
+      "width": 390,
+      "height": 844,
+      "screenshot": null,
+      "overflowPx": 0,
+      "scrollWidth": 390,
+      "innerWidth": 390,
+      "overflowingElements": [],
+      "mainCount": 1,
+      "h1Count": 1,
+      "h1s": [
+        "Explore"
+      ],
+      "navLabels": [
+        "Workspace stages"
+      ],
+      "visibleControlCount": 13,
+      "unlabeledControls": [],
+      "disabledWithoutReason": [],
+      "imagesMissingAlt": 0,
+      "collapsedTitles": [
+        {
+          "tag": "h2",
+          "text": "Projects",
+          "width": 0,
+          "height": 0
+        }
+      ],
+      "theme": "light",
+      "density": "comfortable",
+      "focusSample": [
+        {
+          "tag": "a",
+          "role": null,
+          "label": "LayoutHero home",
+          "hasFocusIndicator": true,
+          "outline": "solid 2px"
+        },
+        {
+          "tag": "a",
+          "role": null,
+          "label": "Plan",
+          "hasFocusIndicator": true,
+          "outline": "solid 2px"
+        },
+        {
+          "tag": "a",
+          "role": null,
+          "label": "Explore",
+          "hasFocusIndicator": true,
+          "outline": "solid 2px"
+        },
+        {
+          "tag": "a",
+          "role": null,
+          "label": "Design",
+          "hasFocusIndicator": true,
+          "outline": "solid 2px"
+        },
+        {
+          "tag": "a",
+          "role": null,
+          "label": "Review",
+          "hasFocusIndicator": true,
+          "outline": "solid 2px"
+        },
+        {
+          "tag": "a",
+          "role": null,
+          "label": "Deliver",
+          "hasFocusIndicator": true,
+          "outline": "solid 2px"
+        }
+      ]
+    },
+    {
+      "routeKey": "design",
+      "path": "/p/66d1fcaa-5624-4be1-844d-99303073a347/design/overview",
+      "width": 390,
+      "height": 844,
+      "screenshot": "screenshots/design-390.png",
+      "overflowPx": 0,
+      "scrollWidth": 390,
+      "innerWidth": 390,
+      "overflowingElements": [],
+      "mainCount": 1,
+      "h1Count": 1,
+      "h1s": [
+        "Design"
+      ],
+      "navLabels": [
+        "Workspace stages"
+      ],
+      "visibleControlCount": 44,
+      "unlabeledControls": [],
+      "disabledWithoutReason": [],
+      "imagesMissingAlt": 0,
+      "collapsedTitles": [
+        {
+          "tag": "h2",
+          "text": "Projects",
+          "width": 0,
+          "height": 0
+        },
+        {
+          "tag": "h2",
+          "text": "Layers",
+          "width": 0,
+          "height": 0
+        },
+        {
+          "tag": "h2",
+          "text": "Inspector",
+          "width": 0,
+          "height": 0
+        }
+      ],
+      "theme": "light",
+      "density": "comfortable",
+      "focusSample": [
+        {
+          "tag": "a",
+          "role": null,
+          "label": "LayoutHero home",
+          "hasFocusIndicator": true,
+          "outline": "solid 2px"
+        },
+        {
+          "tag": "a",
+          "role": null,
+          "label": "Plan",
+          "hasFocusIndicator": true,
+          "outline": "solid 2px"
+        },
+        {
+          "tag": "a",
+          "role": null,
+          "label": "Explore",
+          "hasFocusIndicator": true,
+          "outline": "solid 2px"
+        },
+        {
+          "tag": "a",
+          "role": null,
+          "label": "Design",
+          "hasFocusIndicator": true,
+          "outline": "solid 2px"
+        },
+        {
+          "tag": "a",
+          "role": null,
+          "label": "Review",
+          "hasFocusIndicator": true,
+          "outline": "solid 2px"
+        },
+        {
+          "tag": "a",
+          "role": null,
+          "label": "Deliver",
+          "hasFocusIndicator": true,
+          "outline": "solid 2px"
+        }
+      ]
+    },
+    {
+      "routeKey": "review",
+      "path": "/p/66d1fcaa-5624-4be1-844d-99303073a347/review",
+      "width": 390,
+      "height": 844,
+      "screenshot": "screenshots/review-390.png",
+      "overflowPx": 0,
+      "scrollWidth": 390,
+      "innerWidth": 390,
+      "overflowingElements": [],
+      "mainCount": 1,
+      "h1Count": 1,
+      "h1s": [
+        "Review"
+      ],
+      "navLabels": [
+        "Workspace stages"
+      ],
+      "visibleControlCount": 16,
+      "unlabeledControls": [],
+      "disabledWithoutReason": [],
+      "imagesMissingAlt": 0,
+      "collapsedTitles": [
+        {
+          "tag": "h2",
+          "text": "Projects",
+          "width": 0,
+          "height": 0
+        }
+      ],
+      "theme": "light",
+      "density": "comfortable",
+      "focusSample": [
+        {
+          "tag": "a",
+          "role": null,
+          "label": "LayoutHero home",
+          "hasFocusIndicator": true,
+          "outline": "solid 2px"
+        },
+        {
+          "tag": "a",
+          "role": null,
+          "label": "Plan",
+          "hasFocusIndicator": true,
+          "outline": "solid 2px"
+        },
+        {
+          "tag": "a",
+          "role": null,
+          "label": "Explore",
+          "hasFocusIndicator": true,
+          "outline": "solid 2px"
+        },
+        {
+          "tag": "a",
+          "role": null,
+          "label": "Design",
+          "hasFocusIndicator": true,
+          "outline": "solid 2px"
+        },
+        {
+          "tag": "a",
+          "role": null,
+          "label": "Review",
+          "hasFocusIndicator": true,
+          "outline": "solid 2px"
+        },
+        {
+          "tag": "a",
+          "role": null,
+          "label": "Deliver",
+          "hasFocusIndicator": true,
+          "outline": "solid 2px"
+        }
+      ]
+    },
+    {
+      "routeKey": "deliver",
+      "path": "/p/66d1fcaa-5624-4be1-844d-99303073a347/deliver",
+      "width": 390,
+      "height": 844,
+      "screenshot": null,
+      "overflowPx": 0,
+      "scrollWidth": 390,
+      "innerWidth": 390,
+      "overflowingElements": [],
+      "mainCount": 1,
+      "h1Count": 1,
+      "h1s": [
+        "Deliver"
+      ],
+      "navLabels": [
+        "Workspace stages"
+      ],
+      "visibleControlCount": 13,
+      "unlabeledControls": [],
+      "disabledWithoutReason": [],
+      "imagesMissingAlt": 0,
+      "collapsedTitles": [
+        {
+          "tag": "h2",
+          "text": "Projects",
+          "width": 0,
+          "height": 0
+        }
+      ],
+      "theme": "light",
+      "density": "comfortable",
+      "focusSample": [
+        {
+          "tag": "a",
+          "role": null,
+          "label": "LayoutHero home",
+          "hasFocusIndicator": true,
+          "outline": "solid 2px"
+        },
+        {
+          "tag": "a",
+          "role": null,
+          "label": "Plan",
+          "hasFocusIndicator": true,
+          "outline": "solid 2px"
+        },
+        {
+          "tag": "a",
+          "role": null,
+          "label": "Explore",
+          "hasFocusIndicator": true,
+          "outline": "solid 2px"
+        },
+        {
+          "tag": "a",
+          "role": null,
+          "label": "Design",
+          "hasFocusIndicator": true,
+          "outline": "solid 2px"
+        },
+        {
+          "tag": "a",
+          "role": null,
+          "label": "Review",
+          "hasFocusIndicator": true,
+          "outline": "solid 2px"
+        },
+        {
+          "tag": "a",
+          "role": null,
+          "label": "Deliver",
+          "hasFocusIndicator": true,
+          "outline": "solid 2px"
+        }
+      ]
+    },
+    {
+      "routeKey": "settings-connections",
+      "path": "/settings/connections",
+      "width": 390,
+      "height": 844,
+      "screenshot": "screenshots/settings-connections-390.png",
+      "overflowPx": 0,
+      "scrollWidth": 390,
+      "innerWidth": 390,
+      "overflowingElements": [],
+      "mainCount": 1,
+      "h1Count": 1,
+      "h1s": [
+        "Connections"
+      ],
+      "navLabels": [
+        "Workspace stages"
+      ],
+      "visibleControlCount": 12,
+      "unlabeledControls": [],
+      "disabledWithoutReason": [],
+      "imagesMissingAlt": 0,
+      "collapsedTitles": [
+        {
+          "tag": "h2",
+          "text": "Projects",
+          "width": 0,
+          "height": 0
+        }
+      ],
+      "theme": "light",
+      "density": "comfortable",
+      "focusSample": [
+        {
+          "tag": "a",
+          "role": null,
+          "label": "LayoutHero home",
+          "hasFocusIndicator": true,
+          "outline": "solid 2px"
+        },
+        {
+          "tag": "a",
+          "role": null,
+          "label": "Plan",
+          "hasFocusIndicator": true,
+          "outline": "solid 2px"
+        },
+        {
+          "tag": "a",
+          "role": null,
+          "label": "Explore",
+          "hasFocusIndicator": true,
+          "outline": "solid 2px"
+        },
+        {
+          "tag": "a",
+          "role": null,
+          "label": "Design",
+          "hasFocusIndicator": true,
+          "outline": "solid 2px"
+        },
+        {
+          "tag": "a",
+          "role": null,
+          "label": "Review",
+          "hasFocusIndicator": true,
+          "outline": "solid 2px"
+        },
+        {
+          "tag": "a",
+          "role": null,
+          "label": "Deliver",
+          "hasFocusIndicator": true,
+          "outline": "solid 2px"
+        }
+      ]
+    },
+    {
+      "routeKey": "settings-preferences",
+      "path": "/settings/preferences",
+      "width": 390,
+      "height": 844,
+      "screenshot": "screenshots/settings-preferences-390.png",
+      "overflowPx": 0,
+      "scrollWidth": 390,
+      "innerWidth": 390,
+      "overflowingElements": [],
+      "mainCount": 1,
+      "h1Count": 1,
+      "h1s": [
+        "Preferences"
+      ],
+      "navLabels": [
+        "Workspace stages"
+      ],
+      "visibleControlCount": 13,
+      "unlabeledControls": [],
+      "disabledWithoutReason": [],
+      "imagesMissingAlt": 0,
+      "collapsedTitles": [
+        {
+          "tag": "h2",
+          "text": "Projects",
+          "width": 0,
+          "height": 0
+        }
+      ],
+      "theme": "light",
+      "density": "comfortable",
+      "focusSample": [
+        {
+          "tag": "a",
+          "role": null,
+          "label": "LayoutHero home",
+          "hasFocusIndicator": true,
+          "outline": "solid 2px"
+        },
+        {
+          "tag": "a",
+          "role": null,
+          "label": "Plan",
+          "hasFocusIndicator": true,
+          "outline": "solid 2px"
+        },
+        {
+          "tag": "a",
+          "role": null,
+          "label": "Explore",
+          "hasFocusIndicator": true,
+          "outline": "solid 2px"
+        },
+        {
+          "tag": "a",
+          "role": null,
+          "label": "Design",
+          "hasFocusIndicator": true,
+          "outline": "solid 2px"
+        },
+        {
+          "tag": "a",
+          "role": null,
+          "label": "Review",
+          "hasFocusIndicator": true,
+          "outline": "solid 2px"
+        },
+        {
+          "tag": "a",
+          "role": null,
+          "label": "Deliver",
+          "hasFocusIndicator": true,
+          "outline": "solid 2px"
+        }
+      ]
+    },
+    {
+      "routeKey": "projects",
+      "path": "/projects",
+      "width": 768,
+      "height": 1024,
+      "screenshot": "screenshots/projects-768.png",
+      "overflowPx": 0,
+      "scrollWidth": 768,
+      "innerWidth": 768,
+      "overflowingElements": [],
+      "mainCount": 1,
+      "h1Count": 1,
+      "h1s": [
+        "Projekty"
+      ],
+      "navLabels": [],
+      "visibleControlCount": 12,
+      "unlabeledControls": [],
+      "disabledWithoutReason": [],
+      "imagesMissingAlt": 0,
+      "collapsedTitles": [],
+      "theme": "light",
+      "density": "comfortable",
+      "focusSample": [
+        {
+          "tag": "a",
+          "role": null,
+          "label": "Utwórz projekt",
+          "hasFocusIndicator": true,
+          "outline": "solid 2px"
+        },
+        {
+          "tag": "button",
+          "role": null,
+          "label": "Odtwórz kopię jako nowy projekt",
+          "hasFocusIndicator": true,
+          "outline": "solid 2px"
+        },
+        {
+          "tag": "button",
+          "role": null,
+          "label": "Importuj .lhproj",
+          "hasFocusIndicator": true,
+          "outline": "solid 2px"
+        },
+        {
+          "tag": "input",
+          "role": null,
+          "label": "Nazwa projektu",
+          "hasFocusIndicator": true,
+          "outline": "solid 2px"
+        },
+        {
+          "tag": "select",
+          "role": null,
+          "label": "Ostatnio zmienioneNazwa: A–ZNazwa: Z–A",
+          "hasFocusIndicator": true,
+          "outline": "solid 2px"
+        },
+        {
+          "tag": "a",
+          "role": null,
+          "label": "Otwórz projekt",
+          "hasFocusIndicator": true,
+          "outline": "solid 2px"
+        }
+      ]
+    },
+    {
+      "routeKey": "projects-new",
+      "path": "/projects/new",
+      "width": 768,
+      "height": 1024,
+      "screenshot": null,
+      "overflowPx": 0,
+      "scrollWidth": 768,
+      "innerWidth": 768,
+      "overflowingElements": [],
+      "mainCount": 1,
+      "h1Count": 1,
+      "h1s": [
+        "Nowy projekt"
+      ],
+      "navLabels": [],
+      "visibleControlCount": 7,
+      "unlabeledControls": [],
+      "disabledWithoutReason": [],
+      "imagesMissingAlt": 0,
+      "collapsedTitles": [],
+      "theme": "light",
+      "density": "comfortable",
+      "focusSample": [
+        {
+          "tag": "input",
+          "role": null,
+          "label": "",
+          "hasFocusIndicator": true,
+          "outline": "solid 2px"
+        },
+        {
+          "tag": "button",
+          "role": "radio",
+          "label": "Pusty projektDomyślny · Bez konta i bez AICzysta",
+          "hasFocusIndicator": true,
+          "outline": "solid 2px"
+        },
+        {
+          "tag": "button",
+          "role": "radio",
+          "label": "SaaS Analytics StudioSaaS · Web SaaSPanel metryk",
+          "hasFocusIndicator": true,
+          "outline": "solid 2px"
+        },
+        {
+          "tag": "button",
+          "role": "radio",
+          "label": "Storefront ShowcaseCommerce · Web CommerceKarta ",
+          "hasFocusIndicator": true,
+          "outline": "solid 2px"
+        },
+        {
+          "tag": "button",
+          "role": "radio",
+          "label": "Mobile Companion FlowMobile · iOS & Android Mobi",
+          "hasFocusIndicator": true,
+          "outline": "solid 2px"
+        },
+        {
+          "tag": "a",
+          "role": null,
+          "label": "Anuluj",
+          "hasFocusIndicator": true,
+          "outline": "solid 2px"
+        }
+      ]
+    },
+    {
+      "routeKey": "plan",
+      "path": "/p/66d1fcaa-5624-4be1-844d-99303073a347/plan",
+      "width": 768,
+      "height": 1024,
+      "screenshot": null,
+      "overflowPx": 0,
+      "scrollWidth": 768,
+      "innerWidth": 768,
+      "overflowingElements": [],
+      "mainCount": 1,
+      "h1Count": 1,
+      "h1s": [
+        "Plan"
+      ],
+      "navLabels": [
+        "Workspace stages"
+      ],
+      "visibleControlCount": 27,
+      "unlabeledControls": [],
+      "disabledWithoutReason": [],
+      "imagesMissingAlt": 0,
+      "collapsedTitles": [
+        {
+          "tag": "h2",
+          "text": "Projects",
+          "width": 0,
+          "height": 0
+        }
+      ],
+      "theme": "light",
+      "density": "comfortable",
+      "focusSample": [
+        {
+          "tag": "a",
+          "role": null,
+          "label": "LayoutHero home",
+          "hasFocusIndicator": true,
+          "outline": "solid 2px"
+        },
+        {
+          "tag": "a",
+          "role": null,
+          "label": "Plan",
+          "hasFocusIndicator": true,
+          "outline": "solid 2px"
+        },
+        {
+          "tag": "a",
+          "role": null,
+          "label": "Explore",
+          "hasFocusIndicator": true,
+          "outline": "solid 2px"
+        },
+        {
+          "tag": "a",
+          "role": null,
+          "label": "Design",
+          "hasFocusIndicator": true,
+          "outline": "solid 2px"
+        },
+        {
+          "tag": "a",
+          "role": null,
+          "label": "Review",
+          "hasFocusIndicator": true,
+          "outline": "solid 2px"
+        },
+        {
+          "tag": "a",
+          "role": null,
+          "label": "Deliver",
+          "hasFocusIndicator": true,
+          "outline": "solid 2px"
+        }
+      ]
+    },
+    {
+      "routeKey": "explore",
+      "path": "/p/66d1fcaa-5624-4be1-844d-99303073a347/explore",
+      "width": 768,
+      "height": 1024,
+      "screenshot": null,
+      "overflowPx": 0,
+      "scrollWidth": 768,
+      "innerWidth": 768,
+      "overflowingElements": [],
+      "mainCount": 1,
+      "h1Count": 1,
+      "h1s": [
+        "Explore"
+      ],
+      "navLabels": [
+        "Workspace stages"
+      ],
+      "visibleControlCount": 13,
+      "unlabeledControls": [],
+      "disabledWithoutReason": [],
+      "imagesMissingAlt": 0,
+      "collapsedTitles": [
+        {
+          "tag": "h2",
+          "text": "Projects",
+          "width": 0,
+          "height": 0
+        }
+      ],
+      "theme": "light",
+      "density": "comfortable",
+      "focusSample": [
+        {
+          "tag": "a",
+          "role": null,
+          "label": "LayoutHero home",
+          "hasFocusIndicator": true,
+          "outline": "solid 2px"
+        },
+        {
+          "tag": "a",
+          "role": null,
+          "label": "Plan",
+          "hasFocusIndicator": true,
+          "outline": "solid 2px"
+        },
+        {
+          "tag": "a",
+          "role": null,
+          "label": "Explore",
+          "hasFocusIndicator": true,
+          "outline": "solid 2px"
+        },
+        {
+          "tag": "a",
+          "role": null,
+          "label": "Design",
+          "hasFocusIndicator": true,
+          "outline": "solid 2px"
+        },
+        {
+          "tag": "a",
+          "role": null,
+          "label": "Review",
+          "hasFocusIndicator": true,
+          "outline": "solid 2px"
+        },
+        {
+          "tag": "a",
+          "role": null,
+          "label": "Deliver",
+          "hasFocusIndicator": true,
+          "outline": "solid 2px"
+        }
+      ]
+    },
+    {
+      "routeKey": "design",
+      "path": "/p/66d1fcaa-5624-4be1-844d-99303073a347/design/overview",
+      "width": 768,
+      "height": 1024,
+      "screenshot": "screenshots/design-768.png",
+      "overflowPx": 0,
+      "scrollWidth": 768,
+      "innerWidth": 768,
+      "overflowingElements": [],
+      "mainCount": 1,
+      "h1Count": 1,
+      "h1s": [
+        "Design"
+      ],
+      "navLabels": [
+        "Workspace stages"
+      ],
+      "visibleControlCount": 44,
+      "unlabeledControls": [],
+      "disabledWithoutReason": [],
+      "imagesMissingAlt": 0,
+      "collapsedTitles": [
+        {
+          "tag": "h2",
+          "text": "Projects",
+          "width": 0,
+          "height": 0
+        },
+        {
+          "tag": "h2",
+          "text": "Layers",
+          "width": 0,
+          "height": 0
+        },
+        {
+          "tag": "h2",
+          "text": "Inspector",
+          "width": 0,
+          "height": 0
+        }
+      ],
+      "theme": "light",
+      "density": "comfortable",
+      "focusSample": [
+        {
+          "tag": "a",
+          "role": null,
+          "label": "LayoutHero home",
+          "hasFocusIndicator": true,
+          "outline": "solid 2px"
+        },
+        {
+          "tag": "a",
+          "role": null,
+          "label": "Plan",
+          "hasFocusIndicator": true,
+          "outline": "solid 2px"
+        },
+        {
+          "tag": "a",
+          "role": null,
+          "label": "Explore",
+          "hasFocusIndicator": true,
+          "outline": "solid 2px"
+        },
+        {
+          "tag": "a",
+          "role": null,
+          "label": "Design",
+          "hasFocusIndicator": true,
+          "outline": "solid 2px"
+        },
+        {
+          "tag": "a",
+          "role": null,
+          "label": "Review",
+          "hasFocusIndicator": true,
+          "outline": "solid 2px"
+        },
+        {
+          "tag": "a",
+          "role": null,
+          "label": "Deliver",
+          "hasFocusIndicator": true,
+          "outline": "solid 2px"
+        }
+      ]
+    },
+    {
+      "routeKey": "review",
+      "path": "/p/66d1fcaa-5624-4be1-844d-99303073a347/review",
+      "width": 768,
+      "height": 1024,
+      "screenshot": "screenshots/review-768.png",
+      "overflowPx": 0,
+      "scrollWidth": 768,
+      "innerWidth": 768,
+      "overflowingElements": [],
+      "mainCount": 1,
+      "h1Count": 1,
+      "h1s": [
+        "Review"
+      ],
+      "navLabels": [
+        "Workspace stages"
+      ],
+      "visibleControlCount": 16,
+      "unlabeledControls": [],
+      "disabledWithoutReason": [],
+      "imagesMissingAlt": 0,
+      "collapsedTitles": [
+        {
+          "tag": "h2",
+          "text": "Projects",
+          "width": 0,
+          "height": 0
+        }
+      ],
+      "theme": "light",
+      "density": "comfortable",
+      "focusSample": [
+        {
+          "tag": "a",
+          "role": null,
+          "label": "LayoutHero home",
+          "hasFocusIndicator": true,
+          "outline": "solid 2px"
+        },
+        {
+          "tag": "a",
+          "role": null,
+          "label": "Plan",
+          "hasFocusIndicator": true,
+          "outline": "solid 2px"
+        },
+        {
+          "tag": "a",
+          "role": null,
+          "label": "Explore",
+          "hasFocusIndicator": true,
+          "outline": "solid 2px"
+        },
+        {
+          "tag": "a",
+          "role": null,
+          "label": "Design",
+          "hasFocusIndicator": true,
+          "outline": "solid 2px"
+        },
+        {
+          "tag": "a",
+          "role": null,
+          "label": "Review",
+          "hasFocusIndicator": true,
+          "outline": "solid 2px"
+        },
+        {
+          "tag": "a",
+          "role": null,
+          "label": "Deliver",
+          "hasFocusIndicator": true,
+          "outline": "solid 2px"
+        }
+      ]
+    },
+    {
+      "routeKey": "deliver",
+      "path": "/p/66d1fcaa-5624-4be1-844d-99303073a347/deliver",
+      "width": 768,
+      "height": 1024,
+      "screenshot": null,
+      "overflowPx": 0,
+      "scrollWidth": 768,
+      "innerWidth": 768,
+      "overflowingElements": [],
+      "mainCount": 1,
+      "h1Count": 1,
+      "h1s": [
+        "Deliver"
+      ],
+      "navLabels": [
+        "Workspace stages"
+      ],
+      "visibleControlCount": 13,
+      "unlabeledControls": [],
+      "disabledWithoutReason": [],
+      "imagesMissingAlt": 0,
+      "collapsedTitles": [
+        {
+          "tag": "h2",
+          "text": "Projects",
+          "width": 0,
+          "height": 0
+        }
+      ],
+      "theme": "light",
+      "density": "comfortable",
+      "focusSample": [
+        {
+          "tag": "a",
+          "role": null,
+          "label": "LayoutHero home",
+          "hasFocusIndicator": true,
+          "outline": "solid 2px"
+        },
+        {
+          "tag": "a",
+          "role": null,
+          "label": "Plan",
+          "hasFocusIndicator": true,
+          "outline": "solid 2px"
+        },
+        {
+          "tag": "a",
+          "role": null,
+          "label": "Explore",
+          "hasFocusIndicator": true,
+          "outline": "solid 2px"
+        },
+        {
+          "tag": "a",
+          "role": null,
+          "label": "Design",
+          "hasFocusIndicator": true,
+          "outline": "solid 2px"
+        },
+        {
+          "tag": "a",
+          "role": null,
+          "label": "Review",
+          "hasFocusIndicator": true,
+          "outline": "solid 2px"
+        },
+        {
+          "tag": "a",
+          "role": null,
+          "label": "Deliver",
+          "hasFocusIndicator": true,
+          "outline": "solid 2px"
+        }
+      ]
+    },
+    {
+      "routeKey": "settings-connections",
+      "path": "/settings/connections",
+      "width": 768,
+      "height": 1024,
+      "screenshot": "screenshots/settings-connections-768.png",
+      "overflowPx": 0,
+      "scrollWidth": 768,
+      "innerWidth": 768,
+      "overflowingElements": [],
+      "mainCount": 1,
+      "h1Count": 1,
+      "h1s": [
+        "Connections"
+      ],
+      "navLabels": [
+        "Workspace stages"
+      ],
+      "visibleControlCount": 12,
+      "unlabeledControls": [],
+      "disabledWithoutReason": [],
+      "imagesMissingAlt": 0,
+      "collapsedTitles": [
+        {
+          "tag": "h2",
+          "text": "Projects",
+          "width": 0,
+          "height": 0
+        }
+      ],
+      "theme": "light",
+      "density": "comfortable",
+      "focusSample": [
+        {
+          "tag": "a",
+          "role": null,
+          "label": "LayoutHero home",
+          "hasFocusIndicator": true,
+          "outline": "solid 2px"
+        },
+        {
+          "tag": "a",
+          "role": null,
+          "label": "Plan",
+          "hasFocusIndicator": true,
+          "outline": "solid 2px"
+        },
+        {
+          "tag": "a",
+          "role": null,
+          "label": "Explore",
+          "hasFocusIndicator": true,
+          "outline": "solid 2px"
+        },
+        {
+          "tag": "a",
+          "role": null,
+          "label": "Design",
+          "hasFocusIndicator": true,
+          "outline": "solid 2px"
+        },
+        {
+          "tag": "a",
+          "role": null,
+          "label": "Review",
+          "hasFocusIndicator": true,
+          "outline": "solid 2px"
+        },
+        {
+          "tag": "a",
+          "role": null,
+          "label": "Deliver",
+          "hasFocusIndicator": true,
+          "outline": "solid 2px"
+        }
+      ]
+    },
+    {
+      "routeKey": "settings-preferences",
+      "path": "/settings/preferences",
+      "width": 768,
+      "height": 1024,
+      "screenshot": "screenshots/settings-preferences-768.png",
+      "overflowPx": 0,
+      "scrollWidth": 768,
+      "innerWidth": 768,
+      "overflowingElements": [],
+      "mainCount": 1,
+      "h1Count": 1,
+      "h1s": [
+        "Preferences"
+      ],
+      "navLabels": [
+        "Workspace stages"
+      ],
+      "visibleControlCount": 13,
+      "unlabeledControls": [],
+      "disabledWithoutReason": [],
+      "imagesMissingAlt": 0,
+      "collapsedTitles": [
+        {
+          "tag": "h2",
+          "text": "Projects",
+          "width": 0,
+          "height": 0
+        }
+      ],
+      "theme": "light",
+      "density": "comfortable",
+      "focusSample": [
+        {
+          "tag": "a",
+          "role": null,
+          "label": "LayoutHero home",
+          "hasFocusIndicator": true,
+          "outline": "solid 2px"
+        },
+        {
+          "tag": "a",
+          "role": null,
+          "label": "Plan",
+          "hasFocusIndicator": true,
+          "outline": "solid 2px"
+        },
+        {
+          "tag": "a",
+          "role": null,
+          "label": "Explore",
+          "hasFocusIndicator": true,
+          "outline": "solid 2px"
+        },
+        {
+          "tag": "a",
+          "role": null,
+          "label": "Design",
+          "hasFocusIndicator": true,
+          "outline": "solid 2px"
+        },
+        {
+          "tag": "a",
+          "role": null,
+          "label": "Review",
+          "hasFocusIndicator": true,
+          "outline": "solid 2px"
+        },
+        {
+          "tag": "a",
+          "role": null,
+          "label": "Deliver",
+          "hasFocusIndicator": true,
+          "outline": "solid 2px"
+        }
+      ]
+    },
+    {
+      "routeKey": "projects",
+      "path": "/projects",
+      "width": 1440,
+      "height": 900,
+      "screenshot": "screenshots/projects-1440.png",
+      "overflowPx": 0,
+      "scrollWidth": 1440,
+      "innerWidth": 1440,
+      "overflowingElements": [],
+      "mainCount": 1,
+      "h1Count": 1,
+      "h1s": [
+        "Projekty"
+      ],
+      "navLabels": [],
+      "visibleControlCount": 12,
+      "unlabeledControls": [],
+      "disabledWithoutReason": [],
+      "imagesMissingAlt": 0,
+      "collapsedTitles": [],
+      "theme": "light",
+      "density": "comfortable",
+      "focusSample": [
+        {
+          "tag": "a",
+          "role": null,
+          "label": "Utwórz projekt",
+          "hasFocusIndicator": true,
+          "outline": "solid 2px"
+        },
+        {
+          "tag": "button",
+          "role": null,
+          "label": "Odtwórz kopię jako nowy projekt",
+          "hasFocusIndicator": true,
+          "outline": "solid 2px"
+        },
+        {
+          "tag": "button",
+          "role": null,
+          "label": "Importuj .lhproj",
+          "hasFocusIndicator": true,
+          "outline": "solid 2px"
+        },
+        {
+          "tag": "input",
+          "role": null,
+          "label": "Nazwa projektu",
+          "hasFocusIndicator": true,
+          "outline": "solid 2px"
+        },
+        {
+          "tag": "select",
+          "role": null,
+          "label": "Ostatnio zmienioneNazwa: A–ZNazwa: Z–A",
+          "hasFocusIndicator": true,
+          "outline": "solid 2px"
+        },
+        {
+          "tag": "a",
+          "role": null,
+          "label": "Otwórz projekt",
+          "hasFocusIndicator": true,
+          "outline": "solid 2px"
+        }
+      ]
+    },
+    {
+      "routeKey": "projects-new",
+      "path": "/projects/new",
+      "width": 1440,
+      "height": 900,
+      "screenshot": null,
+      "overflowPx": 0,
+      "scrollWidth": 1440,
+      "innerWidth": 1440,
+      "overflowingElements": [],
+      "mainCount": 1,
+      "h1Count": 1,
+      "h1s": [
+        "Nowy projekt"
+      ],
+      "navLabels": [],
+      "visibleControlCount": 7,
+      "unlabeledControls": [],
+      "disabledWithoutReason": [],
+      "imagesMissingAlt": 0,
+      "collapsedTitles": [],
+      "theme": "light",
+      "density": "comfortable",
+      "focusSample": [
+        {
+          "tag": "input",
+          "role": null,
+          "label": "",
+          "hasFocusIndicator": true,
+          "outline": "solid 2px"
+        },
+        {
+          "tag": "button",
+          "role": "radio",
+          "label": "Pusty projektDomyślny · Bez konta i bez AICzysta",
+          "hasFocusIndicator": true,
+          "outline": "solid 2px"
+        },
+        {
+          "tag": "button",
+          "role": "radio",
+          "label": "SaaS Analytics StudioSaaS · Web SaaSPanel metryk",
+          "hasFocusIndicator": true,
+          "outline": "solid 2px"
+        },
+        {
+          "tag": "button",
+          "role": "radio",
+          "label": "Storefront ShowcaseCommerce · Web CommerceKarta ",
+          "hasFocusIndicator": true,
+          "outline": "solid 2px"
+        },
+        {
+          "tag": "button",
+          "role": "radio",
+          "label": "Mobile Companion FlowMobile · iOS & Android Mobi",
+          "hasFocusIndicator": true,
+          "outline": "solid 2px"
+        },
+        {
+          "tag": "a",
+          "role": null,
+          "label": "Anuluj",
+          "hasFocusIndicator": true,
+          "outline": "solid 2px"
+        }
+      ]
+    },
+    {
+      "routeKey": "plan",
+      "path": "/p/66d1fcaa-5624-4be1-844d-99303073a347/plan",
+      "width": 1440,
+      "height": 900,
+      "screenshot": null,
+      "overflowPx": 0,
+      "scrollWidth": 1440,
+      "innerWidth": 1440,
+      "overflowingElements": [],
+      "mainCount": 1,
+      "h1Count": 1,
+      "h1s": [
+        "Plan"
+      ],
+      "navLabels": [
+        "Workspace stages",
+        "Project navigation"
+      ],
+      "visibleControlCount": 28,
+      "unlabeledControls": [],
+      "disabledWithoutReason": [],
+      "imagesMissingAlt": 0,
+      "collapsedTitles": [],
+      "theme": "light",
+      "density": "comfortable",
+      "focusSample": [
+        {
+          "tag": "a",
+          "role": null,
+          "label": "LayoutHero home",
+          "hasFocusIndicator": true,
+          "outline": "solid 2px"
+        },
+        {
+          "tag": "a",
+          "role": null,
+          "label": "Plan",
+          "hasFocusIndicator": true,
+          "outline": "solid 2px"
+        },
+        {
+          "tag": "a",
+          "role": null,
+          "label": "Explore",
+          "hasFocusIndicator": true,
+          "outline": "solid 2px"
+        },
+        {
+          "tag": "a",
+          "role": null,
+          "label": "Design",
+          "hasFocusIndicator": true,
+          "outline": "solid 2px"
+        },
+        {
+          "tag": "a",
+          "role": null,
+          "label": "Review",
+          "hasFocusIndicator": true,
+          "outline": "solid 2px"
+        },
+        {
+          "tag": "a",
+          "role": null,
+          "label": "Deliver",
+          "hasFocusIndicator": true,
+          "outline": "solid 2px"
+        }
+      ]
+    },
+    {
+      "routeKey": "explore",
+      "path": "/p/66d1fcaa-5624-4be1-844d-99303073a347/explore",
+      "width": 1440,
+      "height": 900,
+      "screenshot": null,
+      "overflowPx": 0,
+      "scrollWidth": 1440,
+      "innerWidth": 1440,
+      "overflowingElements": [],
+      "mainCount": 1,
+      "h1Count": 1,
+      "h1s": [
+        "Explore"
+      ],
+      "navLabels": [
+        "Workspace stages",
+        "Project navigation"
+      ],
+      "visibleControlCount": 14,
+      "unlabeledControls": [],
+      "disabledWithoutReason": [],
+      "imagesMissingAlt": 0,
+      "collapsedTitles": [],
+      "theme": "light",
+      "density": "comfortable",
+      "focusSample": [
+        {
+          "tag": "a",
+          "role": null,
+          "label": "LayoutHero home",
+          "hasFocusIndicator": true,
+          "outline": "solid 2px"
+        },
+        {
+          "tag": "a",
+          "role": null,
+          "label": "Plan",
+          "hasFocusIndicator": true,
+          "outline": "solid 2px"
+        },
+        {
+          "tag": "a",
+          "role": null,
+          "label": "Explore",
+          "hasFocusIndicator": true,
+          "outline": "solid 2px"
+        },
+        {
+          "tag": "a",
+          "role": null,
+          "label": "Design",
+          "hasFocusIndicator": true,
+          "outline": "solid 2px"
+        },
+        {
+          "tag": "a",
+          "role": null,
+          "label": "Review",
+          "hasFocusIndicator": true,
+          "outline": "solid 2px"
+        },
+        {
+          "tag": "a",
+          "role": null,
+          "label": "Deliver",
+          "hasFocusIndicator": true,
+          "outline": "solid 2px"
+        }
+      ]
+    },
+    {
+      "routeKey": "design",
+      "path": "/p/66d1fcaa-5624-4be1-844d-99303073a347/design/overview",
+      "width": 1440,
+      "height": 900,
+      "screenshot": "screenshots/design-1440.png",
+      "overflowPx": 0,
+      "scrollWidth": 1440,
+      "innerWidth": 1440,
+      "overflowingElements": [],
+      "mainCount": 1,
+      "h1Count": 1,
+      "h1s": [
+        "Design"
+      ],
+      "navLabels": [
+        "Workspace stages",
+        "Project navigation"
+      ],
+      "visibleControlCount": 45,
+      "unlabeledControls": [],
+      "disabledWithoutReason": [],
+      "imagesMissingAlt": 0,
+      "collapsedTitles": [],
+      "theme": "light",
+      "density": "comfortable",
+      "focusSample": [
+        {
+          "tag": "a",
+          "role": null,
+          "label": "LayoutHero home",
+          "hasFocusIndicator": true,
+          "outline": "solid 2px"
+        },
+        {
+          "tag": "a",
+          "role": null,
+          "label": "Plan",
+          "hasFocusIndicator": true,
+          "outline": "solid 2px"
+        },
+        {
+          "tag": "a",
+          "role": null,
+          "label": "Explore",
+          "hasFocusIndicator": true,
+          "outline": "solid 2px"
+        },
+        {
+          "tag": "a",
+          "role": null,
+          "label": "Design",
+          "hasFocusIndicator": true,
+          "outline": "solid 2px"
+        },
+        {
+          "tag": "a",
+          "role": null,
+          "label": "Review",
+          "hasFocusIndicator": true,
+          "outline": "solid 2px"
+        },
+        {
+          "tag": "a",
+          "role": null,
+          "label": "Deliver",
+          "hasFocusIndicator": true,
+          "outline": "solid 2px"
+        }
+      ]
+    },
+    {
+      "routeKey": "review",
+      "path": "/p/66d1fcaa-5624-4be1-844d-99303073a347/review",
+      "width": 1440,
+      "height": 900,
+      "screenshot": "screenshots/review-1440.png",
+      "overflowPx": 0,
+      "scrollWidth": 1440,
+      "innerWidth": 1440,
+      "overflowingElements": [],
+      "mainCount": 1,
+      "h1Count": 1,
+      "h1s": [
+        "Review"
+      ],
+      "navLabels": [
+        "Workspace stages",
+        "Project navigation"
+      ],
+      "visibleControlCount": 17,
+      "unlabeledControls": [],
+      "disabledWithoutReason": [],
+      "imagesMissingAlt": 0,
+      "collapsedTitles": [],
+      "theme": "light",
+      "density": "comfortable",
+      "focusSample": [
+        {
+          "tag": "a",
+          "role": null,
+          "label": "LayoutHero home",
+          "hasFocusIndicator": true,
+          "outline": "solid 2px"
+        },
+        {
+          "tag": "a",
+          "role": null,
+          "label": "Plan",
+          "hasFocusIndicator": true,
+          "outline": "solid 2px"
+        },
+        {
+          "tag": "a",
+          "role": null,
+          "label": "Explore",
+          "hasFocusIndicator": true,
+          "outline": "solid 2px"
+        },
+        {
+          "tag": "a",
+          "role": null,
+          "label": "Design",
+          "hasFocusIndicator": true,
+          "outline": "solid 2px"
+        },
+        {
+          "tag": "a",
+          "role": null,
+          "label": "Review",
+          "hasFocusIndicator": true,
+          "outline": "solid 2px"
+        },
+        {
+          "tag": "a",
+          "role": null,
+          "label": "Deliver",
+          "hasFocusIndicator": true,
+          "outline": "solid 2px"
+        }
+      ]
+    },
+    {
+      "routeKey": "deliver",
+      "path": "/p/66d1fcaa-5624-4be1-844d-99303073a347/deliver",
+      "width": 1440,
+      "height": 900,
+      "screenshot": null,
+      "overflowPx": 0,
+      "scrollWidth": 1440,
+      "innerWidth": 1440,
+      "overflowingElements": [],
+      "mainCount": 1,
+      "h1Count": 1,
+      "h1s": [
+        "Deliver"
+      ],
+      "navLabels": [
+        "Workspace stages",
+        "Project navigation"
+      ],
+      "visibleControlCount": 14,
+      "unlabeledControls": [],
+      "disabledWithoutReason": [],
+      "imagesMissingAlt": 0,
+      "collapsedTitles": [],
+      "theme": "light",
+      "density": "comfortable",
+      "focusSample": [
+        {
+          "tag": "a",
+          "role": null,
+          "label": "LayoutHero home",
+          "hasFocusIndicator": true,
+          "outline": "solid 2px"
+        },
+        {
+          "tag": "a",
+          "role": null,
+          "label": "Plan",
+          "hasFocusIndicator": true,
+          "outline": "solid 2px"
+        },
+        {
+          "tag": "a",
+          "role": null,
+          "label": "Explore",
+          "hasFocusIndicator": true,
+          "outline": "solid 2px"
+        },
+        {
+          "tag": "a",
+          "role": null,
+          "label": "Design",
+          "hasFocusIndicator": true,
+          "outline": "solid 2px"
+        },
+        {
+          "tag": "a",
+          "role": null,
+          "label": "Review",
+          "hasFocusIndicator": true,
+          "outline": "solid 2px"
+        },
+        {
+          "tag": "a",
+          "role": null,
+          "label": "Deliver",
+          "hasFocusIndicator": true,
+          "outline": "solid 2px"
+        }
+      ]
+    },
+    {
+      "routeKey": "settings-connections",
+      "path": "/settings/connections",
+      "width": 1440,
+      "height": 900,
+      "screenshot": "screenshots/settings-connections-1440.png",
+      "overflowPx": 0,
+      "scrollWidth": 1440,
+      "innerWidth": 1440,
+      "overflowingElements": [],
+      "mainCount": 1,
+      "h1Count": 1,
+      "h1s": [
+        "Connections"
+      ],
+      "navLabels": [
+        "Workspace stages",
+        "Project navigation"
+      ],
+      "visibleControlCount": 13,
+      "unlabeledControls": [],
+      "disabledWithoutReason": [],
+      "imagesMissingAlt": 0,
+      "collapsedTitles": [],
+      "theme": "light",
+      "density": "comfortable",
+      "focusSample": [
+        {
+          "tag": "a",
+          "role": null,
+          "label": "LayoutHero home",
+          "hasFocusIndicator": true,
+          "outline": "solid 2px"
+        },
+        {
+          "tag": "a",
+          "role": null,
+          "label": "Plan",
+          "hasFocusIndicator": true,
+          "outline": "solid 2px"
+        },
+        {
+          "tag": "a",
+          "role": null,
+          "label": "Explore",
+          "hasFocusIndicator": true,
+          "outline": "solid 2px"
+        },
+        {
+          "tag": "a",
+          "role": null,
+          "label": "Design",
+          "hasFocusIndicator": true,
+          "outline": "solid 2px"
+        },
+        {
+          "tag": "a",
+          "role": null,
+          "label": "Review",
+          "hasFocusIndicator": true,
+          "outline": "solid 2px"
+        },
+        {
+          "tag": "a",
+          "role": null,
+          "label": "Deliver",
+          "hasFocusIndicator": true,
+          "outline": "solid 2px"
+        }
+      ]
+    },
+    {
+      "routeKey": "settings-preferences",
+      "path": "/settings/preferences",
+      "width": 1440,
+      "height": 900,
+      "screenshot": "screenshots/settings-preferences-1440.png",
+      "overflowPx": 0,
+      "scrollWidth": 1440,
+      "innerWidth": 1440,
+      "overflowingElements": [],
+      "mainCount": 1,
+      "h1Count": 1,
+      "h1s": [
+        "Preferences"
+      ],
+      "navLabels": [
+        "Workspace stages",
+        "Project navigation"
+      ],
+      "visibleControlCount": 14,
+      "unlabeledControls": [],
+      "disabledWithoutReason": [],
+      "imagesMissingAlt": 0,
+      "collapsedTitles": [],
+      "theme": "light",
+      "density": "comfortable",
+      "focusSample": [
+        {
+          "tag": "a",
+          "role": null,
+          "label": "LayoutHero home",
+          "hasFocusIndicator": true,
+          "outline": "solid 2px"
+        },
+        {
+          "tag": "a",
+          "role": null,
+          "label": "Plan",
+          "hasFocusIndicator": true,
+          "outline": "solid 2px"
+        },
+        {
+          "tag": "a",
+          "role": null,
+          "label": "Explore",
+          "hasFocusIndicator": true,
+          "outline": "solid 2px"
+        },
+        {
+          "tag": "a",
+          "role": null,
+          "label": "Design",
+          "hasFocusIndicator": true,
+          "outline": "solid 2px"
+        },
+        {
+          "tag": "a",
+          "role": null,
+          "label": "Review",
+          "hasFocusIndicator": true,
+          "outline": "solid 2px"
+        },
+        {
+          "tag": "a",
+          "role": null,
+          "label": "Deliver",
+          "hasFocusIndicator": true,
+          "outline": "solid 2px"
+        }
+      ]
+    }
+  ],
+  "behavioralChecks": {
+    "onboardingRestore": {
+      "hiddenAfterReload": true,
+      "restoredVisible": true,
+      "passed": true
+    },
+    "helpDrawerEscapeFocus": {
+      "helpDialogClosed": true,
+      "focusReturnedToHelp": true,
+      "passed": true
+    },
+    "projectsRename": {
+      "duplicateInlineCount": 0,
+      "titleAfterEscape": "C5-01 Audit Project",
+      "titleAfterReload": "C5-01 Persisted",
+      "passed": true
+    },
+    "settingsConnections": {
+      "buttons": [
+        {
+          "label": "Configure",
+          "disabled": true,
+          "description": "Niedostępne w lokalnej wersji alpha (brak magazynu poświadczeń dostawcy AI)."
+        },
+        {
+          "label": "Manage",
+          "disabled": true,
+          "description": "Niedostępne w przeglądarkowej wersji alpha (brak uruchomionego lokalnego serwera MCP)."
+        }
+      ],
+      "passed": true
+    },
+    "settingsPreferences": {
+      "prefsAfterReload": {
+        "themePref": "dark",
+        "density": "compact"
+      },
+      "prefsAfterReset": {
+        "themePref": "system",
+        "density": "comfortable"
+      },
+      "passed": true
+    },
+    "reviewMockLocalProposal": {
+      "draftStatus": "draft",
+      "runText": "Przebieg: done · czas: 10 ms · tokeny: 500 · koszt: nieznany (brak cennika)",
+      "passed": true
+    },
+    "mobileDesignDrawerEscape": {
+      "layersClosed": true,
+      "passed": true
+    }
+  },
+  "summary": {
+    "totalCells": 36,
+    "overflowCells": [],
+    "unlabeledCells": [],
+    "missingMainCells": [],
+    "badH1Cells": [],
+    "imgAltCells": [],
+    "collapsedTitleCells": [
+      "plan@320 (h2:0x0 \"Projects\")",
+      "explore@320 (h2:0x0 \"Projects\")",
+      "design@320 (h2:0x0 \"Projects\", h2:0x0 \"Layers\", h2:0x0 \"Inspector\")",
+      "review@320 (h2:0x0 \"Projects\")",
+      "deliver@320 (h2:0x0 \"Projects\")",
+      "settings-connections@320 (h2:0x0 \"Projects\")",
+      "settings-preferences@320 (h2:0x0 \"Projects\")",
+      "plan@390 (h2:0x0 \"Projects\")",
+      "explore@390 (h2:0x0 \"Projects\")",
+      "design@390 (h2:0x0 \"Projects\", h2:0x0 \"Layers\", h2:0x0 \"Inspector\")",
+      "review@390 (h2:0x0 \"Projects\")",
+      "deliver@390 (h2:0x0 \"Projects\")",
+      "settings-connections@390 (h2:0x0 \"Projects\")",
+      "settings-preferences@390 (h2:0x0 \"Projects\")",
+      "plan@768 (h2:0x0 \"Projects\")",
+      "explore@768 (h2:0x0 \"Projects\")",
+      "design@768 (h2:0x0 \"Projects\", h2:0x0 \"Layers\", h2:0x0 \"Inspector\")",
+      "review@768 (h2:0x0 \"Projects\")",
+      "deliver@768 (h2:0x0 \"Projects\")",
+      "settings-connections@768 (h2:0x0 \"Projects\")",
+      "settings-preferences@768 (h2:0x0 \"Projects\")"
+    ],
+    "disabledNoReasonCells": [],
+    "focusNoIndicatorCells": [],
+    "allBehavioralPassed": true,
+    "consoleErrorCount": 0,
+    "pageErrorCount": 0,
+    "failedUrlCount": 0,
+    "externalRequestsBlockedCount": 0
+  },
+  "error": null
+}
