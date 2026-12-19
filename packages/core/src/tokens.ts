@@ -425,28 +425,51 @@ export function validateTokensAndBindings(
   const checkBindings = (nodes: Node[]): ValidationError | null => {
     for (const node of nodes) {
       const bindings = node.token_bindings;
-      if (!bindings) continue;
-      for (const prop of ["fill", "typography", "gap", "padding", "radius"] as const) {
-        const tid = bindings[prop];
-        if (!tid) continue;
-        if (!isValidId(tid.value)) {
-          return new ValidationError("INVALID_ID", `Invalid token binding id ${tid.value}`, {
-            id: tid.value,
+      if (bindings) {
+        for (const prop of ["fill", "typography", "gap", "padding", "radius"] as const) {
+          const tid = bindings[prop];
+          if (!tid) continue;
+          if (!isValidId(tid.value)) {
+            return new ValidationError("INVALID_ID", `Invalid token binding id ${tid.value}`, {
+              id: tid.value,
+            });
+          }
+          const tok = tokenMap.get(tid.value);
+          if (!tok) {
+            return new ValidationError("DANGLING_REFERENCE", `Dangling token binding ${tid.value}`, {
+              id: tid.value,
+              nodeId: node.id.value,
+            });
+          }
+          const expected = expectedKindForBindingProperty(prop);
+          if (tok.kind.kind !== expected) {
+            return new ValidationError(
+              "ALIAS_TYPE_MISMATCH",
+              `Token binding ${prop} on ${node.id.value} requires ${expected} token, got ${tok.kind.kind}`,
+              { id: tid.value, nodeId: node.id.value },
+            );
+          }
+        }
+      }
+      const baselineTid = node.baseline_grid?.typography_token_id;
+      if (baselineTid) {
+        if (!isValidId(baselineTid.value)) {
+          return new ValidationError("INVALID_ID", `Invalid baseline token id ${baselineTid.value}`, {
+            id: baselineTid.value,
           });
         }
-        const tok = tokenMap.get(tid.value);
+        const tok = tokenMap.get(baselineTid.value);
         if (!tok) {
-          return new ValidationError("DANGLING_REFERENCE", `Dangling token binding ${tid.value}`, {
-            id: tid.value,
+          return new ValidationError("DANGLING_REFERENCE", `Dangling baseline token ${baselineTid.value}`, {
+            id: baselineTid.value,
             nodeId: node.id.value,
           });
         }
-        const expected = expectedKindForBindingProperty(prop);
-        if (tok.kind.kind !== expected) {
+        if (tok.kind.kind !== "typography") {
           return new ValidationError(
             "ALIAS_TYPE_MISMATCH",
-            `Token binding ${prop} on ${node.id.value} requires ${expected} token, got ${tok.kind.kind}`,
-            { id: tid.value, nodeId: node.id.value },
+            `Baseline grid on ${node.id.value} requires typography token, got ${tok.kind.kind}`,
+            { id: baselineTid.value, nodeId: node.id.value },
           );
         }
       }
@@ -679,21 +702,29 @@ export function tokenUsage(document: Document, tokenId: Id): TokenUsage {
   const props: TokenBindingProperty[] = ["fill", "typography", "gap", "padding", "radius"];
   for (const page of document.manifest.pages) {
     for (const node of page.nodes) {
-      if (!node.token_bindings) continue;
-      for (const prop of props) {
-        if (node.token_bindings[prop]?.value === tokenId.value) {
-          node_bindings.push({ page_id: page.id, node_id: node.id, property: prop });
+      if (node.token_bindings) {
+        for (const prop of props) {
+          if (node.token_bindings[prop]?.value === tokenId.value) {
+            node_bindings.push({ page_id: page.id, node_id: node.id, property: prop });
+          }
         }
+      }
+      if (node.baseline_grid?.typography_token_id?.value === tokenId.value) {
+        node_bindings.push({ page_id: page.id, node_id: node.id, property: "typography" });
       }
     }
   }
   for (const comp of document.components) {
     for (const node of comp.nodes) {
-      if (!node.token_bindings) continue;
-      for (const prop of props) {
-        if (node.token_bindings[prop]?.value === tokenId.value) {
-          node_bindings.push({ component_id: comp.id, node_id: node.id, property: prop });
+      if (node.token_bindings) {
+        for (const prop of props) {
+          if (node.token_bindings[prop]?.value === tokenId.value) {
+            node_bindings.push({ component_id: comp.id, node_id: node.id, property: prop });
+          }
         }
+      }
+      if (node.baseline_grid?.typography_token_id?.value === tokenId.value) {
+        node_bindings.push({ component_id: comp.id, node_id: node.id, property: "typography" });
       }
     }
   }

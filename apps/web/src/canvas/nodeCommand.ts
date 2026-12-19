@@ -17,6 +17,7 @@ import {
 import type { CanvasBatch } from "./types.ts";
 import { validateGeometry } from "./frameCommand.ts";
 import { validateLayoutGridForFrame } from "./layoutGrid.ts";
+import { validateBaselineGridForFrame } from "./baselineGrid.ts";
 import { describeSelectionBlock, selectionBlock } from "./selection.ts";
 
 export type NodeCommandResult =
@@ -161,6 +162,15 @@ export function updateNodeCommand(input: {
       if (!checked.ok) {
         return { ok: false, message: checked.message };
       }
+    }
+  }
+  if (input.patch.baseline_grid !== undefined && input.patch.baseline_grid !== null) {
+    if (node.kind !== "frame") {
+      return { ok: false, message: "Baseline grid can only be attached to frame layers." };
+    }
+    const checked = validateBaselineGridForFrame(input.patch.baseline_grid);
+    if (!checked.ok) {
+      return { ok: false, message: checked.message };
     }
   }
 

@@ -14,6 +14,7 @@ import {
   resolveToken,
   type Alignment,
   type ApplyResult,
+  type BaselineGrid,
   type CommandResult,
   type Document,
   type FrameLayoutGrid,
@@ -41,6 +42,11 @@ import { ComponentInstanceInspector } from "./ComponentInstanceInspector.tsx";
 import { MultiSelectionInspector } from "./MultiSelectionInspector.tsx";
 import { selectionBlock } from "./selection.ts";
 import { nextLayoutGridId, validateLayoutGridForFrame } from "./layoutGrid.ts";
+import {
+  computeFrameBaselinePositions,
+  evaluateBaselineFontStatus,
+  validateBaselineGridForFrame,
+} from "./baselineGrid.ts";
 
 export interface InspectorPanelProps {
   document: Document;
@@ -154,9 +160,39 @@ export const InspectorPanel: React.FC<InspectorPanelProps> = ({
     error: string | null;
   }>({ count: "12", margin: "60", gutter: "12", error: null });
 
+  const [baselineDraft, setBaselineDraft] = React.useState<{
+    offset: string;
+    step: string;
+    visible: boolean;
+    tokenId: string;
+    error: string | null;
+  }>({
+    offset: String(node?.baseline_grid?.offset ?? 4),
+    step: String(node?.baseline_grid?.step ?? 8),
+    visible: node?.baseline_grid?.visible ?? true,
+    tokenId: node?.baseline_grid?.typography_token_id?.value ?? "",
+    error: null,
+  });
+
   React.useEffect(() => {
     setGridDraft((prev) => ({ ...prev, error: null }));
   }, [nodeId, node?.geometry.width]);
+
+  React.useEffect(() => {
+    setBaselineDraft({
+      offset: String(node?.baseline_grid?.offset ?? 4),
+      step: String(node?.baseline_grid?.step ?? 8),
+      visible: node?.baseline_grid?.visible ?? true,
+      tokenId: node?.baseline_grid?.typography_token_id?.value ?? "",
+      error: null,
+    });
+  }, [
+    nodeId,
+    node?.baseline_grid?.offset,
+    node?.baseline_grid?.step,
+    node?.baseline_grid?.visible,
+    node?.baseline_grid?.typography_token_id?.value,
+  ]);
 
   React.useEffect(() => {
     setStatus(null);
@@ -1247,6 +1283,181 @@ export const InspectorPanel: React.FC<InspectorPanelProps> = ({
                   Zapisz siatkę układu
                 </button>
               </div>
+            </section>
+          )}
+          {node.kind === "frame" && (
+            <section className="lh-inspector-baseline" aria-label="Siatka linii bazowych">
+              <span className="lh-inspector-group-label">Siatka linii bazowych (poza eksportem)</span>
+              {(() => {
+                const parsedOffset = Number.parseFloat(baselineDraft.offset);
+                const parsedStep = Number.parseFloat(baselineDraft.step);
+                const draftCheck = validateBaselineGridForFrame({
+                  offset: parsedOffset,
+                  step: parsedStep,
+                });
+                const previewPositions = draftCheck.ok
+                  ? computeFrameBaselinePositions(node.geometry.height, {
+                      offset: parsedOffset,
+                      step: parsedStep,
+                    })
+                  : [];
+                const activeFontStatus = evaluateBaselineFontStatus(document, {
+                  typography_token_id:
+                    baselineDraft.tokenId.length > 0
+                      ? parseId(baselineDraft.tokenId)
+                      : node.baseline_grid?.typography_token_id ?? null,
+                });
+                const committedFontStatus = node.baseline_grid
+                  ? evaluateBaselineFontStatus(document, node.baseline_grid)
+                  : null;
+                const fallbackNotice = committedFontStatus?.isFallbackMeasurement
+                  ? committedFontStatus
+                  : activeFontStatus.isFallbackMeasurement
+                    ? activeFontStatus
+                    : null;
+                return (
+                  <>
+                    <div className="lh-inspector-grid">
+                      <div className="lh-inspector-field">
+                        <label htmlFor={`${idPrefix}-baseline-offset`}>Punkt początkowy (px)</label>
+                        <input
+                          id={`${idPrefix}-baseline-offset`}
+                          className="lh-inspector-input"
+                          type="number"
+                          min={0}
+                          value={baselineDraft.offset}
+                          onChange={(event) => {
+                            const val = event.currentTarget.value;
+                            setBaselineDraft((prev) => ({ ...prev, offset: val, error: null }));
+                          }}
+                          disabled={disabled}
+                        />
+                      </div>
+                      <div className="lh-inspector-field">
+                        <label htmlFor={`${idPrefix}-baseline-step`}>Krok linii bazowych (px)</label>
+                        <input
+                          id={`${idPrefix}-baseline-step`}
+                          className="lh-inspector-input"
+                          type="number"
+                          min={1}
+                          value={baselineDraft.step}
+                          onChange={(event) => {
+                            const val = event.currentTarget.value;
+                            setBaselineDraft((prev) => ({ ...prev, step: val, error: null }));
+                          }}
+                          disabled={disabled}
+                        />
+                      </div>
+                      <div className="lh-inspector-field">
+                        <label htmlFor={`${idPrefix}-baseline-token`}>Styl tekstu dla linii bazowych</label>
+                        <select
+                          id={`${idPrefix}-baseline-token`}
+                          className="lh-inspector-input"
+                          value={baselineDraft.tokenId}
+                          disabled={disabled}
+                          onChange={(event) => {
+                            const val = event.currentTarget.value;
+                            setBaselineDraft((prev) => ({ ...prev, tokenId: val, error: null }));
+                          }}
+                        >
+                          <option value="">Brak powiązania ze stylem</option>
+                          {typoTokens.map((t) => (
+                            <option key={t.id.value} value={t.id.value}>
+                              {t.name}
+                            </option>
+                          ))}
+                        </select>
+                      </div>
+                      <div className="lh-inspector-field lh-inspector-toggle">
+                        <label>
+                          <input
+                            type="checkbox"
+                            checked={baselineDraft.visible}
+                            disabled={disabled}
+                            onChange={(event) => {
+                              const checked = event.currentTarget.checked;
+                              setBaselineDraft((prev) => ({ ...prev, visible: checked }));
+                            }}
+                          />
+                          Pokaż linie bazowe
+                        </label>
+                      </div>
+                    </div>
+                    <p className="lh-inspector-hint" data-testid="baseline-grid-preview">
+                      {previewPositions.length > 0
+                        ? `Prowadnice: ${previewPositions.slice(0, 6).join(", ")} px`
+                        : "Brak prowadnic w zakresie wysokości ramki."}
+                    </p>
+                    {fallbackNotice && (
+                      <p
+                        className="lh-inspector-status lh-inspector-status--error"
+                        role="alert"
+                        data-testid="baseline-fallback-indicator"
+                      >
+                        Pomiar zastępczy: {fallbackNotice.reason}
+                      </p>
+                    )}
+                    {baselineDraft.error ? (
+                      <p className="lh-inspector-status lh-inspector-status--error" role="alert">
+                        {baselineDraft.error}
+                      </p>
+                    ) : null}
+                    <div className="lh-inspector-actions">
+                      <button
+                        type="button"
+                        className="lh-inspector-button"
+                        disabled={disabled}
+                        onClick={() => {
+                          if (!draftCheck.ok) {
+                            setBaselineDraft((prev) => ({ ...prev, error: draftCheck.message }));
+                            return;
+                          }
+                          const nextBaseline: BaselineGrid = {
+                            offset: parsedOffset,
+                            step: parsedStep,
+                            visible: baselineDraft.visible,
+                            ...(baselineDraft.tokenId.length > 0
+                              ? { typography_token_id: parseId(baselineDraft.tokenId) }
+                              : {}),
+                          };
+                          const ok = apply(
+                            updateNodeCommand({
+                              document,
+                              pageId,
+                              id: nodeId!,
+                              patch: { baseline_grid: nextBaseline },
+                            }),
+                          );
+                          if (ok) {
+                            setBaselineDraft((prev) => ({ ...prev, error: null }));
+                          }
+                        }}
+                      >
+                        Zastosuj linie bazowe
+                      </button>
+                      {node.baseline_grid && (
+                        <button
+                          type="button"
+                          className="lh-inspector-button lh-inspector-button--danger"
+                          disabled={disabled}
+                          onClick={() => {
+                            apply(
+                              updateNodeCommand({
+                                document,
+                                pageId,
+                                id: nodeId!,
+                                patch: { baseline_grid: null },
+                              }),
+                            );
+                          }}
+                        >
+                          Usuń linie bazowe
+                        </button>
+                      )}
+                    </div>
+                  </>
+                );
+              })()}
             </section>
           )}
           <div className="lh-inspector-field">

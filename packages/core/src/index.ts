@@ -148,6 +148,13 @@ export interface FrameLayoutGrid {
   visible: boolean;
 }
 
+export interface BaselineGrid {
+  offset: number;
+  step: number;
+  visible: boolean;
+  typography_token_id?: Id | null;
+}
+
 export interface Node {
   id: Id;
   kind: NodeKind;
@@ -172,6 +179,8 @@ export interface Node {
   variant?: Record<string, string> | null;
   /** Editor-only column layout grids stored per frame outside print/export content. */
   layout_grids?: FrameLayoutGrid[] | null;
+  /** Editor-only baseline grid stored per frame outside print/export content. */
+  baseline_grid?: BaselineGrid | null;
 }
 
 export interface TokenKindColor {
@@ -535,6 +544,8 @@ function validateNodeStructure(raw: unknown, context: string): ValidationError |
   }
   const gridErr = validateFrameLayoutGrids(raw.layout_grids, raw.kind, context);
   if (gridErr) return gridErr;
+  const baselineErr = validateBaselineGrid(raw.baseline_grid, raw.kind, context);
+  if (baselineErr) return baselineErr;
   return null;
 }
 
@@ -641,6 +652,42 @@ function validateFrameLayoutGrids(
     if (typeof item.visible !== "boolean") {
       return fail("INVALID_TYPE", `Expected boolean at ${gCtx}.visible`, { context: gCtx });
     }
+  }
+  return null;
+}
+
+function validateBaselineGrid(
+  raw: unknown,
+  nodeKind: string,
+  context: string,
+): ValidationError | null {
+  if (raw === undefined || raw === null) return null;
+  if (!isPlainObject(raw)) {
+    return fail("INVALID_TYPE", `Expected object at ${context}.baseline_grid`, { context });
+  }
+  if (nodeKind !== "frame") {
+    return fail("INVALID_FORMAT", `Only frame nodes may define baseline_grid (${context})`, {
+      context,
+    });
+  }
+  if (!isFiniteNumber(raw.offset) || raw.offset < 0 || raw.offset > MAX_COORDINATE) {
+    return fail("INVALID_FORMAT", `Invalid offset at ${context}.baseline_grid.offset`, {
+      context,
+    });
+  }
+  if (!isFiniteNumber(raw.step) || raw.step <= 0 || raw.step > MAX_COORDINATE) {
+    return fail("INVALID_FORMAT", `Invalid step at ${context}.baseline_grid.step`, {
+      context,
+    });
+  }
+  if (typeof raw.visible !== "boolean") {
+    return fail("INVALID_TYPE", `Expected boolean at ${context}.baseline_grid.visible`, {
+      context,
+    });
+  }
+  if (raw.typography_token_id !== undefined && raw.typography_token_id !== null) {
+    const tidErr = checkIdShape(raw.typography_token_id, `${context}.baseline_grid.typography_token_id`);
+    if (tidErr) return tidErr;
   }
   return null;
 }
@@ -1452,6 +1499,17 @@ function documentToRustWire(document: Document): Record<string, unknown> {
         visible: grid.visible,
       }));
     }
+    if (node.baseline_grid != null) {
+      const bg: Record<string, unknown> = {
+        offset: node.baseline_grid.offset,
+        step: node.baseline_grid.step,
+        visible: node.baseline_grid.visible,
+      };
+      if (node.baseline_grid.typography_token_id != null) {
+        bg.typography_token_id = node.baseline_grid.typography_token_id.value;
+      }
+      wire.baseline_grid = bg;
+    }
     return wire;
   };
   const manifestWire: Record<string, unknown> = {
@@ -1750,6 +1808,30 @@ function readRustNode(raw: unknown, context: string): ValidationResult<Node> {
       });
     }
   }
+  let baselineGrid: BaselineGrid | undefined;
+  if (raw.baseline_grid !== undefined && raw.baseline_grid !== null) {
+    if (!isPlainObject(raw.baseline_grid)) {
+      return err(fail("INVALID_TYPE", `Expected object at ${context}.baseline_grid`, { context }));
+    }
+    let typoTokenId: Id | null | undefined;
+    if (
+      raw.baseline_grid.typography_token_id !== undefined &&
+      raw.baseline_grid.typography_token_id !== null
+    ) {
+      const tid = readRustId(
+        raw.baseline_grid.typography_token_id,
+        `${context}.baseline_grid.typography_token_id`,
+      );
+      if (!tid.ok) return tid;
+      typoTokenId = tid.value;
+    }
+    baselineGrid = {
+      offset: raw.baseline_grid.offset as number,
+      step: raw.baseline_grid.step as number,
+      visible: raw.baseline_grid.visible as boolean,
+      ...(typoTokenId !== undefined ? { typography_token_id: typoTokenId } : {}),
+    };
+  }
   return ok({
     id: id.value,
     kind: raw.kind as Node["kind"],
@@ -1772,6 +1854,7 @@ function readRustNode(raw: unknown, context: string): ValidationResult<Node> {
     ...(tokenBindings.value !== undefined ? { token_bindings: tokenBindings.value } : {}),
     ...(variant !== undefined ? { variant } : {}),
     ...(layoutGrids !== undefined && layoutGrids.length > 0 ? { layout_grids: layoutGrids } : {}),
+    ...(baselineGrid !== undefined ? { baseline_grid: baselineGrid } : {}),
   });
 }
 

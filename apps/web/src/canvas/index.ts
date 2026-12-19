@@ -31,6 +31,16 @@ export {
   type FrameColumnGridOverlay,
 } from "./layoutGrid.ts";
 export {
+  collectVisibleBaselineGrids,
+  computeFrameBaselinePositions,
+  evaluateBaselineFontStatus,
+  isRegisteredRendererFont,
+  validateBaselineGridForFrame,
+  type BaselineFontStatus,
+  type FrameBaselineGridOverlay,
+  type FrameBaselineLine,
+} from "./baselineGrid.ts";
+export {
   updateNodeCommand,
   updateNodesGeometryCommand,
   geometryFieldBlockReason,

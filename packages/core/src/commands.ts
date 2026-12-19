@@ -4,6 +4,7 @@
 // payload-mismatch checks, actor/permission hooks, locked-node protection, and undo/redo as
 // new monotonic revisions. Framework-independent: no DOM, React, SDK, or network imports.
 import type {
+  BaselineGrid,
   Component,
   Document,
   FrameLayoutGrid,
@@ -159,6 +160,7 @@ export interface NodePatch {
   token_bindings?: TokenBindings | null;
   variant?: Record<string, string> | null;
   layout_grids?: FrameLayoutGrid[] | null;
+  baseline_grid?: BaselineGrid | null;
 }
 
 export interface ComponentNodePatch {
@@ -517,7 +519,8 @@ function isUnlockOnlyPatch(patch: NodePatch): boolean {
     patch.overrides === undefined &&
     patch.token_bindings === undefined &&
     patch.variant === undefined &&
-    patch.layout_grids === undefined
+    patch.layout_grids === undefined &&
+    patch.baseline_grid === undefined
   );
 }
 
@@ -2528,6 +2531,13 @@ function applyNodePatchFields(node: Node, patch: NodePatch): void {
       delete node.layout_grids;
     } else {
       node.layout_grids = cloned.layout_grids;
+    }
+  }
+  if (cloned.baseline_grid !== undefined) {
+    if (cloned.baseline_grid === null) {
+      delete node.baseline_grid;
+    } else {
+      node.baseline_grid = cloned.baseline_grid;
     }
   }
 }

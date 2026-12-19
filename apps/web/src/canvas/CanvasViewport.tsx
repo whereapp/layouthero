@@ -49,6 +49,7 @@ import {
 } from "./snap.ts";
 import { surfaceForPage } from "./surface.ts";
 import { collectVisibleLayoutGrids } from "./layoutGrid.ts";
+import { collectVisibleBaselineGrids } from "./baselineGrid.ts";
 import {
   buildOutlineSceneNodes,
   collectOutlineShapes,
@@ -315,14 +316,16 @@ export const CanvasViewport: React.FC<CanvasViewportProps> = ({
   const renderDocument = React.useMemo(() => {
     if (!page) return document;
     const hasEditorPageMeta = Boolean(page.sections);
-    const hasNodeGuideMeta = page.nodes.some((n) => n.layout_grids !== undefined);
+    const hasNodeGuideMeta = page.nodes.some(
+      (n) => n.layout_grids !== undefined || n.baseline_grid !== undefined,
+    );
     if (document.manifest.pages.length <= 1 && !hasEditorPageMeta && !hasNodeGuideMeta) {
       return document;
     }
     const cleanNodes = hasNodeGuideMeta
       ? page.nodes.map((node) => {
-          if (node.layout_grids === undefined) return node;
-          const { layout_grids: _lg, ...rest } = node;
+          if (node.layout_grids === undefined && node.baseline_grid === undefined) return node;
+          const { layout_grids: _lg, baseline_grid: _bg, ...rest } = node;
           return rest;
         })
       : page.nodes;
@@ -1778,6 +1781,49 @@ export const CanvasViewport: React.FC<CanvasViewportProps> = ({
                   })}
                 </div>
               ))
+            : null}
+          {page
+            ? collectVisibleBaselineGrids(
+                document,
+                page,
+                activeScene?.nodes ?? null,
+                boxForNode,
+              ).map((bg) => {
+                const frameLeft = worldToScreen(camera, bg.x, bg.y).x;
+                const frameWidthPx = Math.max(1, bg.width * camera.zoom);
+                return (
+                  <div
+                    key={`baseline-grid-${bg.nodeId}`}
+                    className="lh-canvas-baseline-grid"
+                    data-baseline-grid-node={bg.nodeId}
+                    data-baseline-offset={String(bg.offset)}
+                    data-baseline-step={String(bg.step)}
+                    data-baseline-fallback={bg.fontStatus.isFallbackMeasurement ? "true" : "false"}
+                    data-baseline-zoom={String(camera.zoom)}
+                  >
+                    {bg.lines.map((line) => {
+                      const screenY = worldToScreen(camera, bg.x, line.worldY).y;
+                      return (
+                        <div
+                          key={`baseline-line-${bg.nodeId}-${line.index}`}
+                          className={
+                            bg.fontStatus.isFallbackMeasurement
+                              ? "lh-canvas-baseline-line lh-canvas-baseline-line--fallback"
+                              : "lh-canvas-baseline-line"
+                          }
+                          data-baseline-local-y={String(line.localY)}
+                          data-baseline-screen-y={String(Math.round(screenY * 100) / 100)}
+                          style={{
+                            left: frameLeft,
+                            top: screenY,
+                            width: frameWidthPx,
+                          }}
+                        />
+                      );
+                    })}
+                  </div>
+                );
+              })
             : null}
           {outlineMode && outlineShapes.length > 0 ? (
             <svg
