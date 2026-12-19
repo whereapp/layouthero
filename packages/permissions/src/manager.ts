@@ -7,6 +7,7 @@ import type {
   PermissionGrant,
   AuditEntry,
   OneUseApproval,
+  OneUseApprovalOptions,
   PermissionManager,
   PermissionManagerOptions,
 } from "./types";
@@ -112,9 +113,14 @@ export class PermissionManagerImpl implements PermissionManager {
     return [...this.auditLog];
   }
 
-  createApproval(expected_revision: number, operations_digest: string): OneUseApproval {
+  createApproval(
+    expected_revision: number,
+    operations_digest: string,
+    options?: OneUseApprovalOptions,
+  ): OneUseApproval {
     const id = createId();
-    const now = new Date().toISOString();
+    const baseDate = options?.now ? new Date(options.now) : new Date();
+    const now = baseDate.toISOString();
     const approval: OneUseApproval = {
       id,
       actor_id: this.actorId,
@@ -123,6 +129,10 @@ export class PermissionManagerImpl implements PermissionManager {
       single_use: true,
       consumed: false,
       created_at: now,
+      ...(options?.issued_by ? { issued_by: options.issued_by } : {}),
+      ...(options?.ttl_ms !== undefined
+        ? { expires_at: new Date(baseDate.getTime() + options.ttl_ms).toISOString() }
+        : {}),
     };
     this.approvals.set(id, approval);
     this.audit(`create_approval`, "allowed", undefined, `approval ${id} created`);
@@ -133,7 +143,8 @@ export class PermissionManagerImpl implements PermissionManager {
     approval_id: string,
     actor_id: string,
     expected_revision: number,
-    operations_digest: string
+    operations_digest: string,
+    now?: string,
   ): boolean {
     const a = this.approvals.get(approval_id);
     if (!a) {
@@ -142,6 +153,11 @@ export class PermissionManagerImpl implements PermissionManager {
     }
     if (a.consumed) {
       this.audit(`consume_approval:${approval_id}`, "denied", undefined, "approval already consumed");
+      return false;
+    }
+    const nowMs = now ? new Date(now).getTime() : Date.now();
+    if (a.expires_at !== undefined && nowMs >= new Date(a.expires_at).getTime()) {
+      this.audit(`consume_approval:${approval_id}`, "denied", undefined, "approval expired");
       return false;
     }
     if (a.actor_id !== actor_id) {
@@ -157,7 +173,7 @@ export class PermissionManagerImpl implements PermissionManager {
       return false;
     }
     a.consumed = true;
-    a.consumed_at = new Date().toISOString();
+    a.consumed_at = new Date(nowMs).toISOString();
     this.audit(`consume_approval:${approval_id}`, "allowed", undefined, "approval consumed");
     return true;
   }
