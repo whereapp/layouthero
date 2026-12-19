@@ -532,18 +532,7 @@ impl ProjectionSession {
                     if let Some(expansion) = instance_expansions.get(node.id.as_str()) {
                         for diag in &expansion.resolved.diagnostics {
                             diagnostics.push(Diagnostic {
-                                code: match diag.code {
-                                    ComponentDiagnosticCode::MissingSource => "MISSING_SOURCE",
-                                    ComponentDiagnosticCode::InvalidVariant => "INVALID_VARIANT",
-                                    ComponentDiagnosticCode::InvalidOverride => "INVALID_OVERRIDE",
-                                    ComponentDiagnosticCode::DuplicateVariantCombination => {
-                                        "DUPLICATE_VARIANT_COMBINATION"
-                                    }
-                                    ComponentDiagnosticCode::MissingVariantCombination => {
-                                        "MISSING_VARIANT_COMBINATION"
-                                    }
-                                }
-                                .to_string(),
+                                code: component_diagnostic_code(diag.code).to_string(),
                                 node_id: Some(node.id.as_str().to_string()),
                                 message: diag.message.clone(),
                             });
@@ -576,18 +565,7 @@ impl ProjectionSession {
                         let resolved_missing = resolve_instance(&document, node, artwork_theme);
                         for diag in &resolved_missing.diagnostics {
                             diagnostics.push(Diagnostic {
-                                code: match diag.code {
-                                    ComponentDiagnosticCode::MissingSource => "MISSING_SOURCE",
-                                    ComponentDiagnosticCode::InvalidVariant => "INVALID_VARIANT",
-                                    ComponentDiagnosticCode::InvalidOverride => "INVALID_OVERRIDE",
-                                    ComponentDiagnosticCode::DuplicateVariantCombination => {
-                                        "DUPLICATE_VARIANT_COMBINATION"
-                                    }
-                                    ComponentDiagnosticCode::MissingVariantCombination => {
-                                        "MISSING_VARIANT_COMBINATION"
-                                    }
-                                }
-                                .to_string(),
+                                code: component_diagnostic_code(diag.code).to_string(),
                                 node_id: Some(node.id.as_str().to_string()),
                                 message: diag.message.clone(),
                             });
@@ -1027,6 +1005,19 @@ fn check_viewport(width: f32, height: f32) -> Result<(u32, u32), AdapterError> {
 
 fn document_error(err: ValidationError) -> AdapterError {
     AdapterError::Document(err.to_string())
+}
+
+fn component_diagnostic_code(code: ComponentDiagnosticCode) -> &'static str {
+    match code {
+        ComponentDiagnosticCode::MissingSource => "MISSING_SOURCE",
+        ComponentDiagnosticCode::InvalidVariant => "INVALID_VARIANT",
+        ComponentDiagnosticCode::InvalidOverride => "INVALID_OVERRIDE",
+        ComponentDiagnosticCode::DuplicateVariantCombination => "DUPLICATE_VARIANT_COMBINATION",
+        ComponentDiagnosticCode::MissingVariantCombination => "MISSING_VARIANT_COMBINATION",
+        ComponentDiagnosticCode::InvalidSlotFill => "INVALID_SLOT_FILL",
+        ComponentDiagnosticCode::OrphanedOverride => "ORPHANED_OVERRIDE",
+        ComponentDiagnosticCode::ComponentCycle => "COMPONENT_CYCLE",
+    }
 }
 
 fn kind_name(kind: NodeKind) -> &'static str {
