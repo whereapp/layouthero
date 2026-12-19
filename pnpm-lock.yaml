@@ -20,9 +20,18 @@ importers:
       '@layouthero/export':
         specifier: workspace:*
         version: link:../../packages/export
+      '@layouthero/handoff':
+        specifier: workspace:*
+        version: link:../../packages/handoff
       '@layouthero/proposal':
         specifier: workspace:*
         version: link:../../packages/proposal
+      '@layouthero/provider':
+        specifier: workspace:*
+        version: link:../../packages/provider
+      '@layouthero/quality':
+        specifier: workspace:*
+        version: link:../../packages/quality
       '@layouthero/renderer':
         specifier: workspace:*
         version: link:../../packages/renderer

@@ -61,6 +61,7 @@ function ProjectCanvas({ project }: { project: LocalProject }) {
   }, [editor, location.pathname, location.state, navigate]);
 
   const pages = document.manifest.pages;
+  const requestedNodeId = new URLSearchParams(location.search).get("node");
   const page = routePage === "overview"
     ? pages[0]
     : pages.find((entry) => entry.id.value === routePage);
@@ -167,6 +168,7 @@ function ProjectCanvas({ project }: { project: LocalProject }) {
         key={page.id.value}
         document={document}
         pageId={page.id.value}
+        initialSelection={requestedNodeId ? [requestedNodeId] : undefined}
         onPreview={(batch) => previewCanvasCommand(commands, batch)}
         onCommand={editor.apply}
         editor={editor}
