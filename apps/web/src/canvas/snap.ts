@@ -1,4 +1,5 @@
 import type { Page } from "@layouthero/core";
+import { snapToPixel } from "@layouthero/renderer";
 import type { Rect, SceneBox } from "./types.ts";
 
 export const DEFAULT_SNAP_THRESHOLD_PX = 6;
@@ -24,6 +25,8 @@ export interface SnapResult {
 export interface SnapOptions {
   thresholdPx?: number;
   disabled?: boolean;
+  /** Snap moved/resized/created edges to document pixel boundaries without altering off-mode decimals. */
+  pixelSnap?: boolean;
 }
 
 interface TargetLine {
@@ -196,45 +199,72 @@ function thresholdWorldFor(zoom: number, options?: SnapOptions): number {
  * Snap a moved rectangle's edges and center to target edges and centers.
  * Computes from the unsnapped candidate so drag delta never accumulates snap jitter.
  */
+function snapMoveEdgeToPixel(origin: number, span: number): number {
+  const leftSnapped = snapToPixel(origin);
+  const leftDelta = Math.abs(leftSnapped - origin);
+  const right = origin + span;
+  const rightSnapped = snapToPixel(right);
+  const rightDelta = Math.abs(rightSnapped - right);
+  return leftDelta <= rightDelta ? leftSnapped : roundSnapValue(rightSnapped - span);
+}
+
+/**
+ * Snap a moved rectangle by left/center/right and top/middle/bottom within screen-space threshold.
+ */
 export function snapMoveRect(
   candidate: Rect,
   targets: readonly SnapBox[],
   zoom: number,
   options?: SnapOptions,
 ): SnapResult {
-  if (options?.disabled || targets.length === 0) {
+  const pixelSnap = Boolean(options?.pixelSnap);
+  if (options?.disabled || (targets.length === 0 && !pixelSnap)) {
     return { rect: candidate, guides: [] };
   }
   const threshold = thresholdWorldFor(zoom, options);
-  const { xLines, yLines } = buildTargetLines(targets, true);
+  const { xLines, yLines } = targets.length > 0 ? buildTargetLines(targets, true) : { xLines: [], yLines: [] };
 
-  const xMatch = findBestAxisSnap(
-    "x",
-    [
-      { value: candidate.x, kind: "edge" },
-      { value: candidate.x + candidate.width / 2, kind: "center" },
-      { value: candidate.x + candidate.width, kind: "edge" },
-    ],
-    xLines,
-    candidate.y,
-    candidate.y + candidate.height,
-    threshold,
-  );
-  const nextX = xMatch ? roundSnapValue(candidate.x + xMatch.delta) : candidate.x;
+  const xMatch =
+    xLines.length > 0
+      ? findBestAxisSnap(
+          "x",
+          [
+            { value: candidate.x, kind: "edge" },
+            { value: candidate.x + candidate.width / 2, kind: "center" },
+            { value: candidate.x + candidate.width, kind: "edge" },
+          ],
+          xLines,
+          candidate.y,
+          candidate.y + candidate.height,
+          threshold,
+        )
+      : null;
+  const nextX = xMatch
+    ? roundSnapValue(candidate.x + xMatch.delta)
+    : pixelSnap
+      ? snapMoveEdgeToPixel(candidate.x, candidate.width)
+      : candidate.x;
 
-  const yMatch = findBestAxisSnap(
-    "y",
-    [
-      { value: candidate.y, kind: "edge" },
-      { value: candidate.y + candidate.height / 2, kind: "center" },
-      { value: candidate.y + candidate.height, kind: "edge" },
-    ],
-    yLines,
-    nextX,
-    nextX + candidate.width,
-    threshold,
-  );
-  const nextY = yMatch ? roundSnapValue(candidate.y + yMatch.delta) : candidate.y;
+  const yMatch =
+    yLines.length > 0
+      ? findBestAxisSnap(
+          "y",
+          [
+            { value: candidate.y, kind: "edge" },
+            { value: candidate.y + candidate.height / 2, kind: "center" },
+            { value: candidate.y + candidate.height, kind: "edge" },
+          ],
+          yLines,
+          nextX,
+          nextX + candidate.width,
+          threshold,
+        )
+      : null;
+  const nextY = yMatch
+    ? roundSnapValue(candidate.y + yMatch.delta)
+    : pixelSnap
+      ? snapMoveEdgeToPixel(candidate.y, candidate.height)
+      : candidate.y;
 
   const guides: SnapGuide[] = [];
   if (xMatch) {
@@ -268,11 +298,12 @@ export function snapResizeRect(
   zoom: number,
   options?: SnapOptions,
 ): SnapResult {
-  if (options?.disabled || targets.length === 0) {
+  const pixelSnap = Boolean(options?.pixelSnap);
+  if (options?.disabled || (targets.length === 0 && !pixelSnap)) {
     return { rect: candidate, guides: [] };
   }
   const threshold = thresholdWorldFor(zoom, options);
-  const { xLines, yLines } = buildTargetLines(targets, true);
+  const { xLines, yLines } = targets.length > 0 ? buildTargetLines(targets, true) : { xLines: [], yLines: [] };
 
   let { x, y, width, height } = candidate;
   const guides: SnapGuide[] = [];
@@ -284,63 +315,75 @@ export function snapResizeRect(
 
   if (hasW) {
     const right = x + width;
-    const match = findBestAxisSnap(
-      "x",
-      [{ value: x, kind: "edge" }],
-      xLines,
-      y,
-      y + height,
-      threshold,
-    );
+    const match =
+      xLines.length > 0
+        ? findBestAxisSnap("x", [{ value: x, kind: "edge" }], xLines, y, y + height, threshold)
+        : null;
     if (match) {
       const snappedX = Math.min(right - 1, roundSnapValue(x + match.delta));
       width = roundSnapValue(right - snappedX);
       x = snappedX;
       guides.push(match.guide);
+    } else if (pixelSnap) {
+      const snappedX = Math.min(right - 1, snapToPixel(x));
+      width = roundSnapValue(right - snappedX);
+      x = snappedX;
     }
   } else if (hasE) {
-    const match = findBestAxisSnap(
-      "x",
-      [{ value: x + width, kind: "edge" }],
-      xLines,
-      y,
-      y + height,
-      threshold,
-    );
+    const match =
+      xLines.length > 0
+        ? findBestAxisSnap(
+            "x",
+            [{ value: x + width, kind: "edge" }],
+            xLines,
+            y,
+            y + height,
+            threshold,
+          )
+        : null;
     if (match) {
       width = Math.max(1, roundSnapValue(width + match.delta));
       guides.push(match.guide);
+    } else if (pixelSnap) {
+      const snappedRight = Math.max(x + 1, snapToPixel(x + width));
+      width = roundSnapValue(snappedRight - x);
     }
   }
 
   if (hasN) {
     const bottom = y + height;
-    const match = findBestAxisSnap(
-      "y",
-      [{ value: y, kind: "edge" }],
-      yLines,
-      x,
-      x + width,
-      threshold,
-    );
+    const match =
+      yLines.length > 0
+        ? findBestAxisSnap("y", [{ value: y, kind: "edge" }], yLines, x, x + width, threshold)
+        : null;
     if (match) {
       const snappedY = Math.min(bottom - 1, roundSnapValue(y + match.delta));
       height = roundSnapValue(bottom - snappedY);
       y = snappedY;
       guides.push(match.guide);
+    } else if (pixelSnap) {
+      const snappedY = Math.min(bottom - 1, snapToPixel(y));
+      height = roundSnapValue(bottom - snappedY);
+      y = snappedY;
     }
   } else if (hasS) {
-    const match = findBestAxisSnap(
-      "y",
-      [{ value: y + height, kind: "edge" }],
-      yLines,
-      x,
-      x + width,
-      threshold,
-    );
+    const match =
+      yLines.length > 0
+        ? findBestAxisSnap(
+            "y",
+            [{ value: y + height, kind: "edge" }],
+            yLines,
+            x,
+            x + width,
+            threshold,
+          )
+        : null;
     if (match) {
       height = Math.max(1, roundSnapValue(height + match.delta));
       guides.push(match.guide);
+    } else if (pixelSnap) {
+      const snappedBottom = Math.max(y + 1, snapToPixel(y + height));
+      height = roundSnapValue(snappedBottom - y);
     }
   }
 
@@ -356,15 +399,30 @@ export function snapPoint(
   zoom: number,
   options?: SnapOptions,
 ): { x: number; y: number; guides: SnapGuide[] } {
-  if (options?.disabled || targets.length === 0) {
+  const pixelSnap = Boolean(options?.pixelSnap);
+  if (options?.disabled || (targets.length === 0 && !pixelSnap)) {
     return { x: point.x, y: point.y, guides: [] };
   }
   const threshold = thresholdWorldFor(zoom, options);
-  const { xLines, yLines } = buildTargetLines(targets, true);
-  const xMatch = findBestAxisSnap("x", [{ value: point.x, kind: "edge" }], xLines, point.y, point.y, threshold);
-  const nextX = xMatch ? roundSnapValue(point.x + xMatch.delta) : point.x;
-  const yMatch = findBestAxisSnap("y", [{ value: point.y, kind: "edge" }], yLines, nextX, nextX, threshold);
-  const nextY = yMatch ? roundSnapValue(point.y + yMatch.delta) : point.y;
+  const { xLines, yLines } = targets.length > 0 ? buildTargetLines(targets, true) : { xLines: [], yLines: [] };
+  const xMatch =
+    xLines.length > 0
+      ? findBestAxisSnap("x", [{ value: point.x, kind: "edge" }], xLines, point.y, point.y, threshold)
+      : null;
+  const nextX = xMatch
+    ? roundSnapValue(point.x + xMatch.delta)
+    : pixelSnap
+      ? snapToPixel(point.x)
+      : point.x;
+  const yMatch =
+    yLines.length > 0
+      ? findBestAxisSnap("y", [{ value: point.y, kind: "edge" }], yLines, nextX, nextX, threshold)
+      : null;
+  const nextY = yMatch
+    ? roundSnapValue(point.y + yMatch.delta)
+    : pixelSnap
+      ? snapToPixel(point.y)
+      : point.y;
 
   const guides: SnapGuide[] = [];
   if (xMatch) guides.push(xMatch.guide);

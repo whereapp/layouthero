@@ -148,6 +148,22 @@ export interface TextBody {
   [extra: string]: unknown;
 }
 
+export interface FrameLayoutGrid {
+  id: Id;
+  kind: "columns";
+  count: number;
+  margin: number;
+  gutter: number;
+  visible: boolean;
+}
+
+export interface BaselineGrid {
+  offset: number;
+  step: number;
+  visible: boolean;
+  typography_token_id?: Id | null;
+}
+
 export interface Node {
   id: Id;
   kind: NodeKind;
@@ -170,6 +186,10 @@ export interface Node {
   text?: TextBody | null;
   token_bindings?: TokenBindings | null;
   variant?: Record<string, string> | null;
+  /** Editor-only column layout grids stored per frame outside print/export content. */
+  layout_grids?: FrameLayoutGrid[] | null;
+  /** Editor-only baseline grid stored per frame outside print/export content. */
+  baseline_grid?: BaselineGrid | null;
 }
 
 export interface TokenKindColor {
@@ -212,11 +232,18 @@ export interface Component {
 
 export type ComponentDefinition = Component;
 
+export interface PageSection {
+  id: Id;
+  name: string;
+  frame_ids: Id[];
+}
+
 export interface Page {
   id: Id;
   name: string;
   nodes: Node[];
   ordered_root_ids: Id[];
+  sections?: PageSection[];
 }
 
 export interface Manifest {
@@ -530,6 +557,153 @@ function validateNodeStructure(raw: unknown, context: string): ValidationError |
       }
     }
   }
+  const gridErr = validateFrameLayoutGrids(raw.layout_grids, raw.kind, context);
+  if (gridErr) return gridErr;
+  const baselineErr = validateBaselineGrid(raw.baseline_grid, raw.kind, context);
+  if (baselineErr) return baselineErr;
+  return null;
+}
+
+export const MAX_FRAME_LAYOUT_GRIDS = 16;
+export const MAX_LAYOUT_GRID_COLUMNS = 64;
+
+export function computeColumnGridMetrics(
+  frameWidth: number,
+  grid: Pick<FrameLayoutGrid, "count" | "margin" | "gutter">,
+): { ok: true; columnWidth: number; innerWidth: number } | { ok: false; columnWidth: number; error: string } {
+  if (!Number.isFinite(frameWidth) || frameWidth <= 0) {
+    return {
+      ok: false,
+      columnWidth: 0,
+      error: "Szerokość ramki musi być dodatnia, aby obliczyć siatkę kolumnową.",
+    };
+  }
+  if (!Number.isInteger(grid.count) || grid.count < 1 || grid.count > MAX_LAYOUT_GRID_COLUMNS) {
+    return {
+      ok: false,
+      columnWidth: 0,
+      error: `Liczba kolumn musi być liczbą całkowitą z zakresu 1..${MAX_LAYOUT_GRID_COLUMNS}.`,
+    };
+  }
+  if (!Number.isFinite(grid.margin) || grid.margin < 0 || grid.margin > MAX_COORDINATE) {
+    return {
+      ok: false,
+      columnWidth: 0,
+      error: "Margines siatki musi być liczbą nieujemną.",
+    };
+  }
+  if (!Number.isFinite(grid.gutter) || grid.gutter < 0 || grid.gutter > MAX_COORDINATE) {
+    return {
+      ok: false,
+      columnWidth: 0,
+      error: "Odstęp (gutter) siatki musi być liczbą nieujemną.",
+    };
+  }
+  const innerWidth = frameWidth - 2 * grid.margin;
+  const totalGutters = (grid.count - 1) * grid.gutter;
+  const columnWidth = (innerWidth - totalGutters) / grid.count;
+  if (!Number.isFinite(columnWidth) || columnWidth <= 0) {
+    return {
+      ok: false,
+      columnWidth,
+      error: `Szerokość kolumny wynosi ${Math.round(columnWidth * 100) / 100} px (zbyt mała szerokość ramki lub zbyt duże marginesy/odstępy).`,
+    };
+  }
+  return { ok: true, columnWidth, innerWidth };
+}
+
+function validateFrameLayoutGrids(
+  raw: unknown,
+  nodeKind: string,
+  context: string,
+): ValidationError | null {
+  if (raw === undefined || raw === null) return null;
+  if (!Array.isArray(raw)) {
+    return fail("INVALID_TYPE", `Expected array at ${context}.layout_grids`, { context });
+  }
+  if (raw.length > MAX_FRAME_LAYOUT_GRIDS) {
+    return fail(
+      "INVALID_FORMAT",
+      `Too many layout_grids at ${context}.layout_grids (max ${MAX_FRAME_LAYOUT_GRIDS})`,
+      { context },
+    );
+  }
+  if (raw.length > 0 && nodeKind !== "frame") {
+    return fail("INVALID_FORMAT", `Only frame nodes may define layout_grids (${context})`, {
+      context,
+    });
+  }
+  const seenIds = new Set<string>();
+  for (let i = 0; i < raw.length; i += 1) {
+    const item = raw[i];
+    const gCtx = `${context}.layout_grids[${i}]`;
+    if (!isPlainObject(item)) {
+      return fail("INVALID_TYPE", `Expected object at ${gCtx}`, { context: gCtx });
+    }
+    const idErr = checkIdShape(item.id, `${gCtx}.id`);
+    if (idErr) return idErr;
+    const idStr = (item.id as { value: string }).value;
+    if (seenIds.has(idStr)) {
+      return fail("DUPLICATE_ID", `Duplicate layout grid id "${idStr}" at ${gCtx}`, { id: idStr });
+    }
+    seenIds.add(idStr);
+    if (item.kind !== "columns") {
+      return fail("INVALID_TYPE", `Invalid layout grid kind at ${gCtx}.kind`, { context: gCtx });
+    }
+    if (
+      typeof item.count !== "number" ||
+      !Number.isInteger(item.count) ||
+      item.count < 1 ||
+      item.count > MAX_LAYOUT_GRID_COLUMNS
+    ) {
+      return fail("INVALID_FORMAT", `Invalid column count at ${gCtx}.count`, { context: gCtx });
+    }
+    for (const scalar of ["margin", "gutter"] as const) {
+      const val = item[scalar];
+      if (!isFiniteNumber(val) || val < 0 || val > MAX_COORDINATE) {
+        return fail("INVALID_FORMAT", `Invalid ${scalar} at ${gCtx}.${scalar}`, { context: gCtx });
+      }
+    }
+    if (typeof item.visible !== "boolean") {
+      return fail("INVALID_TYPE", `Expected boolean at ${gCtx}.visible`, { context: gCtx });
+    }
+  }
+  return null;
+}
+
+function validateBaselineGrid(
+  raw: unknown,
+  nodeKind: string,
+  context: string,
+): ValidationError | null {
+  if (raw === undefined || raw === null) return null;
+  if (!isPlainObject(raw)) {
+    return fail("INVALID_TYPE", `Expected object at ${context}.baseline_grid`, { context });
+  }
+  if (nodeKind !== "frame") {
+    return fail("INVALID_FORMAT", `Only frame nodes may define baseline_grid (${context})`, {
+      context,
+    });
+  }
+  if (!isFiniteNumber(raw.offset) || raw.offset < 0 || raw.offset > MAX_COORDINATE) {
+    return fail("INVALID_FORMAT", `Invalid offset at ${context}.baseline_grid.offset`, {
+      context,
+    });
+  }
+  if (!isFiniteNumber(raw.step) || raw.step <= 0 || raw.step > MAX_COORDINATE) {
+    return fail("INVALID_FORMAT", `Invalid step at ${context}.baseline_grid.step`, {
+      context,
+    });
+  }
+  if (typeof raw.visible !== "boolean") {
+    return fail("INVALID_TYPE", `Expected boolean at ${context}.baseline_grid.visible`, {
+      context,
+    });
+  }
+  if (raw.typography_token_id !== undefined && raw.typography_token_id !== null) {
+    const tidErr = checkIdShape(raw.typography_token_id, `${context}.baseline_grid.typography_token_id`);
+    if (tidErr) return tidErr;
+  }
   return null;
 }
 
@@ -654,6 +828,38 @@ function validateDocumentStructure(raw: unknown): ValidationError | null {
         `manifest.pages[${pi}].ordered_root_ids[${ri}]`
       );
       if (rErr) return rErr;
+    }
+    if (p.sections !== undefined && p.sections !== null) {
+      if (!Array.isArray(p.sections)) {
+        return fail("INVALID_TYPE", `manifest.pages[${pi}].sections must be an array`);
+      }
+      for (let si = 0; si < p.sections.length; si++) {
+        const s = p.sections[si];
+        if (!isPlainObject(s)) {
+          return fail("INVALID_TYPE", `manifest.pages[${pi}].sections[${si}] must be an object`);
+        }
+        const secIdErr = checkIdShape(s.id, `manifest.pages[${pi}].sections[${si}].id`);
+        if (secIdErr) return secIdErr;
+        if (typeof s.name !== "string" || s.name.trim().length === 0) {
+          return fail(
+            "INVALID_TYPE",
+            `manifest.pages[${pi}].sections[${si}].name must be a non-empty string`
+          );
+        }
+        if (!Array.isArray(s.frame_ids)) {
+          return fail(
+            "INVALID_TYPE",
+            `manifest.pages[${pi}].sections[${si}].frame_ids must be an array`
+          );
+        }
+        for (let fi = 0; fi < s.frame_ids.length; fi++) {
+          const fErr = checkIdShape(
+            s.frame_ids[fi],
+            `manifest.pages[${pi}].sections[${si}].frame_ids[${fi}]`
+          );
+          if (fErr) return fErr;
+        }
+      }
     }
   }
 
@@ -1170,6 +1376,10 @@ export function validate(document: Document): ValidationResult<Document> {
       const nodeErr = addId(node.id);
       if (nodeErr) return { ok: false, error: nodeErr };
     }
+    for (const section of page.sections ?? []) {
+      const secErr = addId(section.id);
+      if (secErr) return { ok: false, error: secErr };
+    }
   }
 
   for (const token of document.tokens) {
@@ -1196,6 +1406,46 @@ export function validate(document: Document): ValidationResult<Document> {
       `page ${page.id.value}`
     );
     if (graphErr) return { ok: false, error: graphErr };
+    if (page.sections && page.sections.length > 0) {
+      const nodesById = new Map(page.nodes.map((node) => [node.id.value, node]));
+      const assignedFrames = new Set<string>();
+      for (const section of page.sections) {
+        for (const frameId of section.frame_ids) {
+          const node = nodesById.get(frameId.value);
+          if (!node) {
+            return {
+              ok: false,
+              error: fail(
+                "DANGLING_REFERENCE",
+                `Section ${section.id.value} references missing node ${frameId.value}`,
+                { sectionId: section.id.value, frameId: frameId.value }
+              ),
+            };
+          }
+          if (node.kind !== "frame") {
+            return {
+              ok: false,
+              error: fail(
+                "INVALID_TYPE",
+                `Section ${section.id.value} can only group frame nodes, got ${node.kind}`,
+                { sectionId: section.id.value, frameId: frameId.value }
+              ),
+            };
+          }
+          if (assignedFrames.has(frameId.value)) {
+            return {
+              ok: false,
+              error: fail(
+                "AMBIGUOUS_PARENT_CHILD",
+                `Frame ${frameId.value} is assigned to multiple sections on page ${page.id.value}`,
+                { sectionId: section.id.value, frameId: frameId.value }
+              ),
+            };
+          }
+          assignedFrames.add(frameId.value);
+        }
+      }
+    }
   }
 
   for (const component of document.components) {
@@ -1288,6 +1538,27 @@ function documentToRustWire(document: Document): Record<string, unknown> {
     if (node.variant != null) {
       wire.variant = node.variant;
     }
+    if (node.layout_grids != null && node.layout_grids.length > 0) {
+      wire.layout_grids = node.layout_grids.map((grid) => ({
+        id: grid.id.value,
+        kind: grid.kind,
+        count: grid.count,
+        margin: grid.margin,
+        gutter: grid.gutter,
+        visible: grid.visible,
+      }));
+    }
+    if (node.baseline_grid != null) {
+      const bg: Record<string, unknown> = {
+        offset: node.baseline_grid.offset,
+        step: node.baseline_grid.step,
+        visible: node.baseline_grid.visible,
+      };
+      if (node.baseline_grid.typography_token_id != null) {
+        bg.typography_token_id = node.baseline_grid.typography_token_id.value;
+      }
+      wire.baseline_grid = bg;
+    }
     return wire;
   };
   const manifestWire: Record<string, unknown> = {
@@ -1297,12 +1568,22 @@ function documentToRustWire(document: Document): Record<string, unknown> {
     title: document.manifest.title,
     created_at: document.manifest.created_at,
     updated_at: document.manifest.updated_at,
-    pages: document.manifest.pages.map((page) => ({
-      id: page.id.value,
-      name: page.name,
-      nodes: page.nodes.map(wireNode),
-      ordered_root_ids: page.ordered_root_ids.map((id) => id.value),
-    })),
+    pages: document.manifest.pages.map((page) => {
+      const pw: Record<string, unknown> = {
+        id: page.id.value,
+        name: page.name,
+        nodes: page.nodes.map(wireNode),
+        ordered_root_ids: page.ordered_root_ids.map((id) => id.value),
+      };
+      if (page.sections && page.sections.length > 0) {
+        pw.sections = page.sections.map((section) => ({
+          id: section.id.value,
+          name: section.name,
+          frame_ids: section.frame_ids.map((id) => id.value),
+        }));
+      }
+      return pw;
+    }),
     active_branch: document.manifest.active_branch,
     revision: document.manifest.revision,
   };
@@ -1558,6 +1839,54 @@ function readRustNode(raw: unknown, context: string): ValidationResult<Node> {
       variant[k] = v;
     }
   }
+  let layoutGrids: FrameLayoutGrid[] | undefined;
+  if (raw.layout_grids !== undefined && raw.layout_grids !== null) {
+    if (!Array.isArray(raw.layout_grids)) {
+      return err(fail("INVALID_TYPE", `Expected array at ${context}.layout_grids`, { context }));
+    }
+    layoutGrids = [];
+    for (let gi = 0; gi < raw.layout_grids.length; gi += 1) {
+      const rawGrid = raw.layout_grids[gi];
+      const gCtx = `${context}.layout_grids[${gi}]`;
+      if (!isPlainObject(rawGrid)) {
+        return err(fail("INVALID_TYPE", `Expected object at ${gCtx}`, { context: gCtx }));
+      }
+      const gid = readRustId(rawGrid.id, `${gCtx}.id`);
+      if (!gid.ok) return gid;
+      layoutGrids.push({
+        id: gid.value,
+        kind: rawGrid.kind as FrameLayoutGrid["kind"],
+        count: rawGrid.count as number,
+        margin: rawGrid.margin as number,
+        gutter: rawGrid.gutter as number,
+        visible: rawGrid.visible as boolean,
+      });
+    }
+  }
+  let baselineGrid: BaselineGrid | undefined;
+  if (raw.baseline_grid !== undefined && raw.baseline_grid !== null) {
+    if (!isPlainObject(raw.baseline_grid)) {
+      return err(fail("INVALID_TYPE", `Expected object at ${context}.baseline_grid`, { context }));
+    }
+    let typoTokenId: Id | null | undefined;
+    if (
+      raw.baseline_grid.typography_token_id !== undefined &&
+      raw.baseline_grid.typography_token_id !== null
+    ) {
+      const tid = readRustId(
+        raw.baseline_grid.typography_token_id,
+        `${context}.baseline_grid.typography_token_id`,
+      );
+      if (!tid.ok) return tid;
+      typoTokenId = tid.value;
+    }
+    baselineGrid = {
+      offset: raw.baseline_grid.offset as number,
+      step: raw.baseline_grid.step as number,
+      visible: raw.baseline_grid.visible as boolean,
+      ...(typoTokenId !== undefined ? { typography_token_id: typoTokenId } : {}),
+    };
+  }
   return ok({
     id: id.value,
     kind: raw.kind as Node["kind"],
@@ -1579,6 +1908,8 @@ function readRustNode(raw: unknown, context: string): ValidationResult<Node> {
     text: text.value,
     ...(tokenBindings.value !== undefined ? { token_bindings: tokenBindings.value } : {}),
     ...(variant !== undefined ? { variant } : {}),
+    ...(layoutGrids !== undefined && layoutGrids.length > 0 ? { layout_grids: layoutGrids } : {}),
+    ...(baselineGrid !== undefined ? { baseline_grid: baselineGrid } : {}),
   });
 }
 
@@ -1690,11 +2021,44 @@ function readRustPage(raw: unknown, index: number): ValidationResult<Page> {
     if (!root.ok) return root;
     ordered.push(root.value);
   }
+  let sections: PageSection[] | undefined;
+  if (raw.sections !== undefined && raw.sections !== null) {
+    if (!Array.isArray(raw.sections)) {
+      return err(fail("INVALID_TYPE", `${context}.sections must be an array`));
+    }
+    sections = [];
+    for (let si = 0; si < raw.sections.length; si++) {
+      const s = raw.sections[si];
+      if (!isPlainObject(s)) {
+        return err(fail("INVALID_TYPE", `${context}.sections[${si}] must be an object`));
+      }
+      const secId = readRustId(s.id, `${context}.sections[${si}].id`);
+      if (!secId.ok) return secId;
+      if (typeof s.name !== "string") {
+        return err(fail("INVALID_TYPE", `${context}.sections[${si}].name must be a string`));
+      }
+      if (!Array.isArray(s.frame_ids)) {
+        return err(fail("INVALID_TYPE", `${context}.sections[${si}].frame_ids must be an array`));
+      }
+      const frameIds: Id[] = [];
+      for (let fi = 0; fi < s.frame_ids.length; fi++) {
+        const fid = readRustId(s.frame_ids[fi], `${context}.sections[${si}].frame_ids[${fi}]`);
+        if (!fid.ok) return fid;
+        frameIds.push(fid.value);
+      }
+      sections.push({
+        id: secId.value,
+        name: s.name,
+        frame_ids: frameIds,
+      });
+    }
+  }
   return ok({
     id: id.value,
     name: raw.name as string,
     nodes,
     ordered_root_ids: ordered,
+    ...(sections !== undefined ? { sections } : {}),
   });
 }
 

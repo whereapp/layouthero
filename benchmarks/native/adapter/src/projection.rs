@@ -792,8 +792,7 @@ impl ProjectionSession {
 
         // A surface-size change invalidates the retained buffer, so it forces a
         // full redraw just like an unknown effect extent.
-        let full_redraw =
-            was_unknown || unknown_effect || old_surface != (surface_w, surface_h);
+        let full_redraw = was_unknown || unknown_effect || old_surface != (surface_w, surface_h);
         let regions = if full_redraw {
             Vec::new()
         } else {

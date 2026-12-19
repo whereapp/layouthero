@@ -21,6 +21,7 @@ import {
 } from "./deepSelect.ts";
 import { minimapModel } from "./minimap.ts";
 import { boundsForPage, marqueeSelectable } from "./selection.ts";
+import { snapMoveRect, snapPoint, snapResizeRect } from "./snap.ts";
 import {
   MAX_CAMERA_COORDINATE,
   centerCameraOn,
@@ -812,5 +813,68 @@ describe("ED12 directional marquee selection", () => {
     expect(marqueeSelectable(page, scene, unrotatedContain, "intersect")).toEqual(["half"]);
     const big = { x: -10, y: 0, width: 140, height: 130 };
     expect(marqueeSelectable(page, scene, big, "contain")).toEqual(["half"]);
+  });
+});
+
+describe("ED13 pixel snapping", () => {
+  it("snaps X=10.4 edges to the nearest whole pixel across two zoom scales and preserves decimals when disabled", () => {
+    const candidate = { x: 10.4, y: 20.6, width: 40, height: 30 };
+    const snap1x = snapMoveRect(candidate, [], 0.5, { pixelSnap: true });
+    const snap2x = snapMoveRect(candidate, [], 2, { pixelSnap: true });
+    expect(snap1x.rect).toEqual({ x: 10, y: 21, width: 40, height: 30 });
+    expect(snap2x.rect).toEqual({ x: 10, y: 21, width: 40, height: 30 });
+
+    const snapHigh = snapMoveRect({ x: 10.7, y: 20.2, width: 40, height: 30 }, [], 2, {
+      pixelSnap: true,
+    });
+    expect(snapHigh.rect).toEqual({ x: 11, y: 20, width: 40, height: 30 });
+
+    // Disabled / off preserves fractional coordinates cleanly.
+    expect(snapMoveRect(candidate, [], 2, { pixelSnap: false }).rect).toEqual(candidate);
+    expect(snapMoveRect(candidate, [], 2, { pixelSnap: true, disabled: true }).rect).toEqual(candidate);
+
+    // Resize & point also respect pixelSnap without distorting fractional values when off.
+    expect(
+      snapResizeRect({ x: 10, y: 20, width: 40.3, height: 30.8 }, "se", [], 2, { pixelSnap: true })
+        .rect,
+    ).toEqual({ x: 10, y: 20, width: 40, height: 31 });
+    expect(
+      snapResizeRect({ x: 10, y: 20, width: 40.3, height: 30.8 }, "se", [], 2, { pixelSnap: false })
+        .rect,
+    ).toEqual({ x: 10, y: 20, width: 40.3, height: 30.8 });
+    expect(snapPoint({ x: 10.4, y: 20.6 }, [], 2, { pixelSnap: true })).toMatchObject({ x: 10, y: 21 });
+    expect(snapPoint({ x: 10.4, y: 20.6 }, [], 2, { pixelSnap: false })).toMatchObject({
+      x: 10.4,
+      y: 20.6,
+    });
+  });
+
+  it("restores exact X=10.4 after committing pixel-snapped move and undoing", () => {
+    const page = makePage(
+      "page-1",
+      "Page",
+      [
+        makeNode("chip", null, [], {
+          name: "Chip",
+          geometry: { x: 10.4, y: 20, width: 40, height: 24, rotation: 0 },
+        }),
+      ],
+      ["chip"],
+    );
+    const store = new DocumentStore({ document: makeDocument([page]) });
+    const snapped = snapMoveRect({ x: 10.4, y: 20, width: 40, height: 24 }, [], 2, { pixelSnap: true });
+    expect(snapped.rect.x).toBe(10);
+    const cmd = updateNodeCommand({
+      document: store.getDocument(),
+      pageId: "page-1",
+      id: "chip",
+      patch: { geometry: { ...page.nodes[0]!.geometry, x: snapped.rect.x, y: snapped.rect.y } },
+    });
+    expect(cmd.ok).toBe(true);
+    if (!cmd.ok) return;
+    expect(applyCanvasCommand(store, cmd.batch).ok).toBe(true);
+    expect(store.getDocument().manifest.pages[0]!.nodes[0]!.geometry.x).toBe(10);
+    expect(store.undo().ok).toBe(true);
+    expect(store.getDocument().manifest.pages[0]!.nodes[0]!.geometry.x).toBe(10.4);
   });
 });

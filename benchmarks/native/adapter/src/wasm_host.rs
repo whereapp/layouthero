@@ -132,8 +132,8 @@ fn rgba_ptr_len(session: &ProjectionSession) -> (u32, u32) {
 
 fn frame_response(session: &ProjectionSession) -> Result<String, crate::AdapterError> {
     let frame = session.frame_json()?;
-    let mut value: Value =
-        serde_json::from_str(&frame).map_err(|err| crate::AdapterError::Document(err.to_string()))?;
+    let mut value: Value = serde_json::from_str(&frame)
+        .map_err(|err| crate::AdapterError::Document(err.to_string()))?;
     let (ptr, len) = rgba_ptr_len(session);
     value["rgbaPtr"] = serde_json::json!(ptr);
     value["rgbaLen"] = serde_json::json!(len);
@@ -364,10 +364,7 @@ unsafe fn read_project(
     ))
 }
 
-unsafe fn read_patch(
-    in_ptr: *const u8,
-    in_len: u32,
-) -> Result<PatchRequest, crate::AdapterError> {
+unsafe fn read_patch(in_ptr: *const u8, in_len: u32) -> Result<PatchRequest, crate::AdapterError> {
     if in_ptr.is_null() {
         return Err(crate::AdapterError::Document("empty request".to_string()));
     }
