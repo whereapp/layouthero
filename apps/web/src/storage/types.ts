@@ -9,6 +9,8 @@ export const DOCUMENT_HISTORY_SCHEMA_VERSION = 1 as const;
 export const DOCUMENT_JOURNAL_SCHEMA_VERSION = 1 as const;
 /** Restorable project trash record. The IndexedDB database moves from version 4 to 5. */
 export const PROJECT_TRASH_RECORD_SCHEMA_VERSION = 1 as const;
+/** Shared content-addressed asset blob and usage counter records (IndexedDB version 6, RS11). */
+export const SHARED_ASSET_SCHEMA_VERSION = 1 as const;
 export const DEFAULT_MAX_HISTORY_ENTRIES = 50;
 /** UTF-8 JSON byte budget for one stored project history record. */
 export const DEFAULT_MAX_HISTORY_BYTES = 8 * 1024 * 1024;
@@ -523,6 +525,52 @@ export interface CopyNamedPointResult {
   copiedAssetHashes: string[];
 }
 
+export interface StoredAssetBlobRecord {
+  schemaVersion: typeof SHARED_ASSET_SCHEMA_VERSION;
+  sha256: string;
+  mimeType: AssetMimeType;
+  byteSize: number;
+  width: number | null;
+  height: number | null;
+  bytes: Uint8Array;
+  createdAt: string;
+  updatedAt: string;
+}
+
+export interface AssetRevisionReference {
+  projectId: string;
+  kind: "checkpoint" | "history" | "namedPoint";
+  count: number;
+}
+
+export interface StoredAssetReferenceRecord {
+  schemaVersion: typeof SHARED_ASSET_SCHEMA_VERSION;
+  sha256: string;
+  projectCount: number;
+  trashCount: number;
+  revisionCount: number;
+  totalCount: number;
+  projects: string[];
+  trash: string[];
+  revisions: AssetRevisionReference[];
+  updatedAt: string;
+}
+
+export interface SharedAssetSummary {
+  sha256: string;
+  blobPresent: boolean;
+  byteSize: number | null;
+  mimeType: string | null;
+  references: StoredAssetReferenceRecord | null;
+}
+
+export interface AssetReferenceReviewResult {
+  reviewedAt: string;
+  keptBlobs: string[];
+  removedBlobs: string[];
+  references: StoredAssetReferenceRecord[];
+}
+
 export interface IndexedDbRepositoryOptions {
   dbName?: string;
   tabId?: string;
@@ -536,6 +584,8 @@ export interface IndexedDbRepositoryOptions {
   broadcastChannelFactory?: BroadcastChannelFactory;
   onVersionChange?: () => void;
   onBeforeCommit?: (context: BeforeCommitHookContext) => void;
+  /** Called inside the atomic asset reference review transaction before commit (RS11). */
+  onBeforeAssetReferenceReviewCommit?: (context: { transaction: IDBTransaction }) => void;
   now?: () => Date;
 }
 

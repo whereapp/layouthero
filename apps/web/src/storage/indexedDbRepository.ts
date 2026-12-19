@@ -39,6 +39,7 @@ import {
 } from "./serialization.ts";
 import {
   ASSET_RECORD_SCHEMA_VERSION,
+  SHARED_ASSET_SCHEMA_VERSION,
   DEFAULT_BROADCAST_CHANNEL,
   DEFAULT_DB_NAME,
   DEFAULT_MAX_CHECKPOINTS,
@@ -50,6 +51,8 @@ import {
   PROJECT_TRASH_RECORD_SCHEMA_VERSION,
   STORAGE_SCHEMA_VERSION,
   StorageError,
+  type AssetReferenceReviewResult,
+  type AssetRevisionReference,
   type BeforeCommitHookContext,
   type BroadcastChannelFactory,
   type BroadcastChannelLike,
@@ -86,7 +89,10 @@ import {
   type RestoreProjectResult,
   type RevisionInfo,
   type StorageResult,
+  type SharedAssetSummary,
+  type StoredAssetBlobRecord,
   type StoredAssetRecord,
+  type StoredAssetReferenceRecord,
   type StoredCheckpointRecord,
   type StoredHistoryRecord,
   type StoredJournalEntry,
@@ -100,15 +106,21 @@ import {
 
 // Version 2 adds the per-project `assets` store. Version 3 adds the per-project
 // `history` store. Version 4 adds the per-project `journal` store. Version 5
-// adds the per-project `trash` store. Older records stay readable; each upgrade
-// only creates the missing object store.
-const IDB_VERSION = 5;
+// adds the per-project `trash` store. Version 6 adds the shared `assetBlobs`
+// store (one content-addressed copy per SHA-256) and `assetRefs` usage counters
+// across projects, trash and retained revisions (RS11). Older records stay
+// readable; each upgrade only creates the missing object store.
+const IDB_VERSION = 6;
 const STORE_PROJECTS = "projects";
 const STORE_CHECKPOINTS = "checkpoints";
 const STORE_ASSETS = "assets";
 const STORE_HISTORY = "history";
 const STORE_JOURNAL = "journal";
 const STORE_TRASH = "trash";
+const STORE_ASSET_BLOBS = "assetBlobs";
+const STORE_ASSET_REFS = "assetRefs";
+const ASSET_SHA256_PATTERN = /^[0-9a-f]{64}$/;
+const ASSET_REF_MARKER_PATTERN = /"asset_ref"\s*:\s*"[^"]+"/;
 const INDEX_PROJECTS_UPDATED_AT = "updatedAt";
 const INDEX_CHECKPOINTS_PROJECT_ID = "projectId";
 const INDEX_ASSETS_PROJECT_ID = "projectId";
@@ -303,6 +315,9 @@ export class IndexedDbCheckpointRepository {
   private readonly broadcastChannelFactory: BroadcastChannelFactory;
   private readonly onVersionChangeCallback?: () => void;
   private readonly onBeforeCommitCallback?: (context: BeforeCommitHookContext) => void;
+  private readonly onBeforeAssetReferenceReviewCommitCallback?: (context: {
+    transaction: IDBTransaction;
+  }) => void;
   private readonly now: () => Date;
 
   private dbPromise: Promise<StorageResult<IDBDatabase>> | null = null;
@@ -344,6 +359,8 @@ export class IndexedDbCheckpointRepository {
       options.broadcastChannelFactory ?? defaultBroadcastChannelFactory;
     this.onVersionChangeCallback = options.onVersionChange;
     this.onBeforeCommitCallback = options.onBeforeCommit;
+    this.onBeforeAssetReferenceReviewCommitCallback =
+      options.onBeforeAssetReferenceReviewCommit;
     this.now = options.now ?? (() => new Date());
 
     this.initBroadcastChannel();
@@ -476,6 +493,16 @@ export class IndexedDbCheckpointRepository {
         if (!db.objectStoreNames.contains(STORE_TRASH)) {
           db.createObjectStore(STORE_TRASH, {
             keyPath: "projectId",
+          });
+        }
+        if (!db.objectStoreNames.contains(STORE_ASSET_BLOBS)) {
+          db.createObjectStore(STORE_ASSET_BLOBS, {
+            keyPath: "sha256",
+          });
+        }
+        if (!db.objectStoreNames.contains(STORE_ASSET_REFS)) {
+          db.createObjectStore(STORE_ASSET_REFS, {
+            keyPath: "sha256",
           });
         }
       };
@@ -1254,10 +1281,18 @@ export class IndexedDbCheckpointRepository {
     }
     const journalPlan = journalPlanRes.value;
 
-    const storeNames =
-      assetBatch.length > 0
-        ? [STORE_PROJECTS, STORE_CHECKPOINTS, STORE_HISTORY, STORE_JOURNAL, STORE_ASSETS]
-        : [STORE_PROJECTS, STORE_CHECKPOINTS, STORE_HISTORY, STORE_JOURNAL];
+    // Shared asset blobs and usage counters are updated atomically with the
+    // document/checkpoint/journal writes (RS11).
+    const storeNames = [
+      STORE_PROJECTS,
+      STORE_CHECKPOINTS,
+      STORE_HISTORY,
+      STORE_JOURNAL,
+      STORE_ASSETS,
+      STORE_TRASH,
+      STORE_ASSET_BLOBS,
+      STORE_ASSET_REFS,
+    ];
 
     const txRes = await this.withTransaction<CommitResult>(
       storeNames,
@@ -1420,6 +1455,22 @@ export class IndexedDbCheckpointRepository {
               await requestToPromise(checkpointsStore.delete(allCheckpoints[i].checkpointKey));
             }
           }
+        }
+
+        // Recompute shared asset usage counters after all document, history and
+        // checkpoint changes in this transaction (RS11). The fast path skips the
+        // full scan for projects that never touch assets.
+        const previousDocJson = isValidStoredProjectRecord(rawExisting)
+          ? rawExisting.documentJson
+          : undefined;
+        const needsAssetReview =
+          assetBatch.length > 0 ||
+          jsonDocumentMayReferenceAsset(previousDocJson) ||
+          jsonDocumentMayReferenceAsset(documentJson) ||
+          historyPayloadMayReferenceAsset(historyPayload) ||
+          (await transactionHasSharedAssetState(tx));
+        if (needsAssetReview) {
+          await refreshAssetReferencesTx(tx, nowIso);
         }
 
         if (this.onBeforeCommitCallback) {
@@ -1670,7 +1721,16 @@ export class IndexedDbCheckpointRepository {
     }
 
     const txRes = await this.withTransaction<DeleteProjectResult>(
-      [STORE_PROJECTS, STORE_CHECKPOINTS, STORE_ASSETS, STORE_HISTORY, STORE_JOURNAL],
+      [
+        STORE_PROJECTS,
+        STORE_CHECKPOINTS,
+        STORE_ASSETS,
+        STORE_HISTORY,
+        STORE_JOURNAL,
+        STORE_TRASH,
+        STORE_ASSET_BLOBS,
+        STORE_ASSET_REFS,
+      ],
       "readwrite",
       async (tx) => {
         const projectsStore = tx.objectStore(STORE_PROJECTS);
@@ -1732,6 +1792,7 @@ export class IndexedDbCheckpointRepository {
           await requestToPromise(assetsStore.delete(key));
           deletedAssets += 1;
         }
+        await refreshAssetReferencesTx(tx, this.now().toISOString());
 
         return storageOk({
           projectId: input.projectId,
@@ -1787,6 +1848,8 @@ export class IndexedDbCheckpointRepository {
         STORE_HISTORY,
         STORE_JOURNAL,
         STORE_TRASH,
+        STORE_ASSET_BLOBS,
+        STORE_ASSET_REFS,
       ],
       "readwrite",
       async (tx) => {
@@ -1796,6 +1859,7 @@ export class IndexedDbCheckpointRepository {
         const historyStore = tx.objectStore(STORE_HISTORY);
         const journalStore = tx.objectStore(STORE_JOURNAL);
         const trashStore = tx.objectStore(STORE_TRASH);
+        const blobStore = tx.objectStore(STORE_ASSET_BLOBS);
 
         const rawSource = await requestToPromise<unknown>(projectsStore.get(input.projectId));
         if (rawSource === undefined) {
@@ -2001,7 +2065,9 @@ export class IndexedDbCheckpointRepository {
             updatedAt: nowIso,
           };
           await requestToPromise(assetsStore.put(copied));
+          await putSharedAssetBlobInStore(blobStore, source, nowIso);
         }
+        await refreshAssetReferencesTx(tx, nowIso);
 
         if (this.onBeforeCommitCallback) {
           this.onBeforeCommitCallback({
@@ -2100,6 +2166,8 @@ export class IndexedDbCheckpointRepository {
         STORE_HISTORY,
         STORE_JOURNAL,
         STORE_TRASH,
+        STORE_ASSET_BLOBS,
+        STORE_ASSET_REFS,
       ],
       "readwrite",
       async (tx) => {
@@ -2177,6 +2245,7 @@ export class IndexedDbCheckpointRepository {
           const key = assetKeyFromRaw(input.projectId, asset);
           if (key) await requestToPromise(assetsStore.delete(key));
         }
+        await refreshAssetReferencesTx(tx, nowIso);
 
         return storageOk({
           projectId: input.projectId,
@@ -2237,6 +2306,8 @@ export class IndexedDbCheckpointRepository {
         STORE_ASSETS,
         STORE_HISTORY,
         STORE_JOURNAL,
+        STORE_ASSET_BLOBS,
+        STORE_ASSET_REFS,
       ],
       "readwrite",
       async (tx) => {
@@ -2462,8 +2533,10 @@ export class IndexedDbCheckpointRepository {
         for (const checkpoint of checkpointsToWrite) {
           await requestToPromise(checkpointsStore.put(checkpoint));
         }
+        const blobStore = tx.objectStore(STORE_ASSET_BLOBS);
         for (const asset of assetsToWrite) {
           await requestToPromise(assetsStore.put(asset));
+          await putSharedAssetBlobInStore(blobStore, asset, nowIso);
         }
         if (historyRecord !== null) {
           await requestToPromise(historyStore.put(historyRecord));
@@ -2472,6 +2545,7 @@ export class IndexedDbCheckpointRepository {
           await requestToPromise(journalStore.put(journalRecordToWrite));
         }
         await requestToPromise(trashStore.delete(input.projectId));
+        await refreshAssetReferencesTx(tx, nowIso);
 
         return storageOk({
           projectId: input.projectId,
@@ -2516,7 +2590,16 @@ export class IndexedDbCheckpointRepository {
       );
     }
     return this.withTransaction<DeleteTrashedProjectResult>(
-      [STORE_TRASH],
+      [
+        STORE_TRASH,
+        STORE_PROJECTS,
+        STORE_CHECKPOINTS,
+        STORE_ASSETS,
+        STORE_HISTORY,
+        STORE_JOURNAL,
+        STORE_ASSET_BLOBS,
+        STORE_ASSET_REFS,
+      ],
       "readwrite",
       async (tx) => {
         const store = tx.objectStore(STORE_TRASH);
@@ -2548,6 +2631,7 @@ export class IndexedDbCheckpointRepository {
           );
         }
         await requestToPromise(store.delete(input.projectId));
+        await refreshAssetReferencesTx(tx, this.now().toISOString());
         return storageOk({ projectId: input.projectId, title: raw.title });
       },
     );
@@ -3065,7 +3149,15 @@ export class IndexedDbCheckpointRepository {
     if (!prepared.ok) return prepared;
 
     return this.withTransaction<LoadedAsset>(
-      [STORE_PROJECTS, STORE_ASSETS],
+      [
+        STORE_PROJECTS,
+        STORE_ASSETS,
+        STORE_CHECKPOINTS,
+        STORE_HISTORY,
+        STORE_TRASH,
+        STORE_ASSET_BLOBS,
+        STORE_ASSET_REFS,
+      ],
       "readwrite",
       async (tx) => {
         const projectsStore = tx.objectStore(STORE_PROJECTS);
@@ -3086,6 +3178,7 @@ export class IndexedDbCheckpointRepository {
 
         const nowIso = this.now().toISOString();
         await writePreparedAssets(tx, [prepared.value], nowIso);
+        await refreshAssetReferencesTx(tx, nowIso);
         const stored = await requestToPromise<unknown>(
           tx.objectStore(STORE_ASSETS).get(assetStorageKey(input.projectId, prepared.value.sha256)),
         );
@@ -3110,7 +3203,15 @@ export class IndexedDbCheckpointRepository {
     }
 
     return this.withTransaction<{ projectId: string; sha256: string }>(
-      [STORE_PROJECTS, STORE_ASSETS],
+      [
+        STORE_PROJECTS,
+        STORE_ASSETS,
+        STORE_CHECKPOINTS,
+        STORE_HISTORY,
+        STORE_TRASH,
+        STORE_ASSET_BLOBS,
+        STORE_ASSET_REFS,
+      ],
       "readwrite",
       async (tx) => {
         const projectsStore = tx.objectStore(STORE_PROJECTS);
@@ -3139,9 +3240,87 @@ export class IndexedDbCheckpointRepository {
           });
         }
         await requestToPromise(assetsStore.delete(key));
+        await refreshAssetReferencesTx(tx, this.now().toISOString());
         return storageOk({ projectId: input.projectId, sha256 });
       },
     );
+  }
+
+  /**
+   * Recompute shared asset usage counters across projects, trash and retained
+   * revisions (checkpoints, history, named points) and delete unreferenced
+   * shared blobs. Everything runs in one readwrite transaction, so an
+   * interrupted review removes nothing (RS11).
+   */
+  async reviewAssetReferences(): Promise<StorageResult<AssetReferenceReviewResult>> {
+    return this.withTransaction<AssetReferenceReviewResult>(
+      [
+        STORE_PROJECTS,
+        STORE_CHECKPOINTS,
+        STORE_ASSETS,
+        STORE_HISTORY,
+        STORE_JOURNAL,
+        STORE_TRASH,
+        STORE_ASSET_BLOBS,
+        STORE_ASSET_REFS,
+      ],
+      "readwrite",
+      async (tx) => {
+        const nowIso = this.now().toISOString();
+        const report = await refreshAssetReferencesTx(tx, nowIso);
+        if (this.onBeforeAssetReferenceReviewCommitCallback) {
+          this.onBeforeAssetReferenceReviewCommitCallback({ transaction: tx });
+        }
+        return storageOk(report);
+      },
+    );
+  }
+
+  async listSharedAssets(): Promise<StorageResult<SharedAssetSummary[]>> {
+    const txRes = await this.withTransaction<{
+      blobs: unknown[];
+      refs: unknown[];
+    }>(
+      [STORE_ASSET_BLOBS, STORE_ASSET_REFS],
+      "readonly",
+      async (tx) => {
+        const blobs = await requestToPromise<unknown[]>(
+          tx.objectStore(STORE_ASSET_BLOBS).getAll(),
+        );
+        const refs = await requestToPromise<unknown[]>(
+          tx.objectStore(STORE_ASSET_REFS).getAll(),
+        );
+        return storageOk({ blobs, refs });
+      },
+    );
+    if (!txRes.ok) return txRes;
+    const blobBySha = new Map<string, StoredAssetBlobRecord>();
+    for (const raw of txRes.value.blobs) {
+      if (!raw || typeof raw !== "object") continue;
+      const record = raw as StoredAssetBlobRecord;
+      if (typeof record.sha256 === "string") blobBySha.set(record.sha256, record);
+    }
+    const refBySha = new Map<string, StoredAssetReferenceRecord>();
+    for (const raw of txRes.value.refs) {
+      if (!raw || typeof raw !== "object") continue;
+      const record = raw as StoredAssetReferenceRecord;
+      if (typeof record.sha256 === "string") refBySha.set(record.sha256, record);
+    }
+    const shas = new Set<string>([...blobBySha.keys(), ...refBySha.keys()]);
+    const summaries: SharedAssetSummary[] = Array.from(shas)
+      .sort()
+      .map((sha256) => {
+        const blob = blobBySha.get(sha256);
+        const references = refBySha.get(sha256) ?? null;
+        return {
+          sha256,
+          blobPresent: Boolean(blob),
+          byteSize: blob?.byteSize ?? null,
+          mimeType: blob?.mimeType ?? null,
+          references,
+        };
+      });
+    return storageOk(summaries);
   }
 }
 
@@ -3269,6 +3448,7 @@ async function writePreparedAssets(
   nowIso: string,
 ): Promise<void> {
   const store = tx.objectStore(STORE_ASSETS);
+  const blobStore = tx.objectStore(STORE_ASSET_BLOBS);
   for (const asset of assets) {
     const assetKey = assetStorageKey(asset.projectId, asset.sha256);
     const existing = await requestToPromise<unknown>(store.get(assetKey));
@@ -3294,7 +3474,378 @@ async function writePreparedAssets(
       updatedAt: nowIso,
     };
     await requestToPromise(store.put(record));
+    await putSharedAssetBlobInStore(blobStore, asset, nowIso);
   }
+}
+
+interface SharedBlobSource {
+  sha256: string;
+  mimeType: StoredAssetRecord["mimeType"];
+  byteSize: number;
+  width: number | null;
+  height: number | null;
+  bytes: Uint8Array;
+}
+
+async function putSharedAssetBlobInStore(
+  blobStore: IDBObjectStore,
+  source: SharedBlobSource,
+  nowIso: string,
+): Promise<void> {
+  const existing = await requestToPromise<unknown>(blobStore.get(source.sha256));
+  const createdAt =
+    existing &&
+    typeof existing === "object" &&
+    typeof (existing as { createdAt?: unknown }).createdAt === "string"
+      ? (existing as { createdAt: string }).createdAt
+      : nowIso;
+  const bytes = new Uint8Array(source.bytes.byteLength);
+  bytes.set(source.bytes);
+  const record: StoredAssetBlobRecord = {
+    schemaVersion: SHARED_ASSET_SCHEMA_VERSION,
+    sha256: source.sha256,
+    mimeType: source.mimeType,
+    byteSize: source.byteSize,
+    width: source.width,
+    height: source.height,
+    bytes,
+    createdAt,
+    updatedAt: nowIso,
+  };
+  await requestToPromise(blobStore.put(record));
+}
+
+function jsonDocumentMayReferenceAsset(json: string | undefined): boolean {
+  return typeof json === "string" && ASSET_REF_MARKER_PATTERN.test(json);
+}
+
+function historyPayloadMayReferenceAsset(payload: unknown): boolean {
+  if (!payload || typeof payload !== "object") return false;
+  const check = (entries: unknown): boolean => {
+    if (!Array.isArray(entries)) return false;
+    return entries.some((entry) => {
+      if (!entry || typeof entry !== "object") return false;
+      const docJson = (entry as Record<string, unknown>).documentJson;
+      return typeof docJson === "string" && jsonDocumentMayReferenceAsset(docJson);
+    });
+  };
+  const record = payload as Record<string, unknown>;
+  return (
+    check(record.past) || check(record.future) || check(record.namedPoints)
+  );
+}
+
+async function transactionHasSharedAssetState(tx: IDBTransaction): Promise<boolean> {
+  const refs = await requestToPromise<unknown[]>(tx.objectStore(STORE_ASSET_REFS).getAll());
+  if (refs.length > 0) return true;
+  const blobs = await requestToPromise<unknown[]>(tx.objectStore(STORE_ASSET_BLOBS).getAll());
+  if (blobs.length > 0) return true;
+  const assets = await requestToPromise<unknown[]>(tx.objectStore(STORE_ASSETS).getAll());
+  return assets.length > 0;
+}
+
+function collectAssetRefsFromUnknown(value: unknown, refs: Set<string>, depth = 0): void {
+  if (depth > 128 || value === null || typeof value !== "object") return;
+  if (Array.isArray(value)) {
+    for (const item of value) collectAssetRefsFromUnknown(item, refs, depth + 1);
+    return;
+  }
+  for (const [key, child] of Object.entries(value as Record<string, unknown>)) {
+    if (key === "asset_ref" && typeof child === "string" && child.length > 0) {
+      refs.add(child);
+    } else {
+      collectAssetRefsFromUnknown(child, refs, depth + 1);
+    }
+  }
+}
+
+function collectAssetRefsFromJsonText(json: string): string[] {
+  if (!json.includes("asset_ref")) return [];
+  let parsed: unknown;
+  try {
+    parsed = JSON.parse(json);
+  } catch {
+    return [];
+  }
+  const refs = new Set<string>();
+  collectAssetRefsFromUnknown(parsed, refs);
+  return Array.from(refs);
+}
+
+function copyByteView(value: unknown): Uint8Array | null {
+  if (!value || typeof value !== "object") return null;
+  const source = value as { length?: unknown; byteLength?: unknown; [index: number]: unknown };
+  if (typeof source.length !== "number" || typeof source.byteLength !== "number") return null;
+  if (source.length < 1 || source.byteLength !== source.length) return null;
+  const bytes = new Uint8Array(source.length);
+  for (let i = 0; i < source.length; i += 1) {
+    const byte = source[i];
+    if (typeof byte !== "number" || byte < 0 || byte > 255) return null;
+    bytes[i] = byte;
+  }
+  return bytes;
+}
+
+function extractSharedBlobSource(raw: unknown): SharedBlobSource | null {
+  if (!raw || typeof raw !== "object") return null;
+  const record = raw as Partial<StoredAssetRecord>;
+  if (typeof record.sha256 !== "string" || !ASSET_SHA256_PATTERN.test(record.sha256)) return null;
+  if (
+    record.mimeType !== "image/svg+xml" &&
+    record.mimeType !== "image/png" &&
+    record.mimeType !== "image/jpeg"
+  ) {
+    return null;
+  }
+  if (typeof record.byteSize !== "number" || !Number.isInteger(record.byteSize)) return null;
+  const bytes = copyByteView(record.bytes);
+  if (!bytes || bytes.byteLength !== record.byteSize) return null;
+  const width = typeof record.width === "number" ? record.width : null;
+  const height = typeof record.height === "number" ? record.height : null;
+  return {
+    sha256: record.sha256,
+    mimeType: record.mimeType,
+    byteSize: record.byteSize,
+    width,
+    height,
+    bytes,
+  };
+}
+
+interface AssetUsageAccumulator {
+  projects: Set<string>;
+  trash: Set<string>;
+  revisions: Map<string, AssetRevisionReference>;
+}
+
+function addRevisionReference(
+  usage: Map<string, AssetUsageAccumulator>,
+  sha256: string,
+  projectId: string,
+  kind: AssetRevisionReference["kind"],
+): void {
+  let entry = usage.get(sha256);
+  if (!entry) {
+    entry = { projects: new Set(), trash: new Set(), revisions: new Map() };
+    usage.set(sha256, entry);
+  }
+  const key = `${projectId}:${kind}`;
+  const existing = entry.revisions.get(key);
+  if (existing) existing.count += 1;
+  else entry.revisions.set(key, { projectId, kind, count: 1 });
+}
+
+function addUsageSet(
+  usage: Map<string, AssetUsageAccumulator>,
+  sha256: string,
+  field: "projects" | "trash",
+  id: string,
+): void {
+  let entry = usage.get(sha256);
+  if (!entry) {
+    entry = { projects: new Set(), trash: new Set(), revisions: new Map() };
+    usage.set(sha256, entry);
+  }
+  entry[field].add(id);
+}
+
+async function refreshAssetReferencesTx(
+  tx: IDBTransaction,
+  nowIso: string,
+): Promise<AssetReferenceReviewResult> {
+  const usage = new Map<string, AssetUsageAccumulator>();
+  const blobSources = new Map<string, SharedBlobSource>();
+
+  const addDocumentRefs = (
+    documentJson: unknown,
+    acc: (sha256: string) => void,
+  ): void => {
+    if (typeof documentJson !== "string") return;
+    for (const sha256 of collectAssetRefsFromJsonText(documentJson)) acc(sha256);
+  };
+
+  const rawProjects = await requestToPromise<unknown[]>(
+    tx.objectStore(STORE_PROJECTS).getAll(),
+  );
+  for (const raw of rawProjects) {
+    if (!isValidStoredProjectRecord(raw)) continue;
+    addDocumentRefs(raw.documentJson, (sha) => addUsageSet(usage, sha, "projects", raw.projectId));
+  }
+
+  const rawAssets = await requestToPromise<unknown[]>(
+    tx.objectStore(STORE_ASSETS).getAll(),
+  );
+  for (const raw of rawAssets) {
+    if (!raw || typeof raw !== "object") continue;
+    const record = raw as { projectId?: unknown; sha256?: unknown };
+    if (typeof record.projectId !== "string") continue;
+    if (typeof record.sha256 !== "string" || !ASSET_SHA256_PATTERN.test(record.sha256)) continue;
+    addUsageSet(usage, record.sha256, "projects", record.projectId);
+    const source = extractSharedBlobSource(raw);
+    if (source && !blobSources.has(source.sha256)) blobSources.set(source.sha256, source);
+  }
+
+  const rawCheckpoints = await requestToPromise<unknown[]>(
+    tx.objectStore(STORE_CHECKPOINTS).getAll(),
+  );
+  for (const raw of rawCheckpoints) {
+    if (!raw || typeof raw !== "object") continue;
+    const record = raw as { projectId?: unknown; documentJson?: unknown };
+    if (typeof record.projectId !== "string") continue;
+    addDocumentRefs(record.documentJson, (sha) =>
+      addRevisionReference(usage, sha, record.projectId as string, "checkpoint"),
+    );
+  }
+
+  const rawHistory = await requestToPromise<unknown[]>(
+    tx.objectStore(STORE_HISTORY).getAll(),
+  );
+  for (const raw of rawHistory) {
+    if (!raw || typeof raw !== "object") continue;
+    const record = raw as {
+      projectId?: unknown;
+      past?: unknown;
+      future?: unknown;
+      namedPoints?: unknown;
+    };
+    if (typeof record.projectId !== "string") continue;
+    const projectId = record.projectId;
+    for (const stack of [record.past, record.future]) {
+      if (!Array.isArray(stack)) continue;
+      for (const entry of stack) {
+        if (!entry || typeof entry !== "object") continue;
+        addDocumentRefs((entry as { documentJson?: unknown }).documentJson, (sha) =>
+          addRevisionReference(usage, sha, projectId, "history"),
+        );
+      }
+    }
+    if (Array.isArray(record.namedPoints)) {
+      for (const point of record.namedPoints) {
+        if (!point || typeof point !== "object") continue;
+        addDocumentRefs((point as { documentJson?: unknown }).documentJson, (sha) =>
+          addRevisionReference(usage, sha, projectId, "namedPoint"),
+        );
+      }
+    }
+  }
+
+  const rawTrash = await requestToPromise<unknown[]>(
+    tx.objectStore(STORE_TRASH).getAll(),
+  );
+  for (const raw of rawTrash) {
+    if (!isValidTrashedProjectRecord(raw)) continue;
+    const trashId = raw.projectId;
+    const touchTrash = (sha256: string) => addUsageSet(usage, sha256, "trash", trashId);
+    addDocumentRefs(raw.project.documentJson, touchTrash);
+    for (const checkpoint of raw.checkpoints) {
+      if (!checkpoint || typeof checkpoint !== "object") continue;
+      addDocumentRefs((checkpoint as { documentJson?: unknown }).documentJson, touchTrash);
+    }
+    if (raw.history) {
+      const history = raw.history as {
+        past?: unknown;
+        future?: unknown;
+        namedPoints?: unknown;
+      };
+      for (const stack of [history.past, history.future, history.namedPoints]) {
+        if (!Array.isArray(stack)) continue;
+        for (const entry of stack) {
+          if (!entry || typeof entry !== "object") continue;
+          addDocumentRefs((entry as { documentJson?: unknown }).documentJson, touchTrash);
+        }
+      }
+    }
+    for (const asset of raw.assets) {
+      if (!asset || typeof asset !== "object") continue;
+      const sha256 = (asset as { sha256?: unknown }).sha256;
+      if (typeof sha256 === "string" && ASSET_SHA256_PATTERN.test(sha256)) {
+        touchTrash(sha256);
+        const source = extractSharedBlobSource(asset);
+        if (source && !blobSources.has(source.sha256)) blobSources.set(source.sha256, source);
+      }
+    }
+  }
+
+  const refsStore = tx.objectStore(STORE_ASSET_REFS);
+  const blobStore = tx.objectStore(STORE_ASSET_BLOBS);
+  const rawRefs = await requestToPromise<unknown[]>(refsStore.getAll());
+  const rawBlobs = await requestToPromise<unknown[]>(blobStore.getAll());
+  const existingRefKeys = new Set<string>();
+  for (const raw of rawRefs) {
+    if (raw && typeof raw === "object") {
+      const sha256 = (raw as { sha256?: unknown }).sha256;
+      if (typeof sha256 === "string") existingRefKeys.add(sha256);
+    }
+  }
+  const existingBlobKeys = new Set<string>();
+  for (const raw of rawBlobs) {
+    if (raw && typeof raw === "object") {
+      const sha256 = (raw as { sha256?: unknown }).sha256;
+      if (typeof sha256 === "string") existingBlobKeys.add(sha256);
+    }
+  }
+
+  const allShas = new Set<string>([
+    ...usage.keys(),
+    ...existingRefKeys,
+    ...existingBlobKeys,
+  ]);
+  const sortedShas = Array.from(allShas).sort();
+  const references: StoredAssetReferenceRecord[] = [];
+  const keptBlobs: string[] = [];
+  const removedBlobs: string[] = [];
+
+  for (const sha256 of sortedShas) {
+    const entry = usage.get(sha256);
+    const projects = entry ? Array.from(entry.projects).sort() : [];
+    const trash = entry ? Array.from(entry.trash).sort() : [];
+    const revisions = entry
+      ? Array.from(entry.revisions.values()).sort((a, b) => {
+          if (a.projectId !== b.projectId) return a.projectId.localeCompare(b.projectId);
+          return a.kind.localeCompare(b.kind);
+        })
+      : [];
+    const revisionCount = revisions.reduce((sum, item) => sum + item.count, 0);
+    const projectCount = projects.length;
+    const trashCount = trash.length;
+    const totalCount = projectCount + trashCount + revisionCount;
+    if (totalCount > 0) {
+      const record: StoredAssetReferenceRecord = {
+        schemaVersion: SHARED_ASSET_SCHEMA_VERSION,
+        sha256,
+        projectCount,
+        trashCount,
+        revisionCount,
+        totalCount,
+        projects,
+        trash,
+        revisions,
+        updatedAt: nowIso,
+      };
+      await requestToPromise(refsStore.put(record));
+      references.push(record);
+      if (!existingBlobKeys.has(sha256) && blobSources.has(sha256)) {
+        await putSharedAssetBlobInStore(blobStore, blobSources.get(sha256)!, nowIso);
+        existingBlobKeys.add(sha256);
+      }
+      if (existingBlobKeys.has(sha256)) keptBlobs.push(sha256);
+    } else {
+      if (existingRefKeys.has(sha256)) {
+        await requestToPromise(refsStore.delete(sha256));
+      }
+      if (existingBlobKeys.has(sha256)) {
+        await requestToPromise(blobStore.delete(sha256));
+        removedBlobs.push(sha256);
+      }
+    }
+  }
+
+  return {
+    reviewedAt: nowIso,
+    keptBlobs,
+    removedBlobs,
+    references,
+  };
 }
 
 function collectAssetRefs(document: Document): string[] {
