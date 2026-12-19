@@ -60,3 +60,21 @@ export {
   prepareContextRequest,
   comparePreviewToRequest,
 } from "./context-preview";
+
+export type {
+  EmbeddedInstructionMatch,
+  ProvenanceItemReport,
+  ScopePolicy,
+  ProvenanceReport,
+  QueuedOperationState,
+  QueuedOperation,
+  ExecuteQueuedResult,
+} from "./provenance";
+export {
+  scanForEmbeddedInstructions,
+  renderUntrustedContextData,
+  isToolAllowed,
+  analyzeContextProvenance,
+  ContextConsentRegistry,
+  createContextConsentRegistry,
+} from "./provenance";
