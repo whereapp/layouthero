@@ -139,7 +139,11 @@ impl FontCatalog {
     }
 
     /// Register a provisional substitute chain for an unloaded font ID.
-    pub fn register_substitute(&mut self, requested_font_id: &str, chain: Vec<(FontFace, Vec<u8>)>) {
+    pub fn register_substitute(
+        &mut self,
+        requested_font_id: &str,
+        chain: Vec<(FontFace, Vec<u8>)>,
+    ) {
         let version = self.bump_version(requested_font_id);
         let faces = chain
             .into_iter()
@@ -447,12 +451,8 @@ impl TextCache {
 
     /// Invalidate all cached entries associated with `font_id`.
     pub fn invalidate_font(&mut self, font_id: &str) -> usize {
-        let m = self
-            .measures
-            .retain(|k| k.font_id != font_id);
-        let s = self
-            .shapes
-            .retain(|k| k.base.font_id != font_id);
+        let m = self.measures.retain(|k| k.font_id != font_id);
+        let s = self.shapes.retain(|k| k.base.font_id != font_id);
         let total = m + s;
         self.stats.invalidations += total as u64;
         total

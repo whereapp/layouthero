@@ -500,7 +500,9 @@ pub fn shape_pinned_ink_with_style(
             .unwrap_or_else(|_| Id::parse("unknown-font").expect("static font id"));
         TextError::MissingFont(id)
     })?;
-    shape_ink_with_chain_opts(&chain, text, font_size, max_width, origin_x, origin_y, style)
+    shape_ink_with_chain_opts(
+        &chain, text, font_size, max_width, origin_x, origin_y, style,
+    )
 }
 
 /// Closed contours in CSS px, y down, for `text` set in `font_data`.
@@ -1745,8 +1747,7 @@ mod tests {
         let style = TextStyleOptions::default();
         let text = "LayoutHero PF09 paragraph cache verification שלום";
         let uncached_m =
-            measure_pinned_paragraph_with_style(PINNED_FONT_ID, text, 20.0, 220.0, &style)
-                .unwrap();
+            measure_pinned_paragraph_with_style(PINNED_FONT_ID, text, 20.0, 220.0, &style).unwrap();
         let first_m = cache
             .measure_paragraph(&catalog, PINNED_FONT_ID, text, 20.0, 220.0, &style)
             .unwrap();
@@ -1760,11 +1761,29 @@ mod tests {
             shape_pinned_ink_with_style(PINNED_FONT_ID, text, 20.0, 220.0, 12.0, 24.0, &style)
                 .unwrap();
         let first_s = cache
-            .shape_ink(&catalog, PINNED_FONT_ID, text, 20.0, 220.0, 12.0, 24.0, &style)
+            .shape_ink(
+                &catalog,
+                PINNED_FONT_ID,
+                text,
+                20.0,
+                220.0,
+                12.0,
+                24.0,
+                &style,
+            )
             .unwrap();
         let second_s = cache
-            .shape_ink(&catalog, PINNED_FONT_ID, text, 20.0, 220.0, 12.0, 24.0, &style)
-                .unwrap();
+            .shape_ink(
+                &catalog,
+                PINNED_FONT_ID,
+                text,
+                20.0,
+                220.0,
+                12.0,
+                24.0,
+                &style,
+            )
+            .unwrap();
         assert_ink_bit_identical(&first_s, &uncached_s);
         assert_ink_bit_identical(&second_s, &uncached_s);
 
@@ -1787,10 +1806,24 @@ mod tests {
         };
 
         let m_base = cache
-            .measure_paragraph(&catalog, PINNED_FONT_ID, base_text, 18.0, 180.0, &base_style)
+            .measure_paragraph(
+                &catalog,
+                PINNED_FONT_ID,
+                base_text,
+                18.0,
+                180.0,
+                &base_style,
+            )
             .unwrap();
         let m_hit = cache
-            .measure_paragraph(&catalog, PINNED_FONT_ID, base_text, 18.0, 180.0, &base_style)
+            .measure_paragraph(
+                &catalog,
+                PINNED_FONT_ID,
+                base_text,
+                18.0,
+                180.0,
+                &base_style,
+            )
             .unwrap();
         assert_metrics_bit_identical(&m_base, &m_hit);
         assert_eq!(cache.stats().measure_hits, 1);
@@ -1880,14 +1913,32 @@ mod tests {
         }
 
         let ltr_ink = cache
-            .shape_ink(&catalog, PINNED_FONT_ID, base_text, 18.0, 180.0, 4.0, 8.0, &base_style)
+            .shape_ink(
+                &catalog,
+                PINNED_FONT_ID,
+                base_text,
+                18.0,
+                180.0,
+                4.0,
+                8.0,
+                &base_style,
+            )
             .unwrap();
         let rtl_style = TextStyleOptions {
             direction: TextDirection::Rtl,
             ..base_style
         };
         let rtl_ink = cache
-            .shape_ink(&catalog, PINNED_FONT_ID, base_text, 18.0, 180.0, 4.0, 8.0, &rtl_style)
+            .shape_ink(
+                &catalog,
+                PINNED_FONT_ID,
+                base_text,
+                18.0,
+                180.0,
+                4.0,
+                8.0,
+                &rtl_style,
+            )
             .unwrap();
         assert_ne!(ltr_ink.contours, rtl_ink.contours);
     }
@@ -1903,20 +1954,45 @@ mod tests {
             .unwrap();
         assert!(catalog.is_substitute("brand-display"));
         let substitute_metrics = cache
-            .measure_paragraph(&catalog, "brand-display", "Display Header", 24.0, 300.0, &style)
+            .measure_paragraph(
+                &catalog,
+                "brand-display",
+                "Display Header",
+                24.0,
+                300.0,
+                &style,
+            )
             .unwrap();
         let substitute_hit = cache
-            .measure_paragraph(&catalog, "brand-display", "Display Header", 24.0, 300.0, &style)
+            .measure_paragraph(
+                &catalog,
+                "brand-display",
+                "Display Header",
+                24.0,
+                300.0,
+                &style,
+            )
             .unwrap();
         assert_metrics_bit_identical(&substitute_metrics, &substitute_hit);
         assert_eq!(cache.stats().measure_hits, 1);
 
         let real_face = pinned_arabic_font_face();
-        catalog.load_font("brand-display", real_face.clone(), PINNED_ARABIC_FONT_BYTES.to_vec());
+        catalog.load_font(
+            "brand-display",
+            real_face.clone(),
+            PINNED_ARABIC_FONT_BYTES.to_vec(),
+        );
         assert!(!catalog.is_substitute("brand-display"));
 
         let after_load = cache
-            .measure_paragraph(&catalog, "brand-display", "Display Header", 24.0, 300.0, &style)
+            .measure_paragraph(
+                &catalog,
+                "brand-display",
+                "Display Header",
+                24.0,
+                300.0,
+                &style,
+            )
             .unwrap();
         let uncached_real = measure_paragraph_with_chain_opts(
             &[(real_face, PINNED_ARABIC_FONT_BYTES)],
