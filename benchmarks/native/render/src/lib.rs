@@ -308,6 +308,23 @@ impl Rasterizer {
     pub fn into_image(self) -> RgbaImage {
         RgbaImage::from_raw(self.width, self.height, self.buf).expect("buffer size mismatch")
     }
+
+    /// Wrap an existing RGBA buffer (length `width * height * 4`) so a retained
+    /// frame can be updated in place by [`Self::redraw_regions`] (PF07).
+    #[must_use]
+    pub fn from_raw(width: u32, height: u32, buf: Vec<u8>) -> Self {
+        assert_eq!(
+            buf.len(),
+            (width * height * 4) as usize,
+            "buffer size mismatch"
+        );
+        Self {
+            width,
+            height,
+            buf,
+            clip_stack: vec![None],
+        }
+    }
 }
 
 fn ellipse_contains(x: f32, y: f32, w: f32, h: f32, px: f32, py: f32) -> bool {
@@ -425,66 +442,221 @@ pub fn build_display_list(
 /// Rasterize a display list to an RGBA buffer.
 pub fn rasterize(items: &[DisplayItem], width: u32, height: u32) -> Rasterizer {
     let mut r = Rasterizer::new(width, height);
-    for item in items {
-        match item {
-            DisplayItem::Rect {
-                rect,
-                paint,
-                transform,
-                clip,
-                ..
-            } => {
-                if let Some(c) = clip {
-                    r.push_clip(c.clone());
+    r.draw_items(items);
+    r
+}
+
+/// How far an item's ink may extend beyond its geometric bounds (PF07/PF08).
+///
+/// Solid fills have margin 0. Effects such as a shadow blur expand the bounds
+/// by a known margin. [`EffectExtent::Unknown`] means the extent cannot be
+/// bounded: the item is never culled and a change to it forces a full redraw.
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub enum EffectExtent {
+    Margin(f32),
+    Unknown,
+}
+
+/// Axis-aligned ink bounds of an item after its transform, ignoring clip.
+/// Returns `None` for items that paint no ink (clip/transform markers).
+#[must_use]
+pub fn item_bounds(item: &DisplayItem) -> Option<Geometry> {
+    let (rect, transform) = match item {
+        DisplayItem::Rect {
+            rect, transform, ..
+        }
+        | DisplayItem::Ellipse {
+            rect, transform, ..
+        }
+        | DisplayItem::Text {
+            rect, transform, ..
+        }
+        | DisplayItem::GlyphInk {
+            rect, transform, ..
+        } => (rect, transform),
+        DisplayItem::Clip { .. } | DisplayItem::TransformItem { .. } => return None,
+    };
+    let (x, y, w, h) = transform.rect_bbox(rect.x, rect.y, rect.width, rect.height);
+    Some(Geometry {
+        x,
+        y,
+        width: w,
+        height: h,
+        rotation: 0.0,
+    })
+}
+
+fn expand(bounds: Geometry, margin: f32) -> Geometry {
+    Geometry {
+        x: bounds.x - margin,
+        y: bounds.y - margin,
+        width: bounds.width + 2.0 * margin,
+        height: bounds.height + 2.0 * margin,
+        rotation: 0.0,
+    }
+}
+
+fn intersects(a: Geometry, b: Geometry) -> bool {
+    a.width > 0.0
+        && a.height > 0.0
+        && b.width > 0.0
+        && b.height > 0.0
+        && a.x < b.x + b.width
+        && b.x < a.x + a.width
+        && a.y < b.y + b.height
+        && b.y < a.y + a.height
+}
+
+/// Off-view culling (PF08). Keep items whose effect-expanded bounds intersect
+/// the surface; items with an unknown extent are always kept so a visible
+/// effect (e.g. a shadow cast into view) is never dropped. Returns the kept
+/// items and the number culled.
+#[must_use]
+pub fn cull_items(
+    items: &[DisplayItem],
+    extents: &[EffectExtent],
+    surface: Geometry,
+) -> (Vec<DisplayItem>, usize) {
+    let mut kept = Vec::new();
+    let mut culled = 0usize;
+    for (index, item) in items.iter().enumerate() {
+        let extent = extents.get(index).copied().unwrap_or(EffectExtent::Margin(0.0));
+        let Some(bounds) = item_bounds(item) else {
+            // Non-painting markers do not affect pixels; keep clip state intact.
+            kept.push(item.clone());
+            continue;
+        };
+        let visible = match extent {
+            EffectExtent::Unknown => true,
+            EffectExtent::Margin(margin) => intersects(expand(bounds, margin.max(0.0)), surface),
+        };
+        if visible {
+            kept.push(item.clone());
+        } else {
+            culled += 1;
+        }
+    }
+    (kept, culled)
+}
+
+impl Rasterizer {
+    /// Draw a display list into this buffer using the current clip stack.
+    pub fn draw_items(&mut self, items: &[DisplayItem]) {
+        for item in items {
+            match item {
+                DisplayItem::Rect {
+                    rect,
+                    paint,
+                    transform,
+                    clip,
+                    ..
+                } => {
+                    if let Some(c) = clip {
+                        self.push_clip(*c);
+                    }
+                    let (tx, ty, tw, th) =
+                        transform.rect_bbox(rect.x, rect.y, rect.width, rect.height);
+                    self.fill_rect(tx, ty, tw, th, paint);
+                    if clip.is_some() {
+                        self.pop_clip();
+                    }
                 }
-                let (tx, ty, tw, th) = transform.rect_bbox(rect.x, rect.y, rect.width, rect.height);
-                r.fill_rect(tx, ty, tw, th, paint);
-                if clip.is_some() {
-                    r.pop_clip();
+                DisplayItem::Ellipse {
+                    rect,
+                    paint,
+                    transform,
+                    clip,
+                    ..
+                } => {
+                    if let Some(c) = clip {
+                        self.push_clip(*c);
+                    }
+                    let (tx, ty, tw, th) =
+                        transform.rect_bbox(rect.x, rect.y, rect.width, rect.height);
+                    self.fill_ellipse(tx, ty, tw, th, paint);
+                    if clip.is_some() {
+                        self.pop_clip();
+                    }
                 }
-            }
-            DisplayItem::Ellipse {
-                rect,
-                paint,
-                transform,
-                clip,
-                ..
-            } => {
-                if let Some(c) = clip {
-                    r.push_clip(*c);
+                DisplayItem::GlyphInk {
+                    paint,
+                    contours,
+                    clip,
+                    ..
+                } => {
+                    if let Some(c) = clip {
+                        self.push_clip(*c);
+                    }
+                    self.fill_contours(contours, paint);
+                    if clip.is_some() {
+                        self.pop_clip();
+                    }
                 }
-                let (tx, ty, tw, th) = transform.rect_bbox(rect.x, rect.y, rect.width, rect.height);
-                r.fill_ellipse(tx, ty, tw, th, paint);
-                if clip.is_some() {
-                    r.pop_clip();
+                DisplayItem::Text { .. } => {
+                    // No placeholder quads. Outlines arrive as GlyphInk.
                 }
-            }
-            DisplayItem::GlyphInk {
-                paint,
-                contours,
-                clip,
-                ..
-            } => {
-                if let Some(c) = clip {
-                    r.push_clip(*c);
+                DisplayItem::Clip { rect, .. } => {
+                    self.push_clip(*rect);
                 }
-                r.fill_contours(contours, paint);
-                if clip.is_some() {
-                    r.pop_clip();
+                DisplayItem::TransformItem { .. } => {
+                    // applied inline per item above
                 }
-            }
-            DisplayItem::Text { .. } => {
-                // No placeholder quads. Outlines arrive as GlyphInk.
-            }
-            DisplayItem::Clip { rect, .. } => {
-                r.push_clip(rect.clone());
-            }
-            DisplayItem::TransformItem { transform: _, .. } => {
-                // applied inline per item above
             }
         }
     }
-    r
+
+    /// Zero the pixels inside a surface region (clamped to the buffer).
+    pub fn clear_region(&mut self, region: Geometry) {
+        let x0 = region.x.clamp(0.0, self.width as f32) as u32;
+        let y0 = region.y.clamp(0.0, self.height as f32) as u32;
+        let x1 = (region.x + region.width).clamp(0.0, self.width as f32) as u32;
+        let y1 = (region.y + region.height).clamp(0.0, self.height as f32) as u32;
+        for yy in y0..y1 {
+            for xx in x0..x1 {
+                let idx = ((yy * self.width + xx) * 4) as usize;
+                self.buf[idx] = 0;
+                self.buf[idx + 1] = 0;
+                self.buf[idx + 2] = 0;
+                self.buf[idx + 3] = 0;
+            }
+        }
+    }
+
+    /// Redraw only the given surface regions (PF07). Each region is cleared and
+    /// the full display list is replayed clipped to that region, so the result
+    /// is pixel-identical to a full redraw inside the regions and untouched
+    /// outside. Returns the number of pixels cleared/redrawn.
+    pub fn redraw_regions(&mut self, items: &[DisplayItem], regions: &[Geometry]) -> u64 {
+        let mut pixels = 0u64;
+        for region in regions {
+            let x0 = region.x.clamp(0.0, self.width as f32) as u32;
+            let y0 = region.y.clamp(0.0, self.height as f32) as u32;
+            let x1 = (region.x + region.width).clamp(0.0, self.width as f32) as u32;
+            let y1 = (region.y + region.height).clamp(0.0, self.height as f32) as u32;
+            if x1 <= x0 || y1 <= y0 {
+                continue;
+            }
+            let clamped = Geometry {
+                x: x0 as f32,
+                y: y0 as f32,
+                width: (x1 - x0) as f32,
+                height: (y1 - y0) as f32,
+                rotation: 0.0,
+            };
+            self.clear_region(clamped);
+            self.push_clip(clamped);
+            self.draw_items(items);
+            self.pop_clip();
+            pixels += (x1 - x0) as u64 * (y1 - y0) as u64;
+        }
+        pixels
+    }
+
+    /// Borrow the raw RGBA buffer.
+    #[must_use]
+    pub fn as_raw(&self) -> &[u8] {
+        &self.buf
+    }
 }
 
 /// Hit test: return topmost item id containing point (respecting transform approx and clip).
@@ -887,5 +1059,150 @@ mod tests {
         assert_eq!(&r.buf[outer_only..outer_only + 4], &[0, 0, 0, 0]);
         let inner_only = ((35 * 50 + 35) * 4) as usize;
         assert_eq!(&r.buf[inner_only..inner_only + 4], &[0, 0, 0, 0]);
+    }
+}
+
+#[cfg(test)]
+mod pf07_pf08_tests {
+    use super::*;
+
+    fn rect(id: &str, x: f32, y: f32, w: f32, h: f32, r: u8, g: u8, b: u8) -> DisplayItem {
+        DisplayItem::Rect {
+            id: Id::parse(id).unwrap(),
+            rect: Geometry { x, y, width: w, height: h, rotation: 0.0 },
+            paint: Paint::Solid { r, g, b, a: 255 },
+            transform: Transform::identity(),
+            clip: None,
+        }
+    }
+
+    fn surface(w: f32, h: f32) -> Geometry {
+        Geometry { x: 0.0, y: 0.0, width: w, height: h, rotation: 0.0 }
+    }
+
+    /// A patterned (checkerboard) background plus a movable card.
+    fn patterned_scene(card_x: f32, card_y: f32) -> Vec<DisplayItem> {
+        let mut items = Vec::new();
+        for row in 0..8 {
+            for col in 0..8 {
+                let dark = (row + col) % 2 == 0;
+                let (r, g, b) = if dark { (40, 40, 40) } else { (200, 200, 200) };
+                items.push(rect(
+                    &format!("bg-{row}-{col}"),
+                    col as f32 * 20.0,
+                    row as f32 * 20.0,
+                    20.0,
+                    20.0,
+                    r,
+                    g,
+                    b,
+                ));
+            }
+        }
+        items.push(rect("card", card_x, card_y, 40.0, 30.0, 220, 30, 30));
+        items
+    }
+
+    #[test]
+    fn pf07_dirty_redraw_equals_full_render_on_patterned_background() {
+        let (w, h) = (160u32, 160u32);
+        let before = patterned_scene(20.0, 20.0);
+        let after = patterned_scene(90.0, 70.0);
+
+        // Previous frame buffer, then refresh only the card's old+new bounds.
+        let previous = rasterize(&before, w, h).into_image().into_raw();
+        let mut raster = Rasterizer::from_raw(w, h, previous);
+        let regions = vec![
+            Geometry { x: 20.0, y: 20.0, width: 40.0, height: 30.0, rotation: 0.0 },
+            Geometry { x: 90.0, y: 70.0, width: 40.0, height: 30.0, rotation: 0.0 },
+        ];
+        let pixels = raster.redraw_regions(&after, &regions);
+        let dirty = raster.into_image().into_raw();
+
+        let full = rasterize(&after, w, h).into_image().into_raw();
+        assert_eq!(dirty, full, "dirty-rect render must equal full render pixel-for-pixel");
+        assert!(pixels > 0 && pixels < (w as u64 * h as u64), "redraw only part of the surface");
+    }
+
+    #[test]
+    fn pf07_dirty_redraw_with_effect_margin_equals_full_render() {
+        let (w, h) = (120u32, 120u32);
+        // A card with a shadow offset +8,+8 (margin expands the dirty region).
+        let before = vec![
+            rect("bg", 0.0, 0.0, 120.0, 120.0, 250, 250, 250),
+            rect("shadow", 28.0, 28.0, 40.0, 30.0, 0, 0, 0),
+            rect("card", 20.0, 20.0, 40.0, 30.0, 30, 90, 200),
+        ];
+        let after = vec![
+            rect("bg", 0.0, 0.0, 120.0, 120.0, 250, 250, 250),
+            rect("shadow", 68.0, 58.0, 40.0, 30.0, 0, 0, 0),
+            rect("card", 60.0, 50.0, 40.0, 30.0, 30, 90, 200),
+        ];
+        let previous = rasterize(&before, w, h).into_image().into_raw();
+        let mut raster = Rasterizer::from_raw(w, h, previous);
+        // Old+new card bounds expanded by the 8px shadow margin.
+        let regions = vec![
+            Geometry { x: 12.0, y: 12.0, width: 56.0, height: 46.0, rotation: 0.0 },
+            Geometry { x: 52.0, y: 42.0, width: 56.0, height: 46.0, rotation: 0.0 },
+        ];
+        raster.redraw_regions(&after, &regions);
+        let dirty = raster.into_image().into_raw();
+        let full = rasterize(&after, w, h).into_image().into_raw();
+        assert_eq!(dirty, full, "shadow margin must be covered by the dirty region");
+    }
+
+    #[test]
+    fn pf08_culling_drops_offview_and_pixels_match_full_render() {
+        let (w, h) = (100u32, 100u32);
+        let mut items = vec![rect("visible", 10.0, 10.0, 30.0, 30.0, 200, 0, 0)];
+        // 200 fully off-view nodes to the right and below.
+        for i in 0..200 {
+            items.push(rect(&format!("off-{i}"), 500.0 + i as f32, 500.0, 10.0, 10.0, 0, 200, 0));
+        }
+        let extents = vec![EffectExtent::Margin(0.0); items.len()];
+        let (kept, culled) = cull_items(&items, &extents, surface(w as f32, h as f32));
+        assert_eq!(culled, 200);
+        assert_eq!(kept.len(), 1);
+        let culled_render = rasterize(&kept, w, h).into_image().into_raw();
+        let full_render = rasterize(&items, w, h).into_image().into_raw();
+        assert_eq!(culled_render, full_render, "culling must not change visible pixels");
+    }
+
+    #[test]
+    fn pf08_offview_shadow_caster_is_retained() {
+        let (w, h) = (100u32, 100u32);
+        // Caster box is off-view to the left, but its shadow reaches into view.
+        let caster = rect("caster", -80.0, 20.0, 40.0, 40.0, 10, 10, 10);
+        let shadow = rect("shadow", -10.0, 25.0, 60.0, 40.0, 0, 0, 0);
+        let items = vec![caster, shadow];
+        // Caster has a known 60px effect margin; shadow has its own bounds.
+        let extents = vec![EffectExtent::Margin(60.0), EffectExtent::Margin(0.0)];
+        let (kept, culled) = cull_items(&items, &extents, surface(w as f32, h as f32));
+        assert_eq!(culled, 0, "off-view caster with a visible shadow must remain");
+        assert_eq!(kept.len(), 2);
+        let rendered = rasterize(&kept, w, h).into_image().into_raw();
+        // Shadow pixel inside the view is painted.
+        let idx = ((30 * w + 20) * 4) as usize;
+        assert_eq!(&rendered[idx..idx + 4], &[0, 0, 0, 255]);
+    }
+
+    #[test]
+    fn pf08_unknown_extent_is_never_culled() {
+        let (w, h) = (100u32, 100u32);
+        let offview = rect("mystery", 5000.0, 5000.0, 10.0, 10.0, 1, 2, 3);
+        let extents = vec![EffectExtent::Unknown];
+        let (kept, culled) = cull_items(&[offview], &extents, surface(w as f32, h as f32));
+        assert_eq!(culled, 0, "unknown effect extent must disable culling");
+        assert_eq!(kept.len(), 1);
+    }
+
+    #[test]
+    fn pf08_partially_visible_node_is_kept() {
+        let (w, h) = (100u32, 100u32);
+        let edge = rect("edge", 90.0, 90.0, 40.0, 40.0, 5, 5, 5);
+        let extents = vec![EffectExtent::Margin(0.0)];
+        let (kept, culled) = cull_items(&[edge], &extents, surface(w as f32, h as f32));
+        assert_eq!(culled, 0);
+        assert_eq!(kept.len(), 1);
     }
 }

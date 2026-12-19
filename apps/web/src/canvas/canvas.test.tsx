@@ -1,5 +1,5 @@
 import { describe, expect, it, vi } from "vitest";
-import { fireEvent, render, screen, waitFor, within } from "@testing-library/react";
+import { act, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import fs from "node:fs";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
@@ -1765,6 +1765,113 @@ describe("C1-02 snap, drag, resize, marquee, synthetic trackpad wheel, stale bou
     fireEvent.pointerMove(view, { clientX: 190, clientY: 200, pointerId: 13 });
     fireEvent.pointerUp(view, { clientX: 190, clientY: 200, pointerId: 13 });
     expect(view.querySelectorAll("[data-selection-id]").length).toBeGreaterThanOrEqual(2);
+  });
+
+  it("PF11 coalesces a pointer-move burst to the last position per frame, commits once on release before the frame, and restores state on pointer loss", async () => {
+    const { document } = loadFixture();
+    const store = new DocumentStore({ document });
+    const pageId = store.getDocument().manifest.pages[0]!.id.value;
+    const created = createRectCommand({
+      document: store.getDocument(),
+      pageId,
+      name: "Box M",
+      geometry: { x: 300, y: 80, width: 50, height: 40 },
+    });
+    expect(created.ok).toBe(true);
+    if (!created.ok) return;
+    applyCanvasCommand(store, created.batch);
+
+    // Deterministic frame scheduler: capture rAF callbacks and fire them manually.
+    const frames = new Map<number, () => void>();
+    let nextHandle = 1;
+    const originalRaf = globalThis.requestAnimationFrame;
+    const originalCaf = globalThis.cancelAnimationFrame;
+    globalThis.requestAnimationFrame = ((cb: () => void) => {
+      const handle = nextHandle++;
+      frames.set(handle, cb);
+      return handle;
+    }) as typeof requestAnimationFrame;
+    globalThis.cancelAnimationFrame = ((handle: number) => {
+      frames.delete(handle);
+    }) as typeof cancelAnimationFrame;
+    const fireFrame = () => {
+      const pending = [...frames.values()];
+      frames.clear();
+      act(() => {
+        for (const cb of pending) cb();
+      });
+    };
+
+    const commands = vi.fn((batch: CanvasBatch) => applyCanvasCommand(store, batch));
+    const renderer = makeShapeRenderer();
+    function Harness() {
+      const [doc, setDoc] = React.useState(() => store.getDocument());
+      const [selection, setSelection] = React.useState<string[]>([]);
+      return (
+        <CanvasViewport
+          document={doc}
+          pageId={pageId}
+          tool="select"
+          onToolChange={() => {}}
+          selection={selection}
+          onSelectionChange={setSelection}
+          initialCamera={{ x: 0, y: 0, zoom: 1 }}
+          loadRenderer={async () => renderer}
+          onCommand={(batch) => {
+            const res = commands(batch);
+            if (res.ok) setDoc(store.getDocument());
+            return res;
+          }}
+        />
+      );
+    }
+
+    try {
+      render(<Harness />);
+      await waitFor(() => expect(screen.getByText("Renderer ready.")).toBeInTheDocument());
+      const view = screen.getByRole("application", { name: "Design canvas" });
+      mockViewRect(view, 800, 500);
+      const bounds = () =>
+        view.querySelector(`[data-selection-id="${created.nodeId}"]`)?.getAttribute("data-selection-bounds");
+
+      // Drag Box M center (325,100). Burst of moves within one frame, Alt bypasses snap.
+      fireEvent.pointerDown(view, { button: 0, clientX: 325, clientY: 100, pointerId: 20 });
+      fireEvent.pointerMove(view, { clientX: 280, clientY: 70, pointerId: 20, altKey: true });
+      // Leading edge applied the first move; no command yet.
+      expect(commands).not.toHaveBeenCalled();
+      expect(bounds()).toBe("255,50,50,40");
+      fireEvent.pointerMove(view, { clientX: 250, clientY: 50, pointerId: 20, altKey: true });
+      fireEvent.pointerMove(view, { clientX: 240, clientY: 45, pointerId: 20, altKey: true });
+      fireEvent.pointerMove(view, { clientX: 227, clientY: 43, pointerId: 20, altKey: true });
+      // Intermediate moves coalesced: still the leading position until the frame runs.
+      expect(bounds()).toBe("255,50,50,40");
+      fireFrame();
+      // Trailing edge renders only the last position of the burst.
+      expect(bounds()).toBe("202,23,50,40");
+      expect(commands).not.toHaveBeenCalled();
+
+      // Release before the next frame: exact final position, one history operation.
+      fireEvent.pointerUp(view, { clientX: 227, clientY: 43, pointerId: 20, altKey: true });
+      expect(commands).toHaveBeenCalledTimes(1);
+      const moved = store.getDocument().manifest.pages[0]!.nodes.find((n) => n.id.value === created.nodeId)!;
+      expect(moved.geometry).toMatchObject({ x: 202, y: 23, width: 50, height: 40 });
+      expect(store.getDocument().manifest.revision).toBe(9); // fixture rev 7 + create + one move
+
+      // Pointer loss mid-drag restores a consistent state with no commit.
+      const before = store.getDocument().manifest.revision;
+      fireEvent.pointerDown(view, { button: 0, clientX: 227, clientY: 43, pointerId: 21 });
+      fireEvent.pointerMove(view, { clientX: 200, clientY: 30, pointerId: 21, altKey: true });
+      fireEvent.pointerMove(view, { clientX: 180, clientY: 20, pointerId: 21, altKey: true });
+      fireEvent.pointerCancel(view, { pointerId: 21 });
+      fireFrame();
+      expect(commands).toHaveBeenCalledTimes(1);
+      expect(store.getDocument().manifest.revision).toBe(before);
+      const unchanged = store.getDocument().manifest.pages[0]!.nodes.find((n) => n.id.value === created.nodeId)!;
+      expect(unchanged.geometry).toMatchObject({ x: 202, y: 23, width: 50, height: 40 });
+    } finally {
+      globalThis.requestAnimationFrame = originalRaf;
+      globalThis.cancelAnimationFrame = originalCaf;
+    }
   });
 
   it("handles synthetic trackpad wheel pan, cursor-anchored zoom, zero-delta no-op, and avoids stale viewport bounds", async () => {

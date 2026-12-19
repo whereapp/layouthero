@@ -48,6 +48,7 @@ import {
   type SnapHandle,
 } from "./snap.ts";
 import { surfaceForPage } from "./surface.ts";
+import { PointerFrameQueue } from "./frameQueue.ts";
 import { collectImageLayers, drawImageLayers } from "./assetLayers.ts";
 import type { Camera, CanvasBatch, CanvasTool, Rect, SceneBox } from "./types.ts";
 import { loadCanvasRenderer } from "./wasmArtifact.ts";
@@ -229,6 +230,12 @@ export const CanvasViewport: React.FC<CanvasViewportProps> = ({
   const draftRef = React.useRef<Draft | null>(null);
   const gestureRef = React.useRef<PointerGesture | null>(null);
   const viewSizeRef = React.useRef({ width: 640, height: 400 });
+  // PF11: coalesce pointer-move preview updates to the latest position per frame.
+  const frameQueueRef = React.useRef<PointerFrameQueue | null>(null);
+  if (frameQueueRef.current === null) {
+    frameQueueRef.current = new PointerFrameQueue();
+  }
+  const frameQueue = frameQueueRef.current;
 
   const [camera, setCamera] = React.useState<Camera>(initialCamera ?? { x: 0, y: 0, zoom: 1 });
   const responsivePreviewWidths = [320, 390, 768, 1440];
@@ -326,6 +333,7 @@ export const CanvasViewport: React.FC<CanvasViewportProps> = ({
   }, []);
 
   const cancelInteractions = React.useCallback(() => {
+    frameQueue.cancel();
     panRef.current = null;
     gestureRef.current = null;
     setDraft(null);
@@ -333,7 +341,9 @@ export const CanvasViewport: React.FC<CanvasViewportProps> = ({
     setHitStack([]);
     setDragPreview(null);
     setSnapGuides([]);
-  }, [setDraft]);
+  }, [frameQueue, setDraft]);
+
+  React.useEffect(() => () => frameQueue.cancel(), [frameQueue]);
 
   const closeInlineEditor = React.useCallback((focusCanvas: boolean) => {
     inlineEditNodeIdRef.current = null;
@@ -961,7 +971,9 @@ export const CanvasViewport: React.FC<CanvasViewportProps> = ({
     const pan = panRef.current;
     if (pan && pan.pointerId === event.pointerId) {
       userMovedRef.current = true;
-      setCamera(panBy(pan.camera, event.clientX - pan.x, event.clientY - pan.y));
+      const dx = event.clientX - pan.x;
+      const dy = event.clientY - pan.y;
+      frameQueue.push(() => setCamera(panBy(pan.camera, dx, dy)));
       return;
     }
 
@@ -1002,8 +1014,13 @@ export const CanvasViewport: React.FC<CanvasViewportProps> = ({
       const snapped = snapMoveRect(candidate, targets, camera.zoom, {
         disabled: !snapEnabled || event.altKey,
       });
-      setDragPreview({ nodeId: gesture.nodeId, rect: snapped.rect });
-      setSnapGuides(snapped.guides);
+      const nodeId = gesture.nodeId;
+      const previewRect = snapped.rect;
+      const guides = snapped.guides;
+      frameQueue.push(() => {
+        setDragPreview({ nodeId, rect: previewRect });
+        setSnapGuides(guides);
+      });
       return;
     }
 
@@ -1022,23 +1039,32 @@ export const CanvasViewport: React.FC<CanvasViewportProps> = ({
       const snapped = snapResizeRect(candidate, gesture.handle, targets, camera.zoom, {
         disabled: !snapEnabled || event.altKey,
       });
-      setDragPreview({ nodeId: gesture.nodeId, rect: snapped.rect });
-      setSnapGuides(snapped.guides);
+      const nodeId = gesture.nodeId;
+      const previewRect = snapped.rect;
+      const guides = snapped.guides;
+      frameQueue.push(() => {
+        setDragPreview({ nodeId, rect: previewRect });
+        setSnapGuides(guides);
+      });
       return;
     }
 
     if (gesture.kind === "marquee") {
       gesture.moved = true;
-      setMarquee({
+      const next = {
         x0: gesture.startWorld.x,
         y0: gesture.startWorld.y,
         x1: world.x,
         y1: world.y,
-      });
+      };
+      frameQueue.push(() => setMarquee(next));
     }
   };
 
   const onPointerUp = (event: React.PointerEvent<HTMLDivElement>) => {
+    // PF11: apply the latest coalesced position before committing from the
+    // exact release event, so a release before the next frame stays precise.
+    frameQueue.flush();
     if (panRef.current?.pointerId === event.pointerId) {
       panRef.current = null;
       return;
