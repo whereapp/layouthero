@@ -1,6 +1,8 @@
 import { toJson, type Document } from "@layouthero/core";
 import {
   instantiateRustWasmHost,
+  type FrameStats,
+  type RustFramePayload,
   type RustWasmHost,
   type RustWasmPayload,
 } from "./wasmHost.ts";
@@ -34,12 +36,60 @@ export interface RendererScene {
   rgba: Uint8Array;
 }
 
+/**
+ * Interaction-path scene (PF05). `rgba` is a zero-copy view borrowed from the
+ * session-owned WASM buffer and is only valid until the next renderer call;
+ * `png` is empty because the interaction path does not encode PNG. Copy `rgba`
+ * (e.g. `rgba.slice()`) if you need to retain it across calls.
+ */
+export interface RendererFrameScene extends RendererScene {
+  stats: FrameStats;
+}
+
+export interface FrameOptions {
+  profile?: "rectangles" | "shapes";
+  /** When false, build the display list but defer rasterization (PF04). */
+  raster?: boolean;
+}
+
+/** A single node field diff sent instead of the full document (PF06). */
+export interface NodeFieldChange {
+  id: string;
+  fields: Record<string, unknown>;
+}
+
+export interface PatchRequest {
+  baseRevision: number;
+  revision: number;
+  width: number;
+  height: number;
+  profile?: "rectangles" | "shapes";
+  changes: NodeFieldChange[];
+}
+
 export interface RustRenderer {
   project(document: Document, width: number, height: number): RendererScene;
   projectWire(wireJson: string, width: number, height: number): RendererScene;
   /** M1-09 ellipse and pinned-font text. Rectangle calls stay on `project`. */
   projectShapes(document: Document, width: number, height: number): RendererScene;
   projectShapesWire(wireJson: string, width: number, height: number): RendererScene;
+  /** Interaction-path projection returning a session-owned pixel buffer (PF05). */
+  projectFrame?(
+    document: Document,
+    width: number,
+    height: number,
+    options?: FrameOptions,
+  ): RendererFrameScene;
+  projectFrameWire?(
+    wireJson: string,
+    width: number,
+    height: number,
+    options?: FrameOptions,
+  ): RendererFrameScene;
+  /** Rasterize a pending layout-only projection (PF04). */
+  rasterFrame?(): RendererFrameScene;
+  /** Incremental revision + field diff upload (PF06). */
+  patchFrame?(request: PatchRequest): RendererFrameScene;
   hitTest(x: number, y: number): string | null;
   dispose(): void;
 }
@@ -120,6 +170,50 @@ export async function openRustRenderer(
     return projected;
   }
 
+  function rememberFrame(payload: RustFramePayload): RendererFrameScene {
+    return {
+      revision: payload.revision,
+      width: payload.width,
+      height: payload.height,
+      layoutContentHash: payload.layoutContentHash,
+      nodes: payload.nodes,
+      diagnostics: payload.diagnostics,
+      png: new Uint8Array(0),
+      rgba: host.readRgba(payload.rgbaPtr, payload.rgbaLen),
+      stats: payload.stats,
+    };
+  }
+
+  function projectFrameWire(
+    wireJson: string,
+    width: number,
+    height: number,
+    options?: FrameOptions,
+  ): RendererFrameScene {
+    ensureLive();
+    if (!Number.isFinite(width) || !Number.isFinite(height)) {
+      throw new Error("invalid viewport: non-finite size");
+    }
+    const payload: {
+      document: unknown;
+      width: number;
+      height: number;
+      profile?: "shapes";
+      raster?: boolean;
+    } = {
+      document: JSON.parse(wireJson) as unknown,
+      width,
+      height,
+    };
+    if (options?.profile === "shapes") {
+      payload.profile = "shapes";
+    }
+    if (options?.raster === false) {
+      payload.raster = false;
+    }
+    return rememberFrame(host.projectFrame(JSON.stringify(payload)));
+  }
+
   return {
     project(document, width, height) {
       return projectDocument(document, width, height, "rectangles");
@@ -132,6 +226,29 @@ export async function openRustRenderer(
     },
     projectShapesWire(wireJson, width, height) {
       return projectWire(wireJson, width, height, "shapes");
+    },
+    projectFrame(document, width, height, options) {
+      ensureLive();
+      const before = toJson(document);
+      const projected = projectFrameWire(before, width, height, options);
+      if (toJson(document) !== before) {
+        throw new Error("renderer mutated the canonical document");
+      }
+      return projected;
+    },
+    projectFrameWire(wireJson, width, height, options) {
+      return projectFrameWire(wireJson, width, height, options);
+    },
+    rasterFrame() {
+      ensureLive();
+      return rememberFrame(host.rasterFrame());
+    },
+    patchFrame(request) {
+      ensureLive();
+      if (!Number.isFinite(request.width) || !Number.isFinite(request.height)) {
+        throw new Error("invalid viewport: non-finite size");
+      }
+      return rememberFrame(host.patchFrame(JSON.stringify(request)));
     },
     hitTest(x, y) {
       ensureLive();

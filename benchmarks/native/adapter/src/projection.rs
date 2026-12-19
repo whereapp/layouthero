@@ -10,8 +10,11 @@ use lh_core::{
     validate_strict,
 };
 use lh_layout::{LayoutEngine, run_layout};
-use lh_render::{DisplayItem, Transform, hit_test, intersect_geometry, rasterize, to_png};
-use serde::Serialize;
+use lh_render::{
+    DisplayItem, EffectExtent, Rasterizer, Transform, cull_items, hit_test, intersect_geometry,
+    rasterize, to_png,
+};
+use serde::{Deserialize, Serialize};
 use serde_json::{Map, Value};
 use std::collections::{BTreeMap, BTreeSet};
 
@@ -123,6 +126,177 @@ struct FieldScan {
     document_extra: Vec<String>,
 }
 
+/// Render-work counters for one projection or patch (PF04/PF07/PF08).
+///
+/// `drawn`/`culled` count display items rasterized vs skipped as off-surface.
+/// `pixels_redrawn` counts pixels touched by a dirty-rect update; `full_redraw`
+/// is true when the whole surface was refreshed (unknown effect extent or a
+/// full sync). `dirty_rects` are the surface regions refreshed by a patch.
+#[derive(Debug, Clone, Default, PartialEq, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct FrameStats {
+    pub mode: String,
+    pub drawn: usize,
+    pub culled: usize,
+    pub pixels_redrawn: u64,
+    pub full_redraw: bool,
+    pub dirty_rects: Vec<DirtyRect>,
+}
+
+/// A surface region refreshed by a dirty-rect update, in CSS px (PF07).
+#[derive(Debug, Clone, Copy, PartialEq, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct DirtyRect {
+    pub x: f32,
+    pub y: f32,
+    pub width: f32,
+    pub height: f32,
+}
+
+/// One node field diff applied by the incremental patch path (PF06).
+#[derive(Debug, Clone, Deserialize)]
+pub struct NodeChange {
+    pub id: String,
+    pub fields: Map<String, Value>,
+}
+
+/// Node fields the patch path may apply in place. Anything else forces a full
+/// synchronization on the host side.
+const PATCHABLE_NODE_FIELDS: &[&str] = &[
+    "geometry",
+    "paint",
+    "visible",
+    "locked",
+    "name",
+    "text",
+    "size_mode",
+    "min",
+    "max",
+    "layout",
+];
+
+/// Apply field diffs to a cloned document. Rejects unsupported fields and
+/// missing nodes so the caller keeps the last correct content.
+fn apply_node_changes(document: &mut Document, changes: &[NodeChange]) -> Result<(), AdapterError> {
+    for change in changes {
+        let mut found = false;
+        for page in &mut document.manifest.pages {
+            for node in &mut page.nodes {
+                if node.id.as_str() != change.id {
+                    continue;
+                }
+                found = true;
+                let mut node_value = serde_json::to_value(&*node)
+                    .map_err(|err| AdapterError::Document(err.to_string()))?;
+                for (field, value) in &change.fields {
+                    if !PATCHABLE_NODE_FIELDS.contains(&field.as_str()) {
+                        return Err(AdapterError::Document(format!(
+                            "UNSUPPORTED_PATCH_FIELD: {field} on node {}",
+                            change.id
+                        )));
+                    }
+                    node_value[field] = value.clone();
+                }
+                *node = serde_json::from_value(node_value)
+                    .map_err(|err| AdapterError::Document(err.to_string()))?;
+            }
+        }
+        if !found {
+            return Err(AdapterError::Document(format!(
+                "PATCH_MISSING_NODE: {} is not in the retained document",
+                change.id
+            )));
+        }
+    }
+    Ok(())
+}
+
+fn union_geom(a: Geometry, b: Geometry) -> Geometry {
+    let x0 = a.x.min(b.x);
+    let y0 = a.y.min(b.y);
+    let x1 = (a.x + a.width).max(b.x + b.width);
+    let y1 = (a.y + a.height).max(b.y + b.height);
+    Geometry {
+        x: x0,
+        y: y0,
+        width: x1 - x0,
+        height: y1 - y0,
+        rotation: 0.0,
+    }
+}
+
+fn overlaps(a: Geometry, b: Geometry) -> bool {
+    a.x < b.x + b.width && b.x < a.x + a.width && a.y < b.y + b.height && b.y < a.y + a.height
+}
+
+/// Merge overlapping rectangles so a dirty region is counted and redrawn once.
+fn merge_regions(regions: Vec<Geometry>) -> Vec<Geometry> {
+    let mut merged: Vec<Geometry> = Vec::new();
+    for region in regions {
+        let mut current = region;
+        let mut index = 0;
+        while index < merged.len() {
+            if overlaps(current, merged[index]) {
+                current = union_geom(current, merged[index]);
+                merged.swap_remove(index);
+            } else {
+                index += 1;
+            }
+        }
+        merged.push(current);
+    }
+    merged
+}
+
+/// Dirty regions for a patch (PF07): the old and new bounds of every changed
+/// node, expanded by the effect margin (0 for the current solid paints),
+/// clamped to the surface and merged. Unknown effect extents are handled by the
+/// caller forcing a full redraw instead of calling this.
+fn dirty_regions(
+    old_bounds: &BTreeMap<String, Geometry>,
+    new_scene: &Scene,
+    changes: &[NodeChange],
+    width: u32,
+    height: u32,
+) -> Vec<Geometry> {
+    let new_bounds: BTreeMap<String, Geometry> = new_scene
+        .nodes
+        .iter()
+        .map(|node| {
+            (
+                node.id.clone(),
+                Geometry {
+                    x: node.x,
+                    y: node.y,
+                    width: node.width,
+                    height: node.height,
+                    rotation: 0.0,
+                },
+            )
+        })
+        .collect();
+    let surface = Geometry {
+        x: 0.0,
+        y: 0.0,
+        width: width as f32,
+        height: height as f32,
+        rotation: 0.0,
+    };
+    let mut regions = Vec::new();
+    for change in changes {
+        for bounds in [old_bounds.get(&change.id), new_bounds.get(&change.id)] {
+            let Some(bounds) = bounds else {
+                continue;
+            };
+            let clamped = intersect_geometry(*bounds, surface);
+            if clamped.width > 0.0 && clamped.height > 0.0 {
+                regions.push(clamped);
+            }
+        }
+    }
+    merge_regions(regions)
+}
+
 /// Owned raster and hit-test resources for one projection.
 #[derive(Debug)]
 pub struct ProjectionSession {
@@ -131,6 +305,42 @@ pub struct ProjectionSession {
     items: Vec<DisplayItem>,
     png: Vec<u8>,
     rgba: Vec<u8>,
+    document: Option<Document>,
+    profile: ProjectionProfile,
+    rasterized: bool,
+    /// True when the document carries fields the projection cannot bound
+    /// (unsupported node/document fields). Effects of unknown extent force a
+    /// full redraw and disable culling (PF07/PF08 negative paths).
+    unknown_effect: bool,
+    stats: FrameStats,
+}
+
+/// Cull off-surface items unless an unknown effect extent forbids it (PF08).
+fn cull_for_frame(
+    items: &[DisplayItem],
+    unknown_effect: bool,
+    width: u32,
+    height: u32,
+) -> (Vec<DisplayItem>, usize) {
+    if unknown_effect {
+        return (items.to_vec(), 0);
+    }
+    let surface = Geometry {
+        x: 0.0,
+        y: 0.0,
+        width: width as f32,
+        height: height as f32,
+        rotation: 0.0,
+    };
+    let extents = vec![EffectExtent::Margin(0.0); items.len()];
+    cull_items(items, &extents, surface)
+}
+
+/// Rasterize a display list twice: owned RGBA buffer and PNG bytes (legacy path).
+fn rasterize_full(items: &[DisplayItem], width: u32, height: u32) -> (Vec<u8>, Vec<u8>) {
+    let rgba = rasterize(items, width, height).into_image().into_raw();
+    let png = to_png(rasterize(items, width, height));
+    (rgba, png)
 }
 
 impl Drop for ProjectionSession {
@@ -172,6 +382,60 @@ impl ProjectionSession {
         height: f32,
         profile: ProjectionProfile,
     ) -> Result<Self, AdapterError> {
+        let (document, scene, items, unknown_effect) =
+            Self::build_projection(document_json, width, height, profile)?;
+        let (rgba, png) = rasterize_full(&items, scene.width, scene.height);
+        Ok(Self::from_parts(
+            document,
+            profile,
+            scene,
+            items,
+            rgba,
+            png,
+            unknown_effect,
+        ))
+    }
+
+    /// Project for the interaction path: retain the canonical document and skip
+    /// PNG encoding. When `raster` is false the display list is built but the
+    /// RGBA buffer is left empty until [`Self::rasterize_pending`] runs, so a
+    /// host can time layout and raster separately (PF04).
+    ///
+    /// # Errors
+    /// Returns [`AdapterError::InvalidViewport`], [`AdapterError::Document`], or
+    /// [`AdapterError::NoRootNodes`].
+    pub fn open_frame(
+        document_json: &str,
+        width: f32,
+        height: f32,
+        profile: ProjectionProfile,
+        raster: bool,
+    ) -> Result<Self, AdapterError> {
+        let (document, scene, items, unknown_effect) =
+            Self::build_projection(document_json, width, height, profile)?;
+        let mut session = Self::from_parts(
+            document,
+            profile,
+            scene,
+            items,
+            Vec::new(),
+            Vec::new(),
+            unknown_effect,
+        );
+        if raster {
+            session.rasterize_pending();
+        }
+        Ok(session)
+    }
+
+    /// Build the canonical document, derived scene and display list without
+    /// rasterizing. Shared by the legacy and interaction constructors.
+    fn build_projection(
+        document_json: &str,
+        width: f32,
+        height: f32,
+        profile: ProjectionProfile,
+    ) -> Result<(Document, Scene, Vec<DisplayItem>, bool), AdapterError> {
         let (surface_w, surface_h) = check_viewport(width, height)?;
         let value: Value = serde_json::from_str(document_json)
             .map_err(|err| AdapterError::Document(err.to_string()))?;
@@ -416,24 +680,183 @@ impl ProjectionSession {
             }
         }
 
-        let raster = rasterize(&items, surface_w, surface_h);
-        let rgba = raster.into_image().into_raw();
-        let png = to_png(rasterize(&items, surface_w, surface_h));
+        let scene = Scene {
+            revision: document.manifest.revision,
+            width: surface_w,
+            height: surface_h,
+            layout_content_hash: layout.content_hash.to_string(),
+            nodes,
+            diagnostics,
+        };
+        let unknown_effect = !scan.node_extra.is_empty() || !scan.document_extra.is_empty();
+        Ok((document, scene, items, unknown_effect))
+    }
 
-        Ok(Self {
+    fn from_parts(
+        document: Document,
+        profile: ProjectionProfile,
+        scene: Scene,
+        items: Vec<DisplayItem>,
+        rgba: Vec<u8>,
+        png: Vec<u8>,
+        unknown_effect: bool,
+    ) -> Self {
+        let rasterized = !rgba.is_empty();
+        let stats = FrameStats {
+            mode: "full".to_string(),
+            drawn: if rasterized { items.len() } else { 0 },
+            full_redraw: rasterized,
+            ..FrameStats::default()
+        };
+        Self {
             disposed: false,
-            scene: Some(Scene {
-                revision: document.manifest.revision,
-                width: surface_w,
-                height: surface_h,
-                layout_content_hash: layout.content_hash.to_string(),
-                nodes,
-                diagnostics,
-            }),
+            scene: Some(scene),
             items,
             png,
             rgba,
-        })
+            document: Some(document),
+            profile,
+            rasterized,
+            unknown_effect,
+            stats,
+        }
+    }
+
+    /// Apply a revision + field diff to the retained document and re-project
+    /// (PF06). The change is applied to a clone and validated before it replaces
+    /// the live session, so a rejected patch keeps the last correct content.
+    ///
+    /// `base_revision` must equal the retained document revision; a mismatch is
+    /// rejected with `REVISION_MISMATCH` so the host falls back to a full sync.
+    ///
+    /// # Errors
+    /// Returns [`AdapterError::Disposed`], [`AdapterError::Document`] (including
+    /// `REVISION_MISMATCH` and unsupported patch fields), or projection errors.
+    pub fn patch(
+        &mut self,
+        base_revision: u64,
+        revision: u64,
+        width: f32,
+        height: f32,
+        profile: ProjectionProfile,
+        changes: &[NodeChange],
+    ) -> Result<(), AdapterError> {
+        self.ensure_live()?;
+        let current = self.document.as_ref().ok_or(AdapterError::Disposed)?;
+        if current.manifest.revision != base_revision {
+            return Err(AdapterError::Document(format!(
+                "REVISION_MISMATCH: session at revision {} but patch base is {base_revision}",
+                current.manifest.revision
+            )));
+        }
+        // Capture the previous bounds so a patch can refresh only the union of
+        // old and new boxes for each changed node (PF07).
+        let old_bounds: BTreeMap<String, Geometry> = self
+            .scene
+            .as_ref()
+            .map(|scene| {
+                scene
+                    .nodes
+                    .iter()
+                    .map(|node| {
+                        (
+                            node.id.clone(),
+                            Geometry {
+                                x: node.x,
+                                y: node.y,
+                                width: node.width,
+                                height: node.height,
+                                rotation: 0.0,
+                            },
+                        )
+                    })
+                    .collect()
+            })
+            .unwrap_or_default();
+        let was_unknown = self.unknown_effect;
+        let old_surface = self
+            .scene
+            .as_ref()
+            .map(|scene| (scene.width, scene.height))
+            .unwrap_or((0, 0));
+
+        let mut next = current.clone();
+        apply_node_changes(&mut next, changes)?;
+        next.manifest.revision = revision;
+        let json =
+            lh_core::to_json(&next).map_err(|err| AdapterError::Document(err.to_string()))?;
+        let (document, scene, items, unknown_effect) =
+            Self::build_projection(&json, width, height, profile)?;
+        let (surface_w, surface_h) = (scene.width, scene.height);
+        let (kept, culled) = cull_for_frame(&items, unknown_effect, surface_w, surface_h);
+
+        // A surface-size change invalidates the retained buffer, so it forces a
+        // full redraw just like an unknown effect extent.
+        let full_redraw =
+            was_unknown || unknown_effect || old_surface != (surface_w, surface_h);
+        let regions = if full_redraw {
+            Vec::new()
+        } else {
+            dirty_regions(&old_bounds, &scene, changes, surface_w, surface_h)
+        };
+
+        let (rgba, pixels_redrawn) = if full_redraw || regions.is_empty() {
+            let raster = rasterize(&kept, surface_w, surface_h);
+            (
+                raster.into_image().into_raw(),
+                (surface_w as u64) * (surface_h as u64),
+            )
+        } else {
+            let previous = std::mem::take(&mut self.rgba);
+            let mut raster = Rasterizer::from_raw(surface_w, surface_h, previous);
+            let pixels = raster.redraw_regions(&kept, &regions);
+            (raster.into_image().into_raw(), pixels)
+        };
+
+        let dirty_rects = regions
+            .iter()
+            .map(|r| DirtyRect {
+                x: r.x,
+                y: r.y,
+                width: r.width,
+                height: r.height,
+            })
+            .collect();
+        self.document = Some(document);
+        self.scene = Some(scene);
+        self.items = items;
+        self.rgba = rgba;
+        self.png.clear();
+        self.profile = profile;
+        self.unknown_effect = unknown_effect;
+        self.rasterized = true;
+        self.stats = FrameStats {
+            mode: "patch".to_string(),
+            drawn: kept.len(),
+            culled,
+            pixels_redrawn,
+            full_redraw: full_redraw || regions.is_empty(),
+            dirty_rects,
+        };
+        Ok(())
+    }
+
+    /// Rasterize the retained display list into the owned RGBA buffer (PF05).
+    /// The buffer is owned by the session and stays valid until the next
+    /// projection, patch or dispose. No PNG is produced on this path.
+    pub fn rasterize_pending(&mut self) {
+        let Some(scene) = self.scene.as_ref() else {
+            return;
+        };
+        let (width, height) = (scene.width, scene.height);
+        let (kept, culled) = cull_for_frame(&self.items, self.unknown_effect, width, height);
+        let raster = rasterize(&kept, width, height);
+        self.rgba = raster.into_image().into_raw();
+        self.rasterized = true;
+        self.stats.drawn = kept.len();
+        self.stats.culled = culled;
+        self.stats.full_redraw = true;
+        self.stats.pixels_redrawn = (width as u64) * (height as u64);
     }
 
     /// # Errors
@@ -499,7 +922,48 @@ impl ProjectionSession {
         self.png.shrink_to_fit();
         self.rgba.clear();
         self.rgba.shrink_to_fit();
+        self.document = None;
+        self.rasterized = false;
         self.disposed = true;
+    }
+
+    /// The retained canonical document (interaction path). `None` after dispose.
+    #[must_use]
+    pub fn document(&self) -> Option<&Document> {
+        self.document.as_ref()
+    }
+
+    /// Render-work counters for the last projection or patch.
+    #[must_use]
+    pub fn stats(&self) -> &FrameStats {
+        &self.stats
+    }
+
+    /// Whether the owned RGBA buffer has been rasterized.
+    #[must_use]
+    pub fn is_rasterized(&self) -> bool {
+        self.rasterized
+    }
+
+    /// Interaction-path metadata JSON without base64 payloads. The host appends
+    /// `rgbaPtr`/`rgbaLen` pointing at the session-owned buffer (PF05).
+    ///
+    /// # Errors
+    /// Returns [`AdapterError::Disposed`] after [`Self::dispose`].
+    pub fn frame_json(&self) -> Result<String, AdapterError> {
+        let scene = self.scene()?;
+        let wire = FrameWire {
+            ok: true,
+            error: None,
+            revision: scene.revision,
+            width: scene.width,
+            height: scene.height,
+            layout_content_hash: &scene.layout_content_hash,
+            nodes: &scene.nodes,
+            diagnostics: &scene.diagnostics,
+            stats: &self.stats,
+        };
+        serde_json::to_string(&wire).map_err(|err| AdapterError::Document(err.to_string()))
     }
 
     #[must_use]
@@ -529,6 +993,20 @@ struct SceneWire<'a> {
     diagnostics: &'a [Diagnostic],
     png_base64: &'a str,
     rgba_base64: &'a str,
+}
+
+#[derive(Serialize)]
+#[serde(rename_all = "camelCase")]
+struct FrameWire<'a> {
+    ok: bool,
+    error: Option<&'a str>,
+    revision: u64,
+    width: u32,
+    height: u32,
+    layout_content_hash: &'a str,
+    nodes: &'a [SceneNode],
+    diagnostics: &'a [Diagnostic],
+    stats: &'a FrameStats,
 }
 
 fn check_viewport(width: f32, height: f32) -> Result<(u32, u32), AdapterError> {
