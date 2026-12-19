@@ -12,7 +12,8 @@ use lh_core::{
     ArtworkTheme, Component, ComponentVariant, Geometry, Id, Layout, MAX_DOCUMENT_BYTES, Node,
     NodeKind, Paint, SizeMode, TextBody, Token, TokenBindingProperty, TokenBindings, TokenModes,
     ValidationError, VariantAxis, affected_instance_ids, build_detached_subtree, component_usage,
-    from_json, validate_override_entry, validate_strict, validate_variant_selection,
+    from_json, validate_override_entry, validate_override_entry_with_components, validate_strict,
+    validate_variant_selection,
 };
 use serde::{Deserialize, Serialize};
 use std::collections::{BTreeMap, HashMap, HashSet};
@@ -1497,8 +1498,14 @@ impl DocumentStore {
                     .map_err(CommandError::InvalidVariant)?;
                 let effective_overrides = overrides.clone().unwrap_or_default();
                 for (k, v) in &effective_overrides {
-                    validate_override_entry(&component, k, v, &doc.tokens)
-                        .map_err(CommandError::InvalidOverride)?;
+                    validate_override_entry_with_components(
+                        &doc.components,
+                        &component,
+                        k,
+                        v,
+                        &doc.tokens,
+                    )
+                    .map_err(CommandError::InvalidOverride)?;
                 }
                 let inst_geom = geometry.unwrap_or(root_tpl.geometry);
                 let inst_name = name
@@ -1588,8 +1595,14 @@ impl DocumentStore {
                     .find(|c| &c.id == comp_id)
                     .ok_or_else(|| CommandError::MissingSource(comp_id.clone()))?
                     .clone();
-                validate_override_entry(&component, key, value, &doc.tokens)
-                    .map_err(CommandError::InvalidOverride)?;
+                validate_override_entry_with_components(
+                    &doc.components,
+                    &component,
+                    key,
+                    value,
+                    &doc.tokens,
+                )
+                .map_err(CommandError::InvalidOverride)?;
                 let node_mut = find_node_in_container_mut(doc, container, instance_id)
                     .ok_or_else(|| CommandError::NodeNotFound(instance_id.clone()))?;
                 node_mut.overrides.insert(key.clone(), value.clone());

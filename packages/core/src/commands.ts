@@ -2052,7 +2052,7 @@ export class DocumentStore {
         }
         const effectiveOverrides = deepClone(op.overrides ?? {});
         for (const [k, v] of Object.entries(effectiveOverrides)) {
-          const ovCheck = validateOverrideEntry(component, k, v, doc.tokens);
+          const ovCheck = validateOverrideEntry(component, k, v, doc.tokens, doc.components);
           if (!ovCheck.ok) {
             return commandError("INVALID_OVERRIDE", ovCheck.error, {
               componentId: component.id.value,
@@ -2162,7 +2162,7 @@ export class DocumentStore {
             { id: node.component_ref.value }
           );
         }
-        const check = validateOverrideEntry(comp, op.key, op.value, doc.tokens);
+        const check = validateOverrideEntry(comp, op.key, op.value, doc.tokens, doc.components);
         if (!check.ok) {
           return commandError("INVALID_OVERRIDE", check.error, {
             instanceId: op.instance_id.value,

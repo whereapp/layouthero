@@ -161,3 +161,30 @@ export function cardTemplate(): Component {
     slots: [slot],
   };
 }
+
+/** Card component containing two nested Button instances that share the same name "Button". */
+export function cardWithButtonsTemplate(): Component {
+  const root = makeNode("cards-root", "frame", null, {
+    name: "Card",
+    children: [parseId("card-btn-1"), parseId("card-btn-2")],
+    paint: { kind: "solid", r: 255, g: 255, b: 255, a: 255 },
+  });
+  const btn1 = makeNode("card-btn-1", "instance", "cards-root", {
+    name: "Button",
+    paint: { kind: "none" },
+    component_ref: parseId("comp-btn"),
+  });
+  const btn2 = makeNode("card-btn-2", "instance", "cards-root", {
+    name: "Button",
+    paint: { kind: "none" },
+    component_ref: parseId("comp-btn"),
+  });
+  return {
+    id: parseId("comp-card-buttons"),
+    name: "CardWithButtons",
+    group: "Data Display",
+    root_node_id: parseId("cards-root"),
+    nodes: [root, btn1, btn2],
+    overrides_whitelist: [],
+  };
+}

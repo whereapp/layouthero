@@ -1,0 +1,116 @@
+{
+  "card": "DS07",
+  "fixture": "CardWithButtons with two nested Button instances both named 'Button' (ids card-btn-1, card-btn-2)",
+  "template_nested_instances": [
+    {
+      "id": "card-btn-1",
+      "name": "Button",
+      "component_ref": "comp-btn"
+    },
+    {
+      "id": "card-btn-2",
+      "name": "Button",
+      "component_ref": "comp-btn"
+    }
+  ],
+  "override_key": "card-btn-2/label",
+  "before_source_change": {
+    "label": "after inst-card-2 card-btn-2/label override",
+    "cards": [
+      {
+        "instance_id": "inst-card-1",
+        "overrides": {},
+        "buttons": [
+          {
+            "path": "card-btn-1",
+            "template_node_id": "card-btn-1",
+            "label": "Continue",
+            "property_values": {
+              "showIcon": true,
+              "label": "Continue",
+              "tone": "primary"
+            },
+            "variant": {
+              "tone": "primary",
+              "state": "default"
+            }
+          },
+          {
+            "path": "card-btn-2",
+            "template_node_id": "card-btn-2",
+            "label": "Continue",
+            "property_values": {
+              "showIcon": true,
+              "label": "Continue",
+              "tone": "primary"
+            },
+            "variant": {
+              "tone": "primary",
+              "state": "default"
+            }
+          }
+        ]
+      },
+      {
+        "instance_id": "inst-card-2",
+        "overrides": {
+          "card-btn-2/label": "Pay invoice"
+        },
+        "buttons": [
+          {
+            "path": "card-btn-1",
+            "template_node_id": "card-btn-1",
+            "label": "Continue",
+            "property_values": {
+              "showIcon": true,
+              "label": "Continue",
+              "tone": "primary"
+            },
+            "variant": {
+              "tone": "primary",
+              "state": "default"
+            }
+          },
+          {
+            "path": "card-btn-2",
+            "template_node_id": "card-btn-2",
+            "label": "Pay invoice",
+            "property_values": {
+              "showIcon": true,
+              "label": "Pay invoice",
+              "tone": "primary"
+            },
+            "variant": {
+              "tone": "primary",
+              "state": "default"
+            }
+          }
+        ]
+      }
+    ]
+  },
+  "source_change": {
+    "operation": "UpdateComponent comp-card-buttons node_patches card-btn-2.component_ref = null"
+  },
+  "orphaned_override": [
+    {
+      "code": "orphaned_override",
+      "component_id": {
+        "value": "comp-card-buttons"
+      },
+      "node_id": {
+        "value": "inst-card-2"
+      },
+      "key": "card-btn-2/label",
+      "message": "nested override 'card-btn-2/label' path segment 'card-btn-2' is not an instance with a component source in component comp-card-buttons (chain: card-btn-2)"
+    }
+  ],
+  "diagnose_document_components_orphaned": [
+    {
+      "code": "orphaned_override",
+      "key": "card-btn-2/label",
+      "node_id": "inst-card-2",
+      "message": "nested override 'card-btn-2/label' path segment 'card-btn-2' is not an instance with a component source in component comp-card-buttons (chain: card-btn-2)"
+    }
+  ]
+}

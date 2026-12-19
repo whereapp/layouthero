@@ -21,7 +21,8 @@ pub use components::{
     diagnose_document_components, document_dependency_graph, missing_variant_combinations,
     parse_property_path, resolve_instance, validate_component_definition,
     validate_component_property_value, validate_components, validate_override_entry,
-    validate_property_value, validate_slots_for_document, validate_variant_selection,
+    validate_override_entry_with_components, validate_property_value, validate_slots_for_document,
+    validate_variant_selection,
 };
 pub use dtcg::{
     DtcgDiagnostic, DtcgExportOptions, DtcgExportResult, DtcgImportResult, export_tokens_to_dtcg,

@@ -7,12 +7,14 @@ import {
   parseDocumentJson,
   validateComponents,
   validateOverrideEntry,
+  diagnoseDocumentComponents,
   resolveInstanceSlots,
+  resolveNestedInstances,
   validateStrict,
   type ComponentProperty,
   type Node,
 } from "./index";
-import { baseDoc, buttonTemplate, cardTemplate, makeNode } from "./ds-components.fixture";
+import { baseDoc, buttonTemplate, cardTemplate, cardWithButtonsTemplate, makeNode } from "./ds-components.fixture";
 
 function makeButtonInstance(id: string): Node {
   return makeNode(id, "instance", null, {
@@ -451,5 +453,221 @@ describe("DS06 — Sloty", () => {
       ],
     });
     expect(allowed.ok).toBe(true);
+  });
+});
+
+
+describe("DS07 — Zagnieżdżone instancje", () => {
+  function nestedDoc() {
+    const card1 = makeNode("inst-card-1", "instance", null, {
+      name: "Card 1",
+      paint: { kind: "none" },
+      component_ref: parseId("comp-card-buttons"),
+    });
+    const card2 = makeNode("inst-card-2", "instance", null, {
+      name: "Card 2",
+      paint: { kind: "none" },
+      component_ref: parseId("comp-card-buttons"),
+    });
+    return baseDoc([buttonTemplate(), cardWithButtonsTemplate()], [card1, card2]);
+  }
+
+  function labelOf(tree: ReturnType<typeof resolveNestedInstances>, path: string[]): string | null {
+    const key = path.join("/");
+    const find = (
+      entries: ReturnType<typeof resolveNestedInstances>["nested"]
+    ): (typeof entries)[number] | null => {
+      for (const entry of entries) {
+        if (entry.path.map((p) => p.value).join("/") === key) return entry;
+        const inner = find(entry.nested);
+        if (inner) return inner;
+      }
+      return null;
+    };
+    const target = find(tree.nested);
+    if (!target) return null;
+    const labelNode = target.resolved_nodes.find((n) => n.template_node_id.value === "btn-label");
+    return labelNode?.node.text?.characters ?? null;
+  }
+
+  it("Odbiór: duplicate names use stable-ID paths and only the second card's second button changes", () => {
+    const doc = nestedDoc();
+    expect(validateStrict(doc).ok).toBe(true);
+    const store = new DocumentStore({ document: doc });
+
+    // Both nested buttons are named 'Button'; their stable template ids differ.
+    const cardTemplate = store.getDocument().components.find((c) => c.id.value === "comp-card-buttons")!;
+    const buttonNames = cardTemplate.nodes.filter((n) => n.kind === "instance").map((n) => n.name);
+    expect(buttonNames).toEqual(["Button", "Button"]);
+
+    const set = store.applyBatch({
+      expected_revision: store.getRevision(),
+      operations: [
+        {
+          kind: "SetOverride",
+          instance_id: parseId("inst-card-2"),
+          key: "card-btn-2/label",
+          value: "Pay invoice",
+        },
+      ],
+    });
+    expect(set.ok).toBe(true);
+
+    const current = store.getDocument();
+    const inst1 = current.manifest.pages[0]!.nodes.find((n) => n.id.value === "inst-card-1")!;
+    const inst2 = current.manifest.pages[0]!.nodes.find((n) => n.id.value === "inst-card-2")!;
+    expect(inst2.overrides).toEqual({ "card-btn-2/label": "Pay invoice" });
+    expect(inst1.overrides).toEqual({});
+
+    const tree1 = resolveNestedInstances(current, inst1, "light");
+    const tree2 = resolveNestedInstances(current, inst2, "light");
+    expect(tree1.nested).toHaveLength(2);
+    expect(tree2.nested).toHaveLength(2);
+    expect(labelOf(tree1, ["card-btn-1"])).toBe("Continue");
+    expect(labelOf(tree1, ["card-btn-2"])).toBe("Continue");
+    expect(labelOf(tree2, ["card-btn-1"])).toBe("Continue");
+    expect(labelOf(tree2, ["card-btn-2"])).toBe("Pay invoice");
+    expect(tree2.nested[1]!.property_values.label).toBe("Pay invoice");
+
+    // Whitelisted property path also works through the stable-ID path.
+    const setPath = store.applyBatch({
+      expected_revision: store.getRevision(),
+      operations: [
+        {
+          kind: "SetOverride",
+          instance_id: parseId("inst-card-1"),
+          key: "card-btn-1/btn-label.text.characters",
+          value: "Confirm",
+        },
+      ],
+    });
+    expect(setPath.ok).toBe(true);
+    const afterPath = store.getDocument();
+    const t1 = resolveNestedInstances(
+      afterPath,
+      afterPath.manifest.pages[0]!.nodes.find((n) => n.id.value === "inst-card-2")!,
+      "light"
+    );
+    const t1Card = resolveNestedInstances(
+      afterPath,
+      afterPath.manifest.pages[0]!.nodes.find((n) => n.id.value === "inst-card-1")!,
+      "light"
+    );
+    expect(labelOf(t1Card, ["card-btn-1"])).toBe("Confirm");
+    expect(labelOf(t1, ["card-btn-2"])).toBe("Pay invoice");
+    expect(labelOf(t1, ["card-btn-1"])).toBe("Continue");
+
+    // Undo/redo restores and reapplies the stable-ID path overrides.
+    expect(store.undo().ok).toBe(true);
+    const afterFirstUndo = store.getDocument();
+    const inst1Undone = afterFirstUndo.manifest.pages[0]!.nodes.find(
+      (n) => n.id.value === "inst-card-1"
+    )!;
+    expect(labelOf(resolveNestedInstances(afterFirstUndo, inst1Undone, "light"), ["card-btn-1"])).toBe(
+      "Continue"
+    );
+    expect(store.undo().ok).toBe(true);
+    const undone = store.getDocument();
+    const inst2Undone = undone.manifest.pages[0]!.nodes.find((n) => n.id.value === "inst-card-2")!;
+    expect(labelOf(resolveNestedInstances(undone, inst2Undone, "light"), ["card-btn-2"])).toBe(
+      "Continue"
+    );
+    expect(store.redo().ok).toBe(true);
+    expect(store.redo().ok).toBe(true);
+    expect(
+      labelOf(
+        resolveNestedInstances(
+          store.getDocument(),
+          store.getDocument().manifest.pages[0]!.nodes.find((n) => n.id.value === "inst-card-2")!,
+          "light"
+        ),
+        ["card-btn-2"]
+      )
+    ).toBe("Pay invoice");
+  });
+
+  it("Próba negatywna: after a source change the nested override is reported as orphaned with its path", () => {
+    const doc = nestedDoc();
+    const store = new DocumentStore({ document: doc });
+    expect(
+      store.applyBatch({
+        expected_revision: store.getRevision(),
+        operations: [
+          {
+            kind: "SetOverride",
+            instance_id: parseId("inst-card-2"),
+            key: "card-btn-2/label",
+            value: "Pay invoice",
+          },
+        ],
+      }).ok
+    ).toBe(true);
+
+    // Source change: the nested instance template node loses its component source.
+    const update = store.applyBatch({
+      expected_revision: store.getRevision(),
+      operations: [
+        {
+          kind: "UpdateComponent",
+          id: parseId("comp-card-buttons"),
+          patch: {
+            node_patches: [
+              { id: parseId("card-btn-2"), patch: { component_ref: null } },
+            ],
+          },
+        },
+      ],
+    });
+    expect(update.ok).toBe(true);
+
+    const current = store.getDocument();
+    const inst2 = current.manifest.pages[0]!.nodes.find((n) => n.id.value === "inst-card-2")!;
+    const resolved = resolveInstance(current, inst2, "light");
+    const orphan = resolved.diagnostics.find((d) => d.code === "orphaned_override");
+    expect(orphan).toBeDefined();
+    expect(orphan?.key).toBe("card-btn-2/label");
+    expect(orphan?.message).toContain("not an instance with a component source");
+    expect(orphan?.message).toContain("chain: card-btn-2");
+    // The other card and other button stay intact.
+    const inst1 = current.manifest.pages[0]!.nodes.find((n) => n.id.value === "inst-card-1")!;
+    expect(resolveInstance(current, inst1, "light").diagnostics).toEqual([]);
+    expect(diagnoseDocumentComponents(current).some((d) => d.code === "orphaned_override")).toBe(true);
+
+    // Invalid nested value type is rejected; valid value stays.
+    const doc2 = nestedDoc();
+    const store2 = new DocumentStore({ document: doc2 });
+    expect(
+      store2.applyBatch({
+        expected_revision: store2.getRevision(),
+        operations: [
+          {
+            kind: "SetOverride",
+            instance_id: parseId("inst-card-2"),
+            key: "card-btn-2/label",
+            value: "Valid",
+          },
+        ],
+      }).ok
+    ).toBe(true);
+    const bad = store2.applyBatch({
+      expected_revision: store2.getRevision(),
+      operations: [
+        {
+          kind: "SetOverride",
+          instance_id: parseId("inst-card-2"),
+          key: "card-btn-2/label",
+          value: 42,
+        },
+      ],
+    });
+    expect(bad.ok).toBe(false);
+    if (!bad.ok) {
+      expect(bad.error.code).toBe("INVALID_OVERRIDE");
+      expect(bad.error.message).toContain("expects text");
+    }
+    const currentNode = store2.getDocument().manifest.pages[0]!.nodes.find(
+      (n) => n.id.value === "inst-card-2"
+    )!;
+    expect(currentNode.overrides["card-btn-2/label"]).toBe("Valid");
   });
 });

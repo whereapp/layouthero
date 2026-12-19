@@ -969,12 +969,123 @@ export function validateComponents(
   return { ok: true };
 }
 
+export type NestedOverridePathResolution =
+  | {
+      ok: true;
+      chain: Id[];
+      targetComponent: Component;
+      finalKey: string;
+    }
+  | { ok: false; orphaned: boolean; error: string; chain: Id[] };
+
+/**
+ * Resolve a nested override key such as `card-btn-2/label` or
+ * `outer/inner/btn-label.text.characters` using stable template node IDs only.
+ */
+export function resolveNestedOverridePath(
+  component: Component,
+  key: string,
+  components: readonly Component[]
+): NestedOverridePathResolution {
+  const segments = key.split("/");
+  if (segments.some((s) => s.trim().length === 0)) {
+    return {
+      ok: false,
+      orphaned: false,
+      error: `nested override '${key}' has an empty path segment`,
+      chain: [],
+    };
+  }
+  let current = component;
+  const chain: Id[] = [];
+  for (let i = 0; i < segments.length - 1; i += 1) {
+    const seg = segments[i]!;
+    const node = current.nodes.find((n) => n.id.value === seg);
+    const chainText = [...chain.map((c) => c.value), seg].join(" -> ");
+    if (!node) {
+      return {
+        ok: false,
+        orphaned: true,
+        error: `nested override '${key}' path segment '${seg}' not found in component ${current.id.value} (chain: ${chainText})`,
+        chain,
+      };
+    }
+    if (node.kind !== "instance" || !node.component_ref) {
+      return {
+        ok: false,
+        orphaned: true,
+        error: `nested override '${key}' path segment '${seg}' is not an instance with a component source in component ${current.id.value} (chain: ${chainText})`,
+        chain,
+      };
+    }
+    const next = components.find((c) => c.id.value === node.component_ref!.value);
+    if (!next) {
+      return {
+        ok: false,
+        orphaned: true,
+        error: `nested override '${key}' path segment '${seg}' references missing component ${node.component_ref.value} (chain: ${chainText})`,
+        chain,
+      };
+    }
+    chain.push({ value: node.id.value });
+    current = next;
+  }
+  const finalKey = segments[segments.length - 1]!;
+  const declared = findComponentProperty(current, finalKey);
+  if (declared) {
+    return { ok: true, chain, targetComponent: current, finalKey };
+  }
+  if (current.overrides_whitelist.includes(finalKey)) {
+    const parsed = parsePropertyPath(current, finalKey);
+    if (!parsed.ok) {
+      return {
+        ok: false,
+        orphaned: true,
+        error: `nested override '${key}': ${parsed.error}`,
+        chain,
+      };
+    }
+    return { ok: true, chain, targetComponent: current, finalKey };
+  }
+  const parsed = parsePropertyPath(current, finalKey);
+  if (!parsed.ok) {
+    return {
+      ok: false,
+      orphaned: true,
+      error: `nested override '${key}': ${parsed.error}`,
+      chain,
+    };
+  }
+  return {
+    ok: false,
+    orphaned: false,
+    error: `nested override '${key}' final key '${finalKey}' is not in component ${current.name} (${current.id.value}) overrides_whitelist or properties`,
+    chain,
+  };
+}
+
 export function validateOverrideEntry(
   component: Component,
   key: string,
   value: unknown,
-  tokens: readonly Token[]
+  tokens: readonly Token[],
+  components?: readonly Component[]
 ): { ok: true } | { ok: false; error: string } {
+  if (key.includes("/")) {
+    if (!components) {
+      return {
+        ok: false,
+        error: `nested override '${key}' requires document components for validation`,
+      };
+    }
+    const nested = resolveNestedOverridePath(component, key, components);
+    if (!nested.ok) return { ok: false, error: nested.error };
+    const declared = findComponentProperty(nested.targetComponent, nested.finalKey);
+    if (declared) return validateComponentPropertyValue(declared, value);
+    const parsed = parsePropertyPath(nested.targetComponent, nested.finalKey);
+    if (!parsed.ok) return parsed;
+    return validatePropertyValue(parsed.propName, value, tokens, true);
+  }
   const declared = findComponentProperty(component, key);
   if (declared) return validateComponentPropertyValue(declared, value);
   if (!component.overrides_whitelist.includes(key)) {
@@ -1229,6 +1340,38 @@ export function resolveInstance(
   const overriddenPerNode = new Map<string, string[]>();
   const propertyValues = defaultPropertyValues(component);
   for (const [rawKey, rawVal] of Object.entries(instanceNode.overrides)) {
+    if (rawKey.includes("/")) {
+      const nestedPath = resolveNestedOverridePath(component, rawKey, document.components);
+      if (!nestedPath.ok) {
+        diagnostics.push({
+          code: nestedPath.orphaned ? "orphaned_override" : "invalid_override",
+          component_id: { value: component.id.value },
+          node_id: { value: instanceNode.id.value },
+          key: rawKey,
+          message: nestedPath.error,
+        });
+        continue;
+      }
+      const nestedValid = validateOverrideEntry(
+        component,
+        rawKey,
+        rawVal,
+        document.tokens,
+        document.components
+      );
+      if (!nestedValid.ok) {
+        diagnostics.push({
+          code: "invalid_override",
+          component_id: { value: component.id.value },
+          node_id: { value: instanceNode.id.value },
+          key: rawKey,
+          message: nestedValid.error,
+        });
+        continue;
+      }
+      overriddenKeys.push(rawKey);
+      continue;
+    }
     const declared = findComponentProperty(component, rawKey);
     if (declared) {
       const valid = validateComponentPropertyValue(declared, rawVal);
@@ -1259,10 +1402,19 @@ export function resolveInstance(
       }
       continue;
     }
-    const valid = validateOverrideEntry(component, rawKey, rawVal, document.tokens);
+    const valid = validateOverrideEntry(
+      component,
+      rawKey,
+      rawVal,
+      document.tokens,
+      document.components
+    );
     if (!valid.ok) {
+      const parsedPath = parsePropertyPath(component, rawKey);
+      const orphaned =
+        component.overrides_whitelist.includes(rawKey) && !parsedPath.ok;
       diagnostics.push({
-        code: "invalid_override",
+        code: orphaned ? "orphaned_override" : "invalid_override",
         component_id: { value: component.id.value },
         node_id: { value: instanceNode.id.value },
         key: rawKey,
@@ -1420,6 +1572,168 @@ export function affectedInstanceIds(prev: Document, next: Document): Id[] {
     }
   }
   return affected;
+}
+
+export interface ResolvedNestedInstance {
+  path: Id[];
+  template_node_id: Id;
+  instance_id: Id;
+  component_id: Id | null;
+  variant: Record<string, string>;
+  property_values: Record<string, unknown>;
+  resolved_nodes: ResolvedInstanceNode[];
+  diagnostics: ComponentDiagnostic[];
+  overridden_keys: string[];
+  nested: ResolvedNestedInstance[];
+}
+
+export interface ResolvedNestedTree {
+  instance_id: Id;
+  component_id: Id | null;
+  nested: ResolvedNestedInstance[];
+  diagnostics: ComponentDiagnostic[];
+}
+
+function collectNestedForComponent(
+  document: Document,
+  parentComponent: Component,
+  parentOverrides: Record<string, unknown>,
+  pathPrefix: Id[],
+  syntheticPrefix: string,
+  theme: ArtworkTheme,
+  visitedComponentIds: ReadonlySet<string>
+): ResolvedNestedInstance[] {
+  const out: ResolvedNestedInstance[] = [];
+  for (const node of parentComponent.nodes) {
+    if (node.kind !== "instance") continue;
+    const prefix = `${node.id.value}/`;
+    const mergedOverrides: Record<string, unknown> = deepClone(node.overrides ?? {});
+    for (const [key, value] of Object.entries(parentOverrides)) {
+      if (key.startsWith(prefix)) {
+        mergedOverrides[key.slice(prefix.length)] = deepClone(value);
+      }
+    }
+    const syntheticId = `${syntheticPrefix}/${node.id.value}`.slice(0, 128);
+    const syntheticNode: Node = {
+      ...deepClone(node),
+      id: { value: syntheticId },
+      parent_id: null,
+      children: [],
+      overrides: mergedOverrides,
+    };
+    const resolved = resolveInstance(document, syntheticNode, theme);
+    const path = [...pathPrefix, { value: node.id.value }];
+    let nested: ResolvedNestedInstance[] = [];
+    if (resolved.component_id) {
+      const targetComponent = document.components.find(
+        (c) => c.id.value === resolved.component_id!.value
+      );
+      if (targetComponent) {
+        const cycleDiag: ComponentDiagnostic[] = [];
+        if (visitedComponentIds.has(targetComponent.id.value)) {
+          cycleDiag.push({
+            code: "component_cycle",
+            component_id: { value: targetComponent.id.value },
+            node_id: { value: syntheticNode.id.value },
+            message: `component cycle through nested instance path ${path.map((p) => p.value).join(" -> ")} (component ${targetComponent.id.value} already in chain)`,
+          });
+        } else {
+          const nextVisited = new Set(visitedComponentIds);
+          nextVisited.add(targetComponent.id.value);
+          nested = collectNestedForComponent(
+            document,
+            targetComponent,
+            mergedOverrides,
+            path,
+            syntheticId,
+            theme,
+            nextVisited
+          );
+        }
+        out.push({
+          path,
+          template_node_id: { value: node.id.value },
+          instance_id: { value: syntheticId },
+          component_id: resolved.component_id,
+          variant: resolved.variant,
+          property_values: resolved.property_values,
+          resolved_nodes: resolved.resolved_nodes,
+          diagnostics: [...resolved.diagnostics, ...cycleDiag],
+          overridden_keys: resolved.overridden_keys,
+          nested,
+        });
+        continue;
+      }
+    }
+    out.push({
+      path,
+      template_node_id: { value: node.id.value },
+      instance_id: { value: syntheticId },
+      component_id: resolved.component_id,
+      variant: resolved.variant,
+      property_values: resolved.property_values,
+      resolved_nodes: resolved.resolved_nodes,
+      diagnostics: resolved.diagnostics,
+      overridden_keys: resolved.overridden_keys,
+      nested: [],
+    });
+  }
+  return out;
+}
+
+/** Resolve nested component instances addressed by stable-ID path overrides (DS07). */
+export function resolveNestedInstances(
+  document: Document,
+  instanceNode: Node,
+  theme: ArtworkTheme = effectiveArtworkTheme(document)
+): ResolvedNestedTree {
+  if (!instanceNode.component_ref) {
+    return {
+      instance_id: { value: instanceNode.id.value },
+      component_id: null,
+      nested: [],
+      diagnostics: [
+        {
+          code: "missing_source",
+          node_id: { value: instanceNode.id.value },
+          message: `instance ${instanceNode.id.value} has no component_ref source`,
+        },
+      ],
+    };
+  }
+  const component = document.components.find(
+    (c) => c.id.value === instanceNode.component_ref!.value
+  );
+  if (!component) {
+    return {
+      instance_id: { value: instanceNode.id.value },
+      component_id: { value: instanceNode.component_ref.value },
+      nested: [],
+      diagnostics: [
+        {
+          code: "missing_source",
+          component_id: { value: instanceNode.component_ref.value },
+          node_id: { value: instanceNode.id.value },
+          message: `instance ${instanceNode.id.value} references missing component ${instanceNode.component_ref.value}`,
+        },
+      ],
+    };
+  }
+  const nested = collectNestedForComponent(
+    document,
+    component,
+    instanceNode.overrides,
+    [],
+    instanceNode.id.value,
+    theme,
+    new Set([component.id.value])
+  );
+  return {
+    instance_id: { value: instanceNode.id.value },
+    component_id: { value: component.id.value },
+    nested,
+    diagnostics: [],
+  };
 }
 
 export interface ResolvedSlot {

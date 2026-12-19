@@ -76,6 +76,9 @@ pub enum ComponentDiagnosticCode {
     InvalidOverride,
     DuplicateVariantCombination,
     MissingVariantCombination,
+    InvalidSlotFill,
+    OrphanedOverride,
+    ComponentCycle,
 }
 
 impl ComponentDiagnosticCode {
@@ -87,6 +90,9 @@ impl ComponentDiagnosticCode {
             Self::InvalidOverride => "invalid_override",
             Self::DuplicateVariantCombination => "duplicate_variant_combination",
             Self::MissingVariantCombination => "missing_variant_combination",
+            Self::InvalidSlotFill => "invalid_slot_fill",
+            Self::OrphanedOverride => "orphaned_override",
+            Self::ComponentCycle => "component_cycle",
         }
     }
 }
@@ -1073,6 +1079,135 @@ pub fn validate_override_entry(
     validate_property_value(&prop_name, value, tokens, true)
 }
 
+/// Validate an override key (flat or nested stable-ID path) against a document's components (DS07).
+///
+/// # Errors
+/// Returns an explicit error message when the path is orphaned, not whitelisted, or the value
+/// does not match the declared property type.
+pub fn validate_override_entry_with_components(
+    components: &[Component],
+    component: &Component,
+    key: &str,
+    value: &Value,
+    tokens: &[Token],
+) -> std::result::Result<(), String> {
+    if !key.contains('/') {
+        return validate_override_entry(component, key, value, tokens);
+    }
+    let (_, target_component, final_key) =
+        resolve_nested_override_path(components, component, key).map_err(|(_, message)| message)?;
+    if let Some(declared) = target_component
+        .properties
+        .as_ref()
+        .and_then(|props| props.iter().find(|p| p.name == final_key))
+    {
+        return validate_component_property_value(declared, value);
+    }
+    let (_, prop_name) = parse_property_path(target_component, &final_key)?;
+    validate_property_value(&prop_name, value, tokens, true)
+}
+
+/// Resolve a nested override key (`card-btn-2/label`) using stable template node ids (DS07).
+///
+/// # Errors
+/// Returns `(orphaned, message)`: `orphaned` is true when a path segment or target node no
+/// longer exists after a source component change.
+fn resolve_nested_override_path<'a>(
+    components: &'a [Component],
+    component: &'a Component,
+    key: &str,
+) -> std::result::Result<(Vec<Id>, &'a Component, String), (bool, String)> {
+    let segments: Vec<&str> = key.split('/').collect();
+    if segments.iter().any(|s| s.trim().is_empty()) {
+        return Err((
+            false,
+            format!("nested override '{key}' has an empty path segment"),
+        ));
+    }
+    let mut current = component;
+    let mut chain: Vec<Id> = Vec::new();
+    for seg in &segments[..segments.len() - 1] {
+        let Some(node) = current.nodes.iter().find(|n| n.id.as_str() == *seg) else {
+            let chain_text = format!(
+                "{}{}",
+                chain
+                    .iter()
+                    .map(|c| c.as_str().to_string())
+                    .collect::<Vec<_>>()
+                    .join(" -> "),
+                if chain.is_empty() { "" } else { " -> " }
+            );
+            return Err((
+                true,
+                format!(
+                    "nested override '{key}' path segment '{seg}' not found in component {} (chain: {chain_text}{seg})",
+                    current.id
+                ),
+            ));
+        };
+        if node.kind != NodeKind::Instance || node.component_ref.is_none() {
+            return Err((
+                true,
+                format!(
+                    "nested override '{key}' path segment '{seg}' is not an instance with a component source in component {} (chain: {seg})",
+                    current.id
+                ),
+            ));
+        }
+        let Some(next) = components
+            .iter()
+            .find(|c| Some(&c.id) == node.component_ref.as_ref())
+        else {
+            return Err((
+                true,
+                format!(
+                    "nested override '{key}' path segment '{seg}' references missing component {}",
+                    node.component_ref.as_ref().map_or("", |c| c.as_str())
+                ),
+            ));
+        };
+        chain.push(node.id.clone());
+        current = next;
+    }
+    let final_key = segments[segments.len() - 1].to_string();
+    let declared = current
+        .properties
+        .as_ref()
+        .is_some_and(|props| props.iter().any(|p| p.name == final_key));
+    if declared || current.overrides_whitelist.iter().any(|w| w == &final_key) {
+        if !declared && parse_property_path(current, &final_key).is_err() {
+            return Err((
+                true,
+                format!(
+                    "nested override '{key}': {}",
+                    parse_property_path(current, &final_key)
+                        .err()
+                        .unwrap_or_default()
+                ),
+            ));
+        }
+        return Ok((chain, current, final_key));
+    }
+    if parse_property_path(current, &final_key).is_err() {
+        return Err((
+            true,
+            format!(
+                "nested override '{key}': {}",
+                parse_property_path(current, &final_key)
+                    .err()
+                    .unwrap_or_default()
+            ),
+        ));
+    }
+    Err((
+        false,
+        format!(
+            "nested override '{key}' final key '{final_key}' is not in component {} ({}) overrides_whitelist or properties",
+            current.name, current.id
+        ),
+    ))
+}
+
 /// Validate a typed component property value against its declaration (DS05).
 ///
 /// # Errors
@@ -1457,6 +1592,50 @@ pub fn resolve_instance(
     let mut overridden_per_node: HashMap<String, Vec<String>> = HashMap::new();
     let mut property_values = default_property_values(component);
     for (raw_key, raw_val) in &instance_node.overrides {
+        if raw_key.contains('/') {
+            match resolve_nested_override_path(&document.components, component, raw_key) {
+                Err((orphaned, message)) => {
+                    diagnostics.push(ComponentDiagnostic {
+                        code: if orphaned {
+                            ComponentDiagnosticCode::OrphanedOverride
+                        } else {
+                            ComponentDiagnosticCode::InvalidOverride
+                        },
+                        component_id: Some(component.id.clone()),
+                        node_id: Some(instance_node.id.clone()),
+                        key: Some(raw_key.clone()),
+                        message,
+                    });
+                }
+                Ok((_, target_component, final_key)) => {
+                    let valid = if let Some(declared) = target_component
+                        .properties
+                        .as_ref()
+                        .and_then(|props| props.iter().find(|p| p.name == final_key))
+                    {
+                        validate_component_property_value(declared, raw_val)
+                    } else {
+                        parse_property_path(target_component, &final_key).and_then(
+                            |(_, prop_name)| {
+                                validate_property_value(&prop_name, raw_val, &document.tokens, true)
+                            },
+                        )
+                    };
+                    if let Err(message) = valid {
+                        diagnostics.push(ComponentDiagnostic {
+                            code: ComponentDiagnosticCode::InvalidOverride,
+                            component_id: Some(component.id.clone()),
+                            node_id: Some(instance_node.id.clone()),
+                            key: Some(raw_key.clone()),
+                            message,
+                        });
+                    } else {
+                        overridden_keys.push(raw_key.clone());
+                    }
+                }
+            }
+            continue;
+        }
         if let Some(declared) = component
             .properties
             .as_ref()
@@ -2267,5 +2446,103 @@ mod tests {
             slots[0].node_id = Id::parse("missing-host").unwrap();
         }
         assert!(validate_components(&bad_def.components, &bad_def.tokens).is_err());
+    }
+
+    #[test]
+    fn ds07_nested_override_uses_stable_ids_and_reports_orphans_after_source_change() {
+        let mut doc = make_sample_doc();
+        // Card component with two nested Button instances that share name "Button".
+        let mut root = make_base_node("cards-root", NodeKind::Frame, None);
+        root.children = vec![
+            Id::parse("card-btn-1").unwrap(),
+            Id::parse("card-btn-2").unwrap(),
+        ];
+        let mut btn1 = make_base_node("card-btn-1", NodeKind::Instance, Some("cards-root"));
+        btn1.name = "Button".to_string();
+        btn1.paint = Paint::None;
+        btn1.component_ref = Some(Id::parse("comp-btn").unwrap());
+        let mut btn2 = make_base_node("card-btn-2", NodeKind::Instance, Some("cards-root"));
+        btn2.name = "Button".to_string();
+        btn2.paint = Paint::None;
+        btn2.component_ref = Some(Id::parse("comp-btn").unwrap());
+        doc.components.push(Component {
+            id: Id::parse("comp-card-b").unwrap(),
+            name: "CardWithButtons".to_string(),
+            root_node_id: Id::parse("cards-root").unwrap(),
+            nodes: vec![root, btn1, btn2],
+            overrides_whitelist: Vec::new(),
+            group: None,
+            variant_axes: None,
+            variants: None,
+            properties: None,
+            slots: None,
+        });
+        // Add typed property 'label' to Button so nested path card-btn-2/label resolves.
+        doc.components[0].properties = Some(vec![ComponentProperty {
+            name: "label".to_string(),
+            prop_type: ComponentPropertyType::Text,
+            default: serde_json::json!("Continue"),
+            options: None,
+            target: Some("btn-label.text.characters".to_string()),
+        }]);
+        let mut card1 = make_base_node("inst-card-1", NodeKind::Instance, None);
+        card1.paint = Paint::None;
+        card1.component_ref = Some(Id::parse("comp-card-b").unwrap());
+        let mut card2 = make_base_node("inst-card-2", NodeKind::Instance, None);
+        card2.paint = Paint::None;
+        card2.component_ref = Some(Id::parse("comp-card-b").unwrap());
+        card2.overrides.insert(
+            "card-btn-2/label".to_string(),
+            serde_json::json!("Pay invoice"),
+        );
+        doc.manifest.pages[0].nodes = vec![card1, card2];
+        doc.manifest.pages[0].ordered_root_ids = vec![
+            Id::parse("inst-card-1").unwrap(),
+            Id::parse("inst-card-2").unwrap(),
+        ];
+        crate::validate_strict(&doc).unwrap();
+
+        let r1 = resolve_instance(&doc, &doc.manifest.pages[0].nodes[0], ArtworkTheme::Light);
+        assert!(r1.diagnostics.is_empty());
+        let r2 = resolve_instance(&doc, &doc.manifest.pages[0].nodes[1], ArtworkTheme::Light);
+        assert!(r2.diagnostics.is_empty());
+        assert!(r2.overridden_keys.iter().any(|k| k == "card-btn-2/label"));
+        assert!(
+            resolve_nested_override_path(&doc.components, &doc.components[1], "card-btn-2/label")
+                .is_ok()
+        );
+        assert!(
+            resolve_nested_override_path(&doc.components, &doc.components[1], "card-btn-2/label")
+                .is_err()
+                == false
+        );
+
+        // Invalid nested value type is rejected by nested validation path.
+        let mut bad = doc.clone();
+        bad.manifest.pages[0].nodes[1]
+            .overrides
+            .insert("card-btn-2/label".to_string(), serde_json::json!(42));
+        let r_bad = resolve_instance(&bad, &bad.manifest.pages[0].nodes[1], ArtworkTheme::Light);
+        assert!(
+            r_bad
+                .diagnostics
+                .iter()
+                .any(|d| d.code == ComponentDiagnosticCode::InvalidOverride)
+        );
+
+        // Source change: nested instance template node loses its component source.
+        doc.components[1].nodes[2].component_ref = None;
+        let orphaned = resolve_instance(&doc, &doc.manifest.pages[0].nodes[1], ArtworkTheme::Light);
+        let orphan = orphaned
+            .diagnostics
+            .iter()
+            .find(|d| d.code == ComponentDiagnosticCode::OrphanedOverride)
+            .expect("orphaned override diagnostic");
+        assert_eq!(orphan.key.as_deref(), Some("card-btn-2/label"));
+        assert!(
+            orphan
+                .message
+                .contains("not an instance with a component source")
+        );
     }
 }

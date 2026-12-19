@@ -4,12 +4,20 @@ import { describe, expect, it } from "vitest";
 import {
   DocumentStore,
   parseId,
+  diagnoseDocumentComponents,
   resolveInstance,
   resolveInstanceSlots,
+  resolveNestedInstances,
   validateComponents,
   type ComponentProperty,
 } from "./index";
-import { baseDoc, buttonTemplate, cardTemplate, makeNode } from "./ds-components.fixture";
+import {
+  baseDoc,
+  buttonTemplate,
+  cardTemplate,
+  cardWithButtonsTemplate,
+  makeNode,
+} from "./ds-components.fixture";
 
 const EVIDENCE_DIR = process.env.DS_EVIDENCE_DIR;
 
@@ -188,5 +196,104 @@ describe("DS component evidence artifacts (generated only when DS_EVIDENCE_DIR i
     expect(states[1]!.slot?.using_fallback).toBe(false);
     expect(states[2]!.slot?.using_fallback).toBe(true);
     expect(move.ok).toBe(false);
+  });
+
+  it("DS07 duplicate-name nested override report and orphaned override after source change", () => {
+    const card1 = makeNode("inst-card-1", "instance", null, {
+      name: "Card 1",
+      paint: { kind: "none" },
+      component_ref: parseId("comp-card-buttons"),
+    });
+    const card2 = makeNode("inst-card-2", "instance", null, {
+      name: "Card 2",
+      paint: { kind: "none" },
+      component_ref: parseId("comp-card-buttons"),
+    });
+    const doc = baseDoc([buttonTemplate(), cardWithButtonsTemplate()], [card1, card2]);
+    const store = new DocumentStore({ document: doc });
+    store.applyBatch({
+      expected_revision: store.getRevision(),
+      operations: [
+        {
+          kind: "SetOverride",
+          instance_id: parseId("inst-card-2"),
+          key: "card-btn-2/label",
+          value: "Pay invoice",
+        },
+      ],
+    });
+    const labelOf = (
+      tree: ReturnType<typeof resolveNestedInstances>,
+      path: string
+    ): string | null => {
+      const target = tree.nested.find((n) => n.path.map((p) => p.value).join("/") === path);
+      return target?.resolved_nodes.find((n) => n.template_node_id.value === "btn-label")?.node.text
+        ?.characters ?? null;
+    };
+    const summarize = (label: string, docNow: ReturnType<DocumentStore["getDocument"]>) => {
+      const instances = docNow.manifest.pages[0]!.nodes.filter(
+        (n) => n.id.value === "inst-card-1" || n.id.value === "inst-card-2"
+      );
+      return {
+        label,
+        cards: instances.map((inst) => {
+          const tree = resolveNestedInstances(docNow, inst, "light");
+          return {
+            instance_id: inst.id.value,
+            overrides: inst.overrides,
+            buttons: tree.nested.map((n) => ({
+              path: n.path.map((p) => p.value).join("/"),
+              template_node_id: n.template_node_id.value,
+              label: labelOf(tree, n.path.map((p) => p.value).join("/")),
+              property_values: n.property_values,
+              variant: n.variant,
+            })),
+          };
+        }),
+      };
+    };
+    const beforeChange = summarize(
+      "after inst-card-2 card-btn-2/label override",
+      store.getDocument()
+    );
+    const templateNodes = cardWithButtonsTemplate().nodes
+      .filter((n) => n.kind === "instance")
+      .map((n) => ({ id: n.id.value, name: n.name, component_ref: n.component_ref?.value ?? null }));
+    store.applyBatch({
+      expected_revision: store.getRevision(),
+      operations: [
+        {
+          kind: "UpdateComponent",
+          id: parseId("comp-card-buttons"),
+          patch: {
+            node_patches: [{ id: parseId("card-btn-2"), patch: { component_ref: null } }],
+          },
+        },
+      ],
+    });
+    const afterDoc = store.getDocument();
+    const inst2 = afterDoc.manifest.pages[0]!.nodes.find((n) => n.id.value === "inst-card-2")!;
+    const orphanedDiagnostics = resolveInstance(afterDoc, inst2, "light").diagnostics.filter(
+      (d) => d.code === "orphaned_override"
+    );
+    const artifact = {
+      card: "DS07",
+      fixture: "CardWithButtons with two nested Button instances both named 'Button' (ids card-btn-1, card-btn-2)",
+      template_nested_instances: templateNodes,
+      override_key: "card-btn-2/label",
+      before_source_change: beforeChange,
+      source_change: {
+        operation: "UpdateComponent comp-card-buttons node_patches card-btn-2.component_ref = null",
+      },
+      orphaned_override: orphanedDiagnostics,
+      diagnose_document_components_orphaned: diagnoseDocumentComponents(afterDoc)
+        .filter((d) => d.code === "orphaned_override")
+        .map((d) => ({ code: d.code, key: d.key, node_id: d.node_id?.value ?? null, message: d.message })),
+    };
+    writeEvidence("DS07", "nested-tree-report.json", `${JSON.stringify(artifact, null, 2)}\n`);
+    const cards = beforeChange.cards;
+    expect(cards[0]!.buttons.map((b) => b.label)).toEqual(["Continue", "Continue"]);
+    expect(cards[1]!.buttons.map((b) => b.label)).toEqual(["Continue", "Pay invoice"]);
+    expect(orphanedDiagnostics[0]?.key).toBe("card-btn-2/label");
   });
 });
