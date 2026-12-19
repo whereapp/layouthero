@@ -33,4 +33,10 @@ pnpm --filter @layouthero/renderer exec vitest run src/geometryCache.test.ts
 ## Ograniczenia
 
 - `ProjectionSession` nadal mapuje `Rect` / `Ellipse` / `Text` na istniejące elementy listy. `DisplayItem::Path` jest podłączony do rastra, obcinania, cullingu i hit-testu; węzły dokumentu typu path nie są jeszcze osobnym rodzajem w projekcji.
-- Rozmiar `lh_adapter.wasm` z tego przebiegu jest dopisywany po `cargo build --locked --release -p lh-adapter --target wasm32-unknown-unknown --offline` (workspace Cargo.toml jest w katalogu repozytorium, nie w `benchmarks/native`).
+```sh
+CARGO_BUILD_JOBS=2 cargo build --locked --release -p lh-adapter --target wasm32-unknown-unknown --offline
+```
+
+- `Finished release profile [optimized] target(s) in 10m 41s`
+- `target/wasm32-unknown-unknown/release/lh_adapter.wasm` — 6806772 bytes (2026-12-19)
+- Workspace `Cargo.toml` jest w katalogu repozytorium; `benchmarks/native` nie ma własnego workspace.
