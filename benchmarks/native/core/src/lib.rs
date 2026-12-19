@@ -2520,9 +2520,8 @@ mod tests {
         .unwrap();
         assert!(matches!(legacy, Layout::Row { gap, .. } if (gap - 4.0).abs() < f32::EPSILON));
 
-        let fixture = include_str!(
-            "../../../../docs/competitive/evidence/C2-01/layout-oracle-fixture.json"
-        );
+        let fixture =
+            include_str!("../../../../docs/competitive/evidence/C2-01/layout-oracle-fixture.json");
         let doc: Document = serde_json::from_str(fixture).unwrap();
         assert!(validate(&doc).is_ok());
 
@@ -2537,7 +2536,8 @@ mod tests {
             },
             align: Alignment::Center,
         };
-        let wrap_back: Layout = serde_json::from_str(&serde_json::to_string(&wrap).unwrap()).unwrap();
+        let wrap_back: Layout =
+            serde_json::from_str(&serde_json::to_string(&wrap).unwrap()).unwrap();
         assert_eq!(wrap, wrap_back);
 
         let grid = Layout::Grid {
@@ -2547,7 +2547,8 @@ mod tests {
             padding: Padding::default(),
             align: Alignment::Justify,
         };
-        let grid_back: Layout = serde_json::from_str(&serde_json::to_string(&grid).unwrap()).unwrap();
+        let grid_back: Layout =
+            serde_json::from_str(&serde_json::to_string(&grid).unwrap()).unwrap();
         assert_eq!(grid, grid_back);
 
         let mut bad = basic_document();

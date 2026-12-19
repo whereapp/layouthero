@@ -1,0 +1,323 @@
+{
+  "schema": "layouthero-m1-07.04-browser-proof-v1",
+  "ok": true,
+  "startedAt": "2026-12-18T23:27:36.312Z",
+  "finishedAt": "2026-12-18T23:27:46.951Z",
+  "branch": "fix/recovery-ci",
+  "commit": "cdde8dbbc05fe5604b7d2f6c16a26124c61e2470",
+  "worktreeNote": "Evidence ran in the M1-07.04 working tree on top of the recorded commit, before the local scoped evidence commit.",
+  "runtime": {
+    "node": "v22.23.5",
+    "platform": "linux/x64"
+  },
+  "route": "/settings/preferences -> /projects -> /projects/new -> /p/:projectId/plan -> /projects -> /p/:projectId/design/overview -> /projects -> /projects/new -> /p/:projectId/plan -> /projects",
+  "routeObserved": [
+    "/settings/preferences",
+    "/projects",
+    "/projects/new",
+    "/p/ea1a7357-1c3c-4443-819c-fd851adbf163/plan",
+    "/projects",
+    "/p/efcd64c8-b2b3-45e9-8d46-c09e740ab35e/design/overview",
+    "/projects",
+    "/projects/new",
+    "/p/4900640a-dfcc-4ad0-8e2c-2ed6f9ee8866/plan",
+    "/projects"
+  ],
+  "chromium": "160.0.8195.19",
+  "chromiumPath": "/home/daniel/.cache/ms-playwright/chromium-1259/chrome-linux64/chrome",
+  "wasmBytes": 6388521,
+  "viewport": {
+    "width": 1440,
+    "height": 900
+  },
+  "account": "none",
+  "sourceTitle": "Projekt M1-07.04",
+  "copyTitle": "Projekt M1-07.04 (kopia)",
+  "restoredTitle": "Projekt M1-07.04 (kopia) (przywrócony)",
+  "sourceProjectId": "ea1a7357-1c3c-4443-819c-fd851adbf163",
+  "copyProjectId": "efcd64c8-b2b3-45e9-8d46-c09e740ab35e",
+  "occupierProjectId": "4900640a-dfcc-4ad0-8e2c-2ed6f9ee8866",
+  "preferencesRaw": "{\"theme\":\"dark\",\"density\":\"compact\"}",
+  "network": {
+    "externalRequests": [],
+    "consoleErrors": [],
+    "pageErrors": [],
+    "failedUrls": []
+  },
+  "clickPolicy": {
+    "forced": false,
+    "customShortTimeouts": false,
+    "note": "Clicks, typing and keyboard shortcuts use real Playwright input without force; default timeouts only except bounded IndexedDB/UI polling."
+  },
+  "steps": [
+    {
+      "name": "chromium-launch",
+      "ok": true,
+      "version": "160.0.8195.19",
+      "profile": "fresh persistent profile",
+      "dbVersionExpected": 5
+    },
+    {
+      "name": "create-source-project-with-asset",
+      "ok": true,
+      "expected": "real UI creates a version-5 IndexedDB project with a referenced SVG asset and an initial dark app preference",
+      "sourceProjectId": "ea1a7357-1c3c-4443-819c-fd851adbf163",
+      "documentId": "d99de37f-6397-406d-8c91-85973c102d38",
+      "dbVersion": 5,
+      "stores": [
+        "assets",
+        "checkpoints",
+        "history",
+        "journal",
+        "projects",
+        "trash"
+      ],
+      "assetCount": 1,
+      "assetRefs": [
+        "1ec0647eef89c8d27c72390f32c2966fd504c06ede55de04af68247f42ea05be"
+      ],
+      "nodeCount": 13,
+      "artworkTheme": "light",
+      "preferencesRaw": "{\"theme\":\"dark\",\"density\":\"compact\"}",
+      "screenshot": "screenshots/01-projects-source.png"
+    },
+    {
+      "name": "save-source-artwork-theme-in-project-settings-drawer",
+      "ok": true,
+      "expected": "Ustawienia projektu exposes the existing project title and artwork_theme; saving dark artwork theme bumps revisions and appends a coherent journal entry while leaving global chrome preferences untouched",
+      "sourceProjectId": "ea1a7357-1c3c-4443-819c-fd851adbf163",
+      "title": "Projekt M1-07.04",
+      "artworkTheme": "dark",
+      "storageRevision": 2,
+      "documentRevision": 2,
+      "journal": {
+        "journalKey": "ea1a7357-1c3c-4443-819c-fd851adbf163",
+        "projectId": "ea1a7357-1c3c-4443-819c-fd851adbf163",
+        "schemaVersion": 1,
+        "storageRevision": 2,
+        "baseStorageRevision": 1,
+        "baseDocumentRevision": 1,
+        "baseDocumentTitle": "Projekt M1-07.04",
+        "baseDocumentTheme": "light",
+        "entryCount": 1,
+        "entryOrders": [
+          1
+        ],
+        "baseDocumentMatchesProject": false
+      },
+      "preferencesUnchanged": true,
+      "screenshot": "screenshots/01b-project-settings-drawer.png"
+    },
+    {
+      "name": "duplicate-from-ui-with-isolated-identity-and-assets",
+      "ok": true,
+      "expected": "Duplikuj opens an accessible dialog (Escape cancels); confirming creates a copy with new project/document ids, copied referenced asset bytes, no copied history/journal, and an untouched original plus app preferences",
+      "sourceProjectId": "ea1a7357-1c3c-4443-819c-fd851adbf163",
+      "copyProjectId": "efcd64c8-b2b3-45e9-8d46-c09e740ab35e",
+      "copyDocumentId": "2baff071-2f6e-4239-8a63-2917ec40b341",
+      "copyTitle": "Projekt M1-07.04 (kopia)",
+      "copyArtworkTheme": "dark",
+      "copiedAssets": [
+        {
+          "assetKey": "efcd64c8-b2b3-45e9-8d46-c09e740ab35e:1ec0647eef89c8d27c72390f32c2966fd504c06ede55de04af68247f42ea05be",
+          "projectId": "efcd64c8-b2b3-45e9-8d46-c09e740ab35e",
+          "sha256": "1ec0647eef89c8d27c72390f32c2966fd504c06ede55de04af68247f42ea05be",
+          "mimeType": "image/svg+xml",
+          "byteSize": 247,
+          "width": 96,
+          "height": 32,
+          "license": "CC0-1.0",
+          "source": "LayoutHero Core Design (original SVG)",
+          "bytesHash": "1ec0647eef89c8d27c72390f32c2966fd504c06ede55de04af68247f42ea05be"
+        }
+      ],
+      "sourceDataUnchanged": true,
+      "copyHasHistory": false,
+      "copyHasJournal": false,
+      "preferencesUnchanged": true,
+      "screenshot": "screenshots/02-projects-duplicated.png"
+    },
+    {
+      "name": "edit-copy-artwork-theme-independently",
+      "ok": true,
+      "expected": "changing the copy's artwork theme through Ustawienia projektu appends a coherent journal entry and leaves the source project's dark artwork theme, data and assets byte-for-byte unchanged",
+      "copyProjectId": "efcd64c8-b2b3-45e9-8d46-c09e740ab35e",
+      "copyArtworkTheme": "light",
+      "sourceArtworkTheme": "dark",
+      "copyRevisions": {
+        "storage": 3,
+        "document": 3
+      },
+      "copyJournal": {
+        "journalKey": "efcd64c8-b2b3-45e9-8d46-c09e740ab35e",
+        "projectId": "efcd64c8-b2b3-45e9-8d46-c09e740ab35e",
+        "schemaVersion": 1,
+        "storageRevision": 3,
+        "baseStorageRevision": 1,
+        "baseDocumentRevision": 1,
+        "baseDocumentTitle": "Projekt M1-07.04 (kopia)",
+        "baseDocumentTheme": "dark",
+        "entryCount": 2,
+        "entryOrders": [
+          1,
+          2
+        ],
+        "baseDocumentMatchesProject": false
+      },
+      "sourceDataUnchanged": true,
+      "preferencesUnchanged": true,
+      "screenshot": "screenshots/02b-copy-settings-drawer.png"
+    },
+    {
+      "name": "move-copy-to-restorable-trash-and-check-narrow-layout",
+      "ok": true,
+      "expected": "confirmation moves the full copy snapshot atomically to IndexedDB trash, preserves original data/settings, and the projects/trash layout fits 390px",
+      "copyProjectId": "efcd64c8-b2b3-45e9-8d46-c09e740ab35e",
+      "trashEntry": {
+        "projectId": "efcd64c8-b2b3-45e9-8d46-c09e740ab35e",
+        "title": "Projekt M1-07.04 (kopia)",
+        "deletedAt": "2026-12-18T23:27:42.425Z",
+        "trashRevision": 1,
+        "storageRevision": 3,
+        "documentRevision": 3,
+        "projectRecordHash": "25bd9fa72a1a9a9f8673707cf757bac8f6be259c1eac6872015d8d66e93186fc",
+        "checkpointKeys": [
+          "efcd64c8-b2b3-45e9-8d46-c09e740ab35e:1",
+          "efcd64c8-b2b3-45e9-8d46-c09e740ab35e:2",
+          "efcd64c8-b2b3-45e9-8d46-c09e740ab35e:3"
+        ],
+        "assetKeys": [
+          "efcd64c8-b2b3-45e9-8d46-c09e740ab35e:1ec0647eef89c8d27c72390f32c2966fd504c06ede55de04af68247f42ea05be"
+        ],
+        "assetBytesHashes": [
+          {
+            "sha256": "1ec0647eef89c8d27c72390f32c2966fd504c06ede55de04af68247f42ea05be",
+            "bytesHash": "1ec0647eef89c8d27c72390f32c2966fd504c06ede55de04af68247f42ea05be"
+          }
+        ],
+        "hasHistory": true,
+        "hasJournal": true,
+        "journal": {
+          "storageRevision": 3,
+          "baseStorageRevision": 1,
+          "baseDocumentRevision": 1,
+          "entryCount": 2
+        }
+      },
+      "activeProjectKeys": [
+        "ea1a7357-1c3c-4443-819c-fd851adbf163"
+      ],
+      "trashKeys": [
+        "efcd64c8-b2b3-45e9-8d46-c09e740ab35e"
+      ],
+      "sourceDataUnchanged": true,
+      "preferencesUnchanged": true,
+      "narrowOverflowPx": 0,
+      "screenshots": [
+        "screenshots/03-copy-in-trash.png",
+        "screenshots/04-trash-narrow-390.png"
+      ]
+    },
+    {
+      "name": "save-occupier-artwork-theme",
+      "ok": true,
+      "expected": "the active occupier project can save its own dark artwork theme setting before the trashed copy is restored",
+      "occupierProjectId": "4900640a-dfcc-4ad0-8e2c-2ed6f9ee8866",
+      "occupierArtworkTheme": "dark",
+      "storageRevision": 2,
+      "documentRevision": 2,
+      "screenshot": "screenshots/05a-occupier-settings-drawer.png"
+    },
+    {
+      "name": "restore-at-occupied-name-without-overwriting",
+      "ok": true,
+      "expected": "restore succeeds when another active project already uses the name; the restored copy gets a unique title and preserved content/assets/artwork theme, while the occupier's and original project's settings, data and app preferences stay unchanged",
+      "copyProjectId": "efcd64c8-b2b3-45e9-8d46-c09e740ab35e",
+      "restoredTitle": "Projekt M1-07.04 (kopia) (przywrócony)",
+      "restoredArtworkTheme": "light",
+      "occupierProjectId": "4900640a-dfcc-4ad0-8e2c-2ed6f9ee8866",
+      "occupierTitleAfter": "Projekt M1-07.04 (kopia)",
+      "occupierArtworkThemeAfter": "dark",
+      "sourceArtworkThemeAfter": "dark",
+      "storageRevision": 4,
+      "documentRevision": 4,
+      "restoredAssetCount": 1,
+      "nodeNamesPreserved": [
+        "Dashboard Shell",
+        "Top Navigation",
+        "Brand Logo",
+        "Workspace Title",
+        "KPI Row",
+        "MRR Card",
+        "MRR Value",
+        "Conversion Card",
+        "Trial Conversion",
+        "Action Bar",
+        "Export Report CTA",
+        "Frame 7",
+        "Button Frame",
+        "Label"
+      ],
+      "restoredJournal": {
+        "journalKey": "efcd64c8-b2b3-45e9-8d46-c09e740ab35e",
+        "projectId": "efcd64c8-b2b3-45e9-8d46-c09e740ab35e",
+        "schemaVersion": 1,
+        "storageRevision": 4,
+        "baseStorageRevision": 4,
+        "baseDocumentRevision": 4,
+        "baseDocumentTitle": "Projekt M1-07.04 (kopia) (przywrócony)",
+        "baseDocumentTheme": "light",
+        "entryCount": 0,
+        "entryOrders": [],
+        "baseDocumentMatchesProject": true
+      },
+      "originalAndOccupierUnchanged": true,
+      "preferencesUnchanged": true,
+      "screenshot": "screenshots/05-restored-occupied-name.png"
+    },
+    {
+      "name": "reload-persists-restored-copy-and-settings",
+      "ok": true,
+      "expected": "full page reload keeps the restored copy with unique title, preserved artwork theme, assets and revisions; the real settings drawer reopens with the restored values, while original/occupier data/settings and global chrome preferences stay unchanged",
+      "copyProjectId": "efcd64c8-b2b3-45e9-8d46-c09e740ab35e",
+      "restoredTitle": "Projekt M1-07.04 (kopia) (przywrócony)",
+      "restoredArtworkTheme": "light",
+      "sourceArtworkTheme": "dark",
+      "occupierArtworkTheme": "dark",
+      "restoredSettingsDrawerVerified": true,
+      "preferencesUnchanged": true,
+      "screenshots": [
+        "screenshots/06-restored-reloaded.png",
+        "screenshots/06b-restored-settings-drawer.png"
+      ]
+    },
+    {
+      "name": "permanent-delete-from-trash-only-after-confirmation",
+      "ok": true,
+      "expected": "cancel keeps the trash entry; confirming permanent delete removes only the trashed copy and leaves both active projects and app settings intact",
+      "deletedProjectId": "efcd64c8-b2b3-45e9-8d46-c09e740ab35e",
+      "remainingActiveProjectIds": [
+        "4900640a-dfcc-4ad0-8e2c-2ed6f9ee8866",
+        "ea1a7357-1c3c-4443-819c-fd851adbf163"
+      ],
+      "trashEmpty": true,
+      "preferencesUnchanged": true,
+      "screenshot": "screenshots/07-permanent-delete-empty-trash.png"
+    }
+  ],
+  "screenshots": [
+    "screenshots/01-projects-source.png",
+    "screenshots/01b-project-settings-drawer.png",
+    "screenshots/02-projects-duplicated.png",
+    "screenshots/02b-copy-settings-drawer.png",
+    "screenshots/03-copy-in-trash.png",
+    "screenshots/04-trash-narrow-390.png",
+    "screenshots/05a-occupier-settings-drawer.png",
+    "screenshots/05-restored-occupied-name.png",
+    "screenshots/06-restored-reloaded.png",
+    "screenshots/06b-restored-settings-drawer.png",
+    "screenshots/07-permanent-delete-empty-trash.png"
+  ],
+  "serverMisses": [],
+  "error": null
+}

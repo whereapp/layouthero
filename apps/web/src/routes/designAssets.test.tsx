@@ -43,6 +43,8 @@ function renderDesign(repository: IndexedDbCheckpointRepository, projectId: stri
       updatedAt: document.manifest.updated_at,
       migrated: false,
       migrationBackup: null,
+      history: null,
+      namedPoints: [],
     },
     autosaveDebounceMs: null,
   });

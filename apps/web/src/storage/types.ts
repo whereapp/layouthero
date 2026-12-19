@@ -1,14 +1,27 @@
-import type { Document, FormatVersion } from "@layouthero/core";
+import type { ArtworkTheme, Document, DocumentHistorySnapshot, FormatVersion, Id, Operation } from "@layouthero/core";
 
 export const STORAGE_SCHEMA_VERSION = 1 as const;
-/** Asset object records. The IndexedDB database itself moves from version 1 to 2. */
+/** Asset object records. IndexedDB version 2 added the assets store (database is now version 3). */
 export const ASSET_RECORD_SCHEMA_VERSION = 1 as const;
+/** Persistent undo/redo records. The IndexedDB database moves from version 2 to 3. */
+export const DOCUMENT_HISTORY_SCHEMA_VERSION = 1 as const;
+/** Committed editor batch journal. The IndexedDB database moves from version 3 to 4. */
+export const DOCUMENT_JOURNAL_SCHEMA_VERSION = 1 as const;
+/** Restorable project trash record. The IndexedDB database moves from version 4 to 5. */
+export const PROJECT_TRASH_RECORD_SCHEMA_VERSION = 1 as const;
+export const DEFAULT_MAX_HISTORY_ENTRIES = 50;
+/** UTF-8 JSON byte budget for one stored project history record. */
+export const DEFAULT_MAX_HISTORY_BYTES = 8 * 1024 * 1024;
+export const DEFAULT_MAX_JOURNAL_ENTRIES = 200;
+export const DEFAULT_MAX_NAMED_POINTS = 20;
+export const MAX_NAMED_POINT_NAME_LENGTH = 80;
 export const RECOVERY_BUNDLE_VERSION = 1 as const;
 export const RECOVERY_BUNDLE_TYPE = "layouthero-recovery" as const;
 export const DEFAULT_DB_NAME = "layouthero-checkpoints";
 export const DEFAULT_BROADCAST_CHANNEL = "layouthero-checkpoints-sync";
 export const DEFAULT_MAX_CHECKPOINTS = 5;
 export const DEFAULT_AUTOSAVE_DEBOUNCE_MS = 500;
+export const DEFAULT_AUTOSAVE_MAX_WAIT_MS = 5000;
 
 export type StorageErrorCode =
   | "VALIDATION"
@@ -73,6 +86,82 @@ export interface StoredCheckpointRecord {
   createdAt: string;
 }
 
+export interface StoredHistoryEntry {
+  targetRevision: number;
+  changedIds: Id[];
+  documentJson: string;
+  idempotencyKey: string | null;
+}
+
+export interface StoredNamedPointRecord {
+  pointId: string;
+  name: string;
+  revision: number;
+  documentJson: string;
+  createdAt: string;
+}
+
+export interface StoredHistoryRecord {
+  historyKey: string;
+  schemaVersion: typeof DOCUMENT_HISTORY_SCHEMA_VERSION;
+  projectId: string;
+  storageRevision: number;
+  past: StoredHistoryEntry[];
+  future: StoredHistoryEntry[];
+  /** Additive in schema version 1; old records without it load as an empty list. */
+  namedPoints?: StoredNamedPointRecord[];
+  updatedAt: string;
+}
+
+export interface NamedPointSnapshot {
+  id: string;
+  name: string;
+  revision: number;
+  document: Document;
+  createdAt: string;
+}
+
+export interface JournalBatchInput {
+  /** Document revision before this batch. */
+  baseRevision: number;
+  operations: Operation[];
+  idempotencyKey?: string | null;
+  /** Resulting document updated_at value, kept so replay is canonical. */
+  updatedAt: string;
+}
+
+export interface StoredJournalEntry {
+  order: number;
+  baseRevision: number;
+  resultRevision: number;
+  storageRevision: number;
+  operationsJson: string;
+  idempotencyKey: string | null;
+  updatedAt: string;
+  checksum: string;
+}
+
+export interface StoredJournalRecord {
+  journalKey: string;
+  schemaVersion: typeof DOCUMENT_JOURNAL_SCHEMA_VERSION;
+  projectId: string;
+  storageRevision: number;
+  baseStorageRevision: number;
+  baseDocumentRevision: number;
+  baseDocumentJson: string;
+  entries: StoredJournalEntry[];
+  updatedAt: string;
+}
+
+export interface LoadedJournal {
+  baseDocumentRevision: number;
+  baseStorageRevision: number;
+  entryCount: number;
+  discardedEntries: number;
+  replayed: boolean;
+  lastOrder: number | null;
+}
+
 export interface LoadedProject {
   projectId: string;
   documentId: string;
@@ -85,6 +174,12 @@ export interface LoadedProject {
   updatedAt: string;
   migrated: boolean;
   migrationBackup: string | null;
+  /** Null for legacy records without saved history or when saved history is invalid. */
+  history: DocumentHistorySnapshot | null;
+  /** Bounded named points saved independently from the undo/redo cursor. */
+  namedPoints: NamedPointSnapshot[];
+  /** Verified operation journal summary when a journal record exists. */
+  journal?: LoadedJournal | null;
 }
 
 export interface RevisionInfo {
@@ -123,6 +218,22 @@ export interface CommitCheckpointInput {
   projectId: string;
   expectedRevision: number | null;
   document: Document;
+  /**
+   * Bounded undo/redo cursor saved atomically with the document.
+   * Omit or pass null to clear saved history for this commit.
+   */
+  history?: DocumentHistorySnapshot | null;
+  /**
+   * Bounded named points saved in the same transaction as the document.
+   * Omit or pass null to clear named points for this commit.
+   */
+  namedPoints?: readonly NamedPointSnapshot[] | null;
+  /**
+   * Editor batches committed with this document. Omit for non-journaled
+   * repository writes; pass an empty list to preserve or reset the journal
+   * according to whether the document changed.
+   */
+  journal?: readonly JournalBatchInput[];
 }
 
 export interface CommitResult {
@@ -141,6 +252,13 @@ export interface RenameProjectInput {
   title: string;
 }
 
+export interface UpdateProjectSettingsInput {
+  projectId: string;
+  expectedRevision: number;
+  title?: string;
+  artworkTheme?: ArtworkTheme;
+}
+
 export interface DeleteProjectInput {
   projectId: string;
   expectedRevision?: number;
@@ -150,6 +268,76 @@ export interface DeleteProjectResult {
   projectId: string;
   deletedCheckpoints: number;
   deletedAssets: number;
+}
+
+export interface TrashedProjectRecord {
+  schemaVersion: typeof PROJECT_TRASH_RECORD_SCHEMA_VERSION;
+  projectId: string;
+  title: string;
+  deletedAt: string;
+  trashRevision: number;
+  storageRevision: number;
+  documentRevision: number;
+  project: StoredProjectRecord;
+  checkpoints: StoredCheckpointRecord[];
+  assets: StoredAssetRecord[];
+  history: StoredHistoryRecord | null;
+  journal: StoredJournalRecord | null;
+}
+
+export interface TrashedProjectSummary {
+  projectId: string;
+  documentId: string;
+  title: string;
+  storageRevision: number;
+  documentRevision: number;
+  deletedAt: string;
+  trashRevision: number;
+  assetCount: number;
+}
+
+export interface DuplicateProjectInput {
+  projectId: string;
+  expectedRevision: number;
+  newProjectId?: string;
+  newDocumentId?: string;
+  newTitle?: string;
+}
+
+export interface DuplicateProjectResult {
+  project: LoadedProject;
+  sourceRevision: number;
+  copiedAssetHashes: string[];
+  titleAdjusted: boolean;
+}
+
+export interface MoveProjectToTrashResult {
+  projectId: string;
+  title: string;
+  deletedAt: string;
+  trashRevision: number;
+}
+
+export interface RestoreProjectInput {
+  projectId: string;
+  expectedTrashRevision?: number;
+  newTitle?: string;
+}
+
+export interface RestoreProjectResult {
+  project: LoadedProject;
+  originalTitle: string;
+  titleAdjusted: boolean;
+}
+
+export interface DeleteTrashedProjectInput {
+  projectId: string;
+  expectedTrashRevision?: number;
+}
+
+export interface DeleteTrashedProjectResult {
+  projectId: string;
+  title: string;
 }
 
 export type AssetMimeType = "image/svg+xml" | "image/png" | "image/jpeg";
@@ -230,6 +418,8 @@ export interface RecoverResult {
   project: LoadedProject;
   recoveredFromCheckpoint: boolean;
   discardedCorruptedRevisions: number[];
+  recoveredFromJournal?: boolean;
+  discardedJournalEntries?: number;
 }
 
 export interface RecoverySnapshotPayload {
@@ -304,10 +494,29 @@ export interface BeforeCommitHookContext {
   transaction: IDBTransaction;
 }
 
+export interface CopyNamedPointInput {
+  projectId: string;
+  pointId: string;
+  newProjectId?: string;
+  newDocumentId?: string;
+  newTitle?: string;
+}
+
+export interface CopyNamedPointResult {
+  project: LoadedProject;
+  pointName: string;
+  sourceRevision: number;
+  copiedAssetHashes: string[];
+}
+
 export interface IndexedDbRepositoryOptions {
   dbName?: string;
   tabId?: string;
   maxCheckpointsPerProject?: number;
+  maxHistoryEntries?: number;
+  maxHistoryBytes?: number;
+  maxJournalEntries?: number;
+  maxNamedPoints?: number;
   indexedDB?: IDBFactory;
   broadcastChannelName?: string | null;
   broadcastChannelFactory?: BroadcastChannelFactory;
@@ -317,6 +526,36 @@ export interface IndexedDbRepositoryOptions {
 }
 
 export type SessionSaveStatus = "clean" | "dirty" | "saving" | "conflict" | "error";
+
+export interface ConflictNodeDifference {
+  id: string;
+  name: string;
+  kind: string;
+  pageName: string;
+}
+
+export interface ConflictComparison {
+  projectId: string;
+  checkedAt: string;
+  local: {
+    baseStorageRevision: number | null;
+    documentRevision: number;
+    title: string;
+    nodeCount: number;
+  };
+  durable: {
+    storageRevision: number;
+    documentRevision: number;
+    title: string;
+    nodeCount: number;
+    writerTabId: string;
+    updatedAt: string;
+  };
+  localOnlyNodes: ConflictNodeDifference[];
+  durableOnlyNodes: ConflictNodeDifference[];
+  changedNodes: ConflictNodeDifference[];
+  titleChanged: boolean;
+}
 
 export interface ProjectSessionLoadOptions {
   /**
@@ -335,4 +574,6 @@ export interface ProjectSessionState {
   dirty: boolean;
   lastSavedAt: string | null;
   lastError: StorageError | null;
+  /** Difference from the current durable version when status is "conflict". */
+  conflictComparison: ConflictComparison | null;
 }

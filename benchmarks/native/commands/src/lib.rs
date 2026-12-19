@@ -223,8 +223,18 @@ impl PermissionHook for DefaultPermissionPolicy {
 /// A discriminated union of document mutations.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 pub enum Operation {
+    CreatePage {
+        id: Id,
+        name: String,
+    },
+    RenamePage {
+        id: Id,
+        name: String,
+    },
     CreateNode {
         node: Node,
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        page_id: Option<Id>,
     },
     UpdateNode {
         id: Id,
@@ -993,7 +1003,35 @@ impl DocumentStore {
         batch_deleted: &mut HashSet<String>,
     ) -> CommandResult<()> {
         match op {
-            Operation::CreateNode { node } => {
+            Operation::CreatePage { id, name } => {
+                let trimmed = validate_page_name(name)?;
+                if id_exists_in_document(doc, id) || batch_deleted.contains(id.as_str()) {
+                    return Err(CommandError::Validation(ValidationError::DuplicateId(
+                        id.clone(),
+                    )));
+                }
+                doc.manifest.pages.push(lh_core::Page {
+                    id: id.clone(),
+                    name: trimmed,
+                    nodes: Vec::new(),
+                    ordered_root_ids: Vec::new(),
+                });
+                changed_ids.push(id.clone());
+                Ok(())
+            }
+            Operation::RenamePage { id, name } => {
+                let trimmed = validate_page_name(name)?;
+                let page = doc
+                    .manifest
+                    .pages
+                    .iter_mut()
+                    .find(|page| &page.id == id)
+                    .ok_or_else(|| CommandError::NodeNotFound(id.clone()))?;
+                page.name = trimmed;
+                changed_ids.push(id.clone());
+                Ok(())
+            }
+            Operation::CreateNode { node, page_id } => {
                 if id_exists_in_document(doc, &node.id) || batch_deleted.contains(node.id.as_str())
                 {
                     return Err(CommandError::Validation(ValidationError::DuplicateId(
@@ -1016,7 +1054,16 @@ impl DocumentStore {
                             "document has no pages".to_string(),
                         )));
                     }
-                    let page = &mut doc.manifest.pages[0];
+                    let page_idx = if let Some(pg_id) = page_id {
+                        doc.manifest
+                            .pages
+                            .iter()
+                            .position(|page| &page.id == pg_id)
+                            .ok_or_else(|| CommandError::NodeNotFound(pg_id.clone()))?
+                    } else {
+                        0
+                    };
+                    let page = &mut doc.manifest.pages[page_idx];
                     page.nodes.push(node.clone());
                     if !page.ordered_root_ids.contains(&node.id) {
                         page.ordered_root_ids.push(node.id.clone());
@@ -1867,11 +1914,13 @@ fn collect_target_ids(operations: &[Operation]) -> Vec<Id> {
     operations
         .iter()
         .filter_map(|op| match op {
-            Operation::CreateNode { node } => Some(node.id.clone()),
+            Operation::CreateNode { node, .. } => Some(node.id.clone()),
             Operation::CreateToken { token } => Some(token.id.clone()),
             Operation::BindToken { node_id, .. } => Some(node_id.clone()),
             Operation::SetArtworkTheme { .. } => Id::parse("artwork-theme").ok(),
-            Operation::UpdateNode { id, .. }
+            Operation::CreatePage { id, .. }
+            | Operation::RenamePage { id, .. }
+            | Operation::UpdateNode { id, .. }
             | Operation::MoveNode { id, .. }
             | Operation::DeleteNode { id }
             | Operation::SetLayout { id, .. }
@@ -1905,6 +1954,23 @@ fn collect_all_node_ids(doc: &lh_core::Document) -> HashSet<String> {
     ids
 }
 
+const MAX_PAGE_NAME_LENGTH: usize = 80;
+
+fn validate_page_name(name: &str) -> CommandResult<String> {
+    let trimmed = name.trim();
+    if trimmed.is_empty() {
+        return Err(CommandError::Validation(ValidationError::InvalidFormat(
+            "Page name cannot be empty".to_string(),
+        )));
+    }
+    if trimmed.encode_utf16().count() > MAX_PAGE_NAME_LENGTH {
+        return Err(CommandError::Validation(ValidationError::InvalidFormat(
+            format!("Page name cannot exceed {MAX_PAGE_NAME_LENGTH} characters"),
+        )));
+    }
+    Ok(trimmed.to_string())
+}
+
 fn collect_nodes_map(doc: &lh_core::Document) -> BTreeMap<Id, &Node> {
     let mut map = BTreeMap::new();
     for page in &doc.manifest.pages {
@@ -1926,6 +1992,35 @@ fn compute_preview_diff(prev: &lh_core::Document, next: &lh_core::Document) -> P
     let mut added_ids = Vec::new();
     let mut removed_ids = Vec::new();
     let mut modified_ids = Vec::new();
+
+    // Compare page identity and name only. Node edits already appear through the node diff
+    // and must not also report the containing page as modified.
+    let prev_pages: BTreeMap<&Id, &lh_core::Page> = prev
+        .manifest
+        .pages
+        .iter()
+        .map(|page| (&page.id, page))
+        .collect();
+    let next_pages: BTreeMap<&Id, &lh_core::Page> = next
+        .manifest
+        .pages
+        .iter()
+        .map(|page| (&page.id, page))
+        .collect();
+    for (id, next_page) in &next_pages {
+        match prev_pages.get(id) {
+            None => added_ids.push((*id).clone()),
+            Some(prev_page) if prev_page.name != next_page.name => {
+                modified_ids.push((*id).clone());
+            }
+            Some(_) => {}
+        }
+    }
+    for id in prev_pages.keys() {
+        if !next_pages.contains_key(id) {
+            removed_ids.push((*id).clone());
+        }
+    }
 
     for (id, next_node) in &next_map {
         match prev_map.get(id) {
@@ -2669,12 +2764,15 @@ mod tests {
                 operations: vec![
                     Operation::CreateNode {
                         node: make_node(frame_a.clone(), NodeKind::Frame, None),
+                        page_id: None,
                     },
                     Operation::CreateNode {
                         node: make_node(frame_b.clone(), NodeKind::Frame, None),
+                        page_id: None,
                     },
                     Operation::CreateNode {
                         node: make_node(child.clone(), NodeKind::Rect, Some(frame_a.clone())),
+                        page_id: None,
                     },
                 ],
             })
@@ -2692,6 +2790,7 @@ mod tests {
                 idempotency_key: None,
                 operations: vec![Operation::CreateNode {
                     node: make_node(child.clone(), NodeKind::Rect, None),
+                    page_id: None,
                 }],
             })
             .unwrap_err();
@@ -2769,6 +2868,7 @@ mod tests {
                 idempotency_key: None,
                 operations: vec![Operation::CreateNode {
                     node: make_node(child.clone(), NodeKind::Rect, None),
+                    page_id: None,
                 }],
             })
             .unwrap_err();
@@ -2808,6 +2908,7 @@ mod tests {
                 idempotency_key: None,
                 operations: vec![Operation::CreateNode {
                     node: make_node(new_id.clone(), NodeKind::Rect, Some(root_id.clone())),
+                    page_id: None,
                 }],
             })
             .unwrap();
@@ -2835,6 +2936,7 @@ mod tests {
                 idempotency_key: None,
                 operations: vec![Operation::CreateNode {
                     node: make_node(child_id.clone(), NodeKind::Rect, Some(root_id.clone())),
+                    page_id: None,
                 }],
             })
             .unwrap();
@@ -3132,7 +3234,10 @@ mod tests {
                             let mut n = make_node(id, NodeKind::Frame, parent_id);
                             n.geometry.width = (10 + rng.range(200)) as f32;
                             n.geometry.height = (10 + rng.range(200)) as f32;
-                            ops.push(Operation::CreateNode { node: n });
+                            ops.push(Operation::CreateNode {
+                                node: n,
+                                page_id: None,
+                            });
                         }
                         2 if !nodes.is_empty() => {
                             let target = &nodes[rng.range(nodes.len())];
@@ -3284,6 +3389,7 @@ mod tests {
                     operations: vec![
                         Operation::CreateNode {
                             node: make_node(frame_id.clone(), NodeKind::Frame, None),
+                            page_id: None,
                         },
                         Operation::CreateNode {
                             node: make_node(
@@ -3291,14 +3397,19 @@ mod tests {
                                 NodeKind::Rect,
                                 Some(frame_id.clone()),
                             ),
+                            page_id: None,
                         },
-                        Operation::CreateNode { node: locked_node },
+                        Operation::CreateNode {
+                            node: locked_node,
+                            page_id: None,
+                        },
                         Operation::CreateNode {
                             node: make_node(
                                 deleted_id.clone(),
                                 NodeKind::Rect,
                                 Some(frame_id.clone()),
                             ),
+                            page_id: None,
                         },
                     ],
                 })
@@ -3340,6 +3451,7 @@ mod tests {
                                 NodeKind::Rect,
                                 Some(locked_id.clone()),
                             ),
+                            page_id: None,
                         },
                         Operation::UpdateNode {
                             id: locked_id.clone(),
@@ -3396,9 +3508,11 @@ mod tests {
                     }
                     2 => Operation::CreateNode {
                         node: make_node(child_id.clone(), NodeKind::Rect, None),
+                        page_id: None,
                     },
                     3 => Operation::CreateNode {
                         node: make_node(deleted_id.clone(), NodeKind::Rect, None),
+                        page_id: None,
                     },
                     4 => Operation::CreateNode {
                         node: make_node(
@@ -3406,6 +3520,7 @@ mod tests {
                             NodeKind::Rect,
                             Some(Id::parse("does-not-exist").unwrap()),
                         ),
+                        page_id: None,
                     },
                     5 => Operation::MoveNode {
                         id: frame_id.clone(),
@@ -3423,7 +3538,10 @@ mod tests {
                         } else {
                             bad.geometry.x = f32::NAN;
                         }
-                        Operation::CreateNode { node: bad }
+                        Operation::CreateNode {
+                            node: bad,
+                            page_id: None,
+                        }
                     }
                     7 => Operation::SetLayout {
                         id: frame_id.clone(),
@@ -3819,7 +3937,10 @@ mod tests {
                 &Batch {
                     expected_revision: store.revision(),
                     idempotency_key: None,
-                    operations: vec![Operation::CreateNode { node: locked_node }],
+                    operations: vec![Operation::CreateNode {
+                        node: locked_node,
+                        page_id: None,
+                    }],
                 },
                 &actor_a,
                 None,
@@ -3868,7 +3989,10 @@ mod tests {
         let create_batch = Batch {
             expected_revision: store.revision(),
             idempotency_key: Some("create-text-1".to_string()),
-            operations: vec![Operation::CreateNode { node: text_node }],
+            operations: vec![Operation::CreateNode {
+                node: text_node,
+                page_id: None,
+            }],
         };
         let preview_create = store.preview_batch(&create_batch).unwrap();
         assert_eq!(preview_create.diff.added_ids, vec![text_id.clone()]);
@@ -3972,7 +4096,10 @@ mod tests {
             store.apply_batch(&Batch {
                 expected_revision: bad_rev,
                 idempotency_key: None,
-                operations: vec![Operation::CreateNode { node: bad_create }],
+                operations: vec![Operation::CreateNode {
+                    node: bad_create,
+                    page_id: None
+                }],
             }),
             Err(CommandError::Validation(_))
         ));
@@ -4649,8 +4776,340 @@ mod tests {
         store.undo().unwrap();
         assert_eq!(store.current.manifest.pages[0].nodes[0].layout, wrap);
         store.undo().unwrap();
-        assert_eq!(store.current.manifest.pages[0].nodes[0].layout, Layout::None);
+        assert_eq!(
+            store.current.manifest.pages[0].nodes[0].layout,
+            Layout::None
+        );
         store.redo().unwrap();
         assert_eq!(store.current.manifest.pages[0].nodes[0].layout, wrap);
+    }
+
+    #[test]
+    fn page_commands_preview_apply_undo_and_target_nodes_by_page() {
+        let mut store = make_store();
+        let page1_id = store.current.manifest.pages[0].id.clone();
+        let root_id = store.current.manifest.pages[0].ordered_root_ids[0].clone();
+        let rev = store.revision();
+        let page2_id = Id::parse("page-2").unwrap();
+
+        let preview = store
+            .preview_batch(&Batch {
+                expected_revision: rev,
+                idempotency_key: None,
+                operations: vec![Operation::CreatePage {
+                    id: page2_id.clone(),
+                    name: "  Landing  ".to_string(),
+                }],
+            })
+            .unwrap();
+        assert_eq!(preview.base_revision, rev);
+        assert_eq!(preview.revision, rev + 1);
+        assert_eq!(preview.changed_ids, vec![page2_id.clone()]);
+        assert_eq!(preview.diff.added_ids, vec![page2_id.clone()]);
+        assert!(preview.diff.modified_ids.is_empty());
+        assert_eq!(store.revision(), rev);
+        assert_eq!(store.current.manifest.pages.len(), 1);
+
+        let created = store
+            .apply_batch(&Batch {
+                expected_revision: rev,
+                idempotency_key: Some("page-parity-create-page".to_string()),
+                operations: vec![Operation::CreatePage {
+                    id: page2_id.clone(),
+                    name: "  Landing  ".to_string(),
+                }],
+            })
+            .unwrap();
+        assert_eq!(created.revision, rev + 1);
+        assert_eq!(created.changed_ids, vec![page2_id.clone()]);
+        assert_eq!(created.undo_ref, Some(rev));
+        assert_eq!(store.current.manifest.pages.len(), 2);
+        let page2 = &store.current.manifest.pages[1];
+        assert_eq!(page2.id, page2_id);
+        assert_eq!(page2.name, "Landing");
+        assert!(page2.nodes.is_empty());
+        assert!(page2.ordered_root_ids.is_empty());
+        assert_eq!(store.current.manifest.pages[0].id, page1_id);
+        assert!(validate_strict(&store.current).is_ok());
+
+        let rename_preview = store
+            .preview_batch(&Batch {
+                expected_revision: store.revision(),
+                idempotency_key: None,
+                operations: vec![Operation::RenamePage {
+                    id: page2_id.clone(),
+                    name: "  Home  ".to_string(),
+                }],
+            })
+            .unwrap();
+        assert_eq!(rename_preview.changed_ids, vec![page2_id.clone()]);
+        assert_eq!(rename_preview.diff.modified_ids, vec![page2_id.clone()]);
+        assert_eq!(store.current.manifest.pages[1].name, "Landing");
+
+        let renamed = store
+            .apply_batch(&Batch {
+                expected_revision: store.revision(),
+                idempotency_key: Some("page-parity-rename-page".to_string()),
+                operations: vec![Operation::RenamePage {
+                    id: page2_id.clone(),
+                    name: "  Home  ".to_string(),
+                }],
+            })
+            .unwrap();
+        assert_eq!(renamed.revision, rev + 2);
+        assert_eq!(renamed.changed_ids, vec![page2_id.clone()]);
+        assert_eq!(store.current.manifest.pages[1].name, "Home");
+        assert_eq!(store.current.manifest.pages[1].id, page2_id);
+        assert_eq!(store.current.manifest.pages[0].id, page1_id);
+        assert!(validate_strict(&store.current).is_ok());
+
+        let page2_node_id = Id::parse("page-2-root").unwrap();
+        let page2_node = make_node(page2_node_id.clone(), NodeKind::Rect, None);
+        let added = store
+            .apply_batch(&Batch {
+                expected_revision: store.revision(),
+                idempotency_key: Some("page-parity-create-node".to_string()),
+                operations: vec![Operation::CreateNode {
+                    node: page2_node,
+                    page_id: Some(page2_id.clone()),
+                }],
+            })
+            .unwrap();
+        assert_eq!(added.revision, rev + 3);
+        assert_eq!(added.changed_ids, vec![page2_node_id.clone()]);
+        assert_eq!(store.current.manifest.pages[0].nodes.len(), 1);
+        assert_eq!(store.current.manifest.pages[0].nodes[0].id, root_id);
+        assert_eq!(
+            store.current.manifest.pages[1]
+                .nodes
+                .iter()
+                .map(|node| node.id.clone())
+                .collect::<Vec<_>>(),
+            vec![page2_node_id.clone()]
+        );
+        assert_eq!(
+            store.current.manifest.pages[1].ordered_root_ids,
+            vec![page2_node_id.clone()]
+        );
+        assert!(validate_strict(&store.current).is_ok());
+
+        // Legacy default: a root node without page_id still targets pages[0].
+        let legacy_node_id = Id::parse("legacy-root").unwrap();
+        store
+            .apply_batch(&Batch {
+                expected_revision: store.revision(),
+                idempotency_key: None,
+                operations: vec![Operation::CreateNode {
+                    node: make_node(legacy_node_id.clone(), NodeKind::Rect, None),
+                    page_id: None,
+                }],
+            })
+            .unwrap();
+        assert!(
+            store.current.manifest.pages[0]
+                .nodes
+                .iter()
+                .any(|node| node.id == legacy_node_id)
+        );
+        assert_eq!(store.current.manifest.pages[1].nodes.len(), 1);
+
+        let undo_default = store.undo().unwrap();
+        assert_eq!(undo_default.revision, rev + 5);
+        assert!(
+            !store.current.manifest.pages[0]
+                .nodes
+                .iter()
+                .any(|node| node.id == legacy_node_id)
+        );
+        let undo_node = store.undo().unwrap();
+        assert_eq!(undo_node.revision, rev + 6);
+        assert!(store.current.manifest.pages[1].nodes.is_empty());
+        let undo_rename = store.undo().unwrap();
+        assert_eq!(undo_rename.revision, rev + 7);
+        assert_eq!(store.current.manifest.pages[1].name, "Landing");
+        let undo_create = store.undo().unwrap();
+        assert_eq!(undo_create.revision, rev + 8);
+        assert_eq!(store.current.manifest.pages.len(), 1);
+        assert_eq!(store.current.manifest.pages[0].id, page1_id);
+        assert!(validate_strict(&store.current).is_ok());
+
+        let redo_create = store.redo().unwrap();
+        assert_eq!(redo_create.revision, rev + 9);
+        assert_eq!(store.current.manifest.pages.len(), 2);
+        assert_eq!(store.current.manifest.pages[1].id, page2_id);
+        assert_eq!(store.current.manifest.pages[1].name, "Landing");
+        assert_eq!(store.current.manifest.revision, rev + 9);
+    }
+
+    #[test]
+    fn invalid_page_commands_roll_back_without_mutation() {
+        let mut store = make_store();
+        let page1_id = store.current.manifest.pages[0].id.clone();
+        let root_id = store.current.manifest.pages[0].ordered_root_ids[0].clone();
+        let rev = store.revision();
+        let before = to_json(&store.current).unwrap();
+
+        let duplicate_page = store
+            .apply_batch(&Batch {
+                expected_revision: rev,
+                idempotency_key: None,
+                operations: vec![Operation::CreatePage {
+                    id: page1_id.clone(),
+                    name: "Duplicate".to_string(),
+                }],
+            })
+            .unwrap_err();
+        assert!(matches!(
+            duplicate_page,
+            CommandError::Validation(ValidationError::DuplicateId(_))
+        ));
+
+        let duplicate_node_id = store
+            .apply_batch(&Batch {
+                expected_revision: rev,
+                idempotency_key: None,
+                operations: vec![Operation::CreatePage {
+                    id: root_id.clone(),
+                    name: "Shadow Node".to_string(),
+                }],
+            })
+            .unwrap_err();
+        assert!(matches!(
+            duplicate_node_id,
+            CommandError::Validation(ValidationError::DuplicateId(_))
+        ));
+
+        for name in ["   ".to_string(), "x".repeat(81), "😀".repeat(41)] {
+            let err = store
+                .apply_batch(&Batch {
+                    expected_revision: rev,
+                    idempotency_key: None,
+                    operations: vec![Operation::CreatePage {
+                        id: Id::parse("page-2").unwrap(),
+                        name,
+                    }],
+                })
+                .unwrap_err();
+            assert!(matches!(
+                err,
+                CommandError::Validation(ValidationError::InvalidFormat(_))
+            ));
+        }
+
+        let missing_page = store
+            .apply_batch(&Batch {
+                expected_revision: rev,
+                idempotency_key: None,
+                operations: vec![Operation::RenamePage {
+                    id: Id::parse("page-missing").unwrap(),
+                    name: "Home".to_string(),
+                }],
+            })
+            .unwrap_err();
+        assert!(matches!(missing_page, CommandError::NodeNotFound(_)));
+
+        let empty_rename = store
+            .apply_batch(&Batch {
+                expected_revision: rev,
+                idempotency_key: None,
+                operations: vec![Operation::RenamePage {
+                    id: page1_id.clone(),
+                    name: "".to_string(),
+                }],
+            })
+            .unwrap_err();
+        assert!(matches!(
+            empty_rename,
+            CommandError::Validation(ValidationError::InvalidFormat(_))
+        ));
+
+        let missing_target_page = store
+            .apply_batch(&Batch {
+                expected_revision: rev,
+                idempotency_key: None,
+                operations: vec![Operation::CreateNode {
+                    node: make_node(Id::parse("lost-root").unwrap(), NodeKind::Rect, None),
+                    page_id: Some(Id::parse("page-missing").unwrap()),
+                }],
+            })
+            .unwrap_err();
+        assert!(matches!(missing_target_page, CommandError::NodeNotFound(_)));
+
+        assert_eq!(store.revision(), rev);
+        assert_eq!(to_json(&store.current).unwrap(), before);
+
+        // 80 UTF-16 code units are accepted, matching TS string length.
+        let emoji_80 = "😀".repeat(40);
+        let accepted = store
+            .apply_batch(&Batch {
+                expected_revision: rev,
+                idempotency_key: None,
+                operations: vec![Operation::CreatePage {
+                    id: Id::parse("page-utf16").unwrap(),
+                    name: emoji_80.clone(),
+                }],
+            })
+            .unwrap();
+        assert_eq!(accepted.revision, rev + 1);
+        assert_eq!(store.current.manifest.pages[1].name, emoji_80);
+
+        // A failed later operation rolls back an earlier CreatePage in the same batch.
+        let rev_after = store.revision();
+        let before_rollback = to_json(&store.current).unwrap();
+        let rollback = store
+            .apply_batch(&Batch {
+                expected_revision: rev_after,
+                idempotency_key: None,
+                operations: vec![
+                    Operation::CreatePage {
+                        id: Id::parse("page-temp").unwrap(),
+                        name: "Temporary".to_string(),
+                    },
+                    Operation::RenamePage {
+                        id: Id::parse("page-missing").unwrap(),
+                        name: "Home".to_string(),
+                    },
+                ],
+            })
+            .unwrap_err();
+        assert!(matches!(rollback, CommandError::NodeNotFound(_)));
+        assert_eq!(store.revision(), rev_after);
+        assert_eq!(to_json(&store.current).unwrap(), before_rollback);
+        assert!(
+            !store
+                .current
+                .manifest
+                .pages
+                .iter()
+                .any(|p| p.id.as_str() == "page-temp")
+        );
+
+        // A deleted node id cannot be reallocated as a page id in the same batch.
+        let deleted_batch = store
+            .apply_batch(&Batch {
+                expected_revision: store.revision(),
+                idempotency_key: None,
+                operations: vec![
+                    Operation::DeleteNode {
+                        id: root_id.clone(),
+                    },
+                    Operation::CreatePage {
+                        id: root_id.clone(),
+                        name: "Reuse".to_string(),
+                    },
+                ],
+            })
+            .unwrap_err();
+        assert!(matches!(
+            deleted_batch,
+            CommandError::Validation(ValidationError::DuplicateId(_))
+        ));
+        assert_eq!(store.revision(), rev_after);
+        assert!(
+            store.current.manifest.pages[0]
+                .nodes
+                .iter()
+                .any(|n| n.id == root_id)
+        );
     }
 }

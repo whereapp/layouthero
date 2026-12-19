@@ -2,9 +2,11 @@
 //! adapter, producing valid PNG/RGBA/scene output. M1-11.
 
 use std::fs;
+use std::path::{Path, PathBuf};
 use std::process::Command;
 
 const BIN: &str = env!("CARGO_BIN_EXE_lh-cli");
+const TWO_PAGE_FIXTURE: &str = include_str!("../fixtures/two-pages-overlap.json");
 
 fn run(args: &[&str]) -> std::process::Output {
     Command::new(BIN).args(args).output().unwrap()
@@ -12,6 +14,17 @@ fn run(args: &[&str]) -> std::process::Output {
 
 fn temp_dir() -> std::path::PathBuf {
     std::env::temp_dir().join(format!("lh-m11-render-{}", uuid::Uuid::new_v4()))
+}
+
+fn write_two_page_doc(root: &Path) -> PathBuf {
+    let doc = lh_core::parse_and_validate_json(TWO_PAGE_FIXTURE).expect("two-page fixture valid");
+    let path = root.join("two-pages.json");
+    fs::write(
+        &path,
+        lh_core::to_json(&doc).expect("canonical fixture json"),
+    )
+    .unwrap();
+    path
 }
 
 #[test]
@@ -279,6 +292,292 @@ fn render_preflight_and_staging_leave_no_partial_outputs() {
             "unexpected leftover staging file: {name}"
         );
     }
+
+    fs::remove_dir_all(&root).unwrap();
+}
+
+#[test]
+fn render_page_selection_distinguishes_overlapping_pages_by_scene_and_pixels() {
+    let root = temp_dir();
+    fs::create_dir(&root).unwrap();
+    let doc = write_two_page_doc(&root);
+    let original_doc = fs::read(&doc).unwrap();
+
+    for (page_id, root_id, asset_id, forbidden_root, forbidden_asset, expected_pixel) in [
+        (
+            "page-1",
+            "root-1",
+            "asset-1",
+            "root-2",
+            "asset-2",
+            [220_u8, 30, 30, 255],
+        ),
+        (
+            "page-2",
+            "root-2",
+            "asset-2",
+            "root-1",
+            "asset-1",
+            [30_u8, 60, 220, 255],
+        ),
+    ] {
+        let rgba = root.join(format!("{page_id}.rgba"));
+        let scene = root.join(format!("{page_id}.scene.json"));
+        let out = run(&[
+            "--root",
+            root.to_str().unwrap(),
+            "--json",
+            "render",
+            doc.to_str().unwrap(),
+            "--width",
+            "64",
+            "--height",
+            "48",
+            "--page",
+            page_id,
+            "--rgba",
+            rgba.to_str().unwrap(),
+            "--scene",
+            scene.to_str().unwrap(),
+        ]);
+        assert!(
+            out.status.success(),
+            "page {page_id} render failed: {}",
+            String::from_utf8_lossy(&out.stderr)
+        );
+        let body: serde_json::Value = serde_json::from_slice(&out.stdout).unwrap();
+        assert_eq!(body["render"]["page"], page_id);
+
+        let scene_value: serde_json::Value =
+            serde_json::from_str(&fs::read_to_string(&scene).unwrap()).unwrap();
+        let ids: Vec<&str> = scene_value["nodes"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .map(|node| node["id"].as_str().unwrap())
+            .collect();
+        assert!(ids.contains(&root_id), "missing selected root in {ids:?}");
+        assert!(ids.contains(&asset_id), "missing selected asset in {ids:?}");
+        assert!(
+            !ids.contains(&forbidden_root),
+            "unselected root leaked: {ids:?}"
+        );
+        assert!(
+            !ids.contains(&forbidden_asset),
+            "unselected asset leaked: {ids:?}"
+        );
+
+        let diagnostics = scene_value["diagnostics"].as_array().unwrap();
+        assert!(
+            diagnostics
+                .iter()
+                .any(|diag| diag["code"] == "UNSUPPORTED_TOKENS")
+        );
+        assert!(
+            diagnostics
+                .iter()
+                .any(|diag| diag["code"] == "UNSUPPORTED_COMPONENTS")
+        );
+        assert!(
+            diagnostics
+                .iter()
+                .any(|diag| diag["code"] == "UNSUPPORTED_ASSET" && diag["nodeId"] == asset_id)
+        );
+        assert!(
+            !diagnostics.iter().any(
+                |diag| diag["code"] == "UNSUPPORTED_ASSET" && diag["nodeId"] == forbidden_asset
+            )
+        );
+
+        let rgba_bytes = fs::read(&rgba).unwrap();
+        assert_eq!(rgba_bytes.len(), 64 * 48 * 4);
+        let center = ((24 * 64) + 32) * 4;
+        assert_eq!(&rgba_bytes[center..center + 4], &expected_pixel);
+    }
+
+    assert_eq!(fs::read(&doc).unwrap(), original_doc);
+    fs::remove_dir_all(&root).unwrap();
+}
+
+#[test]
+fn render_without_page_keeps_all_pages_and_legacy_json_shape() {
+    let root = temp_dir();
+    fs::create_dir(&root).unwrap();
+    let doc = write_two_page_doc(&root);
+    let scene = root.join("all.scene.json");
+    let out = run(&[
+        "--root",
+        root.to_str().unwrap(),
+        "--json",
+        "render",
+        doc.to_str().unwrap(),
+        "--width",
+        "64",
+        "--height",
+        "48",
+        "--scene",
+        scene.to_str().unwrap(),
+    ]);
+    assert!(
+        out.status.success(),
+        "default render failed: {}",
+        String::from_utf8_lossy(&out.stderr)
+    );
+    let body: serde_json::Value = serde_json::from_slice(&out.stdout).unwrap();
+    assert!(body["render"].get("page").is_none());
+
+    let scene_value: serde_json::Value =
+        serde_json::from_str(&fs::read_to_string(&scene).unwrap()).unwrap();
+    let ids: Vec<&str> = scene_value["nodes"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .map(|node| node["id"].as_str().unwrap())
+        .collect();
+    for id in ["root-1", "asset-1", "root-2", "asset-2"] {
+        assert!(ids.contains(&id), "default render missed {id}: {ids:?}");
+    }
+
+    fs::remove_dir_all(&root).unwrap();
+}
+
+#[test]
+fn render_rejects_missing_and_invalid_page_without_touching_outputs() {
+    let root = temp_dir();
+    fs::create_dir(&root).unwrap();
+    let doc = write_two_page_doc(&root);
+    let png = root.join("existing.png");
+    let scene = root.join("existing.scene.json");
+    fs::write(&png, b"keep-png").unwrap();
+    fs::write(&scene, b"keep-scene").unwrap();
+    let sentinel_png = b"keep-png";
+    let sentinel_scene = b"keep-scene";
+    let long_id = "x".repeat(129);
+
+    for (page_id, expected_code) in [
+        ("missing-page", "NOT_FOUND"),
+        ("", "INVALID_INPUT"),
+        (long_id.as_str(), "INVALID_INPUT"),
+    ] {
+        let out = run(&[
+            "--root",
+            root.to_str().unwrap(),
+            "--json",
+            "--overwrite",
+            "render",
+            doc.to_str().unwrap(),
+            "--width",
+            "64",
+            "--height",
+            "48",
+            "--page",
+            page_id,
+            "--png",
+            png.to_str().unwrap(),
+            "--scene",
+            scene.to_str().unwrap(),
+        ]);
+        assert!(!out.status.success());
+        let body: serde_json::Value = serde_json::from_slice(&out.stderr).unwrap();
+        assert_eq!(body["ok"], false);
+        assert_eq!(body["error"]["code"], expected_code);
+        assert_eq!(fs::read(&png).unwrap(), sentinel_png);
+        assert_eq!(fs::read(&scene).unwrap(), sentinel_scene);
+    }
+
+    let new_png = root.join("new.png");
+    let out = run(&[
+        "--root",
+        root.to_str().unwrap(),
+        "--json",
+        "render",
+        doc.to_str().unwrap(),
+        "--width",
+        "64",
+        "--height",
+        "48",
+        "--page",
+        "missing-page",
+        "--png",
+        new_png.to_str().unwrap(),
+    ]);
+    assert!(!out.status.success());
+    assert!(!new_png.exists());
+
+    let missing_value = run(&[
+        "--root",
+        root.to_str().unwrap(),
+        "--json",
+        "render",
+        doc.to_str().unwrap(),
+        "--width",
+        "64",
+        "--height",
+        "48",
+        "--page",
+    ]);
+    assert!(!missing_value.status.success());
+    let body: serde_json::Value = serde_json::from_slice(&missing_value.stderr).unwrap();
+    assert_eq!(body["error"]["code"], "INVALID_INPUT");
+
+    let duplicate = run(&[
+        "--root",
+        root.to_str().unwrap(),
+        "--json",
+        "render",
+        doc.to_str().unwrap(),
+        "--width",
+        "64",
+        "--height",
+        "48",
+        "--page",
+        "page-1",
+        "--page-id",
+        "page-2",
+    ]);
+    assert!(!duplicate.status.success());
+    let body: serde_json::Value = serde_json::from_slice(&duplicate.stderr).unwrap();
+    assert_eq!(body["error"]["code"], "INVALID_INPUT");
+
+    for entry in fs::read_dir(&root).unwrap() {
+        let name = entry.unwrap().file_name().to_string_lossy().into_owned();
+        assert!(!name.starts_with(".lh-output-"));
+    }
+
+    fs::remove_dir_all(&root).unwrap();
+}
+
+#[test]
+fn render_page_selection_validates_whole_canonical_document() {
+    let root = temp_dir();
+    fs::create_dir(&root).unwrap();
+    let mut doc = lh_core::parse_and_validate_json(TWO_PAGE_FIXTURE).unwrap();
+    doc.manifest.pages[1].nodes[0]
+        .children
+        .push(lh_core::Id::parse("dangling-node").unwrap());
+    let doc_path = root.join("invalid-other-page.json");
+    fs::write(&doc_path, lh_core::to_json(&doc).unwrap()).unwrap();
+    let png = root.join("should-not-exist.png");
+
+    let out = run(&[
+        "--root",
+        root.to_str().unwrap(),
+        "--json",
+        "render",
+        doc_path.to_str().unwrap(),
+        "--width",
+        "64",
+        "--height",
+        "48",
+        "--page",
+        "page-1",
+        "--png",
+        png.to_str().unwrap(),
+    ]);
+    assert!(!out.status.success());
+    let body: serde_json::Value = serde_json::from_slice(&out.stderr).unwrap();
+    assert_eq!(body["error"]["code"], "INVALID_INPUT");
+    assert!(!png.exists());
 
     fs::remove_dir_all(&root).unwrap();
 }

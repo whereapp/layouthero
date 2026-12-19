@@ -1,0 +1,199 @@
+{
+  "schema": "layouthero-m1-10.01-browser-proof-v1",
+  "ok": true,
+  "startedAt": "2026-12-18T20:54:19.756Z",
+  "finishedAt": "2026-12-18T20:54:25.730Z",
+  "branch": "fix/recovery-ci",
+  "commit": "f0ff4c76ede7d487b7b94fc9df093fe380c3a6d1",
+  "worktreeNote": "Evidence ran on the existing M1-10.01 implementation in the working tree on top of the recorded commit, before the local scoped evidence commit.",
+  "runtime": {
+    "node": "v22.23.5",
+    "platform": "linux/x64"
+  },
+  "route": "/projects -> /projects/new -> /p/:projectId/plan -> /p/:projectId/design/:pageId",
+  "routeObserved": [
+    "/projects",
+    "/projects/new",
+    "/p/f5ba9ff0-b349-4523-8eb5-8ee3882d1dec/plan",
+    "/p/f5ba9ff0-b349-4523-8eb5-8ee3882d1dec/design/69c3220e-5b2a-46b1-8350-352349cd3084"
+  ],
+  "chromium": "160.0.8195.19",
+  "chromiumPath": "/home/daniel/.cache/ms-playwright/chromium-1259/chrome-linux64/chrome",
+  "wasmBytes": 6388521,
+  "viewport": {
+    "width": 1440,
+    "height": 900
+  },
+  "account": "none",
+  "network": {
+    "externalRequests": [],
+    "consoleErrors": [],
+    "pageErrors": [],
+    "failedUrls": []
+  },
+  "clickPolicy": {
+    "forced": false,
+    "customShortTimeouts": false,
+    "note": "All clicks and keyboard input use real Playwright input without force; IME uses Chromium CDP Input.imeSetComposition/Input.insertText."
+  },
+  "steps": [
+    {
+      "name": "canvas-t-selects-text-tool-and-enter-creates-one-text-layer",
+      "ok": true,
+      "route": "/p/f5ba9ff0-b349-4523-8eb5-8ee3882d1dec/design/69c3220e-5b2a-46b1-8350-352349cd3084",
+      "revisionBefore": 1,
+      "revisionAfter": 2,
+      "textNodeId": "cb3c308c-3701-4834-8e87-ff3a8c4ef0dc",
+      "textToolPressedAfterT": "true",
+      "rows": [
+        {
+          "id": "cb3c308c-3701-4834-8e87-ff3a8c4ef0dc",
+          "label": "Tekst 1, text"
+        }
+      ]
+    },
+    {
+      "name": "palette-searches-and-executes-available-command-by-keyboard",
+      "ok": true,
+      "query": "powiększ",
+      "optionLabel": "Powiększ",
+      "executedWith": "Enter",
+      "cameraBefore": {
+        "x": 17.2,
+        "y": 8.6,
+        "zoom": 3.55,
+        "raw": "17.2,8.6,3.550"
+      },
+      "cameraAfter": {
+        "x": 34.6,
+        "y": 16.5,
+        "zoom": 4.438,
+        "raw": "34.6,16.5,4.438"
+      },
+      "revisionBefore": 2,
+      "revisionAfter": 2,
+      "focusAfterClose": {
+        "tag": "DIV",
+        "role": "application",
+        "label": "Design canvas",
+        "text": ""
+      },
+      "toolAfterClose": "Select (V)",
+      "screenshot": "screenshots/01-palette-available-command.png"
+    },
+    {
+      "name": "palette-escape-restores-focus-to-opener-button",
+      "ok": true,
+      "opener": "Polecenia button",
+      "focusAfterClose": {
+        "tag": "BUTTON",
+        "role": null,
+        "label": null,
+        "text": "Polecenia"
+      },
+      "toolAfterClose": "Select (V)"
+    },
+    {
+      "name": "palette-unavailable-command-is-inert-and-escape-returns-canvas-focus-to-t",
+      "ok": true,
+      "ime": {
+        "duringComposition": "にほん",
+        "afterCommit": "日本",
+        "modKDuringCompositionKeptDialogOpen": true
+      },
+      "disabledCommand": {
+        "query": "pióro",
+        "ariaDisabled": "true",
+        "reason": "Pióro jest poza zakresem tego etapu.",
+        "enterKeptPaletteOpen": true,
+        "revisionBefore": 2,
+        "revisionAfter": 2,
+        "rowsUnchanged": true,
+        "toolAfterEnter": "Select (V)"
+      },
+      "escapeFocus": {
+        "tag": "DIV",
+        "role": "application",
+        "label": "Design canvas",
+        "text": ""
+      },
+      "afterEscapeTSelectedTool": "Text (T)",
+      "screenshot": "screenshots/02-palette-unavailable-command.png",
+      "focusThenTSheet": "screenshots/03-palette-escape-canvas-t-selects-text.png"
+    },
+    {
+      "name": "inline-t-and-ime-stay-local-without-palette-or-tool-leakage",
+      "ok": true,
+      "revisionBefore": 2,
+      "revisionAfter": 2,
+      "rowsBefore": 1,
+      "rowsAfter": 1,
+      "valueAfterT": "t",
+      "valueAfterModK": "t",
+      "duringIme": "tにほん",
+      "afterModKDuringIme": "tにほん",
+      "afterIme": "t日本",
+      "committedInspectorValue": "",
+      "toolAfterInputs": "Select (V)",
+      "draftElements": 0,
+      "paletteElements": 0,
+      "screenshot": "screenshots/04-inline-t-ime-isolation.png"
+    },
+    {
+      "name": "inline-escape-restores-canvas-focus-then-t-selects-text",
+      "ok": true,
+      "focusAfterEscape": {
+        "tag": "DIV",
+        "role": "application",
+        "label": "Design canvas",
+        "text": ""
+      },
+      "toolBeforeT": "Select (V)",
+      "toolAfterT": "Text (T)",
+      "revision": 2,
+      "committedInspectorValue": "",
+      "screenshot": "screenshots/05-inline-escape-canvas-t-selects-text.png"
+    },
+    {
+      "name": "inspector-t-and-ime-stay-local-without-palette-or-tool-leakage",
+      "ok": true,
+      "revisionBefore": 2,
+      "revisionAfter": 2,
+      "rowsBefore": 1,
+      "rowsAfter": 1,
+      "valueAfterT": "t",
+      "valueAfterModK": "t",
+      "duringIme": "tにほん",
+      "afterModKDuringIme": "tにほん",
+      "afterIme": "t日本",
+      "toolAfterInputs": "Select (V)",
+      "draftElements": 0,
+      "paletteElements": 0,
+      "screenshot": "screenshots/06-inspector-t-ime-isolation.png"
+    },
+    {
+      "name": "inspector-escape-reverts-local-draft-without-tool-or-revision-change",
+      "ok": true,
+      "valueAfterEscape": "",
+      "focusAfterEscape": {
+        "tag": "TEXTAREA",
+        "role": null,
+        "label": null,
+        "text": ""
+      },
+      "toolAfterEscape": "Select (V)",
+      "revision": 2,
+      "note": "Inspector Escape reverts the field draft and keeps focus in the field; canvas focus restoration applies to the inline editor and palette, verified above."
+    }
+  ],
+  "screenshots": [
+    "screenshots/01-palette-available-command.png",
+    "screenshots/02-palette-unavailable-command.png",
+    "screenshots/03-palette-escape-canvas-t-selects-text.png",
+    "screenshots/04-inline-t-ime-isolation.png",
+    "screenshots/05-inline-escape-canvas-t-selects-text.png",
+    "screenshots/06-inspector-t-ime-isolation.png"
+  ],
+  "serverMisses": [],
+  "error": null
+}

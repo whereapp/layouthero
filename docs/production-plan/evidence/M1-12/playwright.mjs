@@ -169,45 +169,68 @@ async function run() {
     assert.equal(await page.getByRole("treeitem", { name: /Frame 1, frame/i }).count(), 0);
     recordStep("undo-active-session", { ok: true, revision: 3 });
 
-    // --- ponowne otwarcie (reload) i sprawdzenie po reload ---
-    await page.reload({ waitUntil: "networkidle" });
-    await page.getByRole("application", { name: "Design canvas" }).waitFor();
-    assert.equal(await page.getByRole("treeitem", { name: /Frame 1, frame/i }).count(), 0);
-    assert.equal(await page.getByText("No layers on this page.").count(), 1);
-    assert.equal(await revision(page), 3);
-    await page.getByRole("button", { name: "Cofnij" }).waitFor();
-    assert.ok((await page.getByRole("button", { name: "Cofnij" }).first()).isDisabled(), "Cofnij powinien być wyłączony po przeładowaniu");
-    recordStep("reload-persists-document", { ok: true, revision: 3, undoStackReset: true });
-
-    // --- edycja i cofnięcie w nowej aktywnej sesji po reload ---
+    // --- edycja przed przeładowaniem, którą cofniemy i ponowimy po reload ---
     await page.getByRole("button", { name: "Frame (F)", exact: true }).click();
     await canvas.focus();
     await page.keyboard.press("Enter");
     await page.getByRole("treeitem", { name: /Frame 1, frame/i }).waitFor();
     await waitSaved(page);
-    const revAfterReloadEdit = await revision(page);
-    assert.ok(revAfterReloadEdit > 3, `oczekiwano rewizji >3 po edycji po reload, otrzymano ${revAfterReloadEdit}`);
-    await canvas.focus();
-    await page.keyboard.press("Control+Z");
-    await page.getByText(/Cofnięto. Nowa rewizja /).waitFor();
+    const revBeforeReload = await revision(page);
+    assert.equal(revBeforeReload, 4);
+    recordStep("edit-before-reload", { ok: true, revision: revBeforeReload });
+
+    // --- ponowne otwarcie (reload) i sprawdzenie dokumentu oraz trwałej historii ---
+    await page.reload({ waitUntil: "networkidle" });
+    await page.getByRole("application", { name: "Design canvas" }).waitFor();
+    assert.equal(await page.getByRole("treeitem", { name: /Frame 1, frame/i }).count(), 1);
+    assert.equal(await page.getByText("No layers on this page.").count(), 0);
+    assert.equal(await revision(page), revBeforeReload);
+    const undoAfterReload = page.getByRole("button", { name: "Cofnij", exact: true });
+    const redoAfterReload = page.getByRole("button", { name: "Ponów", exact: true });
+    await undoAfterReload.waitFor();
+    await redoAfterReload.waitFor();
+    assert.equal(
+      await undoAfterReload.isDisabled(),
+      false,
+      "Cofnij powinien być aktywny po przeładowaniu, bo RS03 zapisuje historię",
+    );
+    assert.equal(await redoAfterReload.isDisabled(), true, "Ponów powinien być wyłączony po przeładowaniu");
+    recordStep("reload-persists-document", {
+      ok: true,
+      revision: revBeforeReload,
+      undoStackReset: false,
+      undoEnabled: true,
+      redoEnabled: false,
+    });
+
+    // --- cofnięcie i ponowienie edycji sprzed reload w nowej sesji ---
+    await undoAfterReload.click();
+    await page.getByText(`Cofnięto. Nowa rewizja ${revBeforeReload + 1}.`).waitFor();
     await page.getByText("No layers on this page.").waitFor();
-    assert.equal(await revision(page), revAfterReloadEdit + 1);
     await waitSaved(page);
-    recordStep("undo-after-reload", { ok: true, revision: revAfterReloadEdit + 1 });
+    assert.equal(await revision(page), revBeforeReload + 1);
+    assert.equal(await page.getByRole("treeitem", { name: /Frame 1, frame/i }).count(), 0);
+    recordStep("undo-after-reload", { ok: true, revision: revBeforeReload + 1 });
 
     await page.getByRole("button", { name: "Ponów", exact: true }).click();
+    await page.getByText(`Ponowiono. Nowa rewizja ${revBeforeReload + 2}.`).waitFor();
     await page.getByRole("treeitem", { name: /Frame 1, frame/i }).waitFor();
     await waitSaved(page);
     const recoveryRevision = await revision(page);
-    assert.equal(recoveryRevision, revAfterReloadEdit + 2);
+    assert.equal(recoveryRevision, revBeforeReload + 2);
+    recordStep("redo-after-reload", { ok: true, revision: recoveryRevision });
 
     // --- eksport kopii odzyskiwania z listy projektów ---
     await page.goto(`${server.url}/projects`, { waitUntil: "networkidle" });
     await page.getByRole("heading", { name: "Projekty", exact: true }).waitFor();
+    const originalId = decodeURIComponent(new URL(designUrl).pathname.split("/")[2]);
+    const original = page.getByRole("article").filter({ hasText: "M1-12 Badanie" });
+    assert.equal(await page.getByRole("region", { name: "Podpowiedzi startowe" }).count(), 1);
     const [download] = await Promise.all([
       page.waitForEvent("download"),
-      page.getByRole("button", { name: /Eksport odzyskiwania/ }).first().click(),
+      original.getByRole("button", { name: "Eksport odzyskiwania" }).click(),
     ]);
+    assert.equal(download.suggestedFilename(), `layouthero-recovery-${originalId}.json`);
     await download.saveAs(recoveryPath);
     assert.ok(fs.existsSync(recoveryPath), "kopia odzyskiwania nie została pobrana");
     const recoveryJson = JSON.parse(fs.readFileSync(recoveryPath, "utf8"));
@@ -215,9 +238,56 @@ async function run() {
     assert.ok(snapshot && snapshot.documentJson, "kopia odzyskiwania zawiera migawkę dokumentu");
     const docJson = JSON.parse(snapshot.documentJson);
     assert.ok(docJson && docJson.manifest, "migawka zawiera manifest dokumentu");
-    assert.equal(docJson.manifest.revision, recoveryJson.baseRevision);
+    assert.equal(docJson.manifest.revision, snapshot.documentRevision);
     assert.equal(docJson.manifest.revision, recoveryRevision);
     recordStep("export-recovery", { ok: true, path: path.relative(repoDir, recoveryPath), revision: docJson.manifest.revision });
+
+    assert.equal(recoveryJson.projectId, originalId);
+    assert.equal(docJson.manifest.project_id, originalId);
+    assert.equal(docJson.manifest.title, "M1-12 Badanie");
+    assert.ok(docJson.manifest.pages[0].nodes.some(n => n.kind === "frame" && n.name === "Frame 1"));
+    const chooseRecovery = async () => {
+      const [chooser] = await Promise.all([
+        page.waitForEvent("filechooser"),
+        page.getByRole("button", { name: "Odtwórz kopię jako nowy projekt" }).click(),
+      ]);
+      return chooser;
+    };
+    await (await chooseRecovery()).setFiles({ name: "broken.json", mimeType: "application/json", buffer: Buffer.from("{") });
+    await page.getByRole("alert").filter({ hasText: "Nie udało się odtworzyć" }).waitFor();
+    assert.equal(await original.count(), 1);
+    await (await chooseRecovery()).setFiles(recoveryPath);
+    await original.nth(1).waitFor();
+    await page.reload({ waitUntil: "networkidle" });
+    await original.nth(1).waitFor();
+    assert.equal(await original.count(), 2);
+    const copy = original.filter({ hasNot: page.locator(`a[href="/p/${originalId}/plan"]`) });
+    await page.screenshot({ path: path.join(here, "projects-recovery.png"), fullPage: true });
+    const [copyDownload] = await Promise.all([
+      page.waitForEvent("download"),
+      copy.getByRole("button", { name: "Eksport odzyskiwania" }).click(),
+    ]);
+    const copyBundle = JSON.parse(fs.readFileSync(await copyDownload.path(), "utf8"));
+    const restored = JSON.parse(copyBundle.activeSnapshot.documentJson);
+    assert.equal(copyBundle.baseRevision, 1);
+    assert.equal(copyBundle.activeSnapshot.documentRevision, recoveryRevision);
+    assert.notEqual(copyBundle.projectId, originalId);
+    assert.notEqual(copyBundle.documentId, recoveryJson.documentId);
+    assert.deepEqual(restored, {
+      ...docJson,
+      manifest: {
+        ...docJson.manifest,
+        project_id: copyBundle.projectId,
+        document_id: copyBundle.documentId,
+        updated_at: restored.manifest.updated_at,
+      },
+    });
+    await copy.getByRole("link", { name: "Otwórz projekt" }).click();
+    await page.getByRole("navigation", { name: "Workspace stages" }).getByRole("link", { name: "Design", exact: true }).click();
+    await page.getByRole("treeitem", { name: /Frame 1, frame/i }).waitFor();
+    assert.notEqual(new URL(page.url()).pathname, new URL(designUrl).pathname);
+    assert.equal(await revision(page), recoveryRevision);
+    recordStep("restore-copy-after-reload", { ok: true, revision: recoveryRevision });
 
     await page.screenshot({ path: screenshotPath, fullPage: true });
     const misses = server.misses.filter((item) => item !== "/favicon.ico");

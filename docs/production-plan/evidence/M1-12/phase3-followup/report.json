@@ -1,0 +1,195 @@
+{
+  "schema": "layouthero-m1-12-phase3-followup-v1",
+  "ok": true,
+  "startedAt": "2026-12-18T18:39:53.105Z",
+  "finishedAt": "2026-12-18T18:40:00.963Z",
+  "branch": "fix/recovery-ci",
+  "commit": "6b7dc0bd33366c71ef337eb2334d35f54c4b022d",
+  "worktreeNote": "Walkthrough ran with the layout fix applied in the working tree on top of the recorded commit, before the local commit.",
+  "route": "/projects -> /projects/new -> /p/:projectId/plan -> /p/:projectId/design/overview",
+  "chromium": "160.0.8195.19",
+  "profile": {
+    "mode": "fresh temporary persistent Chromium user-data-dir",
+    "removedAfterRun": true
+  },
+  "account": "none",
+  "network": {
+    "externalRequests": [],
+    "consoleErrors": [],
+    "pageErrors": [],
+    "failedUrls": []
+  },
+  "clickPolicy": {
+    "forced": false,
+    "customShortTimeouts": false,
+    "note": "All pointer clicks use Playwright default actionability and default timeout. Narrow check uses a real touchscreen tap."
+  },
+  "pointerBlockedControls": [],
+  "checks": [
+    {
+      "id": "desktop-1440-click",
+      "name": "1440 desktop: layout bounds and real pointer click on Wstaw instancję",
+      "status": "passed",
+      "actual": {
+        "viewport": {
+          "width": 1440,
+          "height": 900
+        },
+        "layout": {
+          "root": {
+            "x": 248,
+            "y": -89,
+            "width": 210,
+            "height": 2058,
+            "right": 458,
+            "bottom": 1969
+          },
+          "button": {
+            "x": 265,
+            "y": 460,
+            "width": 135.16,
+            "height": 39,
+            "right": 400.16,
+            "bottom": 499
+          },
+          "canvas": {
+            "x": 483,
+            "y": -76,
+            "width": 616,
+            "height": 280,
+            "right": 1099,
+            "bottom": 204
+          },
+          "rootScrollWidth": 208,
+          "rootClientWidth": 208,
+          "horizontalOverflow": false,
+          "buttonHorizontallyInsideRoot": true,
+          "buttonCenterHit": {
+            "tag": "BUTTON",
+            "className": "lh-inspector-button",
+            "isButton": true
+          },
+          "tokens": {
+            "layers": "210px",
+            "inspector": "292px"
+          }
+        },
+        "action": "locator.click() default actionability, no force, no custom timeout",
+        "clickElapsedMs": 136,
+        "statusMessage": "Wstawiono instancję komponentu 'Karta komponentu'.",
+        "revisionBefore": 4,
+        "revisionAfter": 5,
+        "insertedLayer": "Karta komponentu Instance, instance"
+      },
+      "evidence": [
+        "phase3-followup/screenshots/01-desktop-1440-before-click.png",
+        "phase3-followup/screenshots/02-desktop-1440-after-click.png",
+        "phase3-followup/screenshots/03-desktop-1440-layers-instance.png"
+      ],
+      "placeholders": []
+    },
+    {
+      "id": "desktop-1440-keyboard",
+      "name": "1440 desktop: keyboard focus + Enter on Wstaw instancję",
+      "status": "passed",
+      "actual": {
+        "mechanism": "focus + Enter",
+        "focusedBeforeEnter": true,
+        "revisionBefore": 5,
+        "revisionAfter": 6,
+        "instanceRowsAfter": 2
+      },
+      "evidence": [],
+      "placeholders": []
+    },
+    {
+      "id": "narrow-390-touch",
+      "name": "390 narrow drawer: layout bounds and real touch tap on Wstaw instancję",
+      "status": "passed",
+      "actual": {
+        "viewport": {
+          "width": 390,
+          "height": 844
+        },
+        "drawer": {
+          "root": {
+            "x": 86.81,
+            "y": 65,
+            "width": 303.19,
+            "height": 779,
+            "right": 390,
+            "bottom": 844
+          },
+          "button": {
+            "x": 102.81,
+            "y": 398,
+            "width": 135.16,
+            "height": 39,
+            "right": 237.97,
+            "bottom": 437
+          },
+          "canvas": {
+            "x": 21,
+            "y": 608,
+            "width": 348,
+            "height": 280,
+            "right": 369,
+            "bottom": 888
+          },
+          "rootScrollWidth": 303,
+          "rootClientWidth": 303,
+          "horizontalOverflow": false,
+          "buttonHorizontallyInsideRoot": true,
+          "buttonCenterHit": {
+            "tag": "BUTTON",
+            "className": "lh-inspector-button",
+            "isButton": true
+          },
+          "tokens": {
+            "layers": "210px",
+            "inspector": "292px"
+          }
+        },
+        "action": "page.touchscreen.tap() at button center",
+        "tapElapsedMs": 84,
+        "statusMessage": "Wstawiono instancję komponentu 'Karta komponentu'.",
+        "revisionBefore": 6,
+        "revisionAfter": 7
+      },
+      "evidence": [
+        "phase3-followup/screenshots/04-narrow-390-before-tap.png",
+        "phase3-followup/screenshots/05-narrow-390-after-tap.png"
+      ],
+      "placeholders": []
+    },
+    {
+      "id": "narrow-390-focus",
+      "name": "390 narrow drawer: insertion visible in Layers and focus restored after Escape",
+      "status": "passed",
+      "actual": {
+        "focusAfterLibraryEscape": {
+          "tag": "BUTTON",
+          "text": "Library",
+          "isLibraryTrigger": true
+        },
+        "instanceRowsInLayersDrawer": 3,
+        "layersDrawerRows": [
+          "Frame 1, frame",
+          "Karta komponentu Instance, instance",
+          "Karta komponentu Instance, instance",
+          "Karta komponentu Instance, instance"
+        ],
+        "focusAfterLayersEscape": {
+          "text": "Layers",
+          "isLayersTrigger": true
+        }
+      },
+      "evidence": [
+        "phase3-followup/screenshots/06-narrow-390-layers-instance.png"
+      ],
+      "placeholders": []
+    }
+  ],
+  "serverMisses": [],
+  "error": null
+}

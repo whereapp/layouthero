@@ -1,13 +1,18 @@
-import type { Document } from "@layouthero/core";
+import type { Document, DocumentHistorySnapshot } from "@layouthero/core";
+import { compareConflictDocuments } from "./conflict.ts";
 import type { IndexedDbCheckpointRepository } from "./indexedDbRepository.ts";
 import {
   DEFAULT_AUTOSAVE_DEBOUNCE_MS,
+  DEFAULT_AUTOSAVE_MAX_WAIT_MS,
   StorageError,
   type CommitResult,
   type ConflictNotification,
+  type CopyNamedPointResult,
   type ExportBackupResult,
+  type JournalBatchInput,
   type LoadedAsset,
   type LoadedProject,
+  type NamedPointSnapshot,
   type ProjectAssetDraft,
   type ProjectAssetList,
   type ProjectSessionLoadOptions,
@@ -27,6 +32,8 @@ export interface ProjectSessionOptions {
   projectId: string;
   initialProject?: LoadedProject;
   autosaveDebounceMs?: number | null;
+  /** Upper bound for continuous edits before an autosave attempt. Ignored when autosave is disabled. */
+  autosaveMaxWaitMs?: number | null;
   onStateChange?: (state: ProjectSessionState) => void;
   onPeerConflict?: (notification: ConflictNotification) => void;
 }
@@ -35,17 +42,25 @@ export class ProjectStorageSession {
   private readonly repository: IndexedDbCheckpointRepository;
   private readonly projectId: string;
   private readonly autosaveDebounceMs: number | null;
+  private readonly autosaveMaxWaitMs: number | null;
   private readonly listeners = new Set<(state: ProjectSessionState) => void>();
   private readonly peerConflictListeners = new Set<(n: ConflictNotification) => void>();
 
   private state: ProjectSessionState | null = null;
+  private history: DocumentHistorySnapshot | null = null;
+  private namedPoints: NamedPointSnapshot[] = [];
+  private pendingJournal: JournalBatchInput[] = [];
+  private journalEpoch = 0;
+  private journalBarrier = false;
   private autosaveTimer: ReturnType<typeof setTimeout> | null = null;
+  private autosaveMaxWaitTimer: ReturnType<typeof setTimeout> | null = null;
   private operationQueue: Promise<void> = Promise.resolve();
   private activeSave: ActiveSaveHandle | null = null;
   private pendingSave: Promise<StorageResult<CommitResult>> | null = null;
   private queuedLoadCount = 0;
   private unsubscribeBroadcast: (() => void) | null = null;
   private localEditSeq = 0;
+  private conflictCompareSeq = 0;
   private disposed = false;
 
   constructor(options: ProjectSessionOptions) {
@@ -55,6 +70,10 @@ export class ProjectStorageSession {
       options.autosaveDebounceMs === undefined
         ? DEFAULT_AUTOSAVE_DEBOUNCE_MS
         : options.autosaveDebounceMs;
+    this.autosaveMaxWaitMs =
+      options.autosaveMaxWaitMs === undefined
+        ? DEFAULT_AUTOSAVE_MAX_WAIT_MS
+        : options.autosaveMaxWaitMs;
 
     if (options.onStateChange) {
       this.listeners.add(options.onStateChange);
@@ -64,6 +83,10 @@ export class ProjectStorageSession {
     }
 
     if (options.initialProject) {
+      this.history = options.initialProject.history
+        ? structuredClone(options.initialProject.history)
+        : null;
+      this.namedPoints = structuredClone(options.initialProject.namedPoints ?? []);
       this.state = {
         projectId: options.initialProject.projectId,
         document: structuredClone(options.initialProject.document),
@@ -73,6 +96,7 @@ export class ProjectStorageSession {
         dirty: false,
         lastSavedAt: options.initialProject.updatedAt,
         lastError: null,
+        conflictComparison: null,
       };
     }
 
@@ -82,8 +106,10 @@ export class ProjectStorageSession {
         this.state = {
           ...this.state,
           status: "conflict",
+          conflictComparison: null,
         };
         this.emitState();
+        void this.refreshConflictComparison();
       }
       for (const listener of [...this.peerConflictListeners]) {
         if (this.disposed) return;
@@ -98,6 +124,10 @@ export class ProjectStorageSession {
 
   getState(): ProjectSessionState | null {
     return this.state ? cloneSessionState(this.state) : null;
+  }
+
+  getNamedPoints(): NamedPointSnapshot[] {
+    return structuredClone(this.namedPoints);
   }
 
   subscribe(listener: (state: ProjectSessionState) => void): () => void {
@@ -120,10 +150,18 @@ export class ProjectStorageSession {
     }
   }
 
-  private clearAutosaveTimer(): void {
+  private clearAutosaveDebounceTimer(): void {
     if (this.autosaveTimer !== null) {
       clearTimeout(this.autosaveTimer);
       this.autosaveTimer = null;
+    }
+  }
+
+  private clearAutosaveTimer(): void {
+    this.clearAutosaveDebounceTimer();
+    if (this.autosaveMaxWaitTimer !== null) {
+      clearTimeout(this.autosaveMaxWaitTimer);
+      this.autosaveMaxWaitTimer = null;
     }
   }
 
@@ -255,6 +293,12 @@ export class ProjectStorageSession {
     }
 
     this.clearAutosaveTimer();
+    this.history = res.value.history ? structuredClone(res.value.history) : null;
+    this.namedPoints = structuredClone(res.value.namedPoints ?? []);
+    this.pendingJournal = [];
+    this.journalEpoch += 1;
+    this.journalBarrier = false;
+    this.conflictCompareSeq += 1;
     this.state = {
       projectId: res.value.projectId,
       document: structuredClone(res.value.document),
@@ -264,14 +308,41 @@ export class ProjectStorageSession {
       dirty: false,
       lastSavedAt: res.value.updatedAt,
       lastError: null,
+      conflictComparison: null,
     };
     this.emitState();
     return res;
   }
 
-  markDirty(nextDocument: Document): void {
+  markDirty(
+    nextDocument: Document,
+    history: DocumentHistorySnapshot | null = null,
+    namedPoints?: readonly NamedPointSnapshot[] | null,
+    journalEntry?: JournalBatchInput | null,
+  ): void {
     if (this.disposed) return;
     this.localEditSeq += 1;
+    this.history = history ? structuredClone(history) : null;
+    if (namedPoints !== undefined) {
+      this.namedPoints = namedPoints ? structuredClone([...namedPoints]) : [];
+    }
+    const previousDocument = this.state?.document ?? null;
+    if (journalEntry) {
+      if (!this.journalBarrier) {
+        this.pendingJournal.push(structuredClone(journalEntry));
+      }
+    } else if (
+      previousDocument &&
+      (previousDocument.manifest.revision !== nextDocument.manifest.revision ||
+        previousDocument.manifest.updated_at !== nextDocument.manifest.updated_at)
+    ) {
+      // Undo, redo, restore or a non-batch document change starts a new
+      // journal boundary. Batches from the abandoned branch must not replay;
+      // later batches wait for the next commit to establish a new baseline.
+      this.pendingJournal = [];
+      this.journalEpoch += 1;
+      this.journalBarrier = true;
+    }
     const prevRevision = this.state?.revision ?? null;
     const prevSavedAt = this.state?.lastSavedAt ?? null;
     this.state = {
@@ -283,15 +354,26 @@ export class ProjectStorageSession {
       dirty: true,
       lastSavedAt: prevSavedAt,
       lastError: null,
+      conflictComparison: null,
     };
     this.emitState();
 
     if (this.autosaveDebounceMs !== null && this.autosaveDebounceMs >= 0) {
-      this.clearAutosaveTimer();
+      this.clearAutosaveDebounceTimer();
       this.autosaveTimer = setTimeout(() => {
         this.autosaveTimer = null;
         void this.save();
       }, this.autosaveDebounceMs);
+      if (
+        this.autosaveMaxWaitTimer === null &&
+        this.autosaveMaxWaitMs !== null &&
+        this.autosaveMaxWaitMs >= 0
+      ) {
+        this.autosaveMaxWaitTimer = setTimeout(() => {
+          this.autosaveMaxWaitTimer = null;
+          void this.save();
+        }, this.autosaveMaxWaitMs);
+      }
     }
   }
 
@@ -362,6 +444,11 @@ export class ProjectStorageSession {
     }
 
     const docSnapshot = structuredClone(this.state.document);
+    const historySnapshot = this.history ? structuredClone(this.history) : null;
+    const namedPointsSnapshot = structuredClone(this.namedPoints);
+    const journalSnapshot = structuredClone(this.pendingJournal);
+    const journalEpochAtStart = this.journalEpoch;
+    const journalCountAtStart = this.pendingJournal.length;
     const expectedRevision = this.state.revision;
     const editSeqAtStart = this.localEditSeq;
 
@@ -374,6 +461,7 @@ export class ProjectStorageSession {
       ...this.state,
       status: "saving",
       lastError: null,
+      conflictComparison: null,
     };
     this.emitState();
 
@@ -395,15 +483,36 @@ export class ProjectStorageSession {
         projectId: this.projectId,
         expectedRevision,
         document: docSnapshot,
+        history: historySnapshot,
+        namedPoints: namedPointsSnapshot,
+        journal: journalSnapshot,
       });
 
       if (!res.ok) {
+        const isConflict =
+          res.error.code === "TAB_CONFLICT" || res.error.code === "REVISION_CONFLICT";
         this.applySaveFailure(res.error);
+        if (isConflict) {
+          await this.refreshConflictComparison();
+        }
         return res;
+      }
+
+      // Remove only the batches included in this commit. Batches added while
+      // the commit was in flight stay pending for the next save.
+      if (this.journalEpoch === journalEpochAtStart) {
+        this.pendingJournal = this.pendingJournal.slice(journalCountAtStart);
       }
 
       // Check whether markDirty happened again while the commit was in-flight.
       const stillDirty = this.localEditSeq !== editSeqAtStart;
+      if (!stillDirty) {
+        this.journalBarrier = false;
+      }
+      if (!stillDirty) {
+        this.history = historySnapshot;
+        this.namedPoints = namedPointsSnapshot;
+      }
 
       this.state = {
         projectId: this.projectId,
@@ -417,6 +526,7 @@ export class ProjectStorageSession {
         dirty: stillDirty,
         lastSavedAt: res.value.updatedAt,
         lastError: null,
+        conflictComparison: null,
       };
       this.emitState();
       return res;
@@ -435,8 +545,55 @@ export class ProjectStorageSession {
       status: isConflict ? "conflict" : "error",
       dirty: true,
       lastError: error,
+      conflictComparison: null,
     };
     this.emitState();
+  }
+
+  private async refreshConflictComparison(): Promise<void> {
+    if (this.disposed || !this.state) return;
+    const seq = ++this.conflictCompareSeq;
+    const editSeqAtStart = this.localEditSeq;
+    const localDocument = structuredClone(this.state.document);
+    const baseStorageRevision = this.state.revision;
+    const res = await this.repository.open(this.projectId);
+    if (this.disposed || seq !== this.conflictCompareSeq) return;
+    if (!this.state || this.state.status !== "conflict") return;
+    if (this.localEditSeq !== editSeqAtStart) return;
+    if (!res.ok) {
+      if (this.state.conflictComparison !== null) {
+        this.state = { ...this.state, conflictComparison: null };
+        this.emitState();
+      }
+      return;
+    }
+    const comparison = compareConflictDocuments({
+      projectId: this.projectId,
+      localDocument,
+      baseStorageRevision,
+      durableDocument: res.value.document,
+      durableStorageRevision: res.value.revision,
+      durableWriterTabId: res.value.writerTabId,
+      durableUpdatedAt: res.value.updatedAt,
+    });
+    this.state = { ...this.state, conflictComparison: comparison };
+    this.emitState();
+  }
+
+  async copyNamedPointToNewProject(
+    pointId: string,
+  ): Promise<StorageResult<CopyNamedPointResult>> {
+    if (this.disposed) {
+      return {
+        ok: false,
+        error: new StorageError("VALIDATION", "Project session is closed"),
+      };
+    }
+    if (this.state?.dirty) {
+      const saved = await this.save();
+      if (!saved.ok) return saved;
+    }
+    return this.repository.copyNamedPoint({ projectId: this.projectId, pointId });
   }
 
   async listAssets(): Promise<StorageResult<ProjectAssetList>> {
@@ -488,6 +645,9 @@ export class ProjectStorageSession {
 
   dispose(): void {
     this.disposed = true;
+    this.pendingJournal = [];
+    this.journalEpoch += 1;
+    this.journalBarrier = false;
     this.clearAutosaveTimer();
     this.unsubscribeBroadcast?.();
     this.unsubscribeBroadcast = null;
@@ -501,6 +661,9 @@ function cloneSessionState(state: ProjectSessionState): ProjectSessionState {
     ...state,
     document: structuredClone(state.document),
     lastError: state.lastError,
+    conflictComparison: state.conflictComparison
+      ? structuredClone(state.conflictComparison)
+      : null,
   };
 }
 

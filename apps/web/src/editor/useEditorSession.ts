@@ -2,14 +2,22 @@ import * as React from "react";
 import type { ApplyResult, CommandResult, Document, DocumentStore } from "@layouthero/core";
 import { applyCanvasCommand } from "../canvas/connectCanvas.ts";
 import type { CanvasBatch } from "../canvas/types.ts";
-import type { ProjectSessionState, ProjectStorageSession } from "../storage/index.ts";
+import type {
+  JournalBatchInput,
+  NamedPointSnapshot,
+  ProjectSessionState,
+  ProjectStorageSession,
+} from "../storage/index.ts";
 import {
   appendHistory,
+  compareRevisionDocuments,
   countNodes,
   labelForOperations,
   nameRevision,
   openHistory,
   planRestore,
+  upsertNamedPoint,
+  type RevisionComparison,
   type SessionHistoryEntry,
 } from "./history.ts";
 import { commandConflictMessage, isBlockingCommandCode, storageStatusText } from "./messages.ts";
@@ -22,6 +30,7 @@ export interface EditorSession {
   undoTarget: number | null;
   historyUnavailable: boolean;
   history: SessionHistoryEntry[];
+  namedPoints: NamedPointSnapshot[];
   conflict: string | null;
   notice: string | null;
   apply: (batch: CanvasBatch) => CommandResult<ApplyResult>;
@@ -30,8 +39,21 @@ export interface EditorSession {
   save: () => void;
   notify: (message: string) => void;
   nameCheckpoint: (name: string) => string | null;
+  copyNamedPoint: (pointId: string) => Promise<CopyNamedPointOutcome>;
   restore: (entryId: string) => void;
+  /** Read-only compare of the current document with a stored revision snapshot. */
+  compareRevision: (revision: number) => RevisionComparison | null;
 }
+
+export type CopyNamedPointOutcome =
+  | {
+      ok: true;
+      projectId: string;
+      pageId: string;
+      title: string;
+      copiedAssetHashes: string[];
+    }
+  | { ok: false; message: string };
 
 interface StackSnapshot {
   undo: number;
@@ -44,19 +66,77 @@ export function useEditorSession(
   session: ProjectStorageSession,
   setDocument: (document: Document) => void,
 ): EditorSession {
+  const initialHistoryRef = React.useRef<ReturnType<DocumentStore["exportHistory"]> | null>(null);
+  if (initialHistoryRef.current === null) {
+    initialHistoryRef.current = store.exportHistory();
+  }
+  const initialHistory = initialHistoryRef.current;
+
   const [storage, setStorage] = React.useState<ProjectSessionState | null>(() => session.getState());
-  const [history, setHistory] = React.useState<SessionHistoryEntry[]>(() => openHistory(store.getDocument()));
+  const [history, setHistory] = React.useState<SessionHistoryEntry[]>(() =>
+    openHistory(store.getDocument(), initialHistory),
+  );
+  const [namedPoints, setNamedPoints] = React.useState<NamedPointSnapshot[]>(() =>
+    session.getNamedPoints(),
+  );
+  const namedPointsRef = React.useRef(namedPoints);
+  namedPointsRef.current = namedPoints;
   const [revision, setRevision] = React.useState(() => store.getRevision());
-  const [stacks, setStacks] = React.useState<StackSnapshot>({ undo: 0, redo: 0, undoTarget: null });
+  const [stacks, setStacks] = React.useState<StackSnapshot>(() => ({
+    undo: initialHistory.past.length,
+    redo: initialHistory.future.length,
+    undoTarget: initialHistory.past.at(-1)?.target_revision ?? null,
+  }));
   const [conflict, setConflict] = React.useState<string | null>(null);
   const [notice, setNotice] = React.useState<string | null>(null);
-  const [historyUnavailable] = React.useState(() => store.getRevision() > 1);
-  const undoTargets = React.useRef<number[]>([]);
-  const redoTargets = React.useRef<number[]>([]);
+  const [historyUnavailable] = React.useState(
+    () => store.getRevision() > 1 && initialHistory.past.length + initialHistory.future.length === 0,
+  );
+  const undoTargets = React.useRef<number[]>(initialHistory.past.map((entry) => entry.target_revision));
+  const redoTargets = React.useRef<number[]>(initialHistory.future.map((entry) => entry.target_revision));
   const historyRef = React.useRef(history);
   historyRef.current = history;
 
-  React.useEffect(() => session.subscribe(setStorage), [session]);
+  const snapshotDocument = React.useCallback(
+    (revision: number): Document | null => {
+      const currentDocument = store.getDocument();
+      if (currentDocument.manifest.revision === revision) return currentDocument;
+      const snapshot = store.exportHistory();
+      for (const entry of snapshot.future) {
+        if (entry.target_revision === revision) return structuredClone(entry.document);
+      }
+      for (const entry of snapshot.past) {
+        if (entry.target_revision === revision) return structuredClone(entry.document);
+      }
+      const point = namedPointsRef.current.find((entry) => entry.revision === revision);
+      return point ? structuredClone(point.document) : null;
+    },
+    [store],
+  );
+
+  const compareRevision = React.useCallback(
+    (revision: number): RevisionComparison | null => {
+      const currentDocument = store.getDocument();
+      const selectedDocument = snapshotDocument(revision);
+      if (!selectedDocument) return null;
+      return compareRevisionDocuments(
+        { revision: currentDocument.manifest.revision, document: currentDocument },
+        { revision, document: selectedDocument },
+      );
+    },
+    [snapshotDocument, store],
+  );
+
+  React.useEffect(
+    () =>
+      session.subscribe((next) => {
+        setStorage(next);
+        const storedPoints = session.getNamedPoints();
+        namedPointsRef.current = storedPoints;
+        setNamedPoints(storedPoints);
+      }),
+    [session],
+  );
 
   const publishStacks = React.useCallback(() => {
     setStacks({
@@ -67,18 +147,27 @@ export function useEditorSession(
   }, []);
 
   const persist = React.useCallback(
-    (document: Document) => {
-      session.markDirty(document);
-      void session.save();
+    (
+      document: Document,
+      points: NamedPointSnapshot[] = namedPointsRef.current,
+      immediate = false,
+      journalEntry: JournalBatchInput | null = null,
+    ) => {
+      const snapshot = store.exportHistory();
+      undoTargets.current = snapshot.past.map((entry) => entry.target_revision);
+      redoTargets.current = snapshot.future.map((entry) => entry.target_revision);
+      publishStacks();
+      session.markDirty(document, snapshot, points, journalEntry);
+      if (immediate) void session.save();
     },
-    [session],
+    [publishStacks, session, store],
   );
 
   const publishDocument = React.useCallback(
-    (document: Document) => {
+    (document: Document, journalEntry: JournalBatchInput | null = null) => {
       setDocument(document);
       setRevision(document.manifest.revision);
-      persist(document);
+      persist(document, namedPointsRef.current, false, journalEntry);
     },
     [persist, setDocument],
   );
@@ -104,9 +193,6 @@ export function useEditorSession(
         }
         return;
       }
-      undoTargets.current.pop();
-      redoTargets.current.push(before);
-      publishStacks();
       const document = store.getDocument();
       setHistory((current) =>
         appendHistory(current, {
@@ -145,9 +231,6 @@ export function useEditorSession(
       }
       return;
     }
-    redoTargets.current.pop();
-    undoTargets.current.push(before);
-    publishStacks();
     const document = store.getDocument();
     setHistory((current) =>
       appendHistory(current, {
@@ -174,11 +257,6 @@ export function useEditorSession(
         }
         return result;
       }
-      if (typeof result.value.undo_ref === "number") {
-        undoTargets.current.push(result.value.undo_ref);
-      }
-      redoTargets.current = [];
-      publishStacks();
       const document = store.getDocument();
       setHistory((current) =>
         appendHistory(current, {
@@ -191,10 +269,15 @@ export function useEditorSession(
       );
       setConflict(null);
       setNotice(null);
-      publishDocument(document);
+      publishDocument(document, {
+        baseRevision: batch.expected_revision,
+        operations: structuredClone(batch.operations),
+        idempotencyKey: batch.idempotency_key ?? null,
+        updatedAt: document.manifest.updated_at,
+      });
       return result;
     },
-    [publishDocument, publishStacks, store],
+    [publishDocument, store],
   );
 
   const save = React.useCallback(() => {
@@ -216,13 +299,65 @@ export function useEditorSession(
 
   const nameCheckpoint = React.useCallback(
     (rawName: string): string | null => {
-      const result = nameRevision(historyRef.current, store.getRevision(), rawName);
+      const revision = store.getRevision();
+      const result = nameRevision(historyRef.current, revision, rawName);
       if (!result.ok) return result.message;
+      const pointResult = upsertNamedPoint(namedPointsRef.current, {
+        name: result.name,
+        document: store.getDocument(),
+        revision,
+        createdAt: new Date().toISOString(),
+      });
+      if (!pointResult.ok) return pointResult.message;
+      historyRef.current = result.log;
+      namedPointsRef.current = pointResult.points;
       setHistory(result.log);
-      setNotice(`Nazwano punkt „${result.name}” przy rewizji ${store.getRevision()}.`);
+      setNamedPoints(pointResult.points);
+      setConflict(null);
+      setNotice(`Nazwano punkt „${result.name}” przy rewizji ${revision}.`);
+      persist(store.getDocument(), pointResult.points, true);
       return null;
     },
-    [store],
+    [persist, store],
+  );
+
+  const copyNamedPoint = React.useCallback(
+    async (pointId: string): Promise<CopyNamedPointOutcome> => {
+      const state = session.getState();
+      if (state?.status === "conflict") {
+        const message = storageStatusText(state).text;
+        setConflict(message);
+        setNotice(null);
+        return { ok: false, message };
+      }
+      const result = await session.copyNamedPointToNewProject(pointId);
+      if (!result.ok) {
+        const message = commandConflictMessage(result.error) ?? result.error.message;
+        if (isBlockingCommandCode(result.error.code)) {
+          setConflict(message);
+          setNotice(null);
+        } else {
+          setNotice(message);
+        }
+        return { ok: false, message };
+      }
+      const pageId = result.value.project.document.manifest.pages[0]?.id.value;
+      if (!pageId) {
+        return { ok: false, message: "Kopia projektu nie zawiera żadnej strony." };
+      }
+      setConflict(null);
+      setNotice(
+        `Utworzono kopię projektu „${result.value.project.title}” z punktu „${result.value.pointName}”.`,
+      );
+      return {
+        ok: true,
+        projectId: result.value.project.projectId,
+        pageId,
+        title: result.value.project.title,
+        copiedAssetHashes: result.value.copiedAssetHashes,
+      };
+    },
+    [session],
   );
 
   const restore = React.useCallback(
@@ -251,7 +386,7 @@ export function useEditorSession(
       });
       if (!result.ok) {
         const unavailable =
-          "Ten punkt nie jest w dostępnej historii sesji. Po ponownym otwarciu zostaje tylko bieżąca rewizja.";
+          "Ten punkt nie należy do dostępnej historii cofania i ponawiania.";
         const message =
           result.error.code === "NOTHING_TO_UNDO"
             ? unavailable
@@ -265,9 +400,6 @@ export function useEditorSession(
         }
         return;
       }
-      undoTargets.current.push(before);
-      redoTargets.current = [];
-      publishStacks();
       const document = store.getDocument();
       setHistory((current) =>
         appendHistory(current, {
@@ -282,7 +414,7 @@ export function useEditorSession(
       setNotice(`Przywrócono rewizję ${plan.targetRevision} jako nową rewizję ${result.value.revision}.`);
       publishDocument(document);
     },
-    [publishDocument, publishStacks, session, store],
+    [publishDocument, session, store],
   );
 
   return {
@@ -293,6 +425,7 @@ export function useEditorSession(
     undoTarget: stacks.undoTarget,
     historyUnavailable,
     history,
+    namedPoints,
     conflict,
     notice,
     apply,
@@ -301,6 +434,8 @@ export function useEditorSession(
     save,
     notify,
     nameCheckpoint,
+    copyNamedPoint,
     restore,
+    compareRevision,
   };
 }

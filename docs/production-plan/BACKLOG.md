@@ -12,13 +12,13 @@
 | M1-03 | Atomic commands and revision history | M1-02 | Batch atomicity, undo/redo, conflict, idempotency and fuzz tests pass. | — |
 | M1-04 | Renderer/layout adapter and headless rendering | M1-03 | Render same fixture in browser and headless with documented tolerances. | — |
 | M1-05 | Cloud Studio shell and base component stories | M1-01 | Five-stage shell, theme, accessible controls, responsive drawers, screenshot states; no fake routes. | — |
-| M1-06 | Local storage and recovery | M1-03 | Save/reopen/export recovery on simulated error, quota and two-tab conflict. | — |
+| M1-06 | Local storage and recovery | M1-03 | Save/reopen/export recovery on simulated error, quota and two-tab conflict. [RS01 autosave-boundary evidence](evidence/RS01/README.md); [RS02 operation-journal replay/corrupt-tail evidence](evidence/RS02/README.md); [RS06 two-tab stale-copy evidence](evidence/RS06/README.md); [RS12 quota/recovery/retry evidence](evidence/RS12/README.md). | — |
 | M1-07 | Projects and local onboarding | M1-05, M1-06 | Create blank project offline, skip AI, recent/open/rename/delete with recovery. | 1, 2, 3, 4, 7, 8, 10, 11 |
 | M1-08 | Canvas, viewport and selection | M1-04, M1-05 | Pan/zoom, create frame, selection handles, fit and keyboard accessible tree. | 18 |
 | M1-09 | Layers, text, shapes and inspector | M1-08, M1-03 | Create/edit/reorder/lock/hide text, frames, rect/ellipse, undo and keyboard alternatives; advanced pen deferred. | 19, 22, 23 |
-| M1-10 | Commands, history and shortcuts | M1-09, M1-06 | Undo/redo/history restoration as new revision; command search and editor focus. | 28, 29 |
+| M1-10 | Commands, history and shortcuts | M1-09, M1-06 | Undo/redo/history restoration as new revision; command search and editor focus. [Local RS03 restart-undo evidence](evidence/RS03/README.md); [local RS04 named-point branch/copy evidence](evidence/RS04/README.md). | 28, 29 |
 | M1-11 | SDK/CLI local vertical slice | M1-04, M1-06 | CLI init/inspect/apply dry-run/render, JSON output, no account, root isolation. | — |
-| M1-12 | Core workflow gate | M1-07, M1-10, M1-11 | End-to-end new/edit/save/reopen/undo and headless render with CI evidence. | — |
+| M1-12 | Core workflow gate | M1-07, M1-10, M1-11 | End-to-end new/edit/save/reopen/undo and headless render with CI evidence. [Local evidence; K11/CI gate still open](evidence/M1-12/README.md), [local phase-4 page create/rename/switch Chromium evidence](evidence/M1-12/phase4/README.md). [Local RS03 Chromium restart evidence](evidence/RS03/README.md), [local RS04 named-point branch/copy evidence](evidence/RS04/README.md) and [local RS06 Chromium two-tab conflict evidence](evidence/RS06/README.md); these do not close M1-12. | — |
 | M2-01 | Auto layout and sizing | M1-12 | Nested rows/columns, padding/gap, fixed/fill/hug; deterministic at widths and undo. | 20 |
 | M2-02 | Assets and safe import/export archive | M1-12 | Asset hash, sanitized SVG, PNG/JPEG, package round trip, import diagnostics. | 6, 25 |
 | M2-03 | Token schema, alias and themes | M1-12 | Typed token aliases and cycle rejection, light/dark artwork themes separate from chrome. | 43, 44, 45, 46 |

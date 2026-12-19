@@ -36,6 +36,7 @@ import {
 export type Revision = number;
 export type UndoRef = number | null;
 export type IdempotencyKey = string;
+export const DEFAULT_MAX_HISTORY_ENTRIES = 50;
 
 export type ActorKind = "owner" | "editor" | "viewer" | "ai_agent" | "mcp_tool" | "plugin";
 export type PermissionScope = "preview" | "write" | "undo_redo";
@@ -261,9 +262,22 @@ export interface OperationDetachInstance {
   instance_id: Id;
 }
 
+export interface OperationCreatePage {
+  kind: "CreatePage";
+  id: Id;
+  name: string;
+}
+
+export interface OperationRenamePage {
+  kind: "RenamePage";
+  id: Id;
+  name: string;
+}
+
 export interface OperationCreateNode {
   kind: "CreateNode";
   node: Node;
+  page_id?: Id | null;
 }
 
 export interface OperationUpdateNode {
@@ -297,6 +311,8 @@ export interface OperationSetStyle {
 }
 
 export type Operation =
+  | OperationCreatePage
+  | OperationRenamePage
   | OperationCreateNode
   | OperationUpdateNode
   | OperationMoveNode
@@ -397,11 +413,33 @@ interface ContainerLoc {
   index: number;
 }
 
-interface HistoryEntry {
+export interface DocumentHistoryEntry {
   document: Document;
   target_revision: Revision;
   changed_ids: Id[];
   idempotency_key?: string;
+}
+
+export interface DocumentHistorySnapshot {
+  past: DocumentHistoryEntry[];
+  future: DocumentHistoryEntry[];
+}
+
+function isHistoryEntry(raw: unknown): raw is DocumentHistoryEntry {
+  if (!raw || typeof raw !== "object") return false;
+  const entry = raw as Partial<DocumentHistoryEntry>;
+  if (!Number.isSafeInteger(entry.target_revision) || (entry.target_revision ?? 0) < 1) return false;
+  if (!Array.isArray(entry.changed_ids)) return false;
+  if (!entry.changed_ids.every((id) => typeof id?.value === "string" && id.value.length > 0)) return false;
+  if (entry.idempotency_key !== undefined && typeof entry.idempotency_key !== "string") return false;
+  if (!entry.document || typeof entry.document !== "object") return false;
+  return entry.document.manifest?.revision === entry.target_revision;
+}
+
+function cloneHistoryEntries(raw: unknown, maxEntries: number): DocumentHistoryEntry[] {
+  if (!Array.isArray(raw) || maxEntries <= 0) return [];
+  const valid = raw.filter(isHistoryEntry).map((entry) => deepClone(entry));
+  return valid.slice(-maxEntries);
 }
 
 interface IdempotencyEntry {
@@ -444,6 +482,18 @@ function deepClone<T>(value: T): T {
     out[key] = deepClone((value as Record<string, unknown>)[key]);
   }
   return out as T;
+}
+
+const MAX_PAGE_NAME_LENGTH = 80;
+
+function validatePageName(name: unknown): string | null {
+  if (typeof name !== "string") return "Page name must be a string";
+  const trimmed = name.trim();
+  if (trimmed.length === 0) return "Page name cannot be empty";
+  if (trimmed.length > MAX_PAGE_NAME_LENGTH) {
+    return `Page name cannot exceed ${MAX_PAGE_NAME_LENGTH} characters`;
+  }
+  return null;
 }
 
 function idExistsInDocument(doc: Document, id: Id): boolean {
@@ -624,6 +674,24 @@ function computePreviewDiff(prev: Document, next: Document): PreviewDiff {
   const removed_ids: Id[] = [];
   const modified_ids: Id[] = [];
 
+  // Compare page identity and name only. Node edits already appear through the node diff
+  // and must not also report the containing page as modified.
+  const prevPages = new Map(prev.manifest.pages.map((page) => [page.id.value, page]));
+  const nextPages = new Map(next.manifest.pages.map((page) => [page.id.value, page]));
+  for (const [idStr, nextPage] of nextPages.entries()) {
+    const prevPage = prevPages.get(idStr);
+    if (!prevPage) {
+      added_ids.push(nextPage.id);
+    } else if (prevPage.name !== nextPage.name) {
+      modified_ids.push(nextPage.id);
+    }
+  }
+  for (const [idStr, prevPage] of prevPages.entries()) {
+    if (!nextPages.has(idStr)) {
+      removed_ids.push(prevPage.id);
+    }
+  }
+
   for (const [idStr, nextNode] of nextMap.entries()) {
     const prevNode = prevMap.get(idStr);
     if (!prevNode) {
@@ -694,6 +762,9 @@ function computePreviewDiff(prev: Document, next: Document): PreviewDiff {
 function collectTargetIds(operations: Operation[]): Id[] {
   return operations.map((op) => {
     switch (op.kind) {
+      case "CreatePage":
+      case "RenamePage":
+        return op.id;
       case "CreateNode":
         return op.node.id;
       case "CreateToken":
@@ -719,6 +790,8 @@ function collectTargetIds(operations: Operation[]): Id[] {
 
 export interface DocumentStoreOptions {
   document: Document;
+  history?: DocumentHistorySnapshot;
+  maxHistoryEntries?: number;
   defaultActor?: Actor;
   permissionHook?: PermissionHook;
 }
@@ -738,8 +811,9 @@ export interface RestoreOptions {
 export class DocumentStore {
   private currentDoc: Document;
   private revision: Revision;
-  private past: HistoryEntry[];
-  private future: HistoryEntry[];
+  private past: DocumentHistoryEntry[];
+  private future: DocumentHistoryEntry[];
+  private readonly maxHistoryEntries: number;
   private idempotent: Map<string, IdempotencyEntry>;
   private deletedIds: Set<string>;
   private consumedApprovals: Set<string>;
@@ -756,10 +830,18 @@ export class DocumentStore {
         validation.error.details
       );
     }
+    const maxHistory = options.maxHistoryEntries ?? DEFAULT_MAX_HISTORY_ENTRIES;
+    if (!Number.isInteger(maxHistory) || maxHistory < 0) {
+      throw commandError(
+        "VALIDATION",
+        `maxHistoryEntries must be a non-negative integer, got ${String(options.maxHistoryEntries)}`
+      );
+    }
     this.currentDoc = initial;
     this.revision = initial.manifest.revision;
-    this.past = [];
-    this.future = [];
+    this.maxHistoryEntries = maxHistory;
+    this.past = cloneHistoryEntries(options.history?.past, maxHistory);
+    this.future = cloneHistoryEntries(options.history?.future, maxHistory);
     this.idempotent = new Map();
     this.deletedIds = new Set();
     this.consumedApprovals = new Set();
@@ -787,6 +869,11 @@ export class DocumentStore {
 
   setDefaultActor(actor: Actor): void {
     this.defaultActor = deepClone(actor);
+  }
+
+  /// Export the bounded undo/redo cursor for persistence, with no shared references.
+  exportHistory(): DocumentHistorySnapshot {
+    return deepClone({ past: this.past, future: this.future });
   }
 
   /// Apply a validated batch atomically.
@@ -927,6 +1014,7 @@ export class DocumentStore {
       changed_ids: deepClone(changedIds),
       idempotency_key: cacheKey,
     });
+    this.trimPast();
     this.future = [];
     this.currentDoc = next;
     this.revision = newRevision;
@@ -1087,6 +1175,7 @@ export class DocumentStore {
       changed_ids: deepClone(entry.changed_ids),
       idempotency_key: entry.idempotency_key,
     });
+    this.trimFuture();
     this.currentDoc = next;
     this.revision = newRevision;
 
@@ -1178,6 +1267,7 @@ export class DocumentStore {
       changed_ids: deepClone(entry.changed_ids),
       idempotency_key: entry.idempotency_key,
     });
+    this.trimPast();
     this.currentDoc = next;
     this.revision = newRevision;
 
@@ -1281,6 +1371,7 @@ export class DocumentStore {
       target_revision: priorRevision,
       changed_ids: deepClone(changedIds),
     });
+    this.trimPast();
     this.future = [];
     this.currentDoc = next;
     this.revision = newRevision;
@@ -1295,7 +1386,15 @@ export class DocumentStore {
     };
   }
 
-  private findHistorySnapshot(target: Revision): HistoryEntry | null {
+  private trimPast(): void {
+    this.past = this.maxHistoryEntries === 0 ? [] : this.past.slice(-this.maxHistoryEntries);
+  }
+
+  private trimFuture(): void {
+    this.future = this.maxHistoryEntries === 0 ? [] : this.future.slice(-this.maxHistoryEntries);
+  }
+
+  private findHistorySnapshot(target: Revision): DocumentHistoryEntry | null {
     for (let i = this.past.length - 1; i >= 0; i -= 1) {
       const entry = this.past[i];
       if (entry?.target_revision === target) return entry;
@@ -1375,6 +1474,40 @@ export class DocumentStore {
     batchDeleted: Set<string>
   ): CommandError | null {
     switch (op.kind) {
+      case "CreatePage": {
+        const nameError = validatePageName(op.name);
+        if (nameError) {
+          return commandError("VALIDATION", nameError, { id: op.id.value });
+        }
+        if (idExistsInDocument(doc, op.id) || batchDeleted.has(op.id.value)) {
+          return commandError("VALIDATION", `Duplicate or deleted page id ${op.id.value}`, {
+            id: op.id.value,
+          });
+        }
+        doc.manifest.pages.push({
+          id: deepClone(op.id),
+          name: op.name.trim(),
+          nodes: [],
+          ordered_root_ids: [],
+        });
+        changedIds.push(deepClone(op.id));
+        return null;
+      }
+      case "RenamePage": {
+        const nameError = validatePageName(op.name);
+        if (nameError) {
+          return commandError("VALIDATION", nameError, { id: op.id.value });
+        }
+        const page = doc.manifest.pages.find((item) => item.id.value === op.id.value);
+        if (!page) {
+          return commandError("NODE_NOT_FOUND", `Page ${op.id.value} not found`, {
+            id: op.id.value,
+          });
+        }
+        page.name = op.name.trim();
+        changedIds.push(deepClone(op.id));
+        return null;
+      }
       case "CreateNode": {
         if (idExistsInDocument(doc, op.node.id) || batchDeleted.has(op.node.id.value)) {
           return commandError(
@@ -1405,7 +1538,15 @@ export class DocumentStore {
           if (doc.manifest.pages.length === 0) {
             return commandError("VALIDATION", "Document has no pages");
           }
-          const page = doc.manifest.pages[0]!;
+          const pageIdx = op.page_id
+            ? doc.manifest.pages.findIndex((p) => p.id.value === op.page_id!.value)
+            : 0;
+          if (pageIdx < 0) {
+            return commandError("NODE_NOT_FOUND", `Page ${op.page_id!.value} not found`, {
+              id: op.page_id!.value,
+            });
+          }
+          const page = doc.manifest.pages[pageIdx]!;
           page.nodes.push(newNode);
           if (!page.ordered_root_ids.some((r) => r.value === newNode.id.value)) {
             page.ordered_root_ids.push(deepClone(newNode.id));

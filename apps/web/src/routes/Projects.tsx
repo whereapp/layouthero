@@ -1,33 +1,88 @@
+import { OnboardingHints } from "../components/OnboardingHints";
+import { modifierLabel } from "../editor/commands";
 import * as React from "react";
 import { Link, useNavigate } from "react-router-dom";
 import { Button } from "../components/Button";
 import { Drawer } from "../components/Drawer";
 import { useProjects } from "../hooks/useProjects";
 import { formatDateShort } from "./projects/formatDateShort";
-import { type IndexedDbCheckpointRepository } from "../storage/index.ts";
+import { ProjectThumbnail } from "../projects/ProjectThumbnail";
+import { filterAndSortProjects, PROJECT_SORT_OPTIONS, type ProjectSortMode } from "../projects/projectList";
+import { projectThumbnailKey, useProjectThumbnails } from "../projects/useProjectThumbnails";
+import {
+  createCheckpointRepository,
+  type IndexedDbCheckpointRepository,
+  type TrashedProjectSummary,
+} from "../storage/index.ts";
+import type { RustRenderer } from "@layouthero/renderer";
+import { effectiveArtworkTheme, type ArtworkTheme } from "@layouthero/core";
 import { StarterTemplatePicker, type StarterSelection } from "../components/StarterTemplatePicker";
 import { getStarterKit, instantiateStarterKit, starterKitAssetDrafts } from "../kits/starterKits";
 
-export const Projects: React.FC<{ repository?: IndexedDbCheckpointRepository }> = ({
-  repository,
-}) => {
+export const Projects: React.FC<{
+  repository?: IndexedDbCheckpointRepository;
+  loadRenderer?: (signal?: AbortSignal) => Promise<RustRenderer>;
+}> = ({ repository, loadRenderer }) => {
+  const thumbnailRepository = React.useMemo(
+    () => repository ?? createCheckpointRepository(),
+    [repository],
+  );
   const {
     summaries,
+    trash,
     loading,
     status,
     error,
+    openProject,
     renameProject,
-    deleteProject,
+    updateProjectSettings,
+    duplicateProject,
+    moveProjectToTrash,
+    restoreFromTrash,
+    deleteTrashedProject,
+    restoreCopy,
     exportRecoveryJson,
-  } = useProjects({ repository });
+  } = useProjects({ repository: thumbnailRepository });
 
   const [renameOpen, setRenameOpen] = React.useState<string | null>(null);
   const [renameTitle, setRenameTitle] = React.useState("");
   const [renamePendingId, setRenamePendingId] = React.useState<string | null>(null);
+  const [settingsOpen, setSettingsOpen] = React.useState<{
+    projectId: string;
+    expectedRevision: number;
+    originalTitle: string;
+    originalTheme: ArtworkTheme;
+  } | null>(null);
+  const [settingsTitle, setSettingsTitle] = React.useState("");
+  const [settingsTheme, setSettingsTheme] = React.useState<ArtworkTheme>("light");
+  const [settingsPending, setSettingsPending] = React.useState(false);
+  const closeSettings = React.useCallback(() => {
+    setSettingsOpen(null);
+  }, []);
+  const [duplicateOpen, setDuplicateOpen] = React.useState<string | null>(null);
+  const [duplicateTitle, setDuplicateTitle] = React.useState("");
+  const [duplicatePendingId, setDuplicatePendingId] = React.useState<string | null>(null);
   const [deleteOpen, setDeleteOpen] = React.useState<string | null>(null);
+  const [trashDeleteOpen, setTrashDeleteOpen] = React.useState<string | null>(null);
+  const [notice, setNotice] = React.useState<string | null>(null);
+  const recoveryInput = React.useRef<HTMLInputElement>(null);
   const [exporting, setExporting] = React.useState<string | null>(null);
+  const [searchQuery, setSearchQuery] = React.useState("");
+  const [sortMode, setSortMode] = React.useState<ProjectSortMode>("updated-desc");
+
+  const displayedProjects = React.useMemo(
+    () => filterAndSortProjects(summaries, searchQuery, sortMode),
+    [searchQuery, sortMode, summaries],
+  );
+  const thumbnails = useProjectThumbnails({
+    repository: thumbnailRepository,
+    summaries: displayedProjects,
+    loadRenderer,
+  });
+  const trimmedQuery = searchQuery.trim();
 
   const summaryFor = (projectId: string) => summaries.find((s) => s.projectId === projectId);
+  const trashFor = (projectId: string) => trash.find((item) => item.projectId === projectId);
 
   const handleRenameSubmit = async (event: React.FormEvent) => {
     event.preventDefault();
@@ -36,6 +91,7 @@ export const Projects: React.FC<{ repository?: IndexedDbCheckpointRepository }> 
     const summary = summaryFor(projectId);
     if (!summary) return;
     setRenamePendingId(projectId);
+    setNotice(null);
     const ok = await renameProject(projectId, summary.revision, renameTitle);
     if (ok) {
       setRenameOpen(null);
@@ -44,15 +100,101 @@ export const Projects: React.FC<{ repository?: IndexedDbCheckpointRepository }> 
     setRenamePendingId(null);
   };
 
+  const handleOpenSettings = async (projectId: string) => {
+    setNotice(null);
+    const loaded = await openProject(projectId);
+    if (!loaded) return;
+    const theme = effectiveArtworkTheme(loaded.document);
+    setSettingsOpen({
+      projectId,
+      expectedRevision: loaded.revision,
+      originalTitle: loaded.title,
+      originalTheme: theme,
+    });
+    setSettingsTitle(loaded.title);
+    setSettingsTheme(theme);
+  };
+
+  const handleSettingsSubmit = async (event: React.FormEvent) => {
+    event.preventDefault();
+    const draft = settingsOpen;
+    if (!draft) return;
+    const title = settingsTitle.trim();
+    if (!title) return;
+    setSettingsPending(true);
+    setNotice(null);
+    const result = await updateProjectSettings(draft.projectId, draft.expectedRevision, {
+      ...(title !== draft.originalTitle ? { title } : {}),
+      ...(settingsTheme !== draft.originalTheme ? { artworkTheme: settingsTheme } : {}),
+    });
+    setSettingsPending(false);
+    if (result) {
+      setSettingsOpen(null);
+      setNotice(
+        `Zapisano ustawienia projektu „${result.title}”. Motyw grafiki projektu jest osobny od motywu i gęstości interfejsu.`,
+      );
+    }
+  };
+
+  const handleDuplicateSubmit = async (event: React.FormEvent) => {
+    event.preventDefault();
+    const projectId = duplicateOpen;
+    if (!projectId) return;
+    const summary = summaryFor(projectId);
+    if (!summary) return;
+    setDuplicatePendingId(projectId);
+    setNotice(null);
+    const result = await duplicateProject(projectId, summary.revision, duplicateTitle);
+    setDuplicatePendingId(null);
+    if (result) {
+      setDuplicateOpen(null);
+      setDuplicateTitle("");
+      setNotice(
+        result.titleAdjusted
+          ? `Utworzono kopię „${result.project.title}”. Nazwa była zajęta, więc dodano unikalny numer.`
+          : `Utworzono kopię „${result.project.title}”. Oryginał pozostał bez zmian.`,
+      );
+    }
+  };
+
   const handleDeleteConfirm = async () => {
     const projectId = deleteOpen;
     if (!projectId) return;
     const summary = summaryFor(projectId);
     if (!summary) return;
     setDeleteOpen(null);
-    const ok = await deleteProject(projectId, summary.revision);
+    setNotice(null);
+    const ok = await moveProjectToTrash(projectId, summary.revision);
     if (!ok) {
       setDeleteOpen(projectId);
+    } else {
+      setNotice(`Projekt „${summary.title}” przeniesiono do kosza. Możesz go przywrócić.`);
+    }
+  };
+
+  const handleRestoreFromTrash = async (item: TrashedProjectSummary) => {
+    setNotice(null);
+    const result = await restoreFromTrash(item.projectId, item.trashRevision);
+    if (!result) return;
+    setNotice(
+      result.titleAdjusted
+        ? `Przywrócono projekt jako „${result.project.title}”. Nazwa „${result.originalTitle}” była zajęta, więc istniejące projekty pozostały bez zmian.`
+        : `Przywrócono projekt „${result.project.title}”.`,
+    );
+  };
+
+  const handleTrashDeleteConfirm = async () => {
+    const projectId = trashDeleteOpen;
+    if (!projectId) return;
+    const item = trashFor(projectId);
+    if (!item) return;
+    setTrashDeleteOpen(null);
+    setNotice(null);
+    const ok = await deleteTrashedProject(projectId, item.trashRevision);
+    if (!ok) {
+      setTrashDeleteOpen(projectId);
+    } else {
+      setNotice(`Bezpowrotnie usunięto projekt „${item.title}” z kosza.`);
     }
   };
 
@@ -88,12 +230,32 @@ export const Projects: React.FC<{ repository?: IndexedDbCheckpointRepository }> 
           >
             Utwórz projekt
           </Link>
+          <button type="button" className="lh-button lh-button--ghost lh-button--comfortable"
+            disabled={status === "saving"} onClick={() => recoveryInput.current?.click()}>
+            Odtwórz kopię jako nowy projekt
+          </button>
+          <input ref={recoveryInput} hidden aria-label="Plik kopii odzyskiwania" type="file" accept=".json,application/json" disabled={status === "saving"}
+              onChange={(event) => {
+                const file = event.currentTarget.files?.[0];
+                event.currentTarget.value = "";
+                if (file) void restoreCopy(file);
+              }}
+            />
         </div>
       </div>
 
       {error && (
         <div className="lh-projects-banner lh-banner--error" role="alert">
           {error}
+        </div>
+      )}
+      {notice && (
+        <div
+          className="lh-projects-banner lh-banner--notice"
+          role="status"
+          data-testid="projects-notice"
+        >
+          {notice}
         </div>
       )}
 
@@ -109,16 +271,89 @@ export const Projects: React.FC<{ repository?: IndexedDbCheckpointRepository }> 
           </p>
         </div>
       ) : (
-        <div className="lh-projects-list">
-          {summaries.map((summary) => {
-            const renaming = renameOpen === summary.projectId;
-            return (
-              <article
-                key={summary.projectId}
-                className="lh-project-card"
-                data-testid="project-card"
+        <>
+          <div className="lh-projects-toolbar" role="search" aria-label="Wyszukiwanie i sortowanie projektów">
+            <div className="lh-field lh-projects-search">
+              <label htmlFor="projects-search">Szukaj projektów</label>
+              <div className="lh-projects-search-row">
+                <input
+                  id="projects-search"
+                  type="search"
+                  data-testid="projects-search"
+                  value={searchQuery}
+                  onChange={(event) => setSearchQuery(event.target.value)}
+                  onKeyDown={(event) => {
+                    if (event.key === "Escape" && searchQuery.length > 0) {
+                      event.preventDefault();
+                      setSearchQuery("");
+                    }
+                  }}
+                  placeholder="Nazwa projektu"
+                  autoComplete="off"
+                />
+                {searchQuery.length > 0 ? (
+                  <button
+                    type="button"
+                    className="lh-button lh-button--ghost lh-button--compact"
+                    data-testid="projects-search-clear"
+                    onClick={() => setSearchQuery("")}
+                  >
+                    Wyczyść
+                  </button>
+                ) : null}
+              </div>
+            </div>
+            <div className="lh-field lh-projects-sort">
+              <label htmlFor="projects-sort">Sortowanie projektów</label>
+              <select
+                id="projects-sort"
+                data-testid="projects-sort"
+                value={sortMode}
+                onChange={(event) => setSortMode(event.target.value as ProjectSortMode)}
               >
-                <div className="lh-project-preview">◇</div>
+                {PROJECT_SORT_OPTIONS.map((option) => (
+                  <option key={option.value} value={option.value}>
+                    {option.label}
+                  </option>
+                ))}
+              </select>
+            </div>
+          </div>
+          <p className="lh-projects-count" role="status" aria-live="polite" data-testid="projects-result-count">
+            {trimmedQuery.length > 0
+              ? `Wyświetlane projekty: ${displayedProjects.length} z ${summaries.length} dla „${trimmedQuery}”.`
+              : `Liczba projektów: ${summaries.length}.`}
+          </p>
+
+          {displayedProjects.length === 0 ? (
+            <div className="lh-empty-state" data-testid="projects-no-results">
+              <p>Brak projektów pasujących do wyszukiwania „{trimmedQuery}”.</p>
+              <p className="lh-empty-hint">Zmień frazę lub wyczyść wyszukiwanie, aby zobaczyć wszystkie projekty.</p>
+              <button
+                type="button"
+                className="lh-button lh-button--ghost lh-button--comfortable"
+                onClick={() => setSearchQuery("")}
+              >
+                Wyczyść wyszukiwanie
+              </button>
+            </div>
+          ) : (
+            <div className="lh-projects-list">
+              {displayedProjects.map((summary) => {
+                const renaming = renameOpen === summary.projectId;
+                const thumbnailKey = projectThumbnailKey(summary);
+                return (
+                  <article
+                    key={summary.projectId}
+                    className="lh-project-card"
+                    data-testid="project-card"
+                    data-project-id={summary.projectId}
+                    data-document-id={summary.documentId}
+                    data-storage-revision={summary.revision}
+                    data-document-revision={summary.documentRevision}
+                    data-thumbnail-key={thumbnailKey}
+                  >
+                    <ProjectThumbnail summary={summary} state={thumbnails[thumbnailKey]} />
                 <div className="lh-project-info">
                   {renaming ? (
                     <form onSubmit={handleRenameSubmit} className="lh-rename-form">
@@ -154,7 +389,7 @@ export const Projects: React.FC<{ repository?: IndexedDbCheckpointRepository }> 
                       <h3 data-testid="project-title">{summary.title}</h3>
                       <p className="lh-project-meta">
                         Zmienione {formatDateShort(summary.updatedAt)} &middot;
-                        rewizja {summary.revision}
+                        rewizja dokumentu {summary.documentRevision}
                       </p>
                     </>
                   )}
@@ -167,6 +402,25 @@ export const Projects: React.FC<{ repository?: IndexedDbCheckpointRepository }> 
                   >
                     Otwórz projekt
                   </Link>
+                  <button
+                    data-testid="duplicate-project-button"
+                    className="lh-button lh-button--ghost lh-button--comfortable"
+                    onClick={() => {
+                      setDuplicateOpen(summary.projectId);
+                      setDuplicateTitle(`${summary.title} (kopia)`.slice(0, 128));
+                    }}
+                    disabled={status === "saving"}
+                  >
+                    Duplikuj projekt
+                  </button>
+                  <button
+                    data-testid="project-settings-button"
+                    className="lh-button lh-button--ghost lh-button--comfortable"
+                    onClick={() => void handleOpenSettings(summary.projectId)}
+                    disabled={status === "saving"}
+                  >
+                    Ustawienia projektu
+                  </button>
                   <button
                     data-testid="rename-project-button"
                     className="lh-button lh-button--ghost lh-button--comfortable"
@@ -195,11 +449,78 @@ export const Projects: React.FC<{ repository?: IndexedDbCheckpointRepository }> 
                     Usuń projekt
                   </button>
                 </div>
-              </article>
-            );
-          })}
-        </div>
+                  </article>
+                );
+              })}
+            </div>
+          )}
+        </>
       )}
+
+      {!loading && (
+        <section
+          className="lh-projects-trash"
+          aria-labelledby="projects-trash-heading"
+          data-testid="projects-trash"
+        >
+          <div className="lh-projects-trash-head">
+            <h2 id="projects-trash-heading" className="lh-section-title">
+              Kosz projektów
+            </h2>
+            <p className="lh-projects-trash-hint">
+              Przeniesione projekty zostają tutaj, dopóki nie usuniesz ich bezpowrotnie.
+            </p>
+          </div>
+          {trash.length === 0 ? (
+            <p className="lh-empty-hint" data-testid="projects-trash-empty">
+              Kosz jest pusty.
+            </p>
+          ) : (
+            <div className="lh-projects-trash-list">
+              {trash.map((item) => (
+                <article
+                  key={item.projectId}
+                  className="lh-trash-item"
+                  data-testid="trash-item"
+                  data-project-id={item.projectId}
+                  data-storage-revision={item.storageRevision}
+                  data-trash-revision={item.trashRevision}
+                >
+                  <div className="lh-trash-info">
+                    <h3 data-testid="trash-title">{item.title}</h3>
+                    <p className="lh-project-meta">
+                      Usunięty {formatDateShort(item.deletedAt)} &middot; rewizja
+                      dokumentu {item.documentRevision}
+                    </p>
+                  </div>
+                  <div className="lh-project-actions">
+                    <button
+                      type="button"
+                      data-testid="restore-trash-button"
+                      className="lh-button lh-button--primary lh-button--comfortable"
+                      onClick={() => void handleRestoreFromTrash(item)}
+                      disabled={status === "saving"}
+                    >
+                      Przywróć
+                    </button>
+                    <button
+                      type="button"
+                      data-testid="delete-trash-button"
+                      className="lh-button lh-button--danger lh-button--comfortable"
+                      onClick={() => setTrashDeleteOpen(item.projectId)}
+                      disabled={status === "saving"}
+                    >
+                      Usuń bezpowrotnie
+                    </button>
+                  </div>
+                </article>
+              ))}
+            </div>
+          )}
+        </section>
+      )}
+
+      <OnboardingHints modifierLabel={modifierLabel()} onDismiss={() => {}} />
 
       <Drawer
         isOpen={deleteOpen !== null}
@@ -209,9 +530,9 @@ export const Projects: React.FC<{ repository?: IndexedDbCheckpointRepository }> 
         {deleteOpen !== null && (
           <>
             <p>
-              Czy na pewno chcesz trwale usunąć projekt
-              <strong>{summaryFor(deleteOpen)?.title ?? ""}</strong>? Tego nie da
-              się cofnąć.
+              Czy chcesz przenieść projekt{" "}
+              <strong>{summaryFor(deleteOpen)?.title ?? ""}</strong> do kosza?
+              Projekt zniknie z listy, ale możesz go później przywrócić.
             </p>
             <div className="lh-form-actions">
               <button
@@ -228,10 +549,161 @@ export const Projects: React.FC<{ repository?: IndexedDbCheckpointRepository }> 
                 onClick={handleDeleteConfirm}
                 disabled={status === "saving"}
               >
-                {status === "saving" ? "Usuwanie…" : "Usuń projekt"}
+                {status === "saving" ? "Przenoszenie…" : "Przenieś do kosza"}
               </button>
             </div>
           </>
+        )}
+      </Drawer>
+
+      <Drawer
+        isOpen={trashDeleteOpen !== null}
+        onClose={() => setTrashDeleteOpen(null)}
+        title="Usuń bezpowrotnie z kosza"
+      >
+        {trashDeleteOpen !== null && (
+          <>
+            <p>
+              Czy na pewno chcesz bezpowrotnie usunąć projekt{" "}
+              <strong>{trashFor(trashDeleteOpen)?.title ?? ""}</strong>? Tej
+              operacji nie da się cofnąć.
+            </p>
+            <div className="lh-form-actions">
+              <button
+                data-testid="trash-delete-cancel"
+                className="lh-button lh-button--ghost lh-button--comfortable"
+                onClick={() => setTrashDeleteOpen(null)}
+                disabled={status === "saving"}
+              >
+                Anuluj
+              </button>
+              <button
+                data-testid="trash-delete-confirm"
+                className="lh-button lh-button--danger lh-button--comfortable"
+                onClick={handleTrashDeleteConfirm}
+                disabled={status === "saving"}
+              >
+                {status === "saving" ? "Usuwanie…" : "Usuń bezpowrotnie"}
+              </button>
+            </div>
+          </>
+        )}
+      </Drawer>
+
+      <Drawer
+        isOpen={duplicateOpen !== null}
+        onClose={() => {
+          setDuplicateOpen(null);
+          setDuplicateTitle("");
+        }}
+        title="Duplikuj projekt"
+      >
+        {duplicateOpen !== null && (
+          <form onSubmit={handleDuplicateSubmit} className="lh-dialog-form">
+            <label htmlFor="duplicate-dialog-input">Nazwa kopii</label>
+            <input
+              id="duplicate-dialog-input"
+              data-testid="duplicate-dialog-input"
+              value={duplicateTitle}
+              onChange={(event) => setDuplicateTitle(event.target.value)}
+              autoFocus
+              required
+              maxLength={128}
+            />
+            <p className="lh-project-meta">
+              Kopia otrzyma nowe identyfikatory projektu i dokumentu. Oryginał
+              pozostanie bez zmian.
+            </p>
+            <div className="lh-form-actions">
+              <button
+                type="button"
+                data-testid="duplicate-dialog-cancel"
+                className="lh-button lh-button--ghost lh-button--comfortable"
+                onClick={() => {
+                  setDuplicateOpen(null);
+                  setDuplicateTitle("");
+                }}
+                disabled={status === "saving" && duplicatePendingId === duplicateOpen}
+              >
+                Anuluj
+              </button>
+              <button
+                data-testid="duplicate-dialog-save"
+                className="lh-button lh-button--primary lh-button--comfortable"
+                type="submit"
+                disabled={!duplicateTitle.trim() || status === "saving" || duplicatePendingId !== null}
+              >
+                {duplicatePendingId !== null ? "Duplikowanie…" : "Duplikuj"}
+              </button>
+            </div>
+          </form>
+        )}
+      </Drawer>
+
+      <Drawer
+        isOpen={settingsOpen !== null}
+        onClose={closeSettings}
+        title="Ustawienia projektu"
+      >
+        {settingsOpen !== null && (
+          <form onSubmit={handleSettingsSubmit} className="lh-dialog-form">
+            <div className="lh-field">
+              <label htmlFor="project-settings-title">Nazwa projektu</label>
+              <input
+                id="project-settings-title"
+                data-testid="project-settings-title"
+                data-autofocus
+                value={settingsTitle}
+                onChange={(event) => setSettingsTitle(event.target.value)}
+                autoFocus
+                required
+                maxLength={128}
+                disabled={settingsPending}
+              />
+            </div>
+            <div className="lh-field">
+              <label htmlFor="project-settings-theme">Motyw grafiki</label>
+              <select
+                id="project-settings-theme"
+                data-testid="project-settings-theme"
+                value={settingsTheme}
+                onChange={(event) => setSettingsTheme(event.target.value as ArtworkTheme)}
+                disabled={settingsPending}
+              >
+                <option value="light">Jasny</option>
+                <option value="dark">Ciemny</option>
+              </select>
+            </div>
+            <p className="lh-project-meta">
+              Motyw grafiki należy do projektu i zmienia wyłącznie grafikę dokumentu.
+              Motyw i gęstość interfejsu ustawiasz osobno w widoku Ustawienia.
+            </p>
+            <div className="lh-form-actions">
+              <button
+                type="button"
+                data-testid="project-settings-cancel"
+                className="lh-button lh-button--ghost lh-button--comfortable"
+                onClick={closeSettings}
+                disabled={settingsPending}
+              >
+                Anuluj
+              </button>
+              <button
+                data-testid="project-settings-save"
+                className="lh-button lh-button--primary lh-button--comfortable"
+                type="submit"
+                disabled={
+                  !settingsTitle.trim() ||
+                  (settingsTitle.trim() === settingsOpen.originalTitle &&
+                    settingsTheme === settingsOpen.originalTheme) ||
+                  settingsPending ||
+                  status === "saving"
+                }
+              >
+                {settingsPending ? "Zapisywanie…" : "Zapisz"}
+              </button>
+            </div>
+          </form>
         )}
       </Drawer>
 

@@ -1,0 +1,247 @@
+{
+  "schema": "layouthero-m1-09.03-browser-proof-v1",
+  "ok": true,
+  "startedAt": "2026-12-18T20:12:18.808Z",
+  "finishedAt": "2026-12-18T20:12:25.830Z",
+  "branch": "fix/recovery-ci",
+  "commit": "deb8ed3a6c279299ab4b1901274f993d34a29d1c",
+  "worktreeNote": "Evidence ran with the M1-09.03 implementation in the working tree on top of the recorded commit, before the local scoped commit.",
+  "route": "/projects -> /projects/new -> /p/:projectId/plan -> /p/:projectId/design/:pageId",
+  "routeObserved": [
+    "/projects",
+    "/projects/new",
+    "/p/720185ac-4ff8-470d-8541-124c6128c1bb/plan",
+    "/p/720185ac-4ff8-470d-8541-124c6128c1bb/design/e207d70c-e507-448b-8f5f-ec730a18c6e2",
+    "/p/720185ac-4ff8-470d-8541-124c6128c1bb/design/overview"
+  ],
+  "chromium": "160.0.8195.19",
+  "chromiumPath": "/home/daniel/.cache/ms-playwright/chromium-1259/chrome-linux64/chrome",
+  "wasmBytes": 6388521,
+  "viewport": {
+    "width": 1440,
+    "height": 900
+  },
+  "account": "none",
+  "network": {
+    "externalRequests": [],
+    "consoleErrors": [],
+    "pageErrors": [],
+    "failedUrls": []
+  },
+  "clickPolicy": {
+    "forced": false,
+    "customShortTimeouts": false,
+    "note": "All clicks and keyboard input use real Playwright input without force; IME uses Chromium CDP Input.imeSetComposition/Input.insertText."
+  },
+  "steps": [
+    {
+      "name": "pointer-double-click-opens-positioned-editor",
+      "ok": true,
+      "textId": "e7cfc8b2-ba4c-4d5f-864f-d33d25509811",
+      "pageId": "e207d70c-e507-448b-8f5f-ec730a18c6e2",
+      "bounds": {
+        "raw": "24,24,160,48",
+        "x": 24,
+        "y": 24,
+        "width": 160,
+        "height": 48
+      },
+      "camera": {
+        "x": 17.2,
+        "y": 8.6,
+        "zoom": 3.55,
+        "raw": "17.2,8.6,3.550"
+      },
+      "editorStyle": {
+        "left": 24,
+        "top": 54.8,
+        "width": 568,
+        "minHeight": 170.4
+      },
+      "expected": {
+        "left": 24.14,
+        "top": 54.67,
+        "width": 568,
+        "minHeight": 170.39999999999998
+      },
+      "revision": 2,
+      "evidence": "screenshots/01-inline-open.png"
+    },
+    {
+      "name": "real-input-paste-ime-stay-local",
+      "ok": true,
+      "revisionBeforeDraft": 2,
+      "revisionAfterDraft": 2,
+      "duringComposition": "Zażółć gęślą jaźń\n😀Wklejony tekstにほん",
+      "afterComposition": "Zażółć gęślą jaźń\n😀Wklejony tekst日本",
+      "draftValue": "Zażółć gęślą jaźń\n😀Wklejony tekst日本",
+      "committedInspectorValue": "",
+      "events": [
+        {
+          "type": "beforeinput",
+          "data": "Zażółć gęślą jaźń",
+          "value": ""
+        },
+        {
+          "type": "input",
+          "data": "Zażółć gęślą jaźń",
+          "value": "Zażółć gęślą jaźń"
+        },
+        {
+          "type": "beforeinput",
+          "data": null,
+          "value": "Zażółć gęślą jaźń"
+        },
+        {
+          "type": "input",
+          "data": null,
+          "value": "Zażółć gęślą jaźń\n"
+        },
+        {
+          "type": "beforeinput",
+          "data": "😀",
+          "value": "Zażółć gęślą jaźń\n"
+        },
+        {
+          "type": "input",
+          "data": "😀",
+          "value": "Zażółć gęślą jaźń\n😀"
+        },
+        {
+          "type": "beforeinput",
+          "data": "Wklejony tekst",
+          "value": "Zażółć gęślą jaźń\n😀"
+        },
+        {
+          "type": "input",
+          "data": "Wklejony tekst",
+          "value": "Zażółć gęślą jaźń\n😀Wklejony tekst"
+        },
+        {
+          "type": "compositionstart",
+          "data": "",
+          "value": "Zażółć gęślą jaźń\n😀Wklejony tekst"
+        },
+        {
+          "type": "compositionupdate",
+          "data": "にほん",
+          "value": "Zażółć gęślą jaźń\n😀Wklejony tekst"
+        },
+        {
+          "type": "beforeinput",
+          "data": "にほん",
+          "value": "Zażółć gęślą jaźń\n😀Wklejony tekst"
+        },
+        {
+          "type": "input",
+          "data": "にほん",
+          "value": "Zażółć gęślą jaźń\n😀Wklejony tekstにほん"
+        },
+        {
+          "type": "compositionupdate",
+          "data": "日本",
+          "value": "Zażółć gęślą jaźń\n😀Wklejony tekstにほん"
+        },
+        {
+          "type": "beforeinput",
+          "data": "日本",
+          "value": "Zażółć gęślą jaźń\n😀Wklejony tekstにほん"
+        },
+        {
+          "type": "input",
+          "data": "日本",
+          "value": "Zażółć gęślą jaźń\n😀Wklejony tekst日本"
+        },
+        {
+          "type": "compositionend",
+          "data": "日本",
+          "value": "Zażółć gęślą jaźń\n😀Wklejony tekst日本"
+        }
+      ],
+      "evidence": "screenshots/02-inline-draft.png"
+    },
+    {
+      "name": "escape-cancels-without-revision-change",
+      "ok": true,
+      "revisionBefore": 2,
+      "revisionAfter": 2,
+      "focusReturnedToCanvas": true,
+      "committedInspectorValue": "",
+      "evidence": "screenshots/03-cancelled.png"
+    },
+    {
+      "name": "explicit-commit-once-and-focus-return",
+      "ok": true,
+      "revisionBeforeCommit": 2,
+      "revisionAfterCommit": 3,
+      "committedInspectorValue": "Zażółć gęślą jaźń\n😀 Wklejony tekst\n日本",
+      "focusReturnedToCanvas": true,
+      "evidence": "screenshots/05-committed.png"
+    },
+    {
+      "name": "renderer-diagnostics-recorded",
+      "ok": true,
+      "diagnostics": [
+        "MISSING_GLYPH (e7cfc8b2-ba4c-4d5f-864f-d33d25509811): node e7cfc8b2-ba4c-4d5f-864f-d33d25509811 has 3 missing glyph(s) (U+1F600, U+65E5, U+672C; script(s) Han, Other) in pinned font chain starting at inter-regular-4.0; rendered .notdef"
+      ],
+      "missingGlyph": [
+        "MISSING_GLYPH (e7cfc8b2-ba4c-4d5f-864f-d33d25509811): node e7cfc8b2-ba4c-4d5f-864f-d33d25509811 has 3 missing glyph(s) (U+1F600, U+65E5, U+672C; script(s) Han, Other) in pinned font chain starting at inter-regular-4.0; rendered .notdef"
+      ],
+      "documentTextPreserved": "Zażółć gęślą jaźń\n😀 Wklejony tekst\n日本"
+    },
+    {
+      "name": "reopen-preserves-text",
+      "ok": true,
+      "reopenedValue": "Zażółć gęślą jaźń\n😀 Wklejony tekst\n日本",
+      "revisionBeforeCancel": 3,
+      "revisionAfterCancel": 3,
+      "evidence": "screenshots/07-reopened-editor.png"
+    },
+    {
+      "name": "save-reopen-persists-text-and-undo-redo",
+      "ok": true,
+      "persistedInspectorValue": "Zażółć gęślą jaźń\n😀 Wklejony tekst\n日本",
+      "persistedEditorValue": "Zażółć gęślą jaźń\n😀 Wklejony tekst\n日本",
+      "revisionBeforeUndo": 3,
+      "revisionAfterUndo": 4,
+      "revisionAfterRedo": 5,
+      "afterUndoInspectorValue": "",
+      "afterRedoInspectorValue": "Zażółć gęślą jaźń\n😀 Wklejony tekst\n日本",
+      "evidence": "screenshots/08-reopened-project.png",
+      "undoEvidence": "screenshots/09-undo-redo.png"
+    },
+    {
+      "name": "locked-layer-blocks-inline-open",
+      "ok": true,
+      "revisionBeforeLock": 5,
+      "revisionAfterLock": 6,
+      "revisionAfterDoubleClick": 6,
+      "status": "Tekst 1 is locked.",
+      "evidence": "screenshots/10-locked-blocked.png"
+    }
+  ],
+  "screenshots": [
+    "screenshots/01-inline-open.png",
+    "screenshots/02-inline-draft.png",
+    "screenshots/03-cancelled.png",
+    "screenshots/04-before-commit.png",
+    "screenshots/05-committed.png",
+    "screenshots/06-renderer-diagnostics.png",
+    "screenshots/07-reopened-editor.png",
+    "screenshots/08-reopened-project.png",
+    "screenshots/09-undo-redo.png",
+    "screenshots/10-locked-blocked.png"
+  ],
+  "rendererDiagnostics": [
+    "MISSING_GLYPH (e7cfc8b2-ba4c-4d5f-864f-d33d25509811): node e7cfc8b2-ba4c-4d5f-864f-d33d25509811 has 3 missing glyph(s) (U+1F600, U+65E5, U+672C; script(s) Han, Other) in pinned font chain starting at inter-regular-4.0; rendered .notdef"
+  ],
+  "missingGlyphLimitation": {
+    "observed": true,
+    "lines": [
+      "MISSING_GLYPH (e7cfc8b2-ba4c-4d5f-864f-d33d25509811): node e7cfc8b2-ba4c-4d5f-864f-d33d25509811 has 3 missing glyph(s) (U+1F600, U+65E5, U+672C; script(s) Han, Other) in pinned font chain starting at inter-regular-4.0; rendered .notdef"
+    ],
+    "note": "The document text keeps Polish Unicode, newline, emoji and IME characters. The pinned renderer font chain (Inter Regular + Noto Sans Hebrew + Amiri Arabic) has no emoji or Han glyphs, so the renderer reports MISSING_GLYPH for U+1F600, U+65E5 and U+672C and paints .notdef for those codepoints."
+  },
+  "serverMisses": [],
+  "error": null
+}

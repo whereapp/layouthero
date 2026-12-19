@@ -16,10 +16,42 @@ import {
 } from "@layouthero/core";
 import type { CanvasBatch } from "./types.ts";
 import { validateGeometry } from "./frameCommand.ts";
+import { describeSelectionBlock, selectionBlock } from "./selection.ts";
 
 export type NodeCommandResult =
   | { ok: true; batch: CanvasBatch }
   | { ok: false; message: string };
+
+export const MULTI_GEOMETRY_FIELDS = ["x", "y", "width", "height"] as const;
+export type MultiGeometryField = (typeof MULTI_GEOMETRY_FIELDS)[number];
+
+/** Node kinds whose geometry the inspector exposes for single and common multi-selection edits. */
+export function supportsInspectorGeometry(kind: Node["kind"]): boolean {
+  return kind === "frame" || kind === "rect" || kind === "ellipse" || kind === "text";
+}
+
+/** Report a field-level layout constraint that makes an authored geometry edit ineffective. */
+export function geometryFieldBlockReason(
+  page: Page,
+  node: Node,
+  field: MultiGeometryField,
+): string | null {
+  if (!supportsInspectorGeometry(node.kind)) {
+    return `${node.name} (${node.kind}) does not support geometry editing.`;
+  }
+  const parent = node.parent_id
+    ? page.nodes.find((candidate) => candidate.id.value === node.parent_id?.value)
+    : undefined;
+  if (!parent || parent.layout.kind === "none") return null;
+  if (field === "x" || field === "y") {
+    return `${node.name} is positioned by its parent ${parent.layout.kind} layout.`;
+  }
+  const axis = field === "width" ? 0 : 1;
+  if (node.size_mode[axis] !== "fixed") {
+    return `${node.name} ${field} is controlled by its parent ${parent.layout.kind} layout.`;
+  }
+  return null;
+}
 
 function findNodeOnPage(page: Page, id: string): Node | undefined {
   return page.nodes.find((node) => node.id.value === id);
@@ -118,6 +150,59 @@ export function updateNodeCommand(input: {
     ok: true,
     batch: batch(input.document, [{ kind: "UpdateNode", id: { value: input.id }, patch: input.patch }]),
   };
+}
+
+/** Update one geometry field on a canonical, page-ordered multi-selection as a single atomic batch. */
+export function updateNodesGeometryCommand(input: {
+  document: Document;
+  pageId: string;
+  ids: readonly string[];
+  field: MultiGeometryField;
+  value: number;
+}): NodeCommandResult {
+  const page = findPage(input.document, input.pageId);
+  if (!page) {
+    return { ok: false, message: `Page ${input.pageId} is not in this document.` };
+  }
+  const uniqueIds = [...new Set(input.ids)];
+  if (uniqueIds.length === 0) {
+    return { ok: false, message: "No layers selected." };
+  }
+  if (!MULTI_GEOMETRY_FIELDS.includes(input.field)) {
+    return { ok: false, message: `Geometry field ${String(input.field)} is not supported.` };
+  }
+
+  for (const id of uniqueIds) {
+    const node = findNodeOnPage(page, id);
+    if (!node) {
+      return { ok: false, message: `Node ${id} is not on this page.` };
+    }
+    const block = selectionBlock(page, id);
+    if (!block.ok) {
+      return {
+        ok: false,
+        message: describeSelectionBlock(page, id, block.reason),
+      };
+    }
+    const constraint = geometryFieldBlockReason(page, node, input.field);
+    if (constraint) return { ok: false, message: constraint };
+    const nextGeometry: Geometry = { ...node.geometry, [input.field]: input.value };
+    const error = validateGeometryPatch(nextGeometry);
+    if (error) return { ok: false, message: error };
+  }
+
+  const selected = new Set(uniqueIds);
+  const targets = page.nodes.filter((node) => selected.has(node.id.value));
+  if (targets.every((node) => node.geometry[input.field] === input.value)) {
+    return { ok: true, batch: batch(input.document, []) };
+  }
+
+  const operations: Operation[] = targets.map((node) => ({
+    kind: "UpdateNode",
+    id: { value: node.id.value },
+    patch: { geometry: { ...node.geometry, [input.field]: input.value } },
+  }));
+  return { ok: true, batch: batch(input.document, operations) };
 }
 
 /** Update auto-layout settings (none/row/column/wrap/grid, gap, row_gap, columns, padding, align) via atomic SetLayout. */

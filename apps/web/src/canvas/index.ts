@@ -1,8 +1,13 @@
 import "./canvas.css";
 
 export { CanvasViewport, type CanvasViewportProps } from "./CanvasViewport.tsx";
+export { InlineTextEditor, type InlineTextEditorProps } from "./InlineTextEditor.tsx";
 export { LayerTree, type LayerTreeProps } from "./LayerTree.tsx";
 export { InspectorPanel, type InspectorPanelProps } from "./InspectorPanel.tsx";
+export {
+  MultiSelectionInspector,
+  type MultiSelectionInspectorProps,
+} from "./MultiSelectionInspector.tsx";
 export { applyCanvasCommand, previewCanvasCommand } from "./connectCanvas.ts";
 export {
   createFrameCommand,
@@ -19,10 +24,15 @@ export {
 } from "./frameCommand.ts";
 export {
   updateNodeCommand,
+  updateNodesGeometryCommand,
+  geometryFieldBlockReason,
+  supportsInspectorGeometry,
+  MULTI_GEOMETRY_FIELDS,
   setLayoutCommand,
   setStyleCommand,
   moveNodeOrderCommand,
   deleteNodeCommand,
+  type MultiGeometryField,
   type NodeCommandResult,
 } from "./nodeCommand.ts";
 export {

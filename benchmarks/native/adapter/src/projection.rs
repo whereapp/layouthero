@@ -1334,12 +1334,7 @@ fn scan_layout(layout: Option<&Value>, id: &str, fields: &mut Vec<String>) {
         ("grid", GRID_BODY_KEYS),
     ] {
         if let Some(body) = obj.get(key).and_then(Value::as_object) {
-            extra_keys(
-                body,
-                allowed_keys,
-                &format!("{id}.layout.{key}"),
-                fields,
-            );
+            extra_keys(body, allowed_keys, &format!("{id}.layout.{key}"), fields);
             if let Some(padding) = body.get("padding").and_then(Value::as_object) {
                 extra_keys(
                     padding,

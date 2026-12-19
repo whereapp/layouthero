@@ -185,6 +185,88 @@ fn real_batch_via_dry_run_and_apply() {
 }
 
 #[test]
+fn batch_creates_two_pages_and_targets_root_node_on_second_page() {
+    let root = temp_dir();
+    fs::create_dir(&root).unwrap();
+    let doc = root.join("document.json");
+    run(&[
+        "--root",
+        root.to_str().unwrap(),
+        "init",
+        doc.to_str().unwrap(),
+    ]);
+
+    let first = serde_json::from_slice::<serde_json::Value>(&fs::read(&doc).unwrap()).unwrap();
+    let first_page = first["manifest"]["pages"][0]["id"].as_str().unwrap();
+    let mut new_node = first["manifest"]["pages"][0]["nodes"][0].clone();
+    new_node["id"] = serde_json::json!("root-page-2");
+    new_node["name"] = serde_json::json!("On Landing");
+    let batch_path = root.join("two-pages.json");
+    let batch = serde_json::json!({
+        "expected_revision": 1,
+        "idempotency_key": "two-page-flow",
+        "operations": [
+            { "CreatePage": { "id": "page-2", "name": "  Landing  " } },
+            { "RenamePage": { "id": first_page, "name": "  Home  " } },
+            { "CreateNode": { "node": new_node, "page_id": "page-2" } }
+        ]
+    });
+    write_text(&batch_path, &batch.to_string());
+
+    let preview = run(&[
+        "--root",
+        root.to_str().unwrap(),
+        "--json",
+        "apply",
+        doc.to_str().unwrap(),
+        "--batch",
+        batch_path.to_str().unwrap(),
+        "--dry-run",
+    ]);
+    assert!(
+        preview.status.success(),
+        "{}",
+        String::from_utf8_lossy(&preview.stderr)
+    );
+    let preview_json: serde_json::Value = serde_json::from_slice(&preview.stdout).unwrap();
+    assert_eq!(preview_json["apply"]["preview"]["revision"], 2);
+    assert_eq!(document_revision(&doc), 1);
+
+    let applied = run(&[
+        "--root",
+        root.to_str().unwrap(),
+        "apply",
+        doc.to_str().unwrap(),
+        "--batch",
+        batch_path.to_str().unwrap(),
+    ]);
+    assert!(
+        applied.status.success(),
+        "{}",
+        String::from_utf8_lossy(&applied.stderr)
+    );
+    let saved: serde_json::Value = serde_json::from_slice(&fs::read(&doc).unwrap()).unwrap();
+    assert_eq!(saved["manifest"]["revision"], 2);
+    assert_eq!(saved["manifest"]["pages"][0]["name"], "Home");
+    assert_eq!(saved["manifest"]["pages"][1]["name"], "Landing");
+    assert_eq!(
+        saved["manifest"]["pages"][1]["nodes"][0]["id"],
+        "root-page-2"
+    );
+    assert_eq!(
+        saved["manifest"]["pages"][1]["ordered_root_ids"][0],
+        "root-page-2"
+    );
+    assert_eq!(
+        saved["manifest"]["pages"][0]["nodes"]
+            .as_array()
+            .unwrap()
+            .len(),
+        1
+    );
+}
+
+#[test]
 fn invalid_batch_is_rejected_in_dry_run() {
     let root = temp_dir();
     fs::create_dir(&root).unwrap();

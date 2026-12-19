@@ -1,0 +1,5 @@
+metric,threshold,observed,denominator,met,notes
+full_path_complete,>=10/12,,12,,w tym rezygnacje; brak danych = brak
+scoped_edit_undo_no_help,>=9/12,,12,,bez pomocy prowadzacego
+median_time_minutes,median of completers or explicit none,,,,jawny mianownik i liczba rezygnacji
+withdrawals,kept in denominator 12,,12,,przyczyny anonimowo

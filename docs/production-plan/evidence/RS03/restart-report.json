@@ -1,0 +1,267 @@
+{
+  "ok": true,
+  "task": "RS03 / M1-10 persistent undo/redo across Chromium process restart",
+  "route": "/projects -> /projects/new -> /p/:projectId/plan -> /p/:projectId/design/:pageId; visible Historia/Cofnij/Ponów controls",
+  "account": "none (local project, no account or AI)",
+  "database": "layouthero-checkpoints",
+  "chromium": "140.0.7339.16",
+  "steps": [
+    {
+      "name": "chromium-launch",
+      "ok": true,
+      "version": "140.0.7339.16"
+    },
+    {
+      "name": "normal-edit-a-to-b-and-save",
+      "ok": true,
+      "projectId": "632822ea-358d-4849-88a2-18d098e68de3",
+      "expected": "document A (revision 1) -> B with Frame 1 (revision 2); history past=1 saved in same record revision",
+      "result": {
+        "dbVersion": 4,
+        "stores": [
+          "assets",
+          "checkpoints",
+          "history",
+          "journal",
+          "projects"
+        ],
+        "storageRevision": 2,
+        "documentRevision": 2,
+        "nodeNames": [
+          "Frame 1"
+        ],
+        "history": {
+          "schemaVersion": 1,
+          "storageRevision": 2,
+          "past": [
+            {
+              "targetRevision": 1,
+              "documentRevision": 1,
+              "changedIds": 1
+            }
+          ],
+          "future": []
+        }
+      },
+      "objectStores": [
+        "assets",
+        "checkpoints",
+        "history",
+        "journal",
+        "projects"
+      ]
+    },
+    {
+      "name": "normal-browser-close",
+      "ok": true,
+      "expected": "persistent Chromium context closes and ends the first browser process",
+      "result": {
+        "firstProcessConnected": false,
+        "profileReused": true
+      }
+    },
+    {
+      "name": "normal-reopen-after-process-restart",
+      "ok": true,
+      "expected": "open same project route after process restart: B at revision 2, Frame 1 visible, Cofnij enabled, Ponów disabled, no legacy boundary",
+      "result": {
+        "revision": 2,
+        "undoDisabled": false,
+        "redoDisabled": true,
+        "legacyBoundaryVisible": false,
+        "stored": {
+          "dbVersion": 4,
+          "stores": [
+            "assets",
+            "checkpoints",
+            "history",
+            "journal",
+            "projects"
+          ],
+          "storageRevision": 2,
+          "documentRevision": 2,
+          "nodeNames": [
+            "Frame 1"
+          ],
+          "history": {
+            "schemaVersion": 1,
+            "storageRevision": 2,
+            "past": [
+              {
+                "targetRevision": 1,
+                "documentRevision": 1,
+                "changedIds": 1
+              }
+            ],
+            "future": []
+          }
+        }
+      }
+    },
+    {
+      "name": "normal-undo-to-a",
+      "ok": true,
+      "expected": "Cofnij after restart restores content A as new revision 3 and saves future history for B",
+      "result": {
+        "dbVersion": 4,
+        "stores": [
+          "assets",
+          "checkpoints",
+          "history",
+          "journal",
+          "projects"
+        ],
+        "storageRevision": 3,
+        "documentRevision": 3,
+        "nodeNames": [],
+        "history": {
+          "schemaVersion": 1,
+          "storageRevision": 3,
+          "past": [],
+          "future": [
+            {
+              "targetRevision": 2,
+              "documentRevision": 2,
+              "changedIds": 1
+            }
+          ]
+        }
+      }
+    },
+    {
+      "name": "normal-redo-b",
+      "ok": true,
+      "expected": "Ponów restores content B as new revision 4 and saves the updated history cursor",
+      "result": {
+        "dbVersion": 4,
+        "stores": [
+          "assets",
+          "checkpoints",
+          "history",
+          "journal",
+          "projects"
+        ],
+        "storageRevision": 4,
+        "documentRevision": 4,
+        "nodeNames": [
+          "Frame 1"
+        ],
+        "history": {
+          "schemaVersion": 1,
+          "storageRevision": 4,
+          "past": [
+            {
+              "targetRevision": 3,
+              "documentRevision": 3,
+              "changedIds": 1
+            }
+          ],
+          "future": []
+        }
+      }
+    },
+    {
+      "name": "normal-reopen-after-redo",
+      "ok": true,
+      "expected": "after second process restart, B at revision 4 is shown with undo history still available",
+      "result": {
+        "dbVersion": 4,
+        "stores": [
+          "assets",
+          "checkpoints",
+          "history",
+          "journal",
+          "projects"
+        ],
+        "storageRevision": 4,
+        "documentRevision": 4,
+        "nodeNames": [
+          "Frame 1"
+        ],
+        "history": {
+          "schemaVersion": 1,
+          "storageRevision": 4,
+          "past": [
+            {
+              "targetRevision": 3,
+              "documentRevision": 3,
+              "changedIds": 1
+            }
+          ],
+          "future": []
+        }
+      }
+    },
+    {
+      "name": "legacy-seed-version-2-without-history",
+      "ok": true,
+      "expected": "same project record revision 2 stored in an actual IndexedDB version 2 database with no history store",
+      "result": {
+        "version": 2,
+        "stores": [
+          "assets",
+          "checkpoints",
+          "projects"
+        ],
+        "historyStorePresent": false,
+        "projectId": "503e9afc-6943-4142-80dc-a760edc79fd9",
+        "beforeSeed": {
+          "dbVersion": 4,
+          "stores": [
+            "assets",
+            "checkpoints",
+            "history",
+            "journal",
+            "projects"
+          ],
+          "storageRevision": 2,
+          "documentRevision": 2,
+          "nodeNames": [
+            "Frame 1"
+          ],
+          "history": {
+            "schemaVersion": 1,
+            "storageRevision": 2,
+            "past": [
+              {
+                "targetRevision": 1,
+                "documentRevision": 1,
+                "changedIds": 1
+              }
+            ],
+            "future": []
+          }
+        },
+        "historyRecordRemoved": true
+      }
+    },
+    {
+      "name": "legacy-open-after-restart",
+      "ok": true,
+      "expected": "old v2 project opens after DB upgrade to v4 without history: revision 2 and Frame 1 stay intact, Cofnij/Ponów disabled, explicit boundary shown, history record stays null, journal store present",
+      "result": {
+        "revision": 2,
+        "undoDisabled": true,
+        "redoDisabled": true,
+        "boundaryText": "Historia sprzed ponownego otwarcia jest niedostępna. Zostaje bieżąca rewizja.",
+        "stored": {
+          "dbVersion": 4,
+          "stores": [
+            "assets",
+            "checkpoints",
+            "history",
+            "journal",
+            "projects"
+          ],
+          "storageRevision": 2,
+          "documentRevision": 2,
+          "nodeNames": [
+            "Frame 1"
+          ],
+          "history": null
+        }
+      }
+    }
+  ],
+  "error": null
+}

@@ -39,7 +39,15 @@ export function storageStatusText(state: ProjectSessionState | null): { text: st
       alert: true,
     };
   }
-  if (state.status === "error") return { text: "Nie udało się zapisać zmian.", alert: true };
+  if (state.status === "error") {
+    if (state.lastError?.code === "QUOTA_EXCEEDED") {
+      return {
+        text: "Brak miejsca w magazynie lokalnym. Zmiany nadal są w edytorze i nie zostały zapisane. Pobierz kopię odzyskiwania lub zwolnij miejsce i ponów zapis.",
+        alert: true,
+      };
+    }
+    return { text: "Nie udało się zapisać zmian.", alert: true };
+  }
   if (state.status === "saving") return { text: "Zapisywanie…", alert: false };
   if (state.dirty) return { text: "Niezapisane zmiany", alert: false };
   return { text: "Zapisano lokalnie", alert: false };

@@ -1,0 +1,181 @@
+{
+  "schema": "layouthero-m1-07.02-browser-proof-v1",
+  "ok": true,
+  "startedAt": "2026-12-18T21:50:26.149Z",
+  "finishedAt": "2026-12-18T21:50:31.045Z",
+  "branch": "fix/recovery-ci",
+  "commit": "8d0f95df96a691cd3015935aa19e5d62aa0613f8",
+  "worktreeNote": "Evidence ran on the M1-07.02 implementation in the working tree on top of the recorded commit, before the local scoped evidence commit.",
+  "runtime": {
+    "node": "v22.23.5",
+    "platform": "linux/x64"
+  },
+  "route": "/projects -> /projects/new -> /p/:projectId/plan -> /settings/preferences -> /p/:projectId/plan",
+  "routeObserved": [
+    "/projects",
+    "/projects/new",
+    "/p/9e079f9c-52a4-4024-8474-fe939b83756a/plan",
+    "/settings/preferences",
+    "/p/9e079f9c-52a4-4024-8474-fe939b83756a/plan"
+  ],
+  "chromium": "160.0.8195.19",
+  "chromiumPath": "/home/daniel/.cache/ms-playwright/chromium-1259/chrome-linux64/chrome",
+  "wasmBytes": 6388521,
+  "viewport": {
+    "width": 1440,
+    "height": 900
+  },
+  "account": "none",
+  "network": {
+    "externalRequests": [],
+    "consoleErrors": [],
+    "pageErrors": [],
+    "failedUrls": []
+  },
+  "clickPolicy": {
+    "forced": false,
+    "customShortTimeouts": false,
+    "note": "All clicks and keyboard input use real Playwright input without force; default timeouts only."
+  },
+  "steps": [
+    {
+      "name": "chromium-launch",
+      "ok": true,
+      "version": "160.0.8195.19",
+      "profile": "fresh persistent profile"
+    },
+    {
+      "name": "working-theme-persisted-when-missing",
+      "ok": true,
+      "expected": "fresh profile has no preferences; startup persists resolved working theme and default density",
+      "storedPreferences": {
+        "theme": "light",
+        "density": "comfortable"
+      },
+      "htmlTheme": "light"
+    },
+    {
+      "name": "project-created-and-tutorial-starts-at-step-1",
+      "ok": true,
+      "projectId": "9e079f9c-52a4-4024-8474-fe939b83756a",
+      "projectUrl": "http://127.0.0.1:35997/p/9e079f9c-52a4-4024-8474-fe939b83756a/plan",
+      "tutorialStep": 1,
+      "revision": 1,
+      "expected": "blank project opens offline at revision 1; optional tutorial is visible at step 1 of 3",
+      "stored": {
+        "dbVersion": 4,
+        "stores": [
+          "assets",
+          "checkpoints",
+          "history",
+          "journal",
+          "projects"
+        ],
+        "projectCount": 1,
+        "storageRevision": 1,
+        "documentRevision": 1,
+        "title": "M1-07.02 Preferences and Tutorial",
+        "nodeNames": [],
+        "historyPresent": false
+      },
+      "screenshot": "screenshots/01-tutorial-step-1.png"
+    },
+    {
+      "name": "tutorial-interrupted-after-step-1",
+      "ok": true,
+      "expected": "after advancing to step 2 of 3 and clicking Przerwij, tutorial hides and stores paused step 2",
+      "storedRecord": {
+        "status": "paused",
+        "step": 1
+      }
+    },
+    {
+      "name": "work-preferences-persist-and-preserve-user-settings",
+      "ok": true,
+      "expected": "theme toggle and density change persist to localStorage, apply to chrome, and preserve existing user fields and unrelated keys",
+      "storedPreferences": {
+        "theme": "dark",
+        "density": "compact",
+        "customUserField": "keep-me"
+      },
+      "unrelatedUserSetting": "keep-me",
+      "density": "compact",
+      "theme": "dark",
+      "screenshot": "screenshots/02-preferences-dark-compact.png"
+    },
+    {
+      "name": "reload-keeps-preferences-and-paused-tutorial-hidden",
+      "ok": true,
+      "expected": "after reload the same project shows dark/compact chrome, tutorial stays hidden, and Help shows paused step 2 of 3",
+      "theme": "dark",
+      "density": "compact",
+      "helpStatus": "Samouczek wstrzymany na kroku 2 z 3.",
+      "tutorialVisibleOnReload": false,
+      "screenshot": "screenshots/03-help-resumes-paused-tutorial.png"
+    },
+    {
+      "name": "tutorial-resumed-from-help-on-same-project-after-reload",
+      "ok": true,
+      "expected": "Help resumes at saved step 2 of 3 on the same projectId/route without creating a project or mutating the stored document",
+      "projectId": "9e079f9c-52a4-4024-8474-fe939b83756a",
+      "sameProjectId": true,
+      "sameRoute": true,
+      "projectCount": 1,
+      "revision": 1,
+      "tutorialStep": 2,
+      "storedDocumentUnchanged": true,
+      "stored": {
+        "dbVersion": 4,
+        "stores": [
+          "assets",
+          "checkpoints",
+          "history",
+          "journal",
+          "projects"
+        ],
+        "projectCount": 1,
+        "storageRevision": 1,
+        "documentRevision": 1,
+        "title": "M1-07.02 Preferences and Tutorial",
+        "nodeNames": [],
+        "historyPresent": false
+      },
+      "screenshot": "screenshots/04-resumed-step-2-same-project.png"
+    },
+    {
+      "name": "tutorial-completes-restarts-and-skips-optionally",
+      "ok": true,
+      "expected": "completing hides tutorial and Help offers restart from step 1; skipping hides it without document mutation",
+      "completedRecord": {
+        "status": "completed",
+        "step": 2
+      },
+      "skippedRecord": {
+        "status": "skipped",
+        "step": 0
+      },
+      "storedDocumentUnchanged": true,
+      "screenshot": "screenshots/05-help-completed-tutorial.png"
+    },
+    {
+      "name": "blocked-local-storage-guard-keeps-app-and-project-working",
+      "ok": true,
+      "expected": "when Storage methods throw, the project still loads from IndexedDB, preferences fall back safely, theme toggle works in memory, and tutorial actions do not crash (progress cannot persist without storage)",
+      "fallbackTheme": "light",
+      "fallbackDensity": "comfortable",
+      "projectLoaded": true,
+      "storedDocumentUnchanged": true,
+      "screenshot": "screenshots/06-storage-blocked-guard.png"
+    }
+  ],
+  "screenshots": [
+    "screenshots/01-tutorial-step-1.png",
+    "screenshots/02-preferences-dark-compact.png",
+    "screenshots/03-help-resumes-paused-tutorial.png",
+    "screenshots/04-resumed-step-2-same-project.png",
+    "screenshots/05-help-completed-tutorial.png",
+    "screenshots/06-storage-blocked-guard.png"
+  ],
+  "serverMisses": [],
+  "error": null
+}

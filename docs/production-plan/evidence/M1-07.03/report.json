@@ -1,0 +1,960 @@
+{
+  "schema": "layouthero-m1-07.03-browser-proof-v1",
+  "ok": true,
+  "startedAt": "2026-12-18T22:19:00.114Z",
+  "finishedAt": "2026-12-18T22:19:09.327Z",
+  "branch": "fix/recovery-ci",
+  "commit": "5a4785a8864d4a4f224380cddecb572059e65d20",
+  "worktreeNote": "Evidence ran in the M1-07.03 working tree on top of the recorded commit, before the local scoped evidence commit.",
+  "runtime": {
+    "node": "v22.23.5",
+    "platform": "linux/x64"
+  },
+  "route": "/projects -> /projects/new -> /p/:projectId/plan -> /p/:projectId/design/:pageId -> /projects",
+  "routeObserved": [
+    "/projects",
+    "/projects/new",
+    "/p/a7bd0bc5-0e0e-41b3-83ee-b581bd078d93/plan",
+    "/projects",
+    "/projects/new",
+    "/p/2a03107f-9559-412f-8df1-5c646223e2a3/plan",
+    "/p/2a03107f-9559-412f-8df1-5c646223e2a3/design/overview",
+    "/projects",
+    "/p/2a03107f-9559-412f-8df1-5c646223e2a3/plan",
+    "/p/2a03107f-9559-412f-8df1-5c646223e2a3/design/overview",
+    "/projects",
+    "/p/2a03107f-9559-412f-8df1-5c646223e2a3/plan",
+    "/p/2a03107f-9559-412f-8df1-5c646223e2a3/design/overview",
+    "/projects"
+  ],
+  "chromium": "160.0.8195.19",
+  "chromiumPath": "/home/daniel/.cache/ms-playwright/chromium-1259/chrome-linux64/chrome",
+  "wasmBytes": 6388521,
+  "viewport": {
+    "width": 1440,
+    "height": 900
+  },
+  "account": "none",
+  "archiveTitle": "Alfa archiwum",
+  "oldTitle": "M1-07.03 Stary tytuł",
+  "newTitle": "Żółty ekran M1-07.03",
+  "projectId": "2a03107f-9559-412f-8df1-5c646223e2a3",
+  "documentId": "ef3ea9ab-09ec-446c-8b4d-962e19a7b7f6",
+  "network": {
+    "externalRequests": [],
+    "consoleErrors": [],
+    "pageErrors": [],
+    "failedUrls": []
+  },
+  "failureScenario": {
+    "expected": "when /lh_adapter.wasm returns HTTP 500, the card shows Podgląd niedostępny and keeps project actions",
+    "visibleText": "Podgląd niedostępny",
+    "status": "unavailable",
+    "reason": "renderer-unavailable",
+    "noImageRendered": true,
+    "actionsPreserved": true,
+    "network": {
+      "externalRequests": [],
+      "consoleErrors": [
+        "Failed to load resource: the server responded with a status of 500 (Internal Server Error)"
+      ],
+      "pageErrors": [],
+      "failedUrls": [
+        "500 http://127.0.0.1:41643/lh_adapter.wasm"
+      ]
+    },
+    "screenshot": "screenshots/08-projects-thumbnail-unavailable.png"
+  },
+  "clickPolicy": {
+    "forced": false,
+    "customShortTimeouts": false,
+    "note": "Clicks, typing and keyboard shortcuts use real Playwright input without force; default timeouts only except a 30 s IndexedDB persistence poll."
+  },
+  "pixelComparisons": [
+    {
+      "stage": "after-first-page-edit",
+      "thumbnail": {
+        "width": 120,
+        "height": 120,
+        "totalPixels": 14400,
+        "bluePixels": 7232,
+        "nonTransparentPixels": 7232,
+        "transparentPixels": 7168,
+        "opaqueBoundingBox": {
+          "x": 24,
+          "y": 24,
+          "width": 96,
+          "height": 96
+        },
+        "insideSamples": [
+          {
+            "x": 72,
+            "y": 72,
+            "rgba": [
+              59,
+              130,
+              246,
+              255
+            ]
+          }
+        ],
+        "outsideSamples": [
+          {
+            "x": 0,
+            "y": 0,
+            "rgba": [
+              0,
+              0,
+              0,
+              0
+            ]
+          },
+          {
+            "x": 119,
+            "y": 119,
+            "rgba": [
+              0,
+              0,
+              0,
+              0
+            ]
+          }
+        ]
+      },
+      "canonicalEditorSamples": [
+        {
+          "x": 72,
+          "y": 72,
+          "rgba": [
+            59,
+            130,
+            246,
+            255
+          ]
+        },
+        {
+          "x": 0,
+          "y": 0,
+          "rgba": [
+            0,
+            0,
+            0,
+            0
+          ]
+        },
+        {
+          "x": 119,
+          "y": 119,
+          "rgba": [
+            0,
+            0,
+            0,
+            0
+          ]
+        }
+      ],
+      "samplesMatchCanonicalProjection": true
+    },
+    {
+      "stage": "after-rename",
+      "thumbnail": {
+        "width": 120,
+        "height": 120,
+        "totalPixels": 14400,
+        "bluePixels": 7232,
+        "nonTransparentPixels": 7232,
+        "transparentPixels": 7168,
+        "opaqueBoundingBox": {
+          "x": 24,
+          "y": 24,
+          "width": 96,
+          "height": 96
+        },
+        "insideSamples": [
+          {
+            "x": 72,
+            "y": 72,
+            "rgba": [
+              59,
+              130,
+              246,
+              255
+            ]
+          }
+        ],
+        "outsideSamples": [
+          {
+            "x": 0,
+            "y": 0,
+            "rgba": [
+              0,
+              0,
+              0,
+              0
+            ]
+          },
+          {
+            "x": 119,
+            "y": 119,
+            "rgba": [
+              0,
+              0,
+              0,
+              0
+            ]
+          }
+        ]
+      },
+      "canonicalEditorSamples": [
+        {
+          "x": 72,
+          "y": 72,
+          "rgba": [
+            59,
+            130,
+            246,
+            255
+          ]
+        },
+        {
+          "x": 0,
+          "y": 0,
+          "rgba": [
+            0,
+            0,
+            0,
+            0
+          ]
+        },
+        {
+          "x": 119,
+          "y": 119,
+          "rgba": [
+            0,
+            0,
+            0,
+            0
+          ]
+        }
+      ],
+      "samplesMatchCanonicalProjection": true
+    },
+    {
+      "stage": "after-second-edit",
+      "thumbnail": {
+        "width": 240,
+        "height": 120,
+        "totalPixels": 28800,
+        "bluePixels": 14464,
+        "nonTransparentPixels": 14464,
+        "transparentPixels": 14336,
+        "opaqueBoundingBox": {
+          "x": 24,
+          "y": 24,
+          "width": 216,
+          "height": 96
+        },
+        "insideSamples": [
+          {
+            "x": 72,
+            "y": 72,
+            "rgba": [
+              59,
+              130,
+              246,
+              255
+            ]
+          },
+          {
+            "x": 192,
+            "y": 72,
+            "rgba": [
+              59,
+              130,
+              246,
+              255
+            ]
+          }
+        ],
+        "outsideSamples": [
+          {
+            "x": 0,
+            "y": 0,
+            "rgba": [
+              0,
+              0,
+              0,
+              0
+            ]
+          },
+          {
+            "x": 130,
+            "y": 60,
+            "rgba": [
+              0,
+              0,
+              0,
+              0
+            ]
+          }
+        ]
+      },
+      "canonicalEditorSamples": [
+        {
+          "x": 72,
+          "y": 72,
+          "rgba": [
+            59,
+            130,
+            246,
+            255
+          ]
+        },
+        {
+          "x": 192,
+          "y": 72,
+          "rgba": [
+            59,
+            130,
+            246,
+            255
+          ]
+        },
+        {
+          "x": 0,
+          "y": 0,
+          "rgba": [
+            0,
+            0,
+            0,
+            0
+          ]
+        },
+        {
+          "x": 130,
+          "y": 60,
+          "rgba": [
+            0,
+            0,
+            0,
+            0
+          ]
+        }
+      ],
+      "samplesMatchCanonicalProjection": true
+    },
+    {
+      "stage": "after-full-reload-and-search",
+      "thumbnail": {
+        "width": 240,
+        "height": 120,
+        "totalPixels": 28800,
+        "bluePixels": 14464,
+        "nonTransparentPixels": 14464,
+        "transparentPixels": 14336,
+        "opaqueBoundingBox": {
+          "x": 24,
+          "y": 24,
+          "width": 216,
+          "height": 96
+        },
+        "insideSamples": [
+          {
+            "x": 72,
+            "y": 72,
+            "rgba": [
+              59,
+              130,
+              246,
+              255
+            ]
+          },
+          {
+            "x": 192,
+            "y": 72,
+            "rgba": [
+              59,
+              130,
+              246,
+              255
+            ]
+          }
+        ],
+        "outsideSamples": [
+          {
+            "x": 0,
+            "y": 0,
+            "rgba": [
+              0,
+              0,
+              0,
+              0
+            ]
+          },
+          {
+            "x": 130,
+            "y": 60,
+            "rgba": [
+              0,
+              0,
+              0,
+              0
+            ]
+          }
+        ]
+      },
+      "canonicalEditorSamples": [
+        {
+          "x": 72,
+          "y": 72,
+          "rgba": [
+            59,
+            130,
+            246,
+            255
+          ]
+        },
+        {
+          "x": 192,
+          "y": 72,
+          "rgba": [
+            59,
+            130,
+            246,
+            255
+          ]
+        },
+        {
+          "x": 0,
+          "y": 0,
+          "rgba": [
+            0,
+            0,
+            0,
+            0
+          ]
+        },
+        {
+          "x": 130,
+          "y": 60,
+          "rgba": [
+            0,
+            0,
+            0,
+            0
+          ]
+        }
+      ],
+      "samplesMatchCanonicalProjection": true
+    }
+  ],
+  "steps": [
+    {
+      "name": "chromium-launch",
+      "ok": true,
+      "version": "160.0.8195.19",
+      "profile": "fresh persistent profile"
+    },
+    {
+      "name": "blank-first-page-has-honest-empty-preview",
+      "ok": true,
+      "expected": "a blank first page shows Pusta strona, not a fake or stale thumbnail",
+      "title": "Alfa archiwum",
+      "previewStatus": "unavailable",
+      "previewReason": "empty",
+      "screenshot": "screenshots/01-blank-project-empty-preview.png"
+    },
+    {
+      "name": "edit-first-page-and-save",
+      "ok": true,
+      "expected": "ellipse on the first page is committed to durable storage at document revision 2 with real blue WASM pixels",
+      "projectId": "2a03107f-9559-412f-8df1-5c646223e2a3",
+      "documentId": "ef3ea9ab-09ec-446c-8b4d-962e19a7b7f6",
+      "storageRevision": 2,
+      "documentRevision": 2,
+      "nodeNames": [
+        "Elipsa 1"
+      ],
+      "canonicalEditorSamples": [
+        {
+          "x": 72,
+          "y": 72,
+          "rgba": [
+            59,
+            130,
+            246,
+            255
+          ]
+        },
+        {
+          "x": 0,
+          "y": 0,
+          "rgba": [
+            0,
+            0,
+            0,
+            0
+          ]
+        },
+        {
+          "x": 119,
+          "y": 119,
+          "rgba": [
+            0,
+            0,
+            0,
+            0
+          ]
+        }
+      ]
+    },
+    {
+      "name": "projects-list-shows-first-page-thumbnail-rev2",
+      "ok": true,
+      "expected": "project card thumbnail decodes to actual WASM pixels (120x120, blue ellipse at 24,24..120,120) matching the editor's canonical projection samples for revision 2",
+      "projectId": "2a03107f-9559-412f-8df1-5c646223e2a3",
+      "storageRevision": 2,
+      "documentRevision": 2,
+      "thumbnailKey": "2a03107f-9559-412f-8df1-5c646223e2a3:ef3ea9ab-09ec-446c-8b4d-962e19a7b7f6:2:2",
+      "pixelInspection": {
+        "width": 120,
+        "height": 120,
+        "totalPixels": 14400,
+        "bluePixels": 7232,
+        "nonTransparentPixels": 7232,
+        "transparentPixels": 7168,
+        "opaqueBoundingBox": {
+          "x": 24,
+          "y": 24,
+          "width": 96,
+          "height": 96
+        },
+        "insideSamples": [
+          {
+            "x": 72,
+            "y": 72,
+            "rgba": [
+              59,
+              130,
+              246,
+              255
+            ]
+          }
+        ],
+        "outsideSamples": [
+          {
+            "x": 0,
+            "y": 0,
+            "rgba": [
+              0,
+              0,
+              0,
+              0
+            ]
+          },
+          {
+            "x": 119,
+            "y": 119,
+            "rgba": [
+              0,
+              0,
+              0,
+              0
+            ]
+          }
+        ]
+      },
+      "canonicalEditorSamples": [
+        {
+          "x": 72,
+          "y": 72,
+          "rgba": [
+            59,
+            130,
+            246,
+            255
+          ]
+        },
+        {
+          "x": 0,
+          "y": 0,
+          "rgba": [
+            0,
+            0,
+            0,
+            0
+          ]
+        },
+        {
+          "x": 119,
+          "y": 119,
+          "rgba": [
+            0,
+            0,
+            0,
+            0
+          ]
+        }
+      ],
+      "screenshot": "screenshots/02-projects-thumbnail-rev2.png"
+    },
+    {
+      "name": "rename-refreshes-thumbnail-and-keyboard-search-sort-work",
+      "ok": true,
+      "expected": "rename keeps project/document identity, advances revisions, replaces the thumbnail key, and keyboard search finds new title ignoring diacritics; sort and no-results states work",
+      "oldTitle": "M1-07.03 Stary tytuł",
+      "newTitle": "Żółty ekran M1-07.03",
+      "oldThumbnailKey": "2a03107f-9559-412f-8df1-5c646223e2a3:ef3ea9ab-09ec-446c-8b4d-962e19a7b7f6:2:2",
+      "newThumbnailKey": "2a03107f-9559-412f-8df1-5c646223e2a3:ef3ea9ab-09ec-446c-8b4d-962e19a7b7f6:3:3",
+      "searchQuery": "zolty",
+      "searchResultCount": 1,
+      "sortAscendingTitles": [
+        "Alfa archiwum",
+        "Żółty ekran M1-07.03"
+      ],
+      "sortRecentTitles": [
+        "Żółty ekran M1-07.03",
+        "Alfa archiwum"
+      ],
+      "diacriticInsensitive": true,
+      "keyboardReachedSearchByTab": true,
+      "escapeClearedSearch": true,
+      "noResultsStateVerified": true,
+      "pixelInspection": {
+        "width": 120,
+        "height": 120,
+        "totalPixels": 14400,
+        "bluePixels": 7232,
+        "nonTransparentPixels": 7232,
+        "transparentPixels": 7168,
+        "opaqueBoundingBox": {
+          "x": 24,
+          "y": 24,
+          "width": 96,
+          "height": 96
+        },
+        "insideSamples": [
+          {
+            "x": 72,
+            "y": 72,
+            "rgba": [
+              59,
+              130,
+              246,
+              255
+            ]
+          }
+        ],
+        "outsideSamples": [
+          {
+            "x": 0,
+            "y": 0,
+            "rgba": [
+              0,
+              0,
+              0,
+              0
+            ]
+          },
+          {
+            "x": 119,
+            "y": 119,
+            "rgba": [
+              0,
+              0,
+              0,
+              0
+            ]
+          }
+        ]
+      },
+      "screenshot": "screenshots/03-projects-search-renamed.png"
+    },
+    {
+      "name": "edit-reopen-updates-thumbnail-to-revision-4",
+      "ok": true,
+      "expected": "reopened project edits the first page, saves revision 4, and the list refreshes the preview to actual 240x120 WASM pixels for two ellipses in the same document identity",
+      "projectId": "2a03107f-9559-412f-8df1-5c646223e2a3",
+      "documentId": "ef3ea9ab-09ec-446c-8b4d-962e19a7b7f6",
+      "storageRevision": 4,
+      "documentRevision": 4,
+      "nodeNames": [
+        "Elipsa 1",
+        "Elipsa 2"
+      ],
+      "thumbnailKey": "2a03107f-9559-412f-8df1-5c646223e2a3:ef3ea9ab-09ec-446c-8b4d-962e19a7b7f6:4:4",
+      "thumbnailWidth": 240,
+      "thumbnailHeight": 120,
+      "pixelInspection": {
+        "width": 240,
+        "height": 120,
+        "totalPixels": 28800,
+        "bluePixels": 14464,
+        "nonTransparentPixels": 14464,
+        "transparentPixels": 14336,
+        "opaqueBoundingBox": {
+          "x": 24,
+          "y": 24,
+          "width": 216,
+          "height": 96
+        },
+        "insideSamples": [
+          {
+            "x": 72,
+            "y": 72,
+            "rgba": [
+              59,
+              130,
+              246,
+              255
+            ]
+          },
+          {
+            "x": 192,
+            "y": 72,
+            "rgba": [
+              59,
+              130,
+              246,
+              255
+            ]
+          }
+        ],
+        "outsideSamples": [
+          {
+            "x": 0,
+            "y": 0,
+            "rgba": [
+              0,
+              0,
+              0,
+              0
+            ]
+          },
+          {
+            "x": 130,
+            "y": 60,
+            "rgba": [
+              0,
+              0,
+              0,
+              0
+            ]
+          }
+        ]
+      },
+      "canonicalEditorSamples": [
+        {
+          "x": 72,
+          "y": 72,
+          "rgba": [
+            59,
+            130,
+            246,
+            255
+          ]
+        },
+        {
+          "x": 192,
+          "y": 72,
+          "rgba": [
+            59,
+            130,
+            246,
+            255
+          ]
+        },
+        {
+          "x": 0,
+          "y": 0,
+          "rgba": [
+            0,
+            0,
+            0,
+            0
+          ]
+        },
+        {
+          "x": 130,
+          "y": 60,
+          "rgba": [
+            0,
+            0,
+            0,
+            0
+          ]
+        }
+      ],
+      "differsFromRev2": true,
+      "screenshot": "screenshots/05-projects-thumbnail-rev4.png",
+      "editorScreenshot": "screenshots/04-editor-first-page-rev4.png"
+    },
+    {
+      "name": "full-reload-search-returns-new-name-and-revision-thumbnail",
+      "ok": true,
+      "expected": "after closing/reloading the list, searching the new title returns the project with the new name and exact current revision 4 thumbnail pixels",
+      "title": "Żółty ekran M1-07.03",
+      "query": "zolty",
+      "thumbnailKey": "2a03107f-9559-412f-8df1-5c646223e2a3:ef3ea9ab-09ec-446c-8b4d-962e19a7b7f6:4:4",
+      "storageRevision": 4,
+      "documentRevision": 4,
+      "pixelInspection": {
+        "width": 240,
+        "height": 120,
+        "totalPixels": 28800,
+        "bluePixels": 14464,
+        "nonTransparentPixels": 14464,
+        "transparentPixels": 14336,
+        "opaqueBoundingBox": {
+          "x": 24,
+          "y": 24,
+          "width": 216,
+          "height": 96
+        },
+        "insideSamples": [
+          {
+            "x": 72,
+            "y": 72,
+            "rgba": [
+              59,
+              130,
+              246,
+              255
+            ]
+          },
+          {
+            "x": 192,
+            "y": 72,
+            "rgba": [
+              59,
+              130,
+              246,
+              255
+            ]
+          }
+        ],
+        "outsideSamples": [
+          {
+            "x": 0,
+            "y": 0,
+            "rgba": [
+              0,
+              0,
+              0,
+              0
+            ]
+          },
+          {
+            "x": 130,
+            "y": 60,
+            "rgba": [
+              0,
+              0,
+              0,
+              0
+            ]
+          }
+        ]
+      },
+      "screenshot": "screenshots/06-projects-reloaded-search.png"
+    },
+    {
+      "name": "reopen-file-renders-saved-revision-4",
+      "ok": true,
+      "expected": "reopening the saved project shows revision 4 and the same canonical WASM samples at both ellipse centers and outside points",
+      "revision": 4,
+      "samplesMatchStoredRev4": true,
+      "canonicalEditorSamples": [
+        {
+          "x": 72,
+          "y": 72,
+          "rgba": [
+            59,
+            130,
+            246,
+            255
+          ]
+        },
+        {
+          "x": 192,
+          "y": 72,
+          "rgba": [
+            59,
+            130,
+            246,
+            255
+          ]
+        },
+        {
+          "x": 0,
+          "y": 0,
+          "rgba": [
+            0,
+            0,
+            0,
+            0
+          ]
+        },
+        {
+          "x": 130,
+          "y": 60,
+          "rgba": [
+            0,
+            0,
+            0,
+            0
+          ]
+        }
+      ],
+      "screenshot": "screenshots/07-project-reopened-rev4.png"
+    },
+    {
+      "name": "wasm-failure-shows-honest-unavailable-thumbnail",
+      "ok": true,
+      "expected": "when /lh_adapter.wasm returns HTTP 500, the card shows Podgląd niedostępny and keeps project actions",
+      "visibleText": "Podgląd niedostępny",
+      "status": "unavailable",
+      "reason": "renderer-unavailable",
+      "noImageRendered": true,
+      "actionsPreserved": true,
+      "network": {
+        "externalRequests": [],
+        "consoleErrors": [
+          "Failed to load resource: the server responded with a status of 500 (Internal Server Error)"
+        ],
+        "pageErrors": [],
+        "failedUrls": [
+          "500 http://127.0.0.1:41643/lh_adapter.wasm"
+        ]
+      },
+      "screenshot": "screenshots/08-projects-thumbnail-unavailable.png"
+    },
+    {
+      "name": "restored-narrow-and-dark-layouts",
+      "ok": true,
+      "expected": "restored working WASM shows thumbnails again; narrow 390 px has no horizontal overflow; saved dark preference reloads with a ready thumbnail",
+      "narrowViewport": {
+        "width": 390,
+        "height": 844
+      },
+      "narrowHorizontalOverflowPx": 0,
+      "darkThemeApplied": true,
+      "screenshot": "screenshots/09-projects-narrow-390.png",
+      "darkScreenshot": "screenshots/10-projects-dark.png"
+    }
+  ],
+  "screenshots": [
+    "screenshots/01-blank-project-empty-preview.png",
+    "screenshots/02-projects-thumbnail-rev2.png",
+    "screenshots/03-projects-search-renamed.png",
+    "screenshots/04-editor-first-page-rev4.png",
+    "screenshots/05-projects-thumbnail-rev4.png",
+    "screenshots/06-projects-reloaded-search.png",
+    "screenshots/07-project-reopened-rev4.png",
+    "screenshots/08-projects-thumbnail-unavailable.png",
+    "screenshots/09-projects-narrow-390.png",
+    "screenshots/10-projects-dark.png"
+  ],
+  "serverMisses": [],
+  "error": null
+}

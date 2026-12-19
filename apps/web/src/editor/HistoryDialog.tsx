@@ -1,5 +1,5 @@
 import * as React from "react";
-import { compareRevisions } from "./history.ts";
+import { countNodes } from "./history.ts";
 import type { EditorSession } from "./useEditorSession.ts";
 import { EditorDialog } from "./EditorDialog.tsx";
 
@@ -7,20 +7,35 @@ export interface HistoryDialogProps {
   open: boolean;
   editor: EditorSession;
   onClose: () => void;
+  onOpenCopyProject?: (projectId: string, pageId: string) => void;
 }
 
-export const HistoryDialog: React.FC<HistoryDialogProps> = ({ open, editor, onClose }) => {
+export const HistoryDialog: React.FC<HistoryDialogProps> = ({
+  open,
+  editor,
+  onClose,
+  onOpenCopyProject,
+}) => {
   const [selectedId, setSelectedId] = React.useState<string | null>(null);
   const [name, setName] = React.useState("");
   const [nameError, setNameError] = React.useState<string | null>(null);
+  const [copyPointId, setCopyPointId] = React.useState("");
+  const [copyError, setCopyError] = React.useState<string | null>(null);
+  const [copying, setCopying] = React.useState(false);
   const selected = editor.history.find((entry) => entry.id === selectedId) ?? null;
-  const current = [...editor.history].reverse().find((entry) => entry.revision === editor.revision) ?? null;
+  const comparison = selected ? editor.compareRevision(selected.revision) : null;
+  const copyTargetId = editor.namedPoints.some((point) => point.id === copyPointId)
+    ? copyPointId
+    : editor.namedPoints[0]?.id ?? "";
 
   React.useEffect(() => {
     if (!open) {
       setSelectedId(null);
       setName("");
       setNameError(null);
+      setCopyPointId("");
+      setCopyError(null);
+      setCopying(false);
     }
   }, [open]);
 
@@ -28,6 +43,20 @@ export const HistoryDialog: React.FC<HistoryDialogProps> = ({ open, editor, onCl
     const message = editor.nameCheckpoint(name);
     setNameError(message);
     if (!message) setName("");
+  };
+
+  const copySelectedPoint = async () => {
+    if (!copyTargetId || copying) return;
+    setCopying(true);
+    setCopyError(null);
+    const result = await editor.copyNamedPoint(copyTargetId);
+    setCopying(false);
+    if (!result.ok) {
+      setCopyError(result.message);
+      return;
+    }
+    onClose();
+    onOpenCopyProject?.(result.projectId, result.pageId);
   };
 
   return (
@@ -65,9 +94,11 @@ export const HistoryDialog: React.FC<HistoryDialogProps> = ({ open, editor, onCl
             );
           })}
         </ul>
-        <p role="status">
-          {current && selected
-            ? compareRevisions(current, selected)
+        <p role="status" aria-label="Porównanie rewizji">
+          {selected
+            ? comparison
+              ? comparison.summary
+              : `Podgląd niedostępny: migawka rewizji ${selected.revision} nie jest już w historii.`
             : "Wybierz rewizję, aby porównać ją z bieżącą."}
         </p>
         <label>
@@ -102,6 +133,43 @@ export const HistoryDialog: React.FC<HistoryDialogProps> = ({ open, editor, onCl
             Zamknij historię
           </button>
         </div>
+        <section aria-label="Nazwane punkty">
+          <h3>Nazwane punkty</h3>
+          {editor.namedPoints.length === 0 ? (
+            <p>Brak nazwanych punktów. Nazwij bieżący punkt, aby zapisać jego kopię.</p>
+          ) : (
+            <>
+              <label>
+                Nazwany punkt
+                <select
+                  aria-label="Nazwany punkt"
+                  value={copyTargetId}
+                  onChange={(event) => {
+                    setCopyPointId(event.target.value);
+                    setCopyError(null);
+                  }}
+                >
+                  {editor.namedPoints.map((point) => (
+                    <option key={point.id} value={point.id}>
+                      {point.name} — rewizja {point.revision} ({countNodes(point.document)} węzłów)
+                    </option>
+                  ))}
+                </select>
+              </label>
+              <div className="lh-project-actions">
+                <button
+                  type="button"
+                  className="lh-button lh-button--ghost lh-button--compact"
+                  disabled={copying}
+                  onClick={() => void copySelectedPoint()}
+                >
+                  Otwórz jako kopię projektu
+                </button>
+              </div>
+            </>
+          )}
+          {copyError ? <p role="alert">{copyError}</p> : null}
+        </section>
       </div>
     </EditorDialog>
   );

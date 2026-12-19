@@ -2,6 +2,7 @@ import * as React from "react";
 import { Drawer } from "./Drawer";
 import { Button } from "./Button";
 import { formatShortcut } from "../editor/commands";
+import type { TutorialStatus } from "../tutorial";
 
 const SHORTCUTS = [
   { label: "Wybierz narzędzie", shortcut: "V", group: "Narzędzia" },
@@ -20,12 +21,41 @@ const SHORTCUTS = [
   { label: "Zamknij pomoc", shortcut: "Escape", group: "Pomoc" },
 ] as const;
 
+export interface HelpTutorialControls {
+  status: TutorialStatus | "not-started";
+  step: number;
+  totalSteps: number;
+  onResume: () => void;
+}
+
 interface HelpDrawerProps {
   isOpen: boolean;
   onClose: () => void;
+  tutorial?: HelpTutorialControls | null;
 }
 
-export const HelpDrawer: React.FC<HelpDrawerProps> = ({ isOpen, onClose }) => {
+function tutorialStatusText(tutorial: HelpTutorialControls): string {
+  switch (tutorial.status) {
+    case "paused":
+      return `Samouczek wstrzymany na kroku ${tutorial.step + 1} z ${tutorial.totalSteps}.`;
+    case "active":
+      return `Samouczek jest otwarty na kroku ${tutorial.step + 1} z ${tutorial.totalSteps}.`;
+    case "completed":
+      return "Samouczek ukończony. Możesz uruchomić go ponownie.";
+    case "skipped":
+      return "Samouczek pominięty. Możesz go uruchomić w dowolnym momencie.";
+    default:
+      return "Samouczek projektu jest dostępny dla bieżącego projektu.";
+  }
+}
+
+function tutorialActionLabel(status: HelpTutorialControls["status"]): string {
+  if (status === "paused" || status === "active") return "Wznów samouczek";
+  if (status === "completed") return "Uruchom samouczek ponownie";
+  return "Rozpocznij samouczek";
+}
+
+export const HelpDrawer: React.FC<HelpDrawerProps> = ({ isOpen, onClose, tutorial }) => {
   const [dismissed, setDismissed] = React.useState(false);
 
   const groups = React.useMemo(() => {
@@ -75,6 +105,17 @@ export const HelpDrawer: React.FC<HelpDrawerProps> = ({ isOpen, onClose }) => {
         <Button variant="ghost" size="compact" onClick={() => { setDismissed(false); onClose(); }}>
           Pokaż podpowiedzi startowe ponownie
         </Button>
+        {tutorial && (
+          <div className="lh-help-tutorial">
+            <h4 className="lh-help-group-title">Samouczek projektu</h4>
+            <p className="lh-help-hint" data-testid="help-tutorial-status">
+              {tutorialStatusText(tutorial)}
+            </p>
+            <Button variant="primary" size="compact" onClick={tutorial.onResume}>
+              {tutorialActionLabel(tutorial.status)}
+            </Button>
+          </div>
+        )}
       </section>
 
       <section className="lh-help-section">

@@ -157,6 +157,47 @@ describe("useProjects (M1-07)", () => {
     );
   });
 
+  it("updates project settings through the hook and refreshes the list", async () => {
+    const { result } = renderUseProjects();
+    const id = await act(async () => {
+      return await result.current.createProject("Projekt ustawień");
+    });
+    const updated = await act(async () => {
+      return await result.current.updateProjectSettings(id, 1, {
+        title: "Projekt po zmianie",
+        artworkTheme: "dark",
+      });
+    });
+    expect(updated).not.toBeNull();
+    if (!updated) return;
+    expect(updated.title).toBe("Projekt po zmianie");
+    expect(updated.document.manifest.title).toBe("Projekt po zmianie");
+    expect(updated.document.manifest.artwork_theme).toBe("dark");
+    expect(updated.revision).toBe(2);
+    expect(result.current.summaries[0].title).toBe("Projekt po zmianie");
+    expect(result.current.summaries[0].revision).toBe(2);
+    expect(result.current.status).toBe("idle");
+    expect(result.current.error).toBeNull();
+  });
+
+  it("reports a stale revision conflict when updating project settings", async () => {
+    const { result } = renderUseProjects();
+    const id = await act(async () => {
+      return await result.current.createProject("Konflikt ustawień");
+    });
+    await act(async () => {
+      await result.current.updateProjectSettings(id, 1, { artworkTheme: "dark" });
+    });
+    const stale = await act(async () => {
+      return await result.current.updateProjectSettings(id, 1, { title: "Nieaktualna nazwa" });
+    });
+    expect(stale).toBeNull();
+    expect(result.current.error).toBe(
+      "Projekt został zmieniony w innym miejscu. Odśwież listę i spróbuj ponownie.",
+    );
+    expect(result.current.summaries[0].title).toBe("Konflikt ustawień");
+  });
+
   it("deletes a project only after explicit action", async () => {
     const { repository, result } = renderUseProjects();
     const id = await act(async () => {
@@ -190,6 +231,65 @@ describe("useProjects (M1-07)", () => {
     expect(bundle.bundleType).toBe("layouthero-recovery");
     expect(bundle.projectId).toBe(id);
     expect(bundle.activeSnapshot.source).toBe("committed");
+  });
+
+  it("duplicates, trashes, restores at an occupied name, and deletes trash via hook actions", async () => {
+    const { result } = renderUseProjects();
+    const sourceId = await act(async () => {
+      return await result.current.createProject("Projekt źródłowy");
+    });
+    const duplicated = await act(async () => {
+      return await result.current.duplicateProject(sourceId, 1, "Projekt źródłowy (kopia)");
+    });
+    expect(duplicated).not.toBeNull();
+    if (!duplicated) return;
+    const copyId = duplicated.project.projectId;
+    expect(copyId).not.toBe(sourceId);
+    expect(result.current.summaries).toHaveLength(2);
+
+    const moved = await act(async () => {
+      return await result.current.moveProjectToTrash(copyId, 1);
+    });
+    expect(moved).toBe(true);
+    expect(result.current.summaries.map((item) => item.projectId)).toEqual([sourceId]);
+    expect(result.current.trash).toHaveLength(1);
+    expect(result.current.trash[0]).toMatchObject({
+      projectId: copyId,
+      title: "Projekt źródłowy (kopia)",
+      trashRevision: 1,
+    });
+
+    await act(async () => {
+      await result.current.createProject("Projekt źródłowy (kopia)");
+    });
+    const restored = await act(async () => {
+      return await result.current.restoreFromTrash(copyId, 1);
+    });
+    expect(restored).not.toBeNull();
+    if (!restored) return;
+    expect(restored.titleAdjusted).toBe(true);
+    expect(restored.project.title).toBe("Projekt źródłowy (kopia) (przywrócony)");
+    expect(result.current.trash).toEqual([]);
+    expect(result.current.summaries).toHaveLength(3);
+    expect(result.current.error).toBeNull();
+
+    const movedAgain = await act(async () => {
+      return await result.current.moveProjectToTrash(copyId, restored.project.revision);
+    });
+    expect(movedAgain).toBe(true);
+    const trashRevision = result.current.trash[0]?.trashRevision ?? 0;
+    const removed = await act(async () => {
+      return await result.current.deleteTrashedProject(copyId, trashRevision);
+    });
+    expect(removed).toBe(true);
+    expect(result.current.trash).toEqual([]);
+    expect(result.current.summaries).toHaveLength(2);
+
+    const badDuplicate = await act(async () => {
+      return await result.current.duplicateProject("nie-taki-id", 1);
+    });
+    expect(badDuplicate).toBeNull();
+    expect(result.current.error).toBe("Projekt nie został znaleziony.");
   });
 
   it("maps storage errors to user messages", async () => {

@@ -67,4 +67,44 @@ describe("HelpDrawer (M5-01)", () => {
     );
     expect(container.querySelector('[role="dialog"]')).toBeNull();
   });
+
+  it("resumes a paused tutorial from Help at its saved step", () => {
+    const onResume = vi.fn();
+    render(
+      <HelpDrawer
+        isOpen={true}
+        onClose={vi.fn()}
+        tutorial={{ status: "paused", step: 1, totalSteps: 3, onResume }}
+      />,
+      { wrapper: ({ children }) => <div style={{ position: "relative" }}>{children}</div> },
+    );
+    expect(screen.getByTestId("help-tutorial-status")).toHaveTextContent(
+      "Samouczek wstrzymany na kroku 2 z 3.",
+    );
+    fireEvent.click(screen.getByRole("button", { name: "Wznów samouczek" }));
+    expect(onResume).toHaveBeenCalledTimes(1);
+  });
+
+  it("offers restart for a completed tutorial and start for an unseen project", () => {
+    const onResume = vi.fn();
+    const { rerender } = render(
+      <HelpDrawer
+        isOpen={true}
+        onClose={vi.fn()}
+        tutorial={{ status: "completed", step: 2, totalSteps: 3, onResume }}
+      />,
+      { wrapper: ({ children }) => <div style={{ position: "relative" }}>{children}</div> },
+    );
+    expect(screen.getByRole("button", { name: "Uruchom samouczek ponownie" })).toBeInTheDocument();
+    rerender(
+      <HelpDrawer
+        isOpen={true}
+        onClose={vi.fn()}
+        tutorial={{ status: "not-started", step: 0, totalSteps: 3, onResume }}
+      />,
+    );
+    expect(screen.getByRole("button", { name: "Rozpocznij samouczek" })).toBeInTheDocument();
+    fireEvent.click(screen.getByRole("button", { name: "Rozpocznij samouczek" }));
+    expect(onResume).toHaveBeenCalledTimes(1);
+  });
 });

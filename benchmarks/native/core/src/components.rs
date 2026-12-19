@@ -8,8 +8,7 @@ use crate::tokens::{
 };
 use crate::{
     Alignment, Component, Document, Geometry, Id, Layout, MAX_COORDINATE, MAX_GRID_COLUMNS, Node,
-    NodeKind, Padding,
-    Paint, TextBody, Token, ValidationError,
+    NodeKind, Padding, Paint, TextBody, Token, ValidationError,
 };
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
@@ -267,7 +266,10 @@ fn parse_flow_fields(
 }
 
 fn parse_row_gap(body: &serde_json::Map<String, Value>) -> std::result::Result<f32, String> {
-    parse_non_negative_scalar(body.get("row_gap").unwrap_or(&Value::Null), "layout.row_gap")
+    parse_non_negative_scalar(
+        body.get("row_gap").unwrap_or(&Value::Null),
+        "layout.row_gap",
+    )
 }
 
 fn layout_from_kind(

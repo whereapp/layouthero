@@ -552,6 +552,17 @@ export class MockIndexedDbEnvironment {
     }
   }
 
+  readRawRecord(dbName: string, storeName: string, key: string): unknown {
+    const db = this.databases.get(dbName);
+    const map = db?.data.get(storeName);
+    return map && map.has(key) ? cloneValue(map.get(key)) : undefined;
+  }
+
+  deleteRawStoreRecord(dbName: string, storeName: string, key: string): void {
+    const db = this.databases.get(dbName);
+    db?.data.get(storeName)?.delete(key);
+  }
+
   readRawStoreKeys(dbName: string, storeName: string): string[] {
     const db = this.databases.get(dbName);
     const map = db?.data.get(storeName);

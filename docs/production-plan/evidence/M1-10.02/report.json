@@ -1,0 +1,448 @@
+{
+  "schema": "layouthero-m1-10.02-browser-proof-v1",
+  "ok": true,
+  "startedAt": "2026-12-18T21:12:34.901Z",
+  "finishedAt": "2026-12-18T21:12:44.284Z",
+  "branch": "fix/recovery-ci",
+  "commit": "6a10816564eb0fed07f1126cf68da46d77897dd4",
+  "worktreeNote": "Evidence ran on the M1-10.02 implementation in the working tree on top of the recorded commit, before the local scoped evidence commit.",
+  "runtime": {
+    "node": "v22.23.5",
+    "platform": "linux/x64"
+  },
+  "route": "/projects -> /projects/new -> /p/:projectId/plan -> /p/:projectId/design/:pageId",
+  "routeObserved": [
+    "/projects",
+    "/projects/new",
+    "/p/0515fab3-82c2-433c-8f6e-c73d74fafa3f/plan",
+    "/p/0515fab3-82c2-433c-8f6e-c73d74fafa3f/design/overview",
+    "/p/7fa73ddb-7237-4204-8d49-97e6f414ad35/design/2f5cbe1f-2388-4ba1-85f6-66c18a33e426",
+    "/p/0515fab3-82c2-433c-8f6e-c73d74fafa3f/design/overview"
+  ],
+  "chromium": "160.0.8195.19",
+  "chromiumPath": "/home/daniel/.cache/ms-playwright/chromium-1259/chrome-linux64/chrome",
+  "wasmBytes": 6388521,
+  "viewport": {
+    "width": 1440,
+    "height": 900
+  },
+  "account": "none",
+  "network": {
+    "externalRequests": [],
+    "consoleErrors": [],
+    "pageErrors": [],
+    "failedUrls": []
+  },
+  "clickPolicy": {
+    "forced": false,
+    "customShortTimeouts": false,
+    "note": "All clicks and keyboard input use real Playwright input without force; default timeouts only."
+  },
+  "steps": [
+    {
+      "name": "chromium-launch",
+      "ok": true,
+      "version": "160.0.8195.19",
+      "profile": "fresh persistent profile"
+    },
+    {
+      "name": "project-created-at-a-revision-1",
+      "ok": true,
+      "projectId": "0515fab3-82c2-433c-8f6e-c73d74fafa3f",
+      "designUrl": "http://127.0.0.1:42811/p/0515fab3-82c2-433c-8f6e-c73d74fafa3f/design/overview",
+      "revision": 1,
+      "expected": "A is an empty document at revision 1 saved durably",
+      "stored": {
+        "dbVersion": 4,
+        "stores": [
+          "assets",
+          "checkpoints",
+          "history",
+          "journal",
+          "projects"
+        ],
+        "storageRevision": 1,
+        "documentRevision": 1,
+        "nodeNames": [],
+        "nodeIds": [],
+        "history": null
+      }
+    },
+    {
+      "name": "created-b-as-revision-2-with-frame-1",
+      "ok": true,
+      "revision": 2,
+      "bNodeId": "0721f039-d77c-4c5b-8669-a41482b6b36b",
+      "expected": "A -> B creates Frame 1 and saves B with durable past snapshot A in the same record",
+      "stored": {
+        "dbVersion": 4,
+        "stores": [
+          "assets",
+          "checkpoints",
+          "history",
+          "journal",
+          "projects"
+        ],
+        "storageRevision": 2,
+        "documentRevision": 2,
+        "nodeNames": [
+          "Frame 1"
+        ],
+        "nodeIds": [
+          "0721f039-d77c-4c5b-8669-a41482b6b36b"
+        ],
+        "history": {
+          "schemaVersion": 1,
+          "storageRevision": 2,
+          "past": [
+            {
+              "targetRevision": 1,
+              "documentRevision": 1,
+              "nodeNames": [],
+              "nodeIds": []
+            }
+          ],
+          "future": []
+        }
+      }
+    },
+    {
+      "name": "compare-a-vs-b-preview-is-read-only-and-uses-stored-snapshots",
+      "ok": true,
+      "compareText": "Porównanie: bieżąca rewizja 2 (1 węzłów) i rewizja 1 (0 węzłów). Tylko w bieżącej: Frame 1. Tylko w wybranej: brak. Zmienione w obu: brak.",
+      "expected": "compare shows actual A/B snapshot difference from stored history; after waiting beyond autosave debounce document revision, IndexedDB document, and durable history stay identical",
+      "revisionBefore": 2,
+      "revisionAfter": 2,
+      "storedUnchanged": true,
+      "stored": {
+        "dbVersion": 4,
+        "stores": [
+          "assets",
+          "checkpoints",
+          "history",
+          "journal",
+          "projects"
+        ],
+        "storageRevision": 2,
+        "documentRevision": 2,
+        "nodeNames": [
+          "Frame 1"
+        ],
+        "nodeIds": [
+          "0721f039-d77c-4c5b-8669-a41482b6b36b"
+        ],
+        "history": {
+          "schemaVersion": 1,
+          "storageRevision": 2,
+          "past": [
+            {
+              "targetRevision": 1,
+              "documentRevision": 1,
+              "nodeNames": [],
+              "nodeIds": []
+            }
+          ],
+          "future": []
+        }
+      },
+      "screenshot": "screenshots/01-history-compare-a-vs-b.png"
+    },
+    {
+      "name": "restore-a-as-new-revision-3-keeps-b-snapshot-intact",
+      "ok": true,
+      "revisionBefore": 2,
+      "revisionAfter": 3,
+      "monotonicNewRevision": true,
+      "bNodeId": "0721f039-d77c-4c5b-8669-a41482b6b36b",
+      "expected": "A is restored as new revision 3 (not revision 1 reused); B remains in durable past with the same Frame 1 node id and content",
+      "stored": {
+        "dbVersion": 4,
+        "stores": [
+          "assets",
+          "checkpoints",
+          "history",
+          "journal",
+          "projects"
+        ],
+        "storageRevision": 3,
+        "documentRevision": 3,
+        "nodeNames": [],
+        "nodeIds": [],
+        "history": {
+          "schemaVersion": 1,
+          "storageRevision": 3,
+          "past": [
+            {
+              "targetRevision": 1,
+              "documentRevision": 1,
+              "nodeNames": [],
+              "nodeIds": []
+            },
+            {
+              "targetRevision": 2,
+              "documentRevision": 2,
+              "nodeNames": [
+                "Frame 1"
+              ],
+              "nodeIds": [
+                "0721f039-d77c-4c5b-8669-a41482b6b36b"
+              ]
+            }
+          ],
+          "future": []
+        }
+      },
+      "screenshot": "screenshots/02-restored-a-as-c-revision-3.png"
+    },
+    {
+      "name": "browser-context-closed-for-real-restart",
+      "ok": true,
+      "expected": "persistent Chromium context closes and ends the first browser process",
+      "firstProcessConnected": false,
+      "profileReused": true
+    },
+    {
+      "name": "after-real-restart-durable-history-lists-b-and-c",
+      "ok": true,
+      "revision": 3,
+      "revisionButtonsVisible": [
+        "Rewizja 1",
+        "Rewizja 2",
+        "Rewizja 3"
+      ],
+      "expected": "after a real browser process restart, C revision 3 opens cleanly and History lists durable rev 1, B rev 2, and C rev 3",
+      "stored": {
+        "dbVersion": 4,
+        "stores": [
+          "assets",
+          "checkpoints",
+          "history",
+          "journal",
+          "projects"
+        ],
+        "storageRevision": 3,
+        "documentRevision": 3,
+        "nodeNames": [],
+        "nodeIds": [],
+        "history": {
+          "schemaVersion": 1,
+          "storageRevision": 3,
+          "past": [
+            {
+              "targetRevision": 1,
+              "documentRevision": 1,
+              "nodeNames": [],
+              "nodeIds": []
+            },
+            {
+              "targetRevision": 2,
+              "documentRevision": 2,
+              "nodeNames": [
+                "Frame 1"
+              ],
+              "nodeIds": [
+                "0721f039-d77c-4c5b-8669-a41482b6b36b"
+              ]
+            }
+          ],
+          "future": []
+        }
+      },
+      "screenshot": "screenshots/03-after-restart-durable-history.png"
+    },
+    {
+      "name": "after-restart-b-is-reachable-and-previewed-read-only",
+      "ok": true,
+      "compareText": "Porównanie: bieżąca rewizja 3 (0 węzłów) i rewizja 2 (1 węzłów). Tylko w bieżącej: brak. Tylko w wybranej: Frame 1. Zmienione w obu: brak.",
+      "expected": "selecting durable B rev 2 after restart shows its stored snapshot difference vs current C rev 3 without mutating document/history/autosave",
+      "storedUnchanged": true,
+      "stored": {
+        "dbVersion": 4,
+        "stores": [
+          "assets",
+          "checkpoints",
+          "history",
+          "journal",
+          "projects"
+        ],
+        "storageRevision": 3,
+        "documentRevision": 3,
+        "nodeNames": [],
+        "nodeIds": [],
+        "history": {
+          "schemaVersion": 1,
+          "storageRevision": 3,
+          "past": [
+            {
+              "targetRevision": 1,
+              "documentRevision": 1,
+              "nodeNames": [],
+              "nodeIds": []
+            },
+            {
+              "targetRevision": 2,
+              "documentRevision": 2,
+              "nodeNames": [
+                "Frame 1"
+              ],
+              "nodeIds": [
+                "0721f039-d77c-4c5b-8669-a41482b6b36b"
+              ]
+            }
+          ],
+          "future": []
+        }
+      },
+      "screenshot": "screenshots/04-after-restart-compare-b-preview.png"
+    },
+    {
+      "name": "restore-b-after-restart-as-new-revision-4-intact",
+      "ok": true,
+      "revisionBefore": 3,
+      "revisionAfter": 4,
+      "bNodeId": "0721f039-d77c-4c5b-8669-a41482b6b36b",
+      "expected": "restoring durable B creates new revision 4 with the same Frame 1 node id and clears redo future",
+      "stored": {
+        "dbVersion": 4,
+        "stores": [
+          "assets",
+          "checkpoints",
+          "history",
+          "journal",
+          "projects"
+        ],
+        "storageRevision": 4,
+        "documentRevision": 4,
+        "nodeNames": [
+          "Frame 1"
+        ],
+        "nodeIds": [
+          "0721f039-d77c-4c5b-8669-a41482b6b36b"
+        ],
+        "history": {
+          "schemaVersion": 1,
+          "storageRevision": 4,
+          "past": [
+            {
+              "targetRevision": 1,
+              "documentRevision": 1,
+              "nodeNames": [],
+              "nodeIds": []
+            },
+            {
+              "targetRevision": 2,
+              "documentRevision": 2,
+              "nodeNames": [
+                "Frame 1"
+              ],
+              "nodeIds": [
+                "0721f039-d77c-4c5b-8669-a41482b6b36b"
+              ]
+            },
+            {
+              "targetRevision": 3,
+              "documentRevision": 3,
+              "nodeNames": [],
+              "nodeIds": []
+            }
+          ],
+          "future": []
+        }
+      },
+      "screenshot": "screenshots/05-restored-b-as-revision-4.png"
+    },
+    {
+      "name": "named-point-opens-as-separate-project-copy",
+      "ok": true,
+      "originalProjectId": "0515fab3-82c2-433c-8f6e-c73d74fafa3f",
+      "copiedProjectId": "7fa73ddb-7237-4204-8d49-97e6f414ad35",
+      "expected": "named point copies Frame 1 into a new revision-1 project with no history; original project and its history stay identical",
+      "copied": {
+        "dbVersion": 4,
+        "stores": [
+          "assets",
+          "checkpoints",
+          "history",
+          "journal",
+          "projects"
+        ],
+        "storageRevision": 1,
+        "documentRevision": 1,
+        "nodeNames": [
+          "Frame 1"
+        ],
+        "nodeIds": [
+          "0721f039-d77c-4c5b-8669-a41482b6b36b"
+        ],
+        "history": null
+      },
+      "originalUnchanged": true
+    },
+    {
+      "name": "undo-after-restored-b-creates-revision-5-c-and-keeps-redo",
+      "ok": true,
+      "revisionBefore": 4,
+      "revisionAfter": 5,
+      "expected": "Cofnij consumes the stored C snapshot as new revision 5 (no Frame 1) and stores B rev 4 in durable future for redo",
+      "stored": {
+        "dbVersion": 4,
+        "stores": [
+          "assets",
+          "checkpoints",
+          "history",
+          "journal",
+          "projects"
+        ],
+        "storageRevision": 6,
+        "documentRevision": 5,
+        "nodeNames": [],
+        "nodeIds": [],
+        "history": {
+          "schemaVersion": 1,
+          "storageRevision": 6,
+          "past": [
+            {
+              "targetRevision": 1,
+              "documentRevision": 1,
+              "nodeNames": [],
+              "nodeIds": []
+            },
+            {
+              "targetRevision": 2,
+              "documentRevision": 2,
+              "nodeNames": [
+                "Frame 1"
+              ],
+              "nodeIds": [
+                "0721f039-d77c-4c5b-8669-a41482b6b36b"
+              ]
+            }
+          ],
+          "future": [
+            {
+              "targetRevision": 4,
+              "documentRevision": 4,
+              "nodeNames": [
+                "Frame 1"
+              ],
+              "nodeIds": [
+                "0721f039-d77c-4c5b-8669-a41482b6b36b"
+              ]
+            }
+          ]
+        }
+      },
+      "screenshot": "screenshots/06-undo-after-restore-returns-c.png"
+    }
+  ],
+  "screenshots": [
+    "screenshots/01-history-compare-a-vs-b.png",
+    "screenshots/02-restored-a-as-c-revision-3.png",
+    "screenshots/03-after-restart-durable-history.png",
+    "screenshots/04-after-restart-compare-b-preview.png",
+    "screenshots/05-restored-b-as-revision-4.png",
+    "screenshots/06-undo-after-restore-returns-c.png"
+  ],
+  "serverMisses": [],
+  "error": null
+}

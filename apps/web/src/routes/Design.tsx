@@ -8,6 +8,7 @@ import {
   type PreviewResult,
   createId,
   MAX_COORDINATE,
+  parseId,
   sanitizeSvg,
   sha256Hex,
   validateImage,
@@ -62,6 +63,7 @@ export interface DesignProps {
   previewWidth?: number;
   assetPersistence?: DesignAssetPersistence;
   onImportLhproj?: (document: Document, assets: LoadedAsset[]) => void;
+  onOpenCopyProject?: (projectId: string, pageId: string) => void;
 }
 
 export const Design: React.FC<DesignProps> = ({
@@ -74,6 +76,7 @@ export const Design: React.FC<DesignProps> = ({
   previewWidth = 1440,
   assetPersistence,
   onImportLhproj,
+  onOpenCopyProject,
 }) => {
   const [activePanel, setActivePanel] = React.useState<Panel | null>(null);
   const [leftTab, setLeftTab] = React.useState<LeftTab>("layers");
@@ -157,7 +160,7 @@ export const Design: React.FC<DesignProps> = ({
     };
     const batch: CanvasBatch = {
       expected_revision: document.manifest.revision,
-      operations: [{ kind: "CreateNode", node }],
+      operations: [{ kind: "CreateNode", node, page_id: parseId(pageId) }],
     };
     const result = onCommand(batch);
     if (!result.ok) {
@@ -436,6 +439,8 @@ export const Design: React.FC<DesignProps> = ({
       pageId={pageId}
       selection={selection}
       onSelectionChange={setSelection}
+      onCommand={onCommand}
+      onPreview={onPreview}
     />
   ) : null;
 
@@ -510,6 +515,7 @@ export const Design: React.FC<DesignProps> = ({
             tool={tool}
             onTool={setTool}
             canvasActions={canvasActions}
+            onOpenCopyProject={onOpenCopyProject}
           />
         ) : null}
         {canEdit && document ? (
@@ -739,6 +745,8 @@ export const Design: React.FC<DesignProps> = ({
               pageId={pageId!}
               selection={selection}
               onSelectionChange={setSelection}
+              onCommand={onCommand}
+              onPreview={onPreview}
             />
           ) : activePanel === "library" && hasPage && onCommand ? (
             <LibraryPanel

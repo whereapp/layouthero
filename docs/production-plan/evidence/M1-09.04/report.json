@@ -1,0 +1,376 @@
+{
+  "schema": "layouthero-m1-09.04-browser-proof-v1",
+  "ok": true,
+  "startedAt": "2026-12-18T20:37:48.498Z",
+  "finishedAt": "2026-12-18T20:37:59.596Z",
+  "branch": "fix/recovery-ci",
+  "commit": "041af8796526c067f8aa563b2c35344bd2d44d31",
+  "worktreeNote": "Evidence ran on the existing M1-09.04 implementation in the working tree on top of the recorded commit, before the local scoped evidence commit.",
+  "route": "/projects -> /projects/new -> /p/:projectId/plan -> /p/:projectId/design/:pageId",
+  "routeObserved": [
+    "/projects",
+    "/projects/new",
+    "/p/11e25468-805f-41cd-82fa-16cf9807e440/plan",
+    "/p/11e25468-805f-41cd-82fa-16cf9807e440/design/d5fb606b-6038-42ed-8452-5e8f6ba59176",
+    "/p/11e25468-805f-41cd-82fa-16cf9807e440/design/a654c185-b402-4d94-8ca1-39cb95c64b79"
+  ],
+  "chromium": "160.0.8195.19",
+  "chromiumPath": "/home/daniel/.cache/ms-playwright/chromium-1259/chrome-linux64/chrome",
+  "wasmBytes": 6388521,
+  "viewport": {
+    "width": 1440,
+    "height": 900
+  },
+  "account": "none",
+  "network": {
+    "externalRequests": [],
+    "consoleErrors": [],
+    "pageErrors": [],
+    "failedUrls": []
+  },
+  "clickPolicy": {
+    "forced": false,
+    "customShortTimeouts": false,
+    "note": "All clicks, pointer drags, keyboard input and IME use real Playwright/CDP input without force; IME uses Chromium CDP Input.imeSetComposition/Input.insertText."
+  },
+  "steps": [
+    {
+      "name": "toolbar-tools-cancel-drafts-without-node-revision-or-undo",
+      "ok": true,
+      "revisionBefore": 1,
+      "revisionAfter": 1,
+      "rows": [],
+      "undoDisabled": true,
+      "cancels": [
+        {
+          "kind": "frame",
+          "activation": "toolbar Frame (F)",
+          "stationary": {
+            "status": "Preview cancelled.",
+            "revision": 1,
+            "rows": 0,
+            "undoDisabled": true
+          },
+          "dragged": {
+            "status": "Preview cancelled.",
+            "revision": 1,
+            "rows": 0,
+            "undoDisabled": true
+          },
+          "draftVisibleBeforeEscape": true,
+          "screenshot": "screenshots/01-frame-draft-before-escape.png"
+        },
+        {
+          "kind": "rect",
+          "activation": "toolbar Prostokąt (R)",
+          "stationary": {
+            "status": "Preview cancelled.",
+            "revision": 1,
+            "rows": 0,
+            "undoDisabled": true
+          },
+          "dragged": {
+            "status": "Preview cancelled.",
+            "revision": 1,
+            "rows": 0,
+            "undoDisabled": true
+          },
+          "draftVisibleBeforeEscape": true,
+          "screenshot": null
+        },
+        {
+          "kind": "ellipse",
+          "activation": "toolbar Elipsa (O)",
+          "stationary": {
+            "status": "Preview cancelled.",
+            "revision": 1,
+            "rows": 0,
+            "undoDisabled": true
+          },
+          "dragged": {
+            "status": "Preview cancelled.",
+            "revision": 1,
+            "rows": 0,
+            "undoDisabled": true
+          },
+          "draftVisibleBeforeEscape": true,
+          "screenshot": null
+        },
+        {
+          "kind": "text",
+          "activation": "toolbar Text (T)",
+          "stationary": {
+            "status": "Preview cancelled.",
+            "revision": 1,
+            "rows": 0,
+            "undoDisabled": true
+          },
+          "dragged": {
+            "status": "Preview cancelled.",
+            "revision": 1,
+            "rows": 0,
+            "undoDisabled": true
+          },
+          "draftVisibleBeforeEscape": true,
+          "screenshot": null
+        }
+      ],
+      "screenshot": "screenshots/02-pointer-cancel-clean.png"
+    },
+    {
+      "name": "shortcuts-create-four-types-with-single-commit",
+      "ok": true,
+      "revisionAfter": 5,
+      "rowCount": 4,
+      "rows": [
+        {
+          "id": "1fc4070c-c350-40b4-8816-3d0d857c29c5",
+          "label": "Frame 1, frame"
+        },
+        {
+          "id": "06894b0a-757d-4e71-8604-4d768c7b81ed",
+          "label": "Prostokąt 1, rect"
+        },
+        {
+          "id": "9dee4878-bcdf-4033-887d-498b82d28cf2",
+          "label": "Elipsa 1, ellipse"
+        },
+        {
+          "id": "9409ddce-f688-46e0-8dfb-8a7f29ae62d6",
+          "label": "Tekst 1, text"
+        }
+      ],
+      "commits": [
+        {
+          "kind": "frame",
+          "activation": "keyboard shortcut f",
+          "revisionBefore": 1,
+          "revisionAfter": 2,
+          "rows": 1,
+          "row": {
+            "id": "1fc4070c-c350-40b4-8816-3d0d857c29c5",
+            "label": "Frame 1, frame"
+          },
+          "bounds": {
+            "raw": "20.040873,19.987856,96.033134,72.02485",
+            "x": 20.040873,
+            "y": 19.987856,
+            "width": 96.033134,
+            "height": 72.02485
+          }
+        },
+        {
+          "kind": "rect",
+          "activation": "keyboard shortcut r",
+          "revisionBefore": 2,
+          "revisionAfter": 3,
+          "rows": 2,
+          "row": {
+            "id": "06894b0a-757d-4e71-8604-4d768c7b81ed",
+            "label": "Prostokąt 1, rect"
+          },
+          "bounds": {
+            "raw": "136.08087,19.988,80.02763,56.019176",
+            "x": 136.08087,
+            "y": 19.988,
+            "width": 80.02763,
+            "height": 56.019176
+          }
+        },
+        {
+          "kind": "ellipse",
+          "activation": "keyboard shortcut o",
+          "revisionBefore": 3,
+          "revisionAfter": 4,
+          "rows": 3,
+          "row": {
+            "id": "9dee4878-bcdf-4033-887d-498b82d28cf2",
+            "label": "Elipsa 1, ellipse"
+          },
+          "bounds": {
+            "raw": "236.11537,19.988,64.02207,64.02193",
+            "x": 236.11537,
+            "y": 19.988,
+            "width": 64.02207,
+            "height": 64.02193
+          }
+        },
+        {
+          "kind": "text",
+          "activation": "keyboard shortcut t",
+          "revisionBefore": 4,
+          "revisionAfter": 5,
+          "rows": 4,
+          "row": {
+            "id": "9409ddce-f688-46e0-8dfb-8a7f29ae62d6",
+            "label": "Tekst 1, text"
+          },
+          "bounds": {
+            "raw": "20.041,116.02099,116.04,40.013786",
+            "x": 20.041,
+            "y": 116.02099,
+            "width": 116.04,
+            "height": 40.013786
+          }
+        }
+      ],
+      "screenshot": "screenshots/03-all-tools-committed.png"
+    },
+    {
+      "name": "page2-activation-and-isolated-node-ids",
+      "ok": true,
+      "page1Id": "d5fb606b-6038-42ed-8452-5e8f6ba59176",
+      "page2Id": "a654c185-b402-4d94-8ca1-39cb95c64b79",
+      "page2Revision": 10,
+      "commits": [
+        {
+          "kind": "frame",
+          "activation": "toolbar Frame (F)",
+          "revisionBefore": 6,
+          "revisionAfter": 7,
+          "pageId": "a654c185-b402-4d94-8ca1-39cb95c64b79",
+          "bounds": {
+            "raw": "20.040873,19.987856,96.033134,72.02485",
+            "x": 20.040873,
+            "y": 19.987856,
+            "width": 96.033134,
+            "height": 72.02485
+          }
+        },
+        {
+          "kind": "rect",
+          "activation": "keyboard shortcut r",
+          "revisionBefore": 7,
+          "revisionAfter": 8,
+          "pageId": "a654c185-b402-4d94-8ca1-39cb95c64b79",
+          "bounds": {
+            "raw": "136.08087,19.988,80.02763,56.019176",
+            "x": 136.08087,
+            "y": 19.988,
+            "width": 80.02763,
+            "height": 56.019176
+          }
+        },
+        {
+          "kind": "ellipse",
+          "activation": "toolbar Elipsa (O)",
+          "revisionBefore": 8,
+          "revisionAfter": 9,
+          "pageId": "a654c185-b402-4d94-8ca1-39cb95c64b79",
+          "bounds": {
+            "raw": "236.11537,19.988,64.02207,64.02193",
+            "x": 236.11537,
+            "y": 19.988,
+            "width": 64.02207,
+            "height": 64.02193
+          }
+        },
+        {
+          "kind": "text",
+          "activation": "keyboard shortcut t",
+          "revisionBefore": 9,
+          "revisionAfter": 10,
+          "pageId": "a654c185-b402-4d94-8ca1-39cb95c64b79",
+          "bounds": {
+            "raw": "20.041,116.02099,116.04,40.013786",
+            "x": 20.041,
+            "y": 116.02099,
+            "width": 116.04,
+            "height": 40.013786
+          }
+        }
+      ],
+      "page1Ids": [
+        "1fc4070c-c350-40b4-8816-3d0d857c29c5",
+        "06894b0a-757d-4e71-8604-4d768c7b81ed",
+        "9dee4878-bcdf-4033-887d-498b82d28cf2",
+        "9409ddce-f688-46e0-8dfb-8a7f29ae62d6"
+      ],
+      "page2Ids": [
+        "b9950891-1b53-49d0-8471-f71c5d7e4631",
+        "ca85f25f-87d4-43d1-8a01-c89d3c286ecd",
+        "fc0f6bdf-b3e9-41d0-87dd-eed417c3da63",
+        "ee385e82-8647-45c9-8d61-2d407ef85e22"
+      ],
+      "page2Rows": [
+        {
+          "id": "b9950891-1b53-49d0-8471-f71c5d7e4631",
+          "label": "Frame 1, frame"
+        },
+        {
+          "id": "ca85f25f-87d4-43d1-8a01-c89d3c286ecd",
+          "label": "Prostokąt 1, rect"
+        },
+        {
+          "id": "fc0f6bdf-b3e9-41d0-87dd-eed417c3da63",
+          "label": "Elipsa 1, ellipse"
+        },
+        {
+          "id": "ee385e82-8647-45c9-8d61-2d407ef85e22",
+          "label": "Tekst 1, text"
+        }
+      ],
+      "screenshot": "screenshots/04-page2-routed.png"
+    },
+    {
+      "name": "page-switching-preserves-routing-without-revision-change",
+      "ok": true,
+      "page1Path": "/p/11e25468-805f-41cd-82fa-16cf9807e440/design/d5fb606b-6038-42ed-8452-5e8f6ba59176",
+      "page2Path": "/p/11e25468-805f-41cd-82fa-16cf9807e440/design/a654c185-b402-4d94-8ca1-39cb95c64b79",
+      "revisionBeforeSwitch": 10,
+      "revisionAfterSwitch": 10,
+      "page1Rows": [
+        "Frame 1, frame",
+        "Prostokąt 1, rect",
+        "Elipsa 1, ellipse",
+        "Tekst 1, text"
+      ],
+      "page2Rows": [
+        "Frame 1, frame",
+        "Prostokąt 1, rect",
+        "Elipsa 1, ellipse",
+        "Tekst 1, text"
+      ],
+      "page1Screenshot": "screenshots/05-page1-preserved.png"
+    },
+    {
+      "name": "inline-text-typing-mod-z-and-ime-are-isolated",
+      "ok": true,
+      "revisionBefore": 10,
+      "revisionAfter": 10,
+      "rowsBefore": 4,
+      "rowsAfter": 4,
+      "valueAfterTyping": "frotvh",
+      "valueAfterModZ": "frotv",
+      "duringIme": "frotvhにほん",
+      "afterIme": "frotvh日本",
+      "toolAfterInputs": "Select (V)",
+      "draftElements": 0,
+      "canceledCleanly": true,
+      "screenshot": "screenshots/06-inline-text-ime-isolation.png"
+    },
+    {
+      "name": "ordinary-text-input-ignores-shortcuts-and-mod-z",
+      "ok": true,
+      "revisionBefore": 10,
+      "revisionAfter": 10,
+      "totalLayers": 4,
+      "filterValueDuringTyping": "frotvh",
+      "filterValueAfterModZ": "fro",
+      "restoredFilterValue": "",
+      "toolAfterInputs": "Select (V)",
+      "screenshot": "screenshots/07-input-isolation.png"
+    }
+  ],
+  "screenshots": [
+    "screenshots/01-frame-draft-before-escape.png",
+    "screenshots/02-pointer-cancel-clean.png",
+    "screenshots/03-all-tools-committed.png",
+    "screenshots/04-page2-routed.png",
+    "screenshots/05-page1-preserved.png",
+    "screenshots/06-inline-text-ime-isolation.png",
+    "screenshots/07-input-isolation.png"
+  ],
+  "serverMisses": [],
+  "error": null
+}

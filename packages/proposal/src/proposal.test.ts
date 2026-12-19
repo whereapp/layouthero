@@ -101,6 +101,24 @@ describe("ProposalEngine — createProposal (isolated diff, no mutation)", () =>
     expect(engine.getProposal(result.ok ? result.value.id : "missing")).toBeDefined();
   });
 
+  it("rejects page operations and targeted root creation as unsupported", () => {
+    const base = makeDocument([makePage("page-1", [], [])]);
+    const engine = new ProposalEngine();
+    const operations: Operation[] = [
+      { kind: "CreatePage", id: parseId("page-2"), name: "Landing" },
+      { kind: "RenamePage", id: parseId("page-1"), name: "Home" },
+      { kind: "CreateNode", node: makeRect("root-2"), page_id: parseId("page-1") },
+    ];
+
+    for (const operation of operations) {
+      const result = engine.createProposal(base, [operation], baseCtx);
+      expect(result.ok).toBe(false);
+      if (!result.ok) expect(result.error.code).toBe("INVALID_OPERATION");
+    }
+    expect(engine.size).toBe(0);
+    expect(base.manifest.pages).toHaveLength(1);
+  });
+
   it("rejects empty operations", () => {
     const page = makePage("page-1", [makeRect("n-1")], ["n-1"]);
     const base = makeDocument([page]);
