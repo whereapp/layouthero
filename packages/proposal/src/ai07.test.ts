@@ -343,3 +343,20 @@ describe("AI07 — cycle or missing ID blocks the selected set", () => {
     expect(built.error.message).toContain("cycle");
   });
 });
+
+describe("AI07 × DS08 — SwapInstance in the dependency graph", () => {
+  it("makes a swap depend on the instance it targets and the component it swaps to", () => {
+    const doc = makeDocument();
+    const operations: Operation[] = [
+      ...makeOperations(),
+      { kind: "SwapInstance", instance_id: parseId("inst-card-1"), target_component_id: parseId("comp-card") },
+    ];
+    const built = buildProposalDependencyGraph(operations, collectExistingIds(doc));
+
+    expect(built.ok).toBe(true);
+    if (!built.ok) throw new Error(built.error.message);
+    const swap = built.graph.nodes.at(-1);
+    expect(swap?.kind).toBe("SwapInstance");
+    expect(swap?.depends_on).toEqual(expect.arrayContaining(["cmd-1", "cmd-2"]));
+  });
+});

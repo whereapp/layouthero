@@ -229,6 +229,12 @@ function describeOperation(op: Operation, index: number): OperationDescriptor {
       addTarget("instance", op.instance_id.value);
       label = `${op.kind} ${op.instance_id.value}`;
       break;
+    case "SwapInstance":
+      targetId = op.instance_id.value;
+      addTarget("instance", op.instance_id.value);
+      addRef("component", op.target_component_id.value);
+      label = `SwapInstance ${op.instance_id.value}`;
+      break;
     case "CreateNode":
       creates = { kind: "node", id: op.node.id.value };
       targetId = op.node.id.value;

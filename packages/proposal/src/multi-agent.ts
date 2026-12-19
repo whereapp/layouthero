@@ -482,6 +482,7 @@ function requiredToolForOperation(op: Operation): AgentTool {
     case "SetOverride":
     case "ResetOverride":
     case "SetInstanceVariant":
+    case "SwapInstance":
     case "DetachInstance":
       return "write_components";
     case "CreatePage":
@@ -547,6 +548,7 @@ function operationTargets(op: Operation): {
     case "SetOverride":
     case "ResetOverride":
     case "SetInstanceVariant":
+    case "SwapInstance":
     case "DetachInstance":
       return { nodeIds: [op.instance_id.value], tokenIds: [], documentLevel: false };
     case "CreatePage":

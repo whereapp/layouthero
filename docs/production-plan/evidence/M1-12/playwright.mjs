@@ -40,7 +40,8 @@ function startAppServer() {
   const misses = [];
   const server = http.createServer((req, res) => {
     const pathname = new URL(req.url ?? "/", "http://127.0.0.1").pathname;
-    const isStaticAsset = pathname.startsWith("/assets/") || pathname === "/lh_adapter.wasm";
+    const isStaticAsset =
+      pathname.startsWith("/assets/") || pathname === "/lh_adapter.wasm" || pathname === "/sw.js"; // RS14 service worker
     const filePath = isStaticAsset
       ? path.resolve(distDir, "." + pathname)
       : path.resolve(distDir, "index.html");
