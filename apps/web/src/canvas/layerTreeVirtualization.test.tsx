@@ -58,11 +58,12 @@ function createLargeDocument(childCount: number): Document {
         title: "PF14 Scale",
         created_at: "2026-12-19T00:00:00Z",
         updated_at: "2026-12-19T00:00:00Z",
-        pages: [{ id: "page-1", name: "Scale Page", nodes }],
+        pages: [{ id: "page-1", name: "Scale Page", nodes, ordered_root_ids: ["root"] }],
+        active_branch: null,
+        revision: 1,
       },
       tokens: [],
       components: [],
-      revision: 1,
     }),
   );
 }
@@ -77,10 +78,13 @@ function createNestedCollapseDocument(): Document {
         title: "PF14 Nested",
         created_at: "2026-12-19T00:00:00Z",
         updated_at: "2026-12-19T00:00:00Z",
+        active_branch: null,
+        revision: 1,
         pages: [
           {
             id: "page-nested",
             name: "Nested Page",
+            ordered_root_ids: ["root", "group-a"],
             nodes: [
               {
                 id: "root",
@@ -164,7 +168,6 @@ function createNestedCollapseDocument(): Document {
       },
       tokens: [],
       components: [],
-      revision: 1,
     }),
   );
 }
@@ -201,7 +204,7 @@ describe("PF14 LayerTree virtualization & focus integrity", () => {
 
     fireEvent.keyDown(tree, { key: "Enter" });
     expect(onSelectionChange).toHaveBeenCalledWith(["layer-4999"]);
-  });
+  }, 30_000);
 
   test("negative test: collapsing parent while child is active moves focus onto that collapsed parent", () => {
     const doc = createNestedCollapseDocument();

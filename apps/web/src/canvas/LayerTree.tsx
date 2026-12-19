@@ -31,6 +31,31 @@ interface Row {
   context: boolean;
   selectable: boolean;
   reason: SelectBlockReason | null;
+  /** 1-based position among the row's visible siblings. */
+  siblingPos: number;
+  siblingCount: number;
+}
+
+/** Rows above this count are windowed. Smaller trees stay fully mounted for existing keyboard tests. */
+const LAYER_VIRTUALIZE_MIN_ROWS = 41;
+const LAYER_WINDOW_ROWS = 24;
+const LAYER_ROW_ESTIMATE_PX = 32;
+
+function isDescendantOf(
+  nodes: ReadonlyArray<{ id: { value: string }; parent_id: { value: string } | null }>,
+  ancestorId: string,
+  nodeId: string,
+): boolean {
+  const byId = new Map(nodes.map((node) => [node.id.value, node]));
+  const seen = new Set<string>();
+  let current = byId.get(nodeId);
+  while (current?.parent_id) {
+    if (seen.has(current.id.value)) return false;
+    seen.add(current.id.value);
+    if (current.parent_id.value === ancestorId) return true;
+    current = byId.get(current.parent_id.value);
+  }
+  return false;
 }
 
 function normalizeLayerName(value: string): string {
@@ -52,6 +77,7 @@ export const LayerTree: React.FC<LayerTreeProps> = ({
   const page = document.manifest.pages.find((item) => item.id.value === pageId) ?? null;
   const baseId = React.useId();
   const filterInputRef = React.useRef<HTMLInputElement>(null);
+  const treeRef = React.useRef<HTMLDivElement>(null);
   const [expanded, setExpanded] = React.useState<Record<string, boolean>>({});
   const [query, setQuery] = React.useState("");
   const [activeId, setActiveId] = React.useState<string | null>(null);
@@ -102,7 +128,7 @@ export const LayerTree: React.FC<LayerTreeProps> = ({
     }
 
     const list: Row[] = [];
-    const walk = (id: string, level: number) => {
+    const walk = (id: string, level: number, siblingPos: number, siblingCount: number) => {
       if (included && !included.has(id)) return;
       const node = byId.get(id);
       if (!node) return;
@@ -121,15 +147,21 @@ export const LayerTree: React.FC<LayerTreeProps> = ({
         context: Boolean(matched && !matched.has(id)),
         selectable: block.ok,
         reason: block.ok ? null : block.reason,
+        siblingPos,
+        siblingCount,
       });
       if (
         includableChildren.length > 0 &&
         (filterActive || expanded[id] !== false)
       ) {
-        for (const child of includableChildren) walk(child.value, level + 1);
+        includableChildren.forEach((child, index) =>
+          walk(child.value, level + 1, index + 1, includableChildren.length),
+        );
       }
     };
-    for (const root of page.ordered_root_ids) walk(root.value, 1);
+    page.ordered_root_ids.forEach((root, index) =>
+      walk(root.value, 1, index + 1, page.ordered_root_ids.length),
+    );
     return list;
   }, [page, expanded, filterActive, filterText]);
 
@@ -164,6 +196,17 @@ export const LayerTree: React.FC<LayerTreeProps> = ({
       report(`Selected ${row.name}.`);
     },
     [onSelectionChange, page, report],
+  );
+
+  const setRowExpanded = React.useCallback(
+    (rowId: string, open: boolean) => {
+      setExpanded((prev) => ({ ...prev, [rowId]: open }));
+      if (!open && page && activeId && activeId !== rowId && isDescendantOf(page.nodes, rowId, activeId)) {
+        setActiveId(rowId);
+      }
+      treeRef.current?.focus();
+    },
+    [activeId, page],
   );
 
   const reorder = React.useCallback(
@@ -224,6 +267,15 @@ export const LayerTree: React.FC<LayerTreeProps> = ({
   }
 
   const active = rows.length > 0 ? rows[activeIndex]! : null;
+  const virtualized = rows.length >= LAYER_VIRTUALIZE_MIN_ROWS;
+  let windowStart = 0;
+  let windowEnd = rows.length;
+  if (virtualized) {
+    windowStart = Math.max(0, activeIndex - Math.floor(LAYER_WINDOW_ROWS / 2));
+    windowEnd = Math.min(rows.length, windowStart + LAYER_WINDOW_ROWS);
+    windowStart = Math.max(0, windowEnd - LAYER_WINDOW_ROWS);
+  }
+  const visibleRows = rows.slice(windowStart, windowEnd);
 
   const clearFilter = () => {
     setQuery("");
@@ -255,14 +307,14 @@ export const LayerTree: React.FC<LayerTreeProps> = ({
     } else if (event.key === "ArrowRight") {
       event.preventDefault();
       if (row.expandable && !filterActive && expanded[row.id] === false) {
-        setExpanded((prev) => ({ ...prev, [row.id]: true }));
+        setRowExpanded(row.id, true);
       } else {
         setActiveId(rows[Math.min(rows.length - 1, activeIndex + 1)]!.id);
       }
     } else if (event.key === "ArrowLeft") {
       event.preventDefault();
       if (row.expandable && !filterActive && expanded[row.id] !== false) {
-        setExpanded((prev) => ({ ...prev, [row.id]: false }));
+        setRowExpanded(row.id, false);
       } else {
         const node = page.nodes.find((candidate) => candidate.id.value === row.id);
         const parentIndex = rows.findIndex((item) => item.id === node?.parent_id?.value);
@@ -311,16 +363,28 @@ export const LayerTree: React.FC<LayerTreeProps> = ({
         <p className="lh-layer-empty">Brak warstw pasujących do filtra.</p>
       ) : (
         <div
+          ref={treeRef}
           className="lh-layer-tree"
           role="tree"
           aria-label="Layers"
           aria-describedby={`${baseId}-hint`}
           data-autofocus="true"
+          data-virtualized={virtualized ? "true" : "false"}
+          data-rendered-rows={visibleRows.length}
           tabIndex={0}
           aria-activedescendant={`${baseId}-${active!.id}`}
           onKeyDown={onKeyDown}
+          style={
+            virtualized
+              ? {
+                  paddingTop: windowStart * LAYER_ROW_ESTIMATE_PX,
+                  paddingBottom: (rows.length - windowEnd) * LAYER_ROW_ESTIMATE_PX,
+                }
+              : undefined
+          }
         >
-          {rows.map((row, index) => {
+          {visibleRows.map((row, offset) => {
+            const index = windowStart + offset;
             const flags = [
               row.context ? "context" : null,
               row.locked ? "locked" : null,
@@ -337,6 +401,8 @@ export const LayerTree: React.FC<LayerTreeProps> = ({
                 data-node-id={row.id}
                 data-filter-context={row.context ? "true" : undefined}
                 aria-level={row.level}
+                aria-posinset={row.siblingPos}
+                aria-setsize={row.siblingCount}
                 aria-selected={selection.includes(row.id)}
                 aria-expanded={row.expandable ? rowExpanded : undefined}
                 aria-disabled={row.selectable ? undefined : true}
@@ -352,6 +418,24 @@ export const LayerTree: React.FC<LayerTreeProps> = ({
                   activate(row);
                 }}
               >
+                {row.expandable ? (
+                  <button
+                    type="button"
+                    className="lh-layer-toggle"
+                    data-testid={`layer-toggle-${row.id}`}
+                    tabIndex={-1}
+                    aria-label={rowExpanded ? `Zwiń ${row.name}` : `Rozwiń ${row.name}`}
+                    onMouseDown={(event) => event.preventDefault()}
+                    onClick={(event) => {
+                      event.stopPropagation();
+                      setRowExpanded(row.id, !rowExpanded);
+                    }}
+                  >
+                    {rowExpanded ? "▾" : "▸"}
+                  </button>
+                ) : (
+                  <span className="lh-layer-toggle lh-layer-toggle--spacer" aria-hidden="true" />
+                )}
                 <span>{row.name}</span>
                 {flags ? <span className="lh-layer-flag">{flags}</span> : null}
               </div>
