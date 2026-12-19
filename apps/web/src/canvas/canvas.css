@@ -90,6 +90,23 @@
   gap: 2px;
 }
 
+.lh-canvas-outline-layer {
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+}
+
+.lh-canvas-outline-shape {
+  stroke: var(--text, #20243b);
+  stroke-width: 1;
+  fill: none;
+}
+
+.lh-canvas-outline-shape--container {
+  stroke: var(--accent, #5849d5);
+  stroke-dasharray: 4 2;
+}
+
 .lh-canvas-overlay {
   position: absolute;
   inset: 0;

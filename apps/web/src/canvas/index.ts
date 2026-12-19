@@ -84,8 +84,14 @@ export {
   type FindScope,
 } from "./findReplace.ts";
 export {
+  buildOutlineSceneNodes,
+  collectOutlineShapes,
+  isPointNearOutlineStroke,
+  pickOutlineStrokeHit,
+  type OutlineShape,
+} from "./outline.ts";
+export {
   deepHitStack,
-  deepestSelectableHit,
   enterGroupHit,
   exitSelectionToParent,
   nextDeepHit,

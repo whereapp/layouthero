@@ -49,6 +49,11 @@ import {
 } from "./snap.ts";
 import { surfaceForPage } from "./surface.ts";
 import {
+  buildOutlineSceneNodes,
+  collectOutlineShapes,
+  pickOutlineStrokeHit,
+} from "./outline.ts";
+import {
   PIXEL_GRID_MIN_ZOOM,
   buildPixelPreviewDocument,
   computePixelGridLines,
@@ -291,6 +296,7 @@ export const CanvasViewport: React.FC<CanvasViewportProps> = ({
   const [renderer, setRenderer] = React.useState<RustRenderer | null>(null);
   const [sceneState, setSceneState] = React.useState<SceneState | null>(null);
   const [pixelPreviewScale, setPixelPreviewScale] = React.useState<PixelPreviewScale>("off");
+  const [outlineMode, setOutlineMode] = React.useState(false);
   const [inlineEditNodeId, setInlineEditNodeId] = React.useState<string | null>(null);
   const inlineEditNodeIdRef = React.useRef<string | null>(null);
   const statusId = React.useId();
@@ -334,14 +340,23 @@ export const CanvasViewport: React.FC<CanvasViewportProps> = ({
   );
   // Image layers are projected by Rust but marked unpainted (UNSUPPORTED_ASSET).
   // Expose visible image boxes to hit-selection so they behave like normal layers.
+  // In Outline mode, every non-hidden node acts as a hittable wireframe outline while
+  // hidden layers stay strictly invisible and non-selectable.
   const hitSceneNodes = React.useMemo(() => {
     if (!activeScene) return [];
+    if (outlineMode && page) {
+      return buildOutlineSceneNodes(page, activeScene.nodes);
+    }
     if (imageLayers.length === 0) return activeScene.nodes;
     const imageIds = new Set(imageLayers.map((layer) => layer.nodeId));
     return activeScene.nodes.map((node) =>
       imageIds.has(node.id) ? { ...node, painted: true } : node,
     );
-  }, [activeScene, imageLayers]);
+  }, [activeScene, imageLayers, outlineMode, page]);
+  const outlineShapes = React.useMemo(
+    () => (outlineMode && page ? collectOutlineShapes(page, activeScene?.nodes ?? null) : []),
+    [activeScene, outlineMode, page],
+  );
 
   React.useEffect(() => {
     onSceneChange?.(activeScene?.nodes ?? null);
@@ -950,12 +965,13 @@ export const CanvasViewport: React.FC<CanvasViewportProps> = ({
       return;
     }
 
-    const stack = deepHitStack(page, activeScene.nodes, world.x, world.y);
+    const hitNodes = outlineMode ? hitSceneNodes : activeScene.nodes;
+    const stack = deepHitStack(page, hitNodes, world.x, world.y);
     setHitStack(stack);
     if (event.altKey || event.detail >= 2) {
       const current = selection.length === 1 ? selection[0]! : null;
       const groupHit = current
-        ? enterGroupHit(page, activeScene.nodes, world.x, world.y, current)
+        ? enterGroupHit(page, hitNodes, world.x, world.y, current)
         : null;
       const deepHit = groupHit ?? nextDeepHit(stack, selection);
       if (deepHit) {
@@ -985,7 +1001,12 @@ export const CanvasViewport: React.FC<CanvasViewportProps> = ({
       return;
     }
 
-    const hit = topmostSelectable(page, hitSceneNodes, world.x, world.y);
+    const strokeHit = outlineMode
+      ? pickOutlineStrokeHit(page, activeScene.nodes, world.x, world.y, camera.zoom)
+      : null;
+    const hit = strokeHit
+      ? { id: strokeHit.id, blockedId: null, reason: null }
+      : topmostSelectable(page, hitSceneNodes, world.x, world.y);
     if (hit.id) {
       const nextSelection = event.shiftKey ? toggleSelection(selection, hit.id) : [hit.id];
       onSelectionChange(nextSelection);
@@ -1385,6 +1406,10 @@ export const CanvasViewport: React.FC<CanvasViewportProps> = ({
     } else if (key === "r") {
       event.stopPropagation();
       onToolChange("rect");
+    } else if (key === "o" && event.shiftKey) {
+      event.preventDefault();
+      event.stopPropagation();
+      toggleOutlineMode();
     } else if (key === "o") {
       event.stopPropagation();
       onToolChange("ellipse");
@@ -1573,6 +1598,14 @@ export const CanvasViewport: React.FC<CanvasViewportProps> = ({
     );
   };
 
+  const toggleOutlineMode = () => {
+    setOutlineMode((prev) => {
+      const next = !prev;
+      report(next ? "Widok konturów włączony." : "Widok konturów wyłączony (pełny widok).");
+      return next;
+    });
+  };
+
   return (
     <div className="lh-canvas-root">
       <div
@@ -1580,7 +1613,7 @@ export const CanvasViewport: React.FC<CanvasViewportProps> = ({
         className={viewClass}
         role="application"
         aria-label="Design canvas"
-        aria-keyshortcuts="1 2 3 4 V F R O T H + - ArrowUp ArrowDown ArrowLeft ArrowRight Delete Backspace Escape"
+        aria-keyshortcuts="1 2 3 4 V F R O Shift+O T H P + - ArrowUp ArrowDown ArrowLeft ArrowRight Delete Backspace Escape"
         aria-describedby={statusId}
         tabIndex={0}
         data-camera={`${camera.x.toFixed(1)},${camera.y.toFixed(1)},${camera.zoom.toFixed(3)}`}
@@ -1588,6 +1621,7 @@ export const CanvasViewport: React.FC<CanvasViewportProps> = ({
         data-scene-revision={activeScene ? String(activeScene.revision) : "none"}
         data-pixel-preview-scale={pixelPreviewScale === "off" ? "off" : String(pixelPreviewScale)}
         data-pixel-preview-state={activeScene ? "ready" : "invalidated"}
+        data-outline-mode={outlineMode ? "on" : "off"}
         data-artwork-theme={effectiveArtworkTheme(document)}
         onPointerDown={onPointerDown}
         onPointerMove={onPointerMove}
@@ -1619,13 +1653,15 @@ export const CanvasViewport: React.FC<CanvasViewportProps> = ({
               }
               width={activeScene?.width ?? (pixelPreviewScale === "off" ? surface.width : 0)}
               height={activeScene?.height ?? (pixelPreviewScale === "off" ? surface.height : 0)}
-              style={
-                pixelPreviewScale !== "off" && activeScene && sceneState
+              style={{
+                ...(pixelPreviewScale !== "off" && activeScene && sceneState
                   ? { width: sceneState.worldWidth, height: sceneState.worldHeight }
-                  : undefined
-              }
+                  : {}),
+                ...(outlineMode ? { visibility: "hidden" } : {}),
+              }}
               data-pixel-preview-scale={pixelPreviewScale === "off" ? "off" : String(pixelPreviewScale)}
               data-pixel-preview-state={activeScene ? "ready" : "invalidated"}
+              data-outline-mode={outlineMode ? "on" : "off"}
               data-image-layers={imageLayers
                 .map(
                   (layer) =>
@@ -1634,38 +1670,40 @@ export const CanvasViewport: React.FC<CanvasViewportProps> = ({
                 .join(";")}
               aria-hidden="true"
             />
-            {missingImageLayers.map((layer) => (
-              <div
-                key={`missing-${layer.nodeId}`}
-                className="lh-canvas-missing-asset"
-                data-missing-asset={layer.sha256}
-                data-node-id={layer.nodeId}
-                role="group"
-                aria-label={`Brak zasobu dla warstwy ${layer.name}`}
-                style={{
-                  left: layer.x,
-                  top: layer.y,
-                  width: Math.max(24, layer.width),
-                  height: Math.max(24, layer.height),
-                }}
-              >
-                <span className="lh-canvas-missing-asset__label">Brak zasobu</span>
-                <span className="lh-canvas-missing-asset__hash">{layer.sha256.slice(0, 12)}…</span>
-                <button
-                  type="button"
-                  className="lh-button lh-button--compact lh-canvas-missing-asset__action"
-                  data-testid="reattach-asset-button"
-                  onPointerDown={(event) => event.stopPropagation()}
-                  onClick={(event) => {
-                    event.stopPropagation();
-                    reattachNodeIdRef.current = layer.nodeId;
-                    reattachInputRef.current?.click();
-                  }}
-                >
-                  Podepnij zasób
-                </button>
-              </div>
-            ))}
+            {!outlineMode
+              ? missingImageLayers.map((layer) => (
+                  <div
+                    key={`missing-${layer.nodeId}`}
+                    className="lh-canvas-missing-asset"
+                    data-missing-asset={layer.sha256}
+                    data-node-id={layer.nodeId}
+                    role="group"
+                    aria-label={`Brak zasobu dla warstwy ${layer.name}`}
+                    style={{
+                      left: layer.x,
+                      top: layer.y,
+                      width: Math.max(24, layer.width),
+                      height: Math.max(24, layer.height),
+                    }}
+                  >
+                    <span className="lh-canvas-missing-asset__label">Brak zasobu</span>
+                    <span className="lh-canvas-missing-asset__hash">{layer.sha256.slice(0, 12)}…</span>
+                    <button
+                      type="button"
+                      className="lh-button lh-button--compact lh-canvas-missing-asset__action"
+                      data-testid="reattach-asset-button"
+                      onPointerDown={(event) => event.stopPropagation()}
+                      onClick={(event) => {
+                        event.stopPropagation();
+                        reattachNodeIdRef.current = layer.nodeId;
+                        reattachInputRef.current?.click();
+                      }}
+                    >
+                      Podepnij zasób
+                    </button>
+                  </div>
+                ))
+              : null}
           </div>
         ) : null}
         <input
@@ -1700,6 +1738,62 @@ export const CanvasViewport: React.FC<CanvasViewportProps> = ({
           }}
         />
         <div className="lh-canvas-overlay">
+          {outlineMode && outlineShapes.length > 0 ? (
+            <svg
+              className="lh-canvas-outline-layer"
+              data-outline-mode="on"
+              aria-hidden="true"
+              width={Math.max(1, Math.round(viewSize.width))}
+              height={Math.max(1, Math.round(viewSize.height))}
+            >
+              {outlineShapes.map((shape) => {
+                const topLeft = worldToScreen(camera, shape.x, shape.y);
+                const w = Math.max(1, shape.width * camera.zoom);
+                const h = Math.max(1, shape.height * camera.zoom);
+                const cx = topLeft.x + w / 2;
+                const cy = topLeft.y + h / 2;
+                const transform =
+                  shape.rotation !== 0 ? `rotate(${shape.rotation} ${cx} ${cy})` : undefined;
+                const shapeClass =
+                  shape.kind === "frame" || shape.kind === "group"
+                    ? "lh-canvas-outline-shape lh-canvas-outline-shape--container"
+                    : "lh-canvas-outline-shape";
+                if (shape.kind === "ellipse") {
+                  return (
+                    <ellipse
+                      key={`outline-${shape.id}`}
+                      className={shapeClass}
+                      data-outline-id={shape.id}
+                      data-outline-kind={shape.kind}
+                      cx={cx}
+                      cy={cy}
+                      rx={w / 2}
+                      ry={h / 2}
+                      fill="none"
+                      transform={transform}
+                    />
+                  );
+                }
+                const r = shape.cornerRadius * camera.zoom;
+                return (
+                  <rect
+                    key={`outline-${shape.id}`}
+                    className={shapeClass}
+                    data-outline-id={shape.id}
+                    data-outline-kind={shape.kind}
+                    x={topLeft.x}
+                    y={topLeft.y}
+                    width={w}
+                    height={h}
+                    rx={r > 0 ? r : undefined}
+                    ry={r > 0 ? r : undefined}
+                    fill="none"
+                    transform={transform}
+                  />
+                );
+              })}
+            </svg>
+          ) : null}
           {pixelPreviewScale !== "off" && pixelGridLines.length > 0 ? (
             <svg
               className="lh-canvas-pixel-grid"
@@ -1942,6 +2036,16 @@ export const CanvasViewport: React.FC<CanvasViewportProps> = ({
           onClick={togglePixelSnap}
         >
           {pixelSnapEnabled ? "Pixel snap: On" : "Pixel snap: Off"}
+        </button>
+        <button
+          type="button"
+          className="lh-button lh-button--ghost lh-button--compact"
+          aria-pressed={outlineMode}
+          aria-keyshortcuts="Shift+O"
+          title="Tryb konturów bez wypełnień (Shift+O)"
+          onClick={toggleOutlineMode}
+        >
+          {outlineMode ? "Kontury: Wł" : "Kontury: Wył"}
         </button>
         <div className="lh-canvas-pixel-group" role="group" aria-label="Podgląd pikselowy">
           <button
