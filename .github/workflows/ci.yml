@@ -19,7 +19,7 @@ env:
 jobs:
   typescript:
     name: TypeScript workspace
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-24.04 # Playwright 1.55 has no Chromium build for ubuntu-latest (26.04); matches m1-12.yml
     steps:
       - uses: actions/checkout@v4
       - uses: pnpm/action-setup@v4
