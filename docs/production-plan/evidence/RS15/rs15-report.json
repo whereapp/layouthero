@@ -5,21 +5,21 @@
   "builds": [
     {
       "tag": "",
-      "version": "1c6a373db029",
-      "metaVersion": "1c6a373db029",
-      "jsAsset": "/tmp/layouthero-rs15-builds-c3Tbxk/C/assets"
+      "version": "10cb405f1ca8",
+      "metaVersion": "10cb405f1ca8",
+      "jsAsset": "/tmp/layouthero-rs15-builds-cwiG7G/C/assets"
     },
     {
       "tag": "B",
-      "version": "938e4cf8b074",
-      "metaVersion": "938e4cf8b074",
-      "jsAsset": "/tmp/layouthero-rs15-builds-c3Tbxk/B/assets"
+      "version": "227d5f334d43",
+      "metaVersion": "227d5f334d43",
+      "jsAsset": "/tmp/layouthero-rs15-builds-cwiG7G/B/assets"
     },
     {
       "tag": "C",
-      "version": "82349bcb7cd3",
-      "metaVersion": "82349bcb7cd3",
-      "jsAsset": "/tmp/layouthero-rs15-builds-c3Tbxk/C/assets"
+      "version": "4f34d25811a9",
+      "metaVersion": "4f34d25811a9",
+      "jsAsset": "/tmp/layouthero-rs15-builds-cwiG7G/C/assets"
     }
   ],
   "steps": [
@@ -28,10 +28,10 @@
       "ok": true,
       "expected": "two open tabs run version A; only cache A exists",
       "result": {
-        "tab1Version": "1c6a373db029",
-        "tab2Version": "1c6a373db029",
+        "tab1Version": "10cb405f1ca8",
+        "tab2Version": "10cb405f1ca8",
         "caches": [
-          "layouthero-shell-1c6a373db029"
+          "layouthero-shell-10cb405f1ca8"
         ]
       }
     },
@@ -40,15 +40,15 @@
       "ok": true,
       "expected": "B worker installs into its own cache and waits; both open tabs keep A shell and A asset bytes; update banner is visible",
       "result": {
-        "activeVersion": "1c6a373db029",
-        "waitingVersion": "938e4cf8b074",
-        "tab1Meta": "1c6a373db029",
-        "tab2Meta": "1c6a373db029",
+        "activeVersion": "10cb405f1ca8",
+        "waitingVersion": "227d5f334d43",
+        "tab1Meta": "10cb405f1ca8",
+        "tab2Meta": "10cb405f1ca8",
         "tab1FetchedJsHasBuildTagB": false,
         "tab2FetchedJsHasBuildTagB": false,
         "caches": [
-          "layouthero-shell-1c6a373db029",
-          "layouthero-shell-938e4cf8b074"
+          "layouthero-shell-10cb405f1ca8",
+          "layouthero-shell-227d5f334d43"
         ],
         "tab1Notice": "Dostępna nowa wersja aplikacji. Zapisz zmiany, aby ją włączyć.Zaktualizuj teraz",
         "tab2Notice": "Dostępna nowa wersja aplikacji. Zapisz zmiany, aby ją włączyć.Zaktualizuj teraz"
@@ -65,8 +65,8 @@
           "Tekst 1"
         ],
         "notice": "Nowa wersja poczeka na zapis zmian. Nie zamknięto niezapisanej pracy.Zaktualizuj teraz",
-        "waitingVersion": "938e4cf8b074",
-        "activeVersion": "1c6a373db029",
+        "waitingVersion": "227d5f334d43",
+        "activeVersion": "10cb405f1ca8",
         "tab2FetchedJsHasBuildTagB": false
       }
     },
@@ -75,16 +75,16 @@
       "ok": true,
       "expected": "after save, waiting worker B activates; old tabs keep A shell and A bytes; freshly opened tab runs B shell and B bytes",
       "result": {
-        "activeWorker": "938e4cf8b074",
-        "oldTab1Meta": "1c6a373db029",
-        "oldTab2Meta": "1c6a373db029",
+        "activeWorker": "227d5f334d43",
+        "oldTab1Meta": "10cb405f1ca8",
+        "oldTab2Meta": "10cb405f1ca8",
         "oldTab1FetchedJsHasBuildTagB": false,
         "oldTab2FetchedJsHasBuildTagB": false,
-        "newTab3Meta": "938e4cf8b074",
+        "newTab3Meta": "227d5f334d43",
         "newTab3FetchedJsHasBuildTagB": true,
         "caches": [
-          "layouthero-shell-1c6a373db029",
-          "layouthero-shell-938e4cf8b074"
+          "layouthero-shell-10cb405f1ca8",
+          "layouthero-shell-227d5f334d43"
         ]
       }
     },
@@ -97,13 +97,13 @@
           "/lh_adapter.wasm",
           "/lh_adapter.wasm"
         ],
-        "activeWorker": "938e4cf8b074",
+        "activeWorker": "227d5f334d43",
         "caches": [
-          "layouthero-shell-1c6a373db029",
-          "layouthero-shell-938e4cf8b074"
+          "layouthero-shell-10cb405f1ca8",
+          "layouthero-shell-227d5f334d43"
         ],
-        "newTab4Meta": "938e4cf8b074",
-        "expectedFailedCache": "layouthero-shell-82349bcb7cd3"
+        "newTab4Meta": "227d5f334d43",
+        "expectedFailedCache": "layouthero-shell-4f34d25811a9"
       }
     }
   ],

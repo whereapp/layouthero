@@ -1,6 +1,6 @@
 # RS15 — Aktualizacja cache
 
-**Baza:** `510256c` (RS14; worktree `t3-11ff861d-07f8a239892d5505`, branch `t3/rs14-17-offline-cache-storage`).
+**Baza kodu:** `959d1cc`. Ponowna weryfikacja 2026-12-19 na gałęzi `t3/finish-rs17-verify-rs14-16` (kod RS15 plus zmiany RS17), Chromium 140.0.7339.16, Playwright 1.55.0.
 **Wynik:** zestaw JS, WASM i zasobów jest wersjonowany jako całość (`layouthero-shell-<wersja>`, wersja z SHA-256 całego zestawu plików). Aktualizacja A → B przy dwóch otwartych kartach instaluje B w osobnym cache i czeka; zmiana następuje dopiero po zapisie niezapisanej pracy, a stare karty nadal dostają bajty A. Niepełna aktualizacja (C z błędem 404 na WASM) nie zastępuje działającej B i usuwa własny cache.
 
 ## Co zmieniono
@@ -20,13 +20,13 @@
 
 ## Odbiór — A → B przy dwóch otwartych kartach bez mieszania wersji
 
-Dowód z [rs15-report.json](./rs15-report.json) (Chromium 140.0.7339.16, Playwright 1.55.0, 2026-12-19). Wersje buildów: A `1c6a373db029`, B `938e4cf8b074`, C `82349bcb7cd3`.
+Dowód z [rs15-report.json](./rs15-report.json) (Chromium 140.0.7339.16, Playwright 1.55.0, ponowny bieg 2026-12-19, `ok: true`, 5/5). Wersje buildów: A `10cb405f1ca8`, B `227d5f334d43`, C `4f34d25811a9`.
 
-1. `two-tabs-open-on-version-a` — dwie karty na `/projects`, obie `meta[name="lh-app-version"] = 1c6a373db029`; istnieje tylko cache `layouthero-shell-1c6a373db029`.
-2. `version-b-waits-while-two-tabs-stay-on-a` — serwer przełącza się na build B, obie karty wywołują `registration.update()`: worker B instaluje się i czeka (`waitingVersion: 938e4cf8b074`), aktywny worker to nadal A. Obie karty pokazują baner „Dostępna nowa wersja aplikacji…”, ich `meta` pozostaje A, a pobranie pliku `/assets/index-*.js` w obu kartach nie zawiera znacznika `LH_BUILD_TAG:B`. Istnieją cache A i B (B osobny, nieaktywny).
-3. `dirty-editor-defers-restart-until-save` — w karcie 2 utworzono projekt `RS15 Update` z `Frame 1`, wstrzyknięto `QuotaExceededError` w `IDBObjectStore.prototype.put` i dodano `Tekst 1` (rewizja 3 w pamięci, niezapisana). Kliknięcie `Zaktualizuj teraz` pokazuje „Nowa wersja poczeka na zapis zmian. Nie zamknięto niezapisanej pracy.”; worker B nadal czeka, aktywny jest A, pobrany JS w karcie 2 nadal nie zawiera `LH_BUILD_TAG:B` (brak mieszania wersji).
-4. `update-activates-after-save-without-mixing` — usunięto błąd limitu i kliknięto `Ponów zapis` („Zapisano lokalnie”). Odłożona aktualizacja aktywuje workera B (`activeWorker: 938e4cf8b074`). Stare karty 1 i 2 nadal mają `meta` A i pobierają bajty A (`LH_BUILD_TAG:B: false`). Nowa karta 3 otwarta po aktywacji ma `meta` B i pobiera bajty B (`LH_BUILD_TAG:B: true`). Cache A pozostaje dla starych kart, cache B obsługuje nowe.
-5. `incomplete-update-keeps-runnable-b` — serwer przełącza się na build C i zwraca 404 dla `/lh_adapter.wasm` (blokada odnotowana 2 razy). Instalacja C kończy się błędem: brak workera oczekującego, cache `layouthero-shell-82349bcb7cd3` nie istnieje, aktywny worker pozostaje B (`938e4cf8b074`), a nowa karta 4 otwiera aplikację z `meta` B.
+1. `two-tabs-open-on-version-a` — dwie karty na `/projects`, obie `meta[name="lh-app-version"] = 10cb405f1ca8`; istnieje tylko cache `layouthero-shell-10cb405f1ca8`.
+2. `version-b-waits-while-two-tabs-stay-on-a` — serwer przełącza się na build B, obie karty wywołują `registration.update()`: worker B instaluje się i czeka (`waitingVersion: 227d5f334d43`), aktywny worker to nadal A. Obie karty pokazują baner „Dostępna nowa wersja aplikacji…”, ich `meta` pozostaje A, a pobranie pliku JS w obu kartach nie zawiera znacznika `LH_BUILD_TAG:B`. Istnieją cache A i B (B osobny, nieaktywny).
+3. `dirty-editor-defers-restart-until-save` — w karcie 2 utworzono projekt z `Frame 1`, wstrzyknięto `QuotaExceededError` w `IDBObjectStore.prototype.put` i dodano `Tekst 1` (rewizja 3 w pamięci, niezapisana). Kliknięcie `Zaktualizuj teraz` pokazuje „Nowa wersja poczeka na zapis zmian. Nie zamknięto niezapisanej pracy.”; worker B nadal czeka, aktywny jest A, pobrany JS w karcie 2 nadal nie zawiera `LH_BUILD_TAG:B`.
+4. `update-activates-after-save-without-mixing` — usunięto błąd limitu i kliknięto `Ponów zapis`. Odłożona aktualizacja aktywuje workera B (`activeWorker: 227d5f334d43`). Stare karty 1 i 2 nadal mają `meta` A i pobierają bajty A (`LH_BUILD_TAG:B: false`). Nowa karta 3 otwarta po aktywacji ma `meta` B i pobiera bajty B (`LH_BUILD_TAG:B: true`). Cache A pozostaje dla starych kart, cache B obsługuje nowe.
+5. `incomplete-update-keeps-runnable-b` — serwer przełącza się na build C i zwraca 404 dla `/lh_adapter.wasm` (blokada odnotowana 2 razy, ścieżka `/lh_adapter.wasm`). Instalacja C kończy się błędem: cache `layouthero-shell-4f34d25811a9` nie istnieje, aktywny worker pozostaje B (`227d5f334d43`), a nowa karta 4 otwiera aplikację z `meta` B.
 
 ## Próba negatywna — niepełna aktualizacja pozostawia uruchamialną A/B
 
@@ -38,11 +38,12 @@ Dowód z [rs15-report.json](./rs15-report.json) (Chromium 140.0.7339.16, Playwri
 ## Komendy i wyniki (2026-12-19)
 
 ```sh
-pnpm --filter web exec vitest run src/offline/offline.test.tsx
-# 1 file passed, 11 tests passed
+pnpm --filter web exec vitest run src/offline/offline.test.tsx src/components/viewFailure.test.tsx
+# 2 files passed, 18 tests passed (offline.test.tsx: 11)
 
-timeout 500 node docs/production-plan/evidence/RS15/playwright.mjs
-# ok: true, 5/5 kroków passed; brak błędów strony, konsoli i nieoczekiwanych odpowiedzi HTTP
+timeout 900 node docs/production-plan/evidence/RS15/playwright.mjs
+# exit 0 (55.3 s); ok: true, 5/5; error: null
+# A 10cb405f1ca8, B 227d5f334d43, C 4f34d25811a9
 # Skrypt sam buduje A, B, C (pnpm --filter web run build z LH_BUILD_TAG) i na końcu przywraca zwykły build w apps/web/dist.
 ```
 
