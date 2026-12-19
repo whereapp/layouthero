@@ -181,12 +181,26 @@ export {
   parseCss,
   mediaMatches,
   parseCssColor,
+  classesOf,
+  styleForElement,
+  collectText,
   extractSite,
   buildAdaptedDocument,
   compareRgba,
   authorizeSiteUrl,
   compareSiteSpacing,
 } from "./websiteAdapter";
+export type {
+  CodeImportMissingCode,
+  CodeImportMissingEntry,
+  ImportedSourceMapEntry,
+  ImportedDomTreeNode,
+  ImportedDocumentTreeNode,
+  CodePageImportInput,
+  CodePageImportOptions,
+  CodePageImportResult,
+} from "./codeToProject";
+export { importCodePage } from "./codeToProject";
 export type {
   SourceOfferInput,
   SourceOffer,
