@@ -1,6 +1,6 @@
 # RS14 — Pełna sesja offline
 
-**Baza:** `343392c` (worktree `t3-11ff861d-07f8a239892d5505`, branch `work`).
+**Baza kodu:** `510256c`. Ponowna weryfikacja 2026-12-19 na gałęzi `t3/finish-rs17-verify-rs14-16` (kod RS14 plus zmiany RS17), Chromium 140.0.7339.16, Playwright 1.55.0.
 **Wynik:** po pierwszym poprawnym uruchomieniu online service worker zapisuje całą powłokę (HTML, JS, CSS, WASM) w wersjonowanym cache; po restarcie Chromium bez sieci projekt da się otworzyć, utworzyć, edytować i wyeksportować `.lhproj`. Pierwsze uruchomienie bez cache lub bez obsługi service workera pokazuje jawne wymagania offline zamiast pustego ekranu.
 
 ## Co zmieniono
@@ -19,30 +19,27 @@
 
 ## Odbiór — odłącz sieć, uruchom ponownie, utwórz, edytuj i wyeksportuj projekt
 
-Dowód z [rs14-report.json](./rs14-report.json) (Chromium 140.0.7339.16, Playwright 1.55.0, 2026-12-19):
+Dowód z [rs14-report.json](./rs14-report.json) (Chromium 140.0.7339.16, Playwright 1.55.0, ponowny bieg 2026-12-19, `ok: true`, 4/4):
 
 ```json
 {
-  "ok": true,
-  "cache": {
-    "version": "21c21345739f",
-    "cacheName": "layouthero-shell-21c21345739f",
-    "cachedFiles": [
-      "/__lh_offline_meta__",
-      "/assets/index-2h7-izmE.css",
-      "/assets/index-CLXynz1K.js",
-      "/index.html",
-      "/lh_adapter.wasm"
-    ]
-  }
+  "version": "10cb405f1ca8",
+  "cacheName": "layouthero-shell-10cb405f1ca8",
+  "cachedFiles": [
+    "/__lh_offline_meta__",
+    "/assets/index-8a7z8P0h.css",
+    "/assets/index-DAi2LOmH.js",
+    "/index.html",
+    "/lh_adapter.wasm"
+  ]
 }
 ```
 
 Kroki w [playwright.mjs](./playwright.mjs):
 
-1. `first-online-run-precache` — pierwsze uruchomienie online `GET /projects`, rejestracja `/sw.js`, utworzenie cache `layouthero-shell-21c21345739f` z `/index.html`, CSS, JS i `/lh_adapter.wasm`; `meta[name="lh-app-version"]` równa wersji cache.
-2. `offline-restart-create-and-edit` — zamknięcie procesu Chromium i ponowne uruchomienie tego samego profilu z `context.setOffline(true)`. `GET /projects` (200, `fromServiceWorker: true`), utworzenie projektu `RS14 Offline`, wejście w Design, ramka `Frame 1` zapisana jako `storageRevision: 2`, `documentRevision: 2`. Wszystkie 4 żądania offline przyszły z service workera; WASM pobrany jako `/lh_adapter.wasm?v=21c21345739f`.
-3. `offline-export-lhproj` — przy odłączonej sieci przycisk `Export .lhproj` pobrał `RS14_Offline.lhproj` (1702 B): kontener wpisów `manifest.json` i `document.json`, `archive_version: 1`, tytuł `RS14 Offline`, rewizja dokumentu 2, węzeł `Frame 1`. Artefakt: [rs14-offline-export.lhproj](./rs14-offline-export.lhproj). Zrzut: [rs14-offline-export.png](./rs14-offline-export.png).
+1. `first-online-run-precache` — pierwsze uruchomienie online, rejestracja `/sw.js`, cache `layouthero-shell-10cb405f1ca8` z `/index.html`, CSS, JS i `/lh_adapter.wasm`.
+2. `offline-restart-create-and-edit` — zamknięcie Chromium i ponowne uruchomienie tego samego profilu z `context.setOffline(true)`. Projekt `RS14 Offline` (`b02c16d5-a2b6-4e97-81ac-0883c9c70dbc`), ramka `Frame 1`, `storageRevision: 2`, `documentRevision: 2`, `bodyLength: 853`. Cztery żądania offline z service workera; WASM jako `/lh_adapter.wasm?v=10cb405f1ca8`.
+3. `offline-export-lhproj` — przy odłączonej sieci `Export .lhproj` pobrał `RS14_Offline.lhproj` (1702 B): `manifest.json` i `document.json`, `archiveVersion: 1`, tytuł `RS14 Offline`, rewizja dokumentu 2, węzeł `Frame 1`. Artefakt: [rs14-offline-export.lhproj](./rs14-offline-export.lhproj). Zrzut: [rs14-offline-export.png](./rs14-offline-export.png).
 4. Nagrania wideo: [rs14-online-precache.webm](./rs14-online-precache.webm), [rs14-offline-session.webm](./rs14-offline-session.webm). Pełny rejestr żądań online i offline jest w `rs14-report.json` (`requests.onlineFirstRun`, `requests.offlineRestart`).
 
 ## Próba negatywna — pierwsze uruchomienie bez cache wyjaśnia wymagania
@@ -54,17 +51,12 @@ Kroki w [playwright.mjs](./playwright.mjs):
 ## Komendy i wyniki (2026-12-19)
 
 ```sh
-pnpm --filter web exec vitest run src/offline/offline.test.tsx
-# 1 file passed, 10 tests passed
+pnpm --filter web exec vitest run src/offline/offline.test.tsx src/components/viewFailure.test.tsx
+# 2 files passed, 18 tests passed (offline.test.tsx: 11, viewFailure.test.tsx: 7)
 
-pnpm --filter web run lint
-# exit 0
-
-pnpm --filter web run build
-# exit 0; dist/sw.js 5.31 kB, dist/lh_adapter.wasm 6,670.25 kB, index JS 888.22 kB (ostrzeżenie Vite o chunku > 500 kB)
-
-timeout 300 node docs/production-plan/evidence/RS14/playwright.mjs
-# ok: true, 4/4 kroki passed, brak błędów strony/konsoli/nieudanych żądań HTTP
+timeout 900 node docs/production-plan/evidence/RS14/playwright.mjs
+# exit 0 (19.1 s); ok: true, 4/4 kroki passed
+# cache layouthero-shell-10cb405f1ca8; eksport 1702 B; error: null
 ```
 
 ## Ograniczenia i otwarte bramy

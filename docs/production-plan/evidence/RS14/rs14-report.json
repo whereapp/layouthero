@@ -11,12 +11,12 @@
       "ok": true,
       "expected": "service worker stores versioned shell, assets, and WASM after first successful online run",
       "result": {
-        "version": "21c21345739f",
-        "cacheName": "layouthero-shell-21c21345739f",
+        "version": "10cb405f1ca8",
+        "cacheName": "layouthero-shell-10cb405f1ca8",
         "cachedFiles": [
           "/__lh_offline_meta__",
-          "/assets/index-2h7-izmE.css",
-          "/assets/index-CLXynz1K.js",
+          "/assets/index-8a7z8P0h.css",
+          "/assets/index-DAi2LOmH.js",
           "/index.html",
           "/lh_adapter.wasm"
         ]
@@ -27,7 +27,7 @@
       "ok": true,
       "expected": "after browser restart with network offline: shell opens from cache, project created and Frame 1 saved (revision 2)",
       "result": {
-        "projectId": "1c92988c-5413-488f-8bb9-6fb8aa9d871d",
+        "projectId": "b02c16d5-a2b6-4e97-81ac-0883c9c70dbc",
         "revision": 2,
         "stored": {
           "storageRevision": 2,
@@ -35,7 +35,7 @@
           "bodyLength": 853
         },
         "wasmRequestUrls": [
-          "http://127.0.0.1:42039/lh_adapter.wasm?v=21c21345739f"
+          "http://127.0.0.1:45495/lh_adapter.wasm?v=10cb405f1ca8"
         ],
         "requestsFromServiceWorker": 4
       }
@@ -75,21 +75,21 @@
   "requests": {
     "onlineFirstRun": [
       {
-        "url": "http://127.0.0.1:42039/projects",
+        "url": "http://127.0.0.1:45495/projects",
         "method": "GET",
         "resourceType": "document",
         "status": 200,
         "fromServiceWorker": false
       },
       {
-        "url": "http://127.0.0.1:42039/assets/index-2h7-izmE.css",
+        "url": "http://127.0.0.1:45495/assets/index-8a7z8P0h.css",
         "method": "GET",
         "resourceType": "stylesheet",
         "status": 200,
         "fromServiceWorker": false
       },
       {
-        "url": "http://127.0.0.1:42039/assets/index-CLXynz1K.js",
+        "url": "http://127.0.0.1:45495/assets/index-DAi2LOmH.js",
         "method": "GET",
         "resourceType": "script",
         "status": 200,
@@ -98,28 +98,28 @@
     ],
     "offlineRestart": [
       {
-        "url": "http://127.0.0.1:42039/projects",
+        "url": "http://127.0.0.1:45495/projects",
         "method": "GET",
         "resourceType": "document",
         "status": 200,
         "fromServiceWorker": true
       },
       {
-        "url": "http://127.0.0.1:42039/assets/index-2h7-izmE.css",
+        "url": "http://127.0.0.1:45495/assets/index-8a7z8P0h.css",
         "method": "GET",
         "resourceType": "stylesheet",
         "status": 200,
         "fromServiceWorker": true
       },
       {
-        "url": "http://127.0.0.1:42039/assets/index-CLXynz1K.js",
+        "url": "http://127.0.0.1:45495/assets/index-DAi2LOmH.js",
         "method": "GET",
         "resourceType": "script",
         "status": 200,
         "fromServiceWorker": true
       },
       {
-        "url": "http://127.0.0.1:42039/lh_adapter.wasm?v=21c21345739f",
+        "url": "http://127.0.0.1:45495/lh_adapter.wasm?v=10cb405f1ca8",
         "method": "GET",
         "resourceType": "fetch",
         "status": 200,
@@ -128,12 +128,12 @@
     ]
   },
   "cache": {
-    "version": "21c21345739f",
+    "version": "10cb405f1ca8",
     "caches": {
-      "layouthero-shell-21c21345739f": [
+      "layouthero-shell-10cb405f1ca8": [
         "/__lh_offline_meta__",
-        "/assets/index-2h7-izmE.css",
-        "/assets/index-CLXynz1K.js",
+        "/assets/index-8a7z8P0h.css",
+        "/assets/index-DAi2LOmH.js",
         "/index.html",
         "/lh_adapter.wasm"
       ]
@@ -144,7 +144,7 @@
     "Video recording depends on Playwright ffmpeg availability in the local Chromium install."
   ],
   "error": null,
-  "serverUrl": "http://127.0.0.1:42039",
+  "serverUrl": "http://127.0.0.1:45495",
   "video": {
     "onlinePrecache": "rs14-online-precache.webm",
     "offlineSession": "rs14-offline-session.webm"
