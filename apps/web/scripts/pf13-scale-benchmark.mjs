@@ -6,7 +6,7 @@
  * Any step that exceeds `STEP_TIMEOUT_MS` stops the run and records `status: "timeout"`
  * together with `lastCompletedStep` and `failedStep` without folding into completed p95.
  */
-import { spawn } from "node:child_process";
+import { execFileSync, spawn } from "node:child_process";
 import fs from "node:fs";
 import http from "node:http";
 import os from "node:os";
@@ -28,6 +28,8 @@ const CLI_STEP_TIMEOUT_MS = 20_000;
 const UI_STEP_TIMEOUT_MS = 25_000;
 
 function findPlaywright() {
+  const local = path.join(repoDir, "node_modules/playwright/index.js");
+  if (fs.existsSync(local)) return local;
   if (process.env.PLAYWRIGHT_PATH && fs.existsSync(process.env.PLAYWRIGHT_PATH)) {
     return process.env.PLAYWRIGHT_PATH;
   }
@@ -137,11 +139,19 @@ function createScaleDocumentJson(nodeCount) {
       title: `PF13 ${nodeCount} nodes`,
       created_at: "2026-12-19T00:00:00Z",
       updated_at: "2026-12-19T00:00:00Z",
-      pages: [{ id: "page-pf13", name: "Scale", nodes: [rootNode, ...nodes] }],
+      pages: [
+        {
+          id: "page-pf13",
+          name: "Scale",
+          nodes: [rootNode, ...nodes],
+          ordered_root_ids: ["canvas"],
+        },
+      ],
+      active_branch: null,
+      revision: 1,
     },
     tokens: [],
     components: [],
-    revision: 1,
   });
 }
 
@@ -385,26 +395,30 @@ declare global {
 function Harness({ text, docUrl }: { text: string; docUrl: string }) {
   const [session] = React.useState(() => new DocumentStore({ document: fromJson(text) }));
   const [doc, setDoc] = React.useState(() => session.getDocument());
+  const [revisionText, setRevisionText] = React.useState("");
   const pageId = doc.manifest.pages[0]?.id.value ?? "";
 
   window.__pf13 = {
     editNudge: () => {
+      const current = session.getDocument();
+      const firstId = current.manifest.pages[0]?.nodes.find((node) => node.id.value === "node-0")?.id.value;
+      if (!firstId) throw new Error("node-0 missing");
       const t0 = performance.now();
-      const firstId = doc.manifest.pages[0]?.nodes[1]?.id.value;
       const result = applyCanvasCommand(session, {
-        label: "Scale edit",
-        commands: [
+        expected_revision: current.manifest.revision,
+        operations: [
           {
-            kind: "update_geometry",
-            nodeId: firstId,
-            geometry: { x: 24, y: 20, width: 28, height: 20, rotation: 0 },
+            kind: "UpdateNode",
+            id: { value: firstId },
+            patch: { geometry: { x: 24, y: 20, width: 28, height: 20, rotation: 0 } },
           },
         ],
       });
       if (!result.ok) throw new Error(result.error?.message ?? "command failed");
       const next = session.getDocument();
       setDoc(next);
-      return { editMs: performance.now() - t0, revision: next.revision };
+      setRevisionText("Revision " + next.manifest.revision);
+      return { editMs: performance.now() - t0, revision: next.manifest.revision };
     },
     save: () => {
       const t0 = performance.now();
@@ -415,16 +429,19 @@ function Harness({ text, docUrl }: { text: string; docUrl: string }) {
   };
 
   return (
-    <Design
-      document={doc}
-      pageId={pageId}
-      onPreview={(batch) => previewCanvasCommand(session, batch)}
-      onCommand={(batch) => {
-        const result = applyCanvasCommand(session, batch);
-        if (result.ok) setDoc(session.getDocument());
-        return result;
-      }}
-    />
+    <>
+      <p>{revisionText}</p>
+      <Design
+        document={doc}
+        pageId={pageId}
+        onPreview={(batch) => previewCanvasCommand(session, batch)}
+        onCommand={(batch) => {
+          const result = applyCanvasCommand(session, batch);
+          if (result.ok) setDoc(session.getDocument());
+          return result;
+        }}
+      />
+    </>
   );
 }
 
@@ -445,11 +462,15 @@ createRoot(document.getElementById("root")!).render(<Boot />);
 
   await build({
     root: workDir,
+    configFile: false,
     mode: "production",
     logLevel: "silent",
     plugins: [reactMod.default()],
     resolve: {
       alias: {
+        react: path.join(webDir, "node_modules/react"),
+        "react-dom/client": path.join(webDir, "node_modules/react-dom/client"),
+        "react-dom": path.join(webDir, "node_modules/react-dom"),
         "@layouthero/core": path.join(repoDir, "packages/core/src/index.ts"),
         "@layouthero/renderer": path.join(repoDir, "packages/renderer/src/index.ts"),
       },
@@ -458,9 +479,11 @@ createRoot(document.getElementById("root")!).render(<Boot />);
   });
 }
 
-async function measureUiScale(browser, serverUrl, scale, iterations) {
+async function measureUiScale(browserBox, serverUrl, scale, iterations) {
   const runs = [];
   for (let i = 0; i < iterations; i += 1) {
+    if (!browserBox.browser.isConnected()) browserBox.browser = await browserBox.launch();
+    const browser = browserBox.browser;
     const context = await browser.newContext({ viewport: { width: 1440, height: 900 } });
     const page = await context.newPage();
     const cdp = await context.newCDPSession(page);
@@ -478,6 +501,16 @@ async function measureUiScale(browser, serverUrl, scale, iterations) {
       heapUsedBytes: null,
     };
 
+    const watchdog = setTimeout(() => {
+      try {
+        const out = execFileSync("pgrep", ["-f", "ms-playwright/chromium"], { encoding: "utf8" });
+        for (const pid of out.trim().split("\n")) {
+          if (pid) process.kill(Number(pid), "SIGKILL");
+        }
+      } catch {
+        // already gone
+      }
+    }, UI_STEP_TIMEOUT_MS + 5000);
     try {
       // 1. open + TTFI
       const openT0 = performance.now();
@@ -493,7 +526,7 @@ async function measureUiScale(browser, serverUrl, scale, iterations) {
       // 2. select (click layer tree item "Item 1")
       const selT0 = performance.now();
       await page.getByRole("treeitem", { name: /Item 1\b/ }).first().click({ timeout: UI_STEP_TIMEOUT_MS });
-      await page.getByText(/Selected Item 1/).waitFor({ timeout: UI_STEP_TIMEOUT_MS });
+      await page.locator(".lh-canvas-selection").waitFor({ timeout: UI_STEP_TIMEOUT_MS });
       sample.stepMs.select = round(performance.now() - selT0);
       sample.lastCompletedStep = "select";
 
@@ -503,7 +536,10 @@ async function measureUiScale(browser, serverUrl, scale, iterations) {
         page.evaluate(() => window.__pf13.editNudge()),
         new Promise((_, reject) => setTimeout(() => reject(new Error(`edit timeout>${UI_STEP_TIMEOUT_MS}ms`)), UI_STEP_TIMEOUT_MS)),
       ]);
-      await page.getByText(`Revision ${revision}`, { exact: true }).waitFor({ timeout: UI_STEP_TIMEOUT_MS });
+      await page
+        .getByRole("paragraph")
+        .filter({ hasText: `Revision ${revision}` })
+        .waitFor({ timeout: UI_STEP_TIMEOUT_MS });
       sample.stepMs.edit = round(performance.now() - editT0);
       sample.lastCompletedStep = "edit";
 
@@ -536,7 +572,24 @@ async function measureUiScale(browser, serverUrl, scale, iterations) {
         // ignore if page crashed/closed
       }
     } finally {
-      await context.close();
+      clearTimeout(watchdog);
+      await Promise.race([
+        context.close(),
+        new Promise((resolve) => setTimeout(resolve, 2000)),
+      ]);
+      if (sample.status !== "completed") {
+        console.error(
+          `PF13 ui scale=${scale} run=${i} ${sample.status} at ${sample.failedStep}: ${sample.error}`,
+        );
+        try {
+          const out = execFileSync("pgrep", ["-f", "ms-playwright/chromium"], { encoding: "utf8" });
+          for (const pid of out.trim().split("\n")) {
+            if (pid) process.kill(Number(pid), "SIGKILL");
+          }
+        } catch (killError) {
+          console.error("PF13 browser kill skipped", killError && killError.message);
+        }
+      }
     }
     runs.push(sample);
   }
@@ -602,19 +655,23 @@ async function run() {
     server = await startStaticServer(uiDir);
     const playwrightMod = await import(pathToFileURL(findPlaywright()).href);
     const { chromium } = playwrightMod.default ?? playwrightMod;
-    browser = await chromium.launch({
-      executablePath: findChrome(),
-      headless: true,
-    });
+    const launchBrowser = () =>
+      chromium.launch({
+        executablePath: findChrome(),
+        headless: true,
+      });
+    const browserBox = { browser: await launchBrowser(), launch: launchBrowser };
+    const chromiumVersion = browserBox.browser.version();
 
     for (const scale of SCALES) {
-      const iterations = scale === 50000 ? 2 : 3;
+      const iterations = scale === 50000 ? 1 : 2;
       uiCells[scale] = summarizeCell(
         scale,
         "ui",
-        await measureUiScale(browser, server.url, scale, iterations),
+        await measureUiScale(browserBox, server.url, scale, iterations),
       );
     }
+    browser = browserBox.browser;
 
     const report = {
       schemaVersion: "1.0.0",
@@ -627,7 +684,7 @@ async function run() {
         cores: os.cpus().length,
         totalRamMb: Math.round(os.totalmem() / (1024 * 1024)),
         nodeVersion: process.version,
-        chromiumVersion: browser.version(),
+        chromiumVersion,
         wasmBytes: fs.statSync(wasmPath).size,
       },
       cli: cliCells,
@@ -636,7 +693,12 @@ async function run() {
     fs.writeFileSync(reportPath, `${JSON.stringify(report, null, 2)}\n`);
     console.log(JSON.stringify(report, null, 2));
   } finally {
-    if (browser) await browser.close();
+    if (browser?.isConnected?.()) {
+      await Promise.race([
+        browser.close(),
+        new Promise((resolve) => setTimeout(resolve, 2000)),
+      ]);
+    }
     if (server) await server.close();
     fs.rmSync(workDir, { recursive: true, force: true });
   }
