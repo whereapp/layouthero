@@ -20,9 +20,24 @@ import {
   type QualityReport,
   type QualityRuleId,
   type QualitySeverity,
+  type RuleScopeFilter,
 } from "./types";
 
+export type { RuleScopeFilter };
+
 const WHITE: ColorValue = { r: 255, g: 255, b: 255, a: 255 };
+
+function inNodeScope(scope: RuleScopeFilter | undefined, id: string): boolean {
+  return scope?.nodeIds === undefined || scope.nodeIds.has(id);
+}
+
+function inTokenScope(scope: RuleScopeFilter | undefined, id: string): boolean {
+  return scope?.tokenIds === undefined || scope.tokenIds.has(id);
+}
+
+function inComponentScope(scope: RuleScopeFilter | undefined, id: string): boolean {
+  return scope?.componentIds === undefined || scope.componentIds.has(id);
+}
 
 function layoutCodeToRule(code: string): QualityRuleId | null {
   switch (code) {
@@ -45,11 +60,13 @@ function layoutSeverity(code: string): QualitySeverity {
 
 export function checkLayoutOverflow(
   document: Document,
-  evidence: { revision: number; snapshotHash: string }
+  evidence: { revision: number; snapshotHash: string },
+  scope?: RuleScopeFilter
 ): QualityIssue[] {
   const issues: QualityIssue[] = [];
   for (const page of document.manifest.pages) {
     for (const node of page.nodes) {
+      if (!inNodeScope(scope, node.id.value)) continue;
       const parentId = node.parent_id;
       if (!parentId) continue;
       const parent = page.nodes.find((n) => n.id.value === parentId.value);
@@ -74,12 +91,14 @@ export function checkLayoutOverflow(
 export function checkContrast(
   document: Document,
   options: Pick<Required<QualityOptions>, "contrastMinRatio" | "maxContrastFailures">,
-  evidence: { revision: number; snapshotHash: string }
+  evidence: { revision: number; snapshotHash: string },
+  scope?: RuleScopeFilter
 ): QualityIssue[] {
   const issues: QualityIssue[] = [];
   const min = options.contrastMinRatio;
   for (const page of document.manifest.pages) {
     for (const node of page.nodes) {
+      if (!inNodeScope(scope, node.id.value)) continue;
       const paint = node.paint;
       if (paint.kind !== "solid") continue;
       const ratio = contrastRatio(paint as ColorValue, WHITE);
@@ -96,6 +115,7 @@ export function checkContrast(
       for (const child of node.children) {
         const cNode = page.nodes.find((n) => n.id.value === child.value);
         if (!cNode || cNode.paint.kind !== "solid") continue;
+        if (!inNodeScope(scope, cNode.id.value)) continue;
         const cr = contrastRatio(cNode.paint as ColorValue, paint as ColorValue);
         if (cr < min) {
           issues.push({
@@ -130,12 +150,14 @@ function findAliasCycle(
 
 export function checkTokenValidity(
   document: Document,
-  evidence: { revision: number; snapshotHash: string }
+  evidence: { revision: number; snapshotHash: string },
+  scope?: RuleScopeFilter
 ): QualityIssue[] {
   const issues: QualityIssue[] = [];
   const byId = new Map(document.tokens.map((t) => [t.id.value, t]));
 
   for (const token of document.tokens) {
+    if (!inTokenScope(scope, token.id.value)) continue;
     if (token.alias) {
       if (findAliasCycle(document.tokens, token.id)) {
         issues.push({
@@ -163,11 +185,13 @@ export function checkTokenValidity(
 
 export function checkDimensions(
   document: Document,
-  evidence: { revision: number; snapshotHash: string }
+  evidence: { revision: number; snapshotHash: string },
+  scope?: RuleScopeFilter
 ): QualityIssue[] {
   const issues: QualityIssue[] = [];
   for (const page of document.manifest.pages) {
     for (const node of page.nodes) {
+      if (!inNodeScope(scope, node.id.value)) continue;
       const g = node.geometry;
       const checks: Array<[string, number]> = [
         ["x", g.x], ["y", g.y], ["width", g.width], ["height", g.height], ["rotation", g.rotation],
@@ -223,12 +247,14 @@ function parentHasLayout(parent: Node | undefined): boolean {
 
 export function checkUnresolvedBindings(
   document: Document,
-  evidence: { revision: number; snapshotHash: string }
+  evidence: { revision: number; snapshotHash: string },
+  scope?: RuleScopeFilter
 ): QualityIssue[] {
   const issues: QualityIssue[] = [];
   const tokenIds = new Set(document.tokens.map((t) => t.id.value));
   for (const page of document.manifest.pages) {
     for (const node of page.nodes) {
+      if (!inNodeScope(scope, node.id.value)) continue;
       const fill = node.token_bindings?.fill;
       if (fill && !tokenIds.has(fill.value)) {
         issues.push({
@@ -249,7 +275,8 @@ export function checkUnresolvedBindings(
 export function checkAssets(
   document: Document,
   options: { assetHashes?: string[] },
-  evidence: { revision: number; snapshotHash: string }
+  evidence: { revision: number; snapshotHash: string },
+  scope?: RuleScopeFilter
 ): QualityIssue[] {
   if (options.assetHashes === undefined) return [];
   const known = new Set(options.assetHashes);
@@ -257,6 +284,7 @@ export function checkAssets(
   const byAsset = new Map<string, Id[]>();
   for (const page of document.manifest.pages) {
     for (const node of page.nodes) {
+      if (!inNodeScope(scope, node.id.value)) continue;
       if (!node.asset_ref) continue;
       if (known.has(node.asset_ref)) continue;
       const list = byAsset.get(node.asset_ref) ?? [];
@@ -285,9 +313,18 @@ function boxesOverlap(a: Node, b: Node): boolean {
   return a.geometry.x < bx2 && b.geometry.x < ax2 && a.geometry.y < by2 && b.geometry.y < ay2;
 }
 
+function overlapGeometry(a: Node, b: Node): { x: number; y: number; width: number; height: number } {
+  const x1 = Math.max(a.geometry.x, b.geometry.x);
+  const y1 = Math.max(a.geometry.y, b.geometry.y);
+  const x2 = Math.min(a.geometry.x + a.geometry.width, b.geometry.x + b.geometry.width);
+  const y2 = Math.min(a.geometry.y + a.geometry.height, b.geometry.y + b.geometry.height);
+  return { x: x1, y: y1, width: Math.max(0, x2 - x1), height: Math.max(0, y2 - y1) };
+}
+
 export function checkTextOverlapAndClip(
   document: Document,
-  evidence: { revision: number; snapshotHash: string }
+  evidence: { revision: number; snapshotHash: string },
+  scope?: RuleScopeFilter
 ): QualityIssue[] {
   const issues: QualityIssue[] = [];
   for (const page of document.manifest.pages) {
@@ -306,18 +343,22 @@ export function checkTextOverlapAndClip(
           for (let j = i + 1; j < siblings.length; j += 1) {
             const b = siblings[j]!;
             if (!b.text || !a.visible || !b.visible) continue;
+            if (!inNodeScope(scope, a.id.value) || !inNodeScope(scope, b.id.value)) continue;
             if (boxesOverlap(a, b)) {
+              const overlap = overlapGeometry(a, b);
               issues.push({
                 ruleId: "TEXT_OVERLAP",
                 severity: "error",
                 nodeIds: [a.id, b.id],
                 message: `Text nodes ${a.id.value} and ${b.id.value} overlap in frame ${parentKey}.`,
+                overlap: { node_ids: [a.id, b.id], ...overlap },
                 fix: { description: "Increase spacing or resize the text frame.", safe: true, kind: "manual" },
                 evidence,
               });
             }
           }
         }
+        if (!inNodeScope(scope, a.id.value)) continue;
         if (parent && parentHasLayout(parent)) {
           const p = parent.geometry;
           const g = a.geometry;
@@ -342,10 +383,12 @@ export function checkTextOverlapAndClip(
 
 export function checkMissingStates(
   document: Document,
-  evidence: { revision: number; snapshotHash: string }
+  evidence: { revision: number; snapshotHash: string },
+  scope?: RuleScopeFilter
 ): QualityIssue[] {
   const issues: QualityIssue[] = [];
   for (const component of document.components) {
+    if (!inComponentScope(scope, component.id.value)) continue;
     if (!component.variant_axes || component.variant_axes.length === 0) continue;
     const missing = missingVariantCombinations(component);
     if (missing.length > 0) {
@@ -364,12 +407,14 @@ export function checkMissingStates(
 
 export function checkKeyboardPath(
   document: Document,
-  evidence: { revision: number; snapshotHash: string }
+  evidence: { revision: number; snapshotHash: string },
+  scope?: RuleScopeFilter
 ): QualityIssue[] {
   const issues: QualityIssue[] = [];
   const interactive = new Set(["button", "link", "textbox", "checkbox"]);
   for (const page of document.manifest.pages) {
     for (const node of page.nodes) {
+      if (!inNodeScope(scope, node.id.value)) continue;
       if (!node.semantic_role || !interactive.has(node.semantic_role)) continue;
       const name = node.text && "characters" in node.text ? node.text.characters : node.name;
       if (!name || name.trim().length === 0) {
@@ -430,42 +475,70 @@ export class QualityDismissalRegistry {
   }
 }
 
+function collectAuditIssues(
+  document: Document,
+  opts: ReturnType<typeof defaultOptions>,
+  evidence: { revision: number; snapshotHash: string },
+  scope?: RuleScopeFilter
+): QualityIssue[] {
+  const issues: QualityIssue[] = [];
+  if (opts.includeLayout) {
+    issues.push(...checkLayoutOverflow(document, evidence, scope));
+  }
+  if (opts.includeContrast) {
+    issues.push(...checkContrast(document, opts, evidence, scope));
+  }
+  if (opts.includeTokens) {
+    issues.push(...checkTokenValidity(document, evidence, scope));
+  }
+  if (opts.includeDimensions) {
+    issues.push(...checkDimensions(document, evidence, scope));
+  }
+  if (opts.includeTokens) {
+    issues.push(...checkUnresolvedBindings(document, evidence, scope));
+  }
+  if (opts.includeAssets) {
+    issues.push(...checkAssets(document, opts, evidence, scope));
+  }
+  if (opts.includeTextChecks) {
+    issues.push(...checkTextOverlapAndClip(document, evidence, scope));
+  }
+  if (opts.includeStates) {
+    issues.push(...checkMissingStates(document, evidence, scope));
+  }
+  if (opts.includeKeyboard) {
+    issues.push(...checkKeyboardPath(document, evidence, scope));
+  }
+  return issues;
+}
+
 export function auditDocument(
   document: Document,
   options: QualityOptions = {}
 ): QualityReport {
   const opts = { ...defaultOptions(), ...options };
   const evidence = makeEvidence({ revision: document.manifest.revision, document });
-  const issues: QualityIssue[] = [];
+  const issues = collectAuditIssues(document, opts, evidence);
+  const errors = issues.filter((i: QualityIssue) => i.severity === "error");
+  return {
+    documentId: document.manifest.document_id,
+    revision: document.manifest.revision,
+    ruleVersion: QUALITY_RULE_VERSION,
+    generatedAt: new Date().toISOString(),
+    issues,
+    passed: errors.length === 0,
+  };
+}
 
-  if (opts.includeLayout) {
-    issues.push(...checkLayoutOverflow(document, evidence));
-  }
-  if (opts.includeContrast) {
-    issues.push(...checkContrast(document, opts, evidence));
-  }
-  if (opts.includeTokens) {
-    issues.push(...checkTokenValidity(document, evidence));
-  }
-  if (opts.includeDimensions) {
-    issues.push(...checkDimensions(document, evidence));
-  }
-  if (opts.includeTokens) {
-    issues.push(...checkUnresolvedBindings(document, evidence));
-  }
-  if (opts.includeAssets) {
-    issues.push(...checkAssets(document, opts, evidence));
-  }
-  if (opts.includeTextChecks) {
-    issues.push(...checkTextOverlapAndClip(document, evidence));
-  }
-  if (opts.includeStates) {
-    issues.push(...checkMissingStates(document, evidence));
-  }
-  if (opts.includeKeyboard) {
-    issues.push(...checkKeyboardPath(document, evidence));
-  }
-
+/** Run only the rules relevant to a scope of changed frames and dependencies. */
+export function auditDocumentScoped(
+  document: Document,
+  options: QualityOptions = {},
+  scope?: RuleScopeFilter
+): QualityReport {
+  const opts = { ...defaultOptions(), ...options };
+  const evidence = makeEvidence({ revision: document.manifest.revision, document });
+  const issues = collectAuditIssues(document, opts, evidence, scope);
   const errors = issues.filter((i: QualityIssue) => i.severity === "error");
   return {
     documentId: document.manifest.document_id,

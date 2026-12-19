@@ -32,6 +32,14 @@ export interface SafeFixPreview {
 
 export type QualitySeverity = "error" | "warning" | "info";
 
+export interface IssueOverlap {
+  node_ids: [Id, Id];
+  x: number;
+  y: number;
+  width: number;
+  height: number;
+}
+
 export interface QualityIssue {
   ruleId: QualityRuleId;
   severity: QualitySeverity;
@@ -40,6 +48,8 @@ export interface QualityIssue {
   tokenId?: Id;
   message: string;
   fix?: SafeFixPreview;
+  /** Intersection geometry for TEXT_OVERLAP issues. */
+  overlap?: IssueOverlap;
   evidence: {
     revision: number;
     snapshotHash: string;
@@ -53,6 +63,15 @@ export interface QualityReport {
   generatedAt: string;
   issues: QualityIssue[];
   passed: boolean;
+}
+
+export interface RuleScopeFilter {
+  /** When present, node rules only evaluate these node IDs. */
+  nodeIds?: ReadonlySet<string>;
+  /** When present, token rules only evaluate these token IDs. */
+  tokenIds?: ReadonlySet<string>;
+  /** When present, component rules only evaluate these component IDs. */
+  componentIds?: ReadonlySet<string>;
 }
 
 export interface QualityOptions {
