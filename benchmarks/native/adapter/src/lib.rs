@@ -755,3 +755,151 @@ mod tests {
         }
     }
 }
+
+#[cfg(test)]
+mod pf06_patch_tests {
+    use super::*;
+    use crate::projection::{NodeChange, ProjectionProfile, ProjectionSession};
+    use serde_json::{Map, Value, json};
+
+    fn doc_json() -> String {
+        json!({
+            "manifest": {
+                "format_version": 1,
+                "document_id": "pf06-doc",
+                "project_id": "pf06-proj",
+                "title": "PF06",
+                "created_at": "0",
+                "updated_at": "0",
+                "active_branch": null,
+                "revision": 1,
+                "pages": [{
+                    "id": "p1",
+                    "name": "Page",
+                    "ordered_root_ids": ["bg", "card"],
+                    "nodes": [
+                        {
+                            "id": "bg", "kind": "rect", "name": "bg", "parent_id": null,
+                            "children": [], "visible": true, "locked": false,
+                            "geometry": {"x":0.0,"y":0.0,"width":200.0,"height":200.0,"rotation":0.0},
+                            "layout": "none", "size_mode": ["fixed","fixed"],
+                            "min": [0.0,0.0], "max": [10000.0,10000.0],
+                            "paint": {"solid":{"r":240,"g":240,"b":240,"a":255}},
+                            "asset_ref": null, "component_ref": null, "overrides": {}, "semantic_role": null
+                        },
+                        {
+                            "id": "card", "kind": "rect", "name": "card", "parent_id": null,
+                            "children": [], "visible": true, "locked": false,
+                            "geometry": {"x":20.0,"y":20.0,"width":40.0,"height":30.0,"rotation":0.0},
+                            "layout": "none", "size_mode": ["fixed","fixed"],
+                            "min": [0.0,0.0], "max": [10000.0,10000.0],
+                            "paint": {"solid":{"r":220,"g":30,"b":30,"a":255}},
+                            "asset_ref": null, "component_ref": null, "overrides": {}, "semantic_role": null
+                        }
+                    ]
+                }]
+            },
+            "tokens": [],
+            "components": []
+        })
+        .to_string()
+    }
+
+    fn geometry_change(id: &str, x: f32, y: f32) -> NodeChange {
+        let mut fields = Map::new();
+        fields.insert(
+            "geometry".to_string(),
+            json!({"x":x,"y":y,"width":40.0,"height":30.0,"rotation":0.0}),
+        );
+        NodeChange { id: id.to_string(), fields }
+    }
+
+    #[test]
+    fn pf06_patch_matches_full_snapshot_and_bumps_revision() {
+        let mut session =
+            ProjectionSession::open_frame(&doc_json(), 200.0, 200.0, ProjectionProfile::Rectangles, true)
+                .unwrap();
+        let changes = vec![geometry_change("card", 90.0, 70.0)];
+        session
+            .patch(1, 2, 200.0, 200.0, ProjectionProfile::Rectangles, &changes)
+            .unwrap();
+        assert_eq!(session.scene().unwrap().revision, 2);
+        assert_eq!(session.stats().mode, "patch");
+        let patched_rgba = session.rgba().unwrap().to_vec();
+        let patched_hash = session.scene().unwrap().layout_content_hash.clone();
+
+        // Full snapshot of the moved document must match pixel-for-pixel.
+        let mut moved: Value = serde_json::from_str(&doc_json()).unwrap();
+        moved["manifest"]["revision"] = json!(2);
+        moved["manifest"]["pages"][0]["nodes"][1]["geometry"]["x"] = json!(90.0);
+        moved["manifest"]["pages"][0]["nodes"][1]["geometry"]["y"] = json!(70.0);
+        let full =
+            ProjectionSession::open_frame(&moved.to_string(), 200.0, 200.0, ProjectionProfile::Rectangles, true)
+                .unwrap();
+        assert_eq!(patched_rgba, full.rgba().unwrap());
+        assert_eq!(patched_hash, full.scene().unwrap().layout_content_hash);
+    }
+
+    #[test]
+    fn pf06_patch_uses_dirty_rects_not_full_redraw() {
+        let mut session =
+            ProjectionSession::open_frame(&doc_json(), 200.0, 200.0, ProjectionProfile::Rectangles, true)
+                .unwrap();
+        let changes = vec![geometry_change("card", 90.0, 70.0)];
+        session
+            .patch(1, 2, 200.0, 200.0, ProjectionProfile::Rectangles, &changes)
+            .unwrap();
+        let stats = session.stats();
+        assert!(!stats.full_redraw, "a bounded move must not force a full redraw");
+        assert!(!stats.dirty_rects.is_empty());
+        assert!(stats.pixels_redrawn < 200 * 200, "redraw only the dirty region");
+    }
+
+    #[test]
+    fn pf06_revision_mismatch_rejected_and_session_unchanged() {
+        let mut session =
+            ProjectionSession::open_frame(&doc_json(), 200.0, 200.0, ProjectionProfile::Rectangles, true)
+                .unwrap();
+        let before_rgba = session.rgba().unwrap().to_vec();
+        let changes = vec![geometry_change("card", 90.0, 70.0)];
+        // Wrong base revision (session is at 1, patch claims base 5).
+        let err = session
+            .patch(5, 6, 200.0, 200.0, ProjectionProfile::Rectangles, &changes)
+            .unwrap_err();
+        assert!(err.to_string().contains("REVISION_MISMATCH"), "{err}");
+        assert_eq!(session.rgba().unwrap(), before_rgba.as_slice());
+        assert_eq!(session.scene().unwrap().revision, 1);
+    }
+
+    #[test]
+    fn pf06_unsupported_patch_field_rejected() {
+        let mut session =
+            ProjectionSession::open_frame(&doc_json(), 200.0, 200.0, ProjectionProfile::Rectangles, true)
+                .unwrap();
+        let mut fields = Map::new();
+        fields.insert("asset_ref".to_string(), json!("sha256:abc"));
+        let changes = vec![NodeChange { id: "card".to_string(), fields }];
+        let err = session
+            .patch(1, 2, 200.0, 200.0, ProjectionProfile::Rectangles, &changes)
+            .unwrap_err();
+        assert!(err.to_string().contains("UNSUPPORTED_PATCH_FIELD"), "{err}");
+        assert_eq!(session.scene().unwrap().revision, 1);
+    }
+
+    #[test]
+    fn pf07_unknown_effect_extent_forces_full_redraw() {
+        // A node carrying an unsupported field (e.g. a future shadow) has an
+        // unbounded effect extent: the patch must refresh the whole surface.
+        let mut doc: Value = serde_json::from_str(&doc_json()).unwrap();
+        doc["manifest"]["pages"][0]["nodes"][1]["shadow"] = json!({"blur": 8.0});
+        let mut session =
+            ProjectionSession::open_frame(&doc.to_string(), 200.0, 200.0, ProjectionProfile::Rectangles, true)
+                .unwrap();
+        let changes = vec![geometry_change("card", 90.0, 70.0)];
+        session
+            .patch(1, 2, 200.0, 200.0, ProjectionProfile::Rectangles, &changes)
+            .unwrap();
+        assert!(session.stats().full_redraw, "unknown extent must force a full redraw");
+        assert!(session.stats().dirty_rects.is_empty());
+    }
+}
