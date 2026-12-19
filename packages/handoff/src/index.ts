@@ -74,3 +74,21 @@ export {
   executeScopedHandoff,
   createLocalGitPort,
 } from "./gitHandoff";
+
+export type {
+  RepoConventions,
+  DesignComponentUsage,
+  ComponentPropContract,
+  ProjectToCodeBlockCode,
+  ProjectToCodeResolvedComponent,
+  ProjectToCodeSuccess,
+  ProjectToCodeBlocked,
+  ProjectToCodeResult,
+  ProjectToCodeInput,
+} from "./projectToCode";
+export {
+  extractDesignComponentUsages,
+  detectRepoConventions,
+  parseComponentPropContract,
+  projectToCode,
+} from "./projectToCode";

@@ -308,6 +308,9 @@ importers:
       '@layouthero/core':
         specifier: workspace:*
         version: link:../core
+      '@layouthero/provider':
+        specifier: workspace:*
+        version: link:../provider
       '@layouthero/task-composer':
         specifier: workspace:*
         version: link:../task-composer

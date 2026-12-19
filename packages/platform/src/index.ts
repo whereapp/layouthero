@@ -181,12 +181,26 @@ export {
   parseCss,
   mediaMatches,
   parseCssColor,
+  classesOf,
+  styleForElement,
+  collectText,
   extractSite,
   buildAdaptedDocument,
   compareRgba,
   authorizeSiteUrl,
   compareSiteSpacing,
 } from "./websiteAdapter";
+export type {
+  CodeImportMissingCode,
+  CodeImportMissingEntry,
+  ImportedSourceMapEntry,
+  ImportedDomTreeNode,
+  ImportedDocumentTreeNode,
+  CodePageImportInput,
+  CodePageImportOptions,
+  CodePageImportResult,
+} from "./codeToProject";
+export { importCodePage } from "./codeToProject";
 export type {
   SourceOfferInput,
   SourceOffer,
@@ -208,3 +222,18 @@ export type {
   ReleaseGateResult,
 } from "./releaseGate";
 export { evaluateReleaseSecretsGate, forkPrSecretPolicy } from "./releaseGate";
+
+export type {
+  FontAvailabilityReport,
+  AnimationStabilityReport,
+  ImplementationCapture,
+  ComponentRegionInput,
+  ImplementationVerificationInput,
+  UnreliabilityReason,
+  ChangedBounds,
+  ComponentDifference,
+  WidthVerificationResult,
+  ImplementationVerificationReport,
+  ImplementationVerificationResult,
+} from "./implementationVerification";
+export { verifyImplementation } from "./implementationVerification";

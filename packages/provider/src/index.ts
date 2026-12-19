@@ -149,3 +149,17 @@ export type {
   TaskCostReport,
 } from "./pricing";
 export { createPriceTable, computeTaskCost } from "./pricing";
+
+export type {
+  ModelAttemptStatus,
+  ComparisonModelSpec,
+  FreezeComparisonPlanInput,
+  FrozenComparisonPlan,
+  ModelAttemptRecord,
+  ModelComparisonMetrics,
+  ModelComparisonRow,
+  ModelComparisonReport,
+  FreezePlanOutcome,
+  ModelComparisonOutcome,
+} from "./modelComparison";
+export { freezeComparisonPlan, compareModels } from "./modelComparison";

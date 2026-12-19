@@ -12,7 +12,8 @@
   },
   "dependencies": {
     "@layouthero/core": "workspace:*",
-    "@layouthero/task-composer": "workspace:*"
+    "@layouthero/task-composer": "workspace:*",
+    "@layouthero/provider": "workspace:*"
   },
   "devDependencies": {
     "@layouthero/renderer": "workspace:*",

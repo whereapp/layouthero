@@ -215,7 +215,7 @@ export function mediaMatches(media: string | null, viewportWidth: number): boole
   return true;
 }
 
-function classesOf(element: HtmlElement): string[] {
+export function classesOf(element: HtmlElement): string[] {
   return (element.attrs.class ?? "").split(/\s+/).filter((entry) => entry.length > 0);
 }
 
@@ -243,7 +243,7 @@ function matchesSimpleSelector(element: HtmlElement, selector: string): boolean 
   return true;
 }
 
-function styleForElement(element: HtmlElement, rules: CssRule[], viewportWidth: number): Record<string, string> {
+export function styleForElement(element: HtmlElement, rules: CssRule[], viewportWidth: number): Record<string, string> {
   const style: Record<string, string> = {};
   for (const rule of rules) {
     if (!mediaMatches(rule.media, viewportWidth)) continue;
@@ -286,7 +286,7 @@ function pxNumber(value: string | undefined): number | null {
   return match ? Number(match[1]) : null;
 }
 
-function collectText(element: HtmlElement): string {
+export function collectText(element: HtmlElement): string {
   const parts: string[] = [];
   for (const child of element.children) {
     if (child.type === "text") parts.push(child.text);
