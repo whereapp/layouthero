@@ -14,7 +14,10 @@
   "dependencies": {
     "@layouthero/core": "workspace:*",
     "@layouthero/proposal": "workspace:*",
+    "@layouthero/quality": "workspace:*",
     "@layouthero/export": "workspace:*",
+    "@layouthero/handoff": "workspace:*",
+    "@layouthero/provider": "workspace:*",
     "@layouthero/task-composer": "workspace:*",
     "@layouthero/renderer": "workspace:*",
     "clsx": "^2.1.1",

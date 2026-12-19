@@ -68,6 +68,7 @@ export interface LhprojImportSummary {
 export interface DesignProps {
   document?: Document;
   pageId?: string;
+  initialSelection?: string[];
   onCommand?: (batch: CanvasBatch) => CommandResult<ApplyResult>;
   onPreview?: (batch: CanvasBatch) => CommandResult<PreviewResult>;
   loadRenderer?: (signal?: AbortSignal) => Promise<RustRenderer>;
@@ -81,6 +82,7 @@ export interface DesignProps {
 export const Design: React.FC<DesignProps> = ({
   document,
   pageId,
+  initialSelection,
   onCommand,
   onPreview,
   loadRenderer,
@@ -93,7 +95,13 @@ export const Design: React.FC<DesignProps> = ({
   const [activePanel, setActivePanel] = React.useState<Panel | null>(null);
   const [leftTab, setLeftTab] = React.useState<LeftTab>("layers");
   const [tool, setTool] = React.useState<CanvasTool>("select");
-  const [selection, setSelection] = React.useState<string[]>([]);
+  const [selection, setSelection] = React.useState<string[]>(() => {
+    if (!initialSelection || initialSelection.length === 0 || !document || !pageId) return [];
+    const page = document.manifest.pages.find((entry) => entry.id.value === pageId);
+    if (!page) return [];
+    const known = new Set(page.nodes.map((node) => node.id.value));
+    return initialSelection.filter((id) => known.has(id));
+  });
   const [importOpen, setImportOpen] = React.useState(false);
   const [assetPanelOpen, setAssetPanelOpen] = React.useState(false);
   const [renameOpen, setRenameOpen] = React.useState(false);
