@@ -187,3 +187,17 @@ export {
   authorizeSiteUrl,
   compareSiteSpacing,
 } from "./websiteAdapter";
+export type {
+  SourceOfferInput,
+  SourceOffer,
+  SourceGateCode,
+  SourcePublicationGate,
+  DeploymentHistory,
+} from "./sourceOffer";
+export {
+  REQUIRED_SOURCE_FILES,
+  createSourceOffer,
+  evaluateSourcePublicationGate,
+  sourceLinkMarkup,
+  createDeploymentHistory,
+} from "./sourceOffer";
